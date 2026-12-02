@@ -1,0 +1,50 @@
+# Contributing to Stevin
+
+Thank you for helping. Stevin is licensed under Apache-2.0 (`LICENSE`); a contribution is made under the same licence.
+
+A question, an idea or feedback on how Stevin answered goes to Discussions or the Lean Zulip, and a security problem
+is reported privately: `SUPPORT.md` and `SECURITY.md` say where.
+
+## Every change: an issue and a pull request
+
+Open an issue first, on the form of its kind (`.github/ISSUE_TEMPLATE/`); then a branch, and a pull request on the
+template, squash-merged after review. `AGENTS.md` is how to work here, for people and coding assistants alike: the
+procedure in full, the rules for comments, the design invariants, the suites and the writing conventions. When a
+change alters what Stevin does, the modules of `doc/spec/` it touches change in the same pull request.
+
+## Coding assistants
+
+Use any you like; its instructions are `AGENTS.md`. You answer for what you submit, so the record names you, not the
+tool: no `Co-authored-by:` trailer or "Generated with" footer for an assistant in a commit, a pull request, an issue
+or a comment, and no commit under an assistant's identity (`AGENTS.md`, *Attribution*). A co-author who is a person is
+credited as usual. `python3 scripts/attribution.py install-hook` (done by `./stevinctl setup`) installs a `commit-msg`
+hook that removes such a line, and CI's check `attribution` refuses a pull request that has one. Dependabot is not a
+coding assistant: its updates of the lock files are the package manager's work and are merged under its own name.
+
+## Tests
+
+The fast suite needs nothing but `uv` and runs in seconds:
+
+```
+uv sync
+scripts/check.sh            # the fast suite, with a verdict line (or: uv run pytest)
+uv run ruff check .
+```
+
+CI runs the fast suite on Python 3.12 and 3.14, the linter and a secrets scanner on every pull request. The other
+suites (`slow`, `net`, `gpu`, `docker`, `browser`, `glue`) need a built Lean project, a model provider's key, the search
+services or a browser; `AGENTS.md` (*Run and test*) says which suite covers which part of the code. Add a test with
+every change; a behaviour that can only be seen live is the exception and the pull request says so.
+
+## Sign your commits off (DCO)
+
+Every commit is signed off under the Developer Certificate of Origin 1.1 (<https://developercertificate.org>): by the
+sign-off you certify that you wrote the contribution, or otherwise have the right to submit it under the project's
+licence, and that the record of it, your sign-off included, is public. Sign off with `-s`:
+
+```
+git commit -s -m "What the commit does"
+```
+
+which adds a last line `Signed-off-by: Your Name <your.address@example.org>` with the name and address of your git
+configuration. To sign off commits already made on your branch: `git rebase --signoff origin/main`, then push again.

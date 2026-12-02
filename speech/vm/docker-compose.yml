@@ -1,0 +1,28 @@
+# Speech to text for voice on the official vLLM image with its audio extras: Whisper large-v3 (MIT), OpenAI-compatible
+# /v1/audio/transcriptions. Loopback only; the workspace reaches it on this machine or through an SSH tunnel of the
+# author's. The full model, not large-v3-turbo: the turbo mishears and fills silence with "Thank you.". 0.20 of the
+# GPU's memory holds the full model beside the other containers on the card.
+# Weights from the bind-mounted Hugging Face cache, filled once; HF_HUB_OFFLINE keeps the container off the network.
+services:
+  asr:
+    build: .                            # vLLM's image with its audio extras (Dockerfile beside this file)
+    image: stevin-asr:v0.29.0-audio
+    container_name: stevin-asr
+    command: ["--model", "openai/whisper-large-v3", "--served-model-name", "whisper-large-v3",
+              "--host", "0.0.0.0", "--port", "8003", "--dtype", "float16", "--gpu-memory-utilization", "0.20",
+              "--max-model-len", "448", "--max-num-seqs", "4"]
+    ports: ["127.0.0.1:8003:8003"]
+    environment: [HF_HOME=/hf, HF_HUB_OFFLINE=1]
+    volumes: ["${HOME}/hf-cache:/hf"]
+    ipc: host
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8003/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      start_period: 300s
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]

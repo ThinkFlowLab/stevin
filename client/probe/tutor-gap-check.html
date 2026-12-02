@@ -1,0 +1,68 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of an exercise row's detail after Check answer (R-227): each step of the answer with its verdict and
+     place, a gap's step hidden behind Show the missing step, the reveal sent, an old gap shown as it was. Run in
+     headless Chrome by tests/test_tutor_gap_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { Margin } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const margin = () => new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; },
+  strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const items = (gap) => [
+  { label: 'holds', where: 'so that both are nilpotent', note: 'n4', text: '' },
+  { label: 'gap', where: 'For the sum consider the same power', note: 'n4', text: 'The exponent does not follow from the hypotheses.',
+    counterexample: 'Modulo 8, x = 4, y = 2: (x+y)^2 = 4.', ...gap },
+  { label: 'nitpick', where: 'Also the product is nilpotent', note: 'n4', text: 'Commutativity is not said.', improve: 'Say so.' },
+  { label: 'gap', where: '', text: 'A condition of an ideal is not treated.', hidden: true },
+];
+const row = (its) => ({ id: 'c-w', ref: 'w3', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'], strokeIds: ['s1'], prose: 'Show it.',
+  record: { requests: [], brief: [{ ref: 'n4', prose: 'Proof of w3. For the sum consider the same power.' }],
+            checks: [{ id: 'ck-c', stage: 'comparison', items: its }] } });
+
+await check('every_step_has_its_verdict_and_place_and_the_note_is_tagged', () => {
+  const d = margin().exerciseDetail(document.createElement('div'), row(items({ hidden: true })));
+  const t = d.textContent;
+  const at = (re, what) => ok(re.test(t), `${what}: ${t.slice(t.indexOf('Your answer'), t.indexOf('Your answer') + 900)}`);
+  at(/Holds · in your note n4: “so that both are nilpotent”/, 'holds');
+  at(/Gap 1 · in your note n4: “For the sum consider/, 'gap 1');
+  at(/Gap 2 · no words of yours for this part/, 'gap 2');
+  at(/Nitpick · in your note n4/, 'nitpick'); at(/To mend: Say so\./, 'mend');
+  at(/Instance \(the Critic's, not checked by a program\): Modulo 8/, 'instance');
+  ok(d.querySelector('.gap-tag') && /gap 1 here/.test(d.querySelector('.gap-tag').textContent), 'gap tag');
+  ok(/step by step through your answer/.test(t), t);
+});
+
+await check('a_hidden_step_is_not_on_the_card_and_its_button_sends_a_reveal', async () => {
+  const d = margin().exerciseDetail(document.createElement('div'), row(items({ hidden: true })));
+  ok(!/The missing step/.test(d.textContent) && /hidden until you ask/.test(d.textContent), d.textContent);
+  const bs = [...d.querySelectorAll('button')].filter(b => b.textContent === 'Show the missing step');
+  ok(bs.length === 2, String(bs.length));
+  sent.length = 0; bs[1].click(); await tick();
+  ok(sent.length === 1 && sent[0].type === 'reveal' && sent[0].checkId === 'ck-c' && sent[0].item === 3 && sent[0].claimId === 'c-w', JSON.stringify(sent));
+});
+
+await check('a_revealed_step_is_shown_with_its_remedy', () => {
+  const d = margin().exerciseDetail(document.createElement('div'), row(items({ revealed: true, step: 'Expand by the binomial theorem.', improve: 'Take n + m.' })));
+  ok(/The missing step: Expand by the binomial theorem\./.test(d.textContent) && /To mend your answer: Take n \+ m\./.test(d.textContent), d.textContent);
+  ok([...d.querySelectorAll('button')].filter(b => b.textContent === 'Show the missing step').length === 1, 'one left hidden');
+});
+
+await check('a_gap_from_before_is_shown_as_it_was', () => {
+  const d = margin().exerciseDetail(document.createElement('div'), row([{ label: 'gap', text: 'expand by the binomial theorem', improve: 'take n + m' }]));
+  ok(/Gap: expand by the binomial theorem — take n \+ m/.test(d.textContent), d.textContent);
+  ok(![...d.querySelectorAll('button')].some(b => b.textContent === 'Show the missing step'), 'no reveal on an old gap');
+});
+
+await check('an_answer_whose_steps_all_hold_says_so', () => {
+  const d = margin().exerciseDetail(document.createElement('div'), { ...row([{ label: 'holds', where: 'so that both are nilpotent', note: 'n4', text: '' }]), marks: ['answered'] });
+  ok(/every step of the proof in your answer/.test(d.textContent) && /Holds/.test(d.textContent), d.textContent);
+});
+
+document.title = JSON.stringify(out);
+</script>

@@ -1,0 +1,1653 @@
+{
+ "format": 1,
+ "models": {
+  "deepseek/deepseek-v4.1-flash": {
+   "probes": [
+    "H1",
+    "H2",
+    "I1",
+    "L1",
+    "L3",
+    "P2",
+    "P4",
+    "P7",
+    "P8",
+    "P9",
+    "T1"
+   ],
+   "providers": {
+    "alibaba": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Alibaba",
+     "quant": "unknown",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "baidu": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Baidu",
+     "quant": "fp8",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "baseten": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "BaseTen",
+     "quant": "unknown",
+     "text": {
+      "answered": 18,
+      "asked": 30,
+      "failed": 12,
+      "verdict": "excluded",
+      "why": "runaway 12 of 30"
+     }
+    },
+    "cloudflare": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cloudflare",
+     "quant": "unknown",
+     "text": {
+      "answered": 25,
+      "asked": 30,
+      "failed": 5,
+      "verdict": "excluded",
+      "why": "runaway 5 of 30"
+     }
+    },
+    "cohere": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cohere",
+     "quant": "fp8",
+     "text": {
+      "answered": 19,
+      "asked": 30,
+      "failed": 11,
+      "verdict": "excluded",
+      "why": "runaway 11 of 30"
+     }
+    },
+    "coreweave": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "CoreWeave",
+     "quant": "fp8",
+     "text": {
+      "answered": 15,
+      "asked": 30,
+      "failed": 15,
+      "verdict": "excluded",
+      "why": "runaway 15 of 30"
+     }
+    },
+    "crusoe": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Crusoe",
+     "quant": "fp8",
+     "text": {
+      "answered": 26,
+      "asked": 30,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 30"
+     }
+    },
+    "deepinfra": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "DeepInfra",
+     "quant": "fp8",
+     "text": {
+      "answered": 19,
+      "asked": 30,
+      "failed": 11,
+      "verdict": "excluded",
+      "why": "runaway 11 of 30"
+     }
+    },
+    "digitalocean": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "DigitalOcean",
+     "quant": "unknown",
+     "text": {
+      "answered": 18,
+      "asked": 30,
+      "failed": 12,
+      "verdict": "excluded",
+      "why": "runaway 12 of 30"
+     }
+    },
+    "featherless": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Featherless",
+     "quant": "fp8",
+     "text": {
+      "answered": 16,
+      "asked": 30,
+      "failed": 14,
+      "verdict": "excluded",
+      "why": "runaway 14 of 30"
+     }
+    },
+    "fireworks": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Fireworks",
+     "quant": "unknown",
+     "text": {
+      "answered": 19,
+      "asked": 30,
+      "failed": 11,
+      "verdict": "excluded",
+      "why": "runaway 11 of 30"
+     }
+    },
+    "google-vertex": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Google",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 30,
+      "failed": 10,
+      "verdict": "excluded",
+      "why": "runaway 10 of 30"
+     }
+    },
+    "inference-net": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "InferenceNet",
+     "quant": "fp8",
+     "text": {
+      "answered": 28,
+      "asked": 30,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 30"
+     }
+    },
+    "ionstream": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Ionstream",
+     "quant": "unknown",
+     "text": {
+      "answered": 15,
+      "asked": 30,
+      "failed": 15,
+      "verdict": "excluded",
+      "why": "runaway 15 of 30"
+     }
+    },
+    "makora": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Makora",
+     "quant": "fp8",
+     "text": {
+      "answered": 14,
+      "asked": 29,
+      "failed": 15,
+      "unreachable": 1,
+      "verdict": "excluded",
+      "why": "runaway 15 of 29"
+     }
+    },
+    "mancer": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Mancer 2",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 30,
+      "failed": 8,
+      "verdict": "excluded",
+      "why": "runaway 8 of 30"
+     }
+    },
+    "modal": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Modal",
+     "quant": "unknown",
+     "text": {
+      "answered": 21,
+      "asked": 30,
+      "failed": 9,
+      "verdict": "excluded",
+      "why": "runaway 9 of 30"
+     }
+    },
+    "nebius": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Nebius",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 30,
+      "failed": 6,
+      "verdict": "excluded",
+      "why": "runaway 6 of 30"
+     }
+    },
+    "novita": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Novita",
+     "quant": "fp8",
+     "text": {
+      "answered": 0,
+      "asked": 0,
+      "failed": 0,
+      "unreachable": 27,
+      "verdict": "unmeasured"
+     }
+    },
+    "open-inference": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "OpenInference",
+     "quant": "fp4",
+     "text": {
+      "answered": 28,
+      "asked": 30,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 30"
+     }
+    },
+    "parasail": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Parasail",
+     "quant": "fp8",
+     "text": {
+      "answered": 11,
+      "asked": 30,
+      "failed": 19,
+      "verdict": "excluded",
+      "why": "runaway 19 of 30"
+     }
+    },
+    "reka": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Reka",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 30,
+      "failed": 10,
+      "verdict": "excluded",
+      "why": "runaway 10 of 30"
+     }
+    },
+    "relace": {
+     "image": {
+      "answered": 0,
+      "asked": 0,
+      "failed": 0,
+      "unreachable": 3,
+      "verdict": "unmeasured"
+     },
+     "name": "Relace",
+     "quant": "fp4",
+     "text": {
+      "answered": 18,
+      "asked": 30,
+      "failed": 12,
+      "verdict": "excluded",
+      "why": "runaway 12 of 30"
+     }
+    },
+    "river": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "River",
+     "quant": "unknown",
+     "text": {
+      "answered": 17,
+      "asked": 30,
+      "failed": 13,
+      "verdict": "excluded",
+      "why": "runaway 13 of 30"
+     }
+    },
+    "siliconflow": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "SiliconFlow",
+     "quant": "fp8",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "streamlake": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "StreamLake",
+     "quant": "fp8",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "together": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Together",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 30,
+      "failed": 10,
+      "verdict": "excluded",
+      "why": "runaway 10 of 30"
+     }
+    },
+    "venice": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Venice",
+     "quant": "fp8",
+     "text": {
+      "answered": 18,
+      "asked": 30,
+      "failed": 12,
+      "verdict": "excluded",
+      "why": "runaway 11, cut 1 of 30"
+     }
+    },
+    "wafer": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Wafer",
+     "quant": "mxfp4",
+     "text": {
+      "answered": 16,
+      "asked": 30,
+      "failed": 14,
+      "verdict": "excluded",
+      "why": "runaway 14 of 30"
+     }
+    }
+   },
+   "scanned": "2026-11-26"
+  },
+  "deepseek/deepseek-v4.1-flash-1017": {
+   "probes": [
+    "H1",
+    "H2",
+    "I1",
+    "P2",
+    "P4",
+    "P7",
+    "P8",
+    "P9",
+    "T1"
+   ],
+   "providers": {
+    "alibaba": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Alibaba",
+     "quant": "unknown",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "ambient": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Ambient",
+     "quant": "fp4",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "baidu": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Baidu",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "baseten": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "BaseTen",
+     "quant": "unknown",
+     "text": {
+      "answered": 17,
+      "asked": 24,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "runaway 7 of 24"
+     }
+    },
+    "cloudflare": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cloudflare",
+     "quant": "unknown",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "cohere": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cohere",
+     "quant": "fp8",
+     "text": {
+      "answered": 23,
+      "asked": 24,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "runaway 1 of 24"
+     }
+    },
+    "coreweave": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "CoreWeave",
+     "quant": "fp8",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "crusoe": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Crusoe",
+     "quant": "fp8",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "deepinfra": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "DeepInfra",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "deepseek": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "maker": true,
+     "name": "DeepSeek",
+     "quant": "unknown",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "digitalocean": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "DigitalOcean",
+     "quant": "unknown",
+     "text": {
+      "answered": 23,
+      "asked": 24,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "runaway 1 of 24"
+     }
+    },
+    "doubleword": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Doubleword",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "featherless": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Featherless",
+     "quant": "fp8",
+     "text": {
+      "answered": 19,
+      "asked": 23,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 23"
+     }
+    },
+    "fireworks": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Fireworks",
+     "quant": "unknown",
+     "text": {
+      "answered": 23,
+      "asked": 24,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "runaway 1 of 24"
+     }
+    },
+    "google-vertex": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Google",
+     "quant": "unknown",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "inceptron": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Inceptron",
+     "quant": "fp4",
+     "text": {
+      "answered": 23,
+      "asked": 24,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "runaway 1 of 24"
+     }
+    },
+    "inference-net": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "InferenceNet",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "ionstream": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Ionstream",
+     "quant": "unknown",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "krea": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Krea",
+     "quant": "fp8",
+     "text": {
+      "answered": 23,
+      "asked": 24,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "cut 1 of 24"
+     }
+    },
+    "makora": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Makora",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "mistral": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Mistral",
+     "quant": "fp8",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "silent 1, runaway 2 of 24"
+     }
+    },
+    "modal": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Modal",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "modelrun": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "ModelRun",
+     "quant": "fp4",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "morph": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Morph",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "near-ai": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Near AI",
+     "quant": "unknown",
+     "text": {
+      "answered": 23,
+      "asked": 23,
+      "failed": 0,
+      "unreachable": 1,
+      "verdict": "passed"
+     }
+    },
+    "nebius": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Nebius",
+     "quant": "fp4",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "novita": {
+     "image": {
+      "answered": 0,
+      "asked": 0,
+      "failed": 0,
+      "unreachable": 3,
+      "verdict": "unmeasured"
+     },
+     "name": "Novita",
+     "quant": "fp8",
+     "text": {
+      "answered": 18,
+      "asked": 18,
+      "failed": 0,
+      "unreachable": 6,
+      "verdict": "passed"
+     }
+    },
+    "parasail": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Parasail",
+     "quant": "fp8",
+     "text": {
+      "answered": 17,
+      "asked": 24,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "runaway 7 of 24"
+     }
+    },
+    "pareto-inference": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Pareto Inference",
+     "quant": "fp8",
+     "text": {
+      "answered": 19,
+      "asked": 24,
+      "failed": 5,
+      "verdict": "excluded",
+      "why": "runaway 5 of 24"
+     }
+    },
+    "particle-ai": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Particle AI",
+     "quant": "unknown",
+     "text": {
+      "answered": 22,
+      "asked": 24,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 24"
+     }
+    },
+    "pearl-research": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Pearl Research",
+     "quant": "fp4",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "primalabs": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "PrimaLabs",
+     "quant": "unknown",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "primeintellect": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "PrimeIntellect",
+     "quant": "unknown",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "reka": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Reka",
+     "quant": "unknown",
+     "text": {
+      "answered": 18,
+      "asked": 24,
+      "failed": 6,
+      "verdict": "excluded",
+      "why": "runaway 6 of 24"
+     }
+    },
+    "relace": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Relace",
+     "quant": "fp4",
+     "text": {
+      "answered": 19,
+      "asked": 24,
+      "failed": 5,
+      "verdict": "excluded",
+      "why": "runaway 5 of 24"
+     }
+    },
+    "river": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "River",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "sail-research": {
+     "image": {
+      "answered": 0,
+      "asked": 0,
+      "failed": 0,
+      "unreachable": 3,
+      "verdict": "unmeasured"
+     },
+     "name": "Sail Research",
+     "quant": "fp4",
+     "text": {
+      "answered": 22,
+      "asked": 23,
+      "failed": 1,
+      "unreachable": 1,
+      "verdict": "passed",
+      "why": "runaway 1 of 23"
+     }
+    },
+    "siliconflow": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "SiliconFlow",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "streamlake": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "StreamLake",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 24,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "tenstorrent": {
+     "image": {
+      "answered": 2,
+      "asked": 2,
+      "failed": 0,
+      "unreachable": 1,
+      "verdict": "unmeasured"
+     },
+     "name": "Tenstorrent",
+     "quant": "fp8",
+     "text": {
+      "answered": 12,
+      "asked": 18,
+      "failed": 6,
+      "unreachable": 6,
+      "verdict": "excluded",
+      "why": "runaway 6 of 18"
+     }
+    },
+    "together": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Together",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 24,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "runaway 4 of 24"
+     }
+    },
+    "venice": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Venice",
+     "quant": "fp8",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    },
+    "wafer": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Wafer",
+     "quant": "mxfp4",
+     "text": {
+      "answered": 21,
+      "asked": 24,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "runaway 3 of 24"
+     }
+    }
+   },
+   "scanned": "2026-12-02"
+  },
+  "qwen/qwen3.8-27b": {
+   "probes": [
+    "H1",
+    "H2",
+    "I1",
+    "L1",
+    "L3",
+    "P2",
+    "P4",
+    "P7",
+    "P8",
+    "P9",
+    "T1"
+   ],
+   "providers": {
+    "akashml": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "AkashML",
+     "quant": "fp8",
+     "text": {
+      "answered": 12,
+      "asked": 18,
+      "failed": 6,
+      "unreachable": 9,
+      "verdict": "excluded",
+      "why": "cut 6 of 18"
+     }
+    },
+    "alibaba": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Alibaba",
+     "quant": "unknown",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "cerebras": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cerebras",
+     "quant": "fp16",
+     "text": {
+      "answered": 25,
+      "asked": 28,
+      "failed": 3,
+      "unreachable": 2,
+      "verdict": "excluded",
+      "why": "runaway 3 of 28"
+     }
+    },
+    "chutes": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Chutes",
+     "quant": "fp8",
+     "text": {
+      "answered": 26,
+      "asked": 30,
+      "failed": 4,
+      "verdict": "excluded",
+      "why": "cut 4 of 30"
+     }
+    },
+    "cloudflare": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Cloudflare",
+     "quant": "unknown",
+     "text": {
+      "answered": 19,
+      "asked": 30,
+      "failed": 11,
+      "verdict": "excluded",
+      "why": "cut 11 of 30"
+     }
+    },
+    "coreweave": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "CoreWeave",
+     "quant": "fp8",
+     "text": {
+      "answered": 29,
+      "asked": 30,
+      "failed": 1,
+      "verdict": "passed",
+      "why": "cut 1 of 30"
+     }
+    },
+    "darkbloom": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Darkbloom",
+     "quant": "fp4",
+     "text": {
+      "answered": 24,
+      "asked": 30,
+      "failed": 6,
+      "verdict": "excluded",
+      "why": "runaway 1, cut 5 of 30"
+     }
+    },
+    "deepinfra": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "DeepInfra",
+     "quant": "fp8",
+     "text": {
+      "answered": 23,
+      "asked": 30,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "silent 1, cut 6 of 30"
+     }
+    },
+    "ionstream": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Ionstream",
+     "quant": "fp8",
+     "text": {
+      "answered": 19,
+      "asked": 21,
+      "failed": 2,
+      "unreachable": 9,
+      "verdict": "excluded",
+      "why": "cut 2 of 21"
+     }
+    },
+    "mancer": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Mancer 2",
+     "quant": "fp8",
+     "text": {
+      "answered": 24,
+      "asked": 30,
+      "failed": 6,
+      "verdict": "excluded",
+      "why": "cut 6 of 30"
+     }
+    },
+    "modal": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Modal",
+     "quant": "unknown",
+     "text": {
+      "answered": 20,
+      "asked": 29,
+      "failed": 9,
+      "unreachable": 1,
+      "verdict": "excluded",
+      "why": "runaway 2, cut 7 of 29"
+     }
+    },
+    "modelrun": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "ModelRun",
+     "quant": "fp4",
+     "text": {
+      "answered": 28,
+      "asked": 30,
+      "failed": 2,
+      "verdict": "passed",
+      "why": "runaway 2 of 30"
+     }
+    },
+    "near-ai": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Near AI",
+     "quant": "fp8",
+     "text": {
+      "answered": 23,
+      "asked": 30,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "cut 7 of 30"
+     }
+    },
+    "nebius": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Nebius",
+     "quant": "fp4",
+     "text": {
+      "answered": 23,
+      "asked": 30,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "cut 7 of 30"
+     }
+    },
+    "parasail": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Parasail",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 30,
+      "failed": 8,
+      "verdict": "excluded",
+      "why": "cut 8 of 30"
+     }
+    },
+    "pearl-research": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Pearl Research",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 30,
+      "failed": 8,
+      "verdict": "excluded",
+      "why": "cut 8 of 30"
+     }
+    },
+    "primeintellect": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "PrimeIntellect",
+     "quant": "fp8",
+     "text": {
+      "answered": 22,
+      "asked": 30,
+      "failed": 8,
+      "verdict": "excluded",
+      "why": "runaway 8 of 30"
+     }
+    },
+    "reka": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Reka",
+     "quant": "fp8",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "siliconflow": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "SiliconFlow",
+     "quant": "fp8",
+     "text": {
+      "answered": 30,
+      "asked": 30,
+      "failed": 0,
+      "verdict": "passed"
+     }
+    },
+    "streamlake": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "StreamLake",
+     "quant": "unknown",
+     "text": {
+      "answered": 23,
+      "asked": 30,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "cut 7 of 30"
+     }
+    },
+    "tenstorrent": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Tenstorrent",
+     "quant": "fp8",
+     "text": {
+      "answered": 23,
+      "asked": 30,
+      "failed": 7,
+      "verdict": "excluded",
+      "why": "cut 7 of 30"
+     }
+    },
+    "wafer": {
+     "image": {
+      "answered": 3,
+      "asked": 3,
+      "failed": 0,
+      "verdict": "passed"
+     },
+     "name": "Wafer",
+     "quant": "fp8",
+     "text": {
+      "answered": 27,
+      "asked": 30,
+      "failed": 3,
+      "verdict": "excluded",
+      "why": "cut 3 of 30"
+     }
+    }
+   },
+   "scanned": "2026-11-26"
+  }
+ }
+}

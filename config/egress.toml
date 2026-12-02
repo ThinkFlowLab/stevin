@@ -1,0 +1,166 @@
+# What the Librarian may ask of the outside world, and nothing else may (R-18).
+# proxy/egress.py builds every upstream URL itself from these templates: a caller supplies a service name and a short
+# query or an identifier, never a URL. GET only, no request bodies, no cookies; every request is logged.
+
+[gateway]
+host = "127.0.0.1"
+port = 8404
+token_file = "proxy/.egress-token"
+# The workspace server's own token: only it may ask /fetch, a paper by its URL from a domain the author
+# allowed. The drivers hold token_file and never this one, so no agent can send anything to a URL of its choosing.
+server_token_file = "proxy/.egress-server-token"
+log = "logs/egress.jsonl"
+# Says what asks and where to read about it. A service that wants a contact (Crossref's and OpenAlex's polite pools)
+# gets the installation's: `[egress] user_agent` in config/endpoints.local.toml, which hosted/instance.py writes from
+# the worker's `librarian_contact`, so that no person's address is in the code.
+user_agent = "stevin librarian (+https://github.com/ThinkFlowLab/stevin)"
+max_query_chars = 160
+timeout_s = 60
+# Traffic control, for every service (zbMATH's API terms ask for it, and good manners do): `Retry-After` is obeyed up
+# to max_retry_after_s and a longer one pauses the service; breaker_failures refusals in a row (406, 429, 5xx, timeouts) pause
+# it for breaker_pause_s, doubling up to a day while they go on, and nothing is sent meanwhile; answers are cached on disk
+# (searches cache_days, a record by its identifier for good); max_per_day requests per service. A service may set its own.
+max_retry_after_s = 30
+breaker_failures = 3
+cache = "proxy/cache"
+cache_days = 30
+max_per_day = 300
+
+[services.arxiv]
+controlled = false
+machine = "arXiv"
+component = "literature"     # invariant 6: only with consent to literature search
+hosts = ["export.arxiv.org", "arxiv.org"]
+search = "https://export.arxiv.org/api/query?search_query=all:{q}&max_results={max}&sortBy=relevance"
+abstract = "https://export.arxiv.org/api/query?id_list={id}"
+pdf = "https://arxiv.org/pdf/{id}"
+source = "https://arxiv.org/e-print/{id}"   # the LaTeX source, the best form a paper comes in (a page's papers)
+id_regex = '^(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$'
+min_interval_s = 3.0            # arXiv asks for one request every three seconds
+retries = 1                     # only 429 and 503 are asked again. Its 406 is not: retrying one for 43 s does not help;
+                                # three in a row pause the service instead
+breaker_pause_s = 300
+max_per_day = 2000              # every remembered reference is checked: about 1 to 3 requests each, at its pace
+max_bytes = 60_000_000          # a PDF
+content_types = ["application/atom+xml", "application/xml", "text/xml", "application/pdf", "application/gzip", "application/x-gzip",
+                 "application/x-eprint-tar", "application/x-eprint", "application/x-tar", "text/x-tex", "application/x-tex"]
+
+[services.zbmath]
+controlled = false
+machine = "zbMATH Open"
+component = "literature"     # invariant 6: only with consent to literature search
+hosts = ["api.zbmath.org"]
+search = "https://api.zbmath.org/v1/document/_search?search_string={q}&results_per_page={max}"
+min_interval_s = 2.0            # their terms: "a reasonable rate"; one request in flight, two seconds apart, 300 a day
+max_per_day = 300               # the mirror carries the reference checks, the live API only what it lacks
+breaker_pause_s = 120
+max_bytes = 4_000_000
+content_types = ["application/json"]
+
+[services.s2]
+controlled = false
+machine = "Semantic Scholar"
+component = "literature"     # invariant 6: only with consent to literature search
+hosts = ["api.semanticscholar.org"]
+search = "https://api.semanticscholar.org/graph/v1/paper/search?query={q}&limit={max}&fields=title,authors,year,externalIds,venue"
+min_interval_s = 3.0            # without a key it answers 429 often; a miss is not an error for the Librarian
+max_bytes = 2_000_000
+content_types = ["application/json"]
+
+[services.crossref]
+controlled = false
+machine = "Crossref"
+component = "literature"     # invariant 6: only with consent to literature search
+hosts = ["api.crossref.org"]
+search = "https://api.crossref.org/works?query.bibliographic={q}&rows={max}&select=DOI,title,author,issued,container-title,short-container-title,volume,page,type"
+work = "https://api.crossref.org/works/{id}"     # one record by its DOI: a page's paper identified
+id_regex = '^10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,200}$'
+min_interval_s = 1.0
+max_per_day = 2000              # a remembered reference's volume and pages come from here
+max_bytes = 2_000_000
+content_types = ["application/json"]
+
+# LeanSearch on the internet: where no GPU serves our own. Mathlib's own `#leansearch` asks the same
+# endpoint, by POST of {"query": [...], "num_results": n}; it publishes no terms and no rate, says it keeps the search terms to
+# improve itself, and a wrapper of it keeps to 3 requests in 30 s (unconfirmed, 2026-10-09), so one every ten seconds here.
+# Keywords only, as for the literature (corpus/sources.keywords): the claim's formulas stay. It indexes its own Mathlib, so a hit
+# counts only if the pinned index here has the name (agents/retriever.py, agents/lean_tools.py).
+[services.leansearch]
+controlled = false
+machine = "LeanSearch (leansearch.net)"
+component = "mathlib_search"   # invariant 6: only with consent to Mathlib search
+hosts = ["leansearch.net"]
+search = "https://leansearch.net/search"
+search_json = '{"query": [{q}], "num_results": {max}}'
+min_interval_s = 10.0
+max_per_day = 300
+breaker_pause_s = 300
+max_bytes = 2_000_000
+content_types = ["application/json"]
+
+# The named-theorem index's source (corpus/names.py, `./stevinctl corpus names build`): ProofWiki as packaged by NaturalProofs, one
+# file of a fixed Zenodo record, fetched by hand when the index is built (a manual index refresh, invariant 6). CC BY-SA.
+[services.zenodo]
+controlled = false
+machine = "Zenodo"
+component = "setup"          # a manual index refresh, run by hand: not a consent (invariant 6)
+hosts = ["zenodo.org"]
+file = "https://zenodo.org/records/4902044/files/{id}?download=1"
+id_regex = '^naturalproofs_proofwiki\.json$'
+min_interval_s = 5.0
+max_bytes = 200_000_000
+content_types = ["text/plain", "application/json", "application/octet-stream"]
+
+# Works out of copyright: the Internet Archive's scans, with their OCR text, searched by the creator,
+# the year and the title's words, and downloaded whole; asked by the Librarian in a tapped job, under the consent to web
+# search and downloads, and only for a work code finds out of copyright (corpus/public_domain.py). Their terms
+# (archive.org/about/terms) allow it; the API asks for a reasonable rate.
+[services.archive]
+controlled = false
+machine = "the Internet Archive"
+component = "web"            # invariant 6: web search and downloads, on unless the author turns it off
+hosts = ["archive.org", ".archive.org"]      # a download is served from a host under archive.org (dn710907.ca.archive.org)
+search = "https://archive.org/advancedsearch.php?q={q}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=language&rows={max}&output=json"
+abstract = "https://archive.org/metadata/{id}"
+pdf = "https://archive.org/download/{id}/{id}.pdf"
+source = "https://archive.org/download/{id}/{id}_text.pdf"     # the Archive's own PDF with the OCR text layer; a scan's own often has none
+file = "https://archive.org/download/{id}/{id}_page_numbers.json"
+text = "https://archive.org/download/{id}/{id}_djvu.xml"      # the OCR leaf by leaf, which every item has (parsed by corpus/parsers/djvu.py)
+id_regex = '^[A-Za-z0-9][A-Za-z0-9._-]{2,99}$'
+min_interval_s = 1.0
+max_per_day = 300
+breaker_pause_s = 120
+cache_days_by_id = 30
+max_bytes = 83_886_080       # 80 MB: a scanned book of a few hundred pages
+content_types = ["application/json", "application/pdf", "text/plain", "text/xml", "application/xml", "application/octet-stream"]
+
+# A work out of copyright at a page that OpenRouter's web search found: any https host, the URL checked by
+# url_problem, redirects over https only; the Librarian asks it with the agents' token, under the same consent.
+[services.web]
+controlled = false
+machine = "the sites a web search finds"
+component = "web"
+hosts_from = "any"
+min_interval_s = 2.0
+max_per_day = 100
+breaker_pause_s = 120
+cache_days_by_id = 30
+max_bytes = 83_886_080
+content_types = ["application/pdf", "text/plain", "text/html", "application/xhtml+xml", "application/octet-stream"]
+
+# A page's paper fetched by its URL (doc/spec/5-agents/papers.md): the hosts are the ones the author
+# allowed one by one ([papers] domains in config/consent.toml, the gear's list under Literature search), on top of the
+# literature consent; asked only by the workspace server with its own token (gateway server_token_file), never by an agent.
+[services.papers]
+controlled = false
+machine = "the paper's own site"
+component = "literature"     # invariant 6: only with consent to literature search, and the host allowed
+hosts_from = "consent"
+min_interval_s = 2.0
+max_per_day = 200
+breaker_pause_s = 120
+cache_days_by_id = 1
+max_bytes = 52_428_800       # 50 MB, as an upload
+content_types = ["application/pdf", "application/postscript", "text/html", "application/xhtml+xml", "image/jpeg", "image/png",
+                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/gzip", "application/x-gzip",
+                 "application/x-tar", "application/x-tex", "text/x-tex", "application/octet-stream"]

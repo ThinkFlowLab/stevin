@@ -1,0 +1,83 @@
+# secrets: keys live outside the repo (see config/endpoints.toml)
+*.key
+*.secret
+.env
+config/*.local.toml
+config/*.local.json
+config/providers.lock
+config/consent.toml
+config/consent.lock
+config/spending.toml
+config/formaliser.toml
+config/storage.toml
+
+# corpus: papers are fetched by script, not committed
+corpus/papers/
+corpus/index/
+
+# Lean build products
+kernel/**/.lake/
+kernel/**/build/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# runtime state
+server/pages/
+*.log
+
+# kernel: tool checkouts and Lean build products; prover output
+kernel/tools/comparator/
+kernel/tools/nanoda_lib/
+kernel/tools/*.log
+kernel/lean/.lake/
+kernel/lean/mathlib-project
+kernel/lean/Solutions/*.lean
+kernel/lean/Scratch/*.lean
+kernel/lean/.certify/
+kernel/lean/.runs/
+
+# stevinctl runtime
+logs/
+.run/
+
+# proxy tokens and state, corpus papers and index
+proxy/.app-token
+proxy/.admin-token
+proxy/.egress-token
+proxy/.egress-server-token
+proxy/.bench-token
+.run/broker-state.json
+corpus/papers/
+corpus/index/
+
+# Runtime output swept in by earlier commits: statements the kernel froze during runs, and the drivers' per-run reports.
+kernel/lean/Challenges/C*.lean
+doc/measurements/driver-*.json
+corpus/names/
+proxy/cache/
+kernel/mathlib.sqlite
+kernel/mathlib.building
+search/data/
+
+# the tablet route's local certificate authority and server certificate (scripts/tablet/certs.py)
+config/tls/
+kernel/lean-v4.34.1/mathlib-project
+kernel/lean-v4.34.1/.lake/
+kernel/lean-v4.34.1/Challenges/
+kernel/lean-v4.34.1/Solutions/
+kernel/lean-v4.34.1/Scratch/
+kernel/lean-v4.34.1/.runs/
+.glue-lean/
+!tests/fixtures/**/*.log
+build/
+# the door of a basic install (server/door.py): on or off, its names, the paired devices by hash, the CSRF key
+config/door.toml
+config/door-devices.json
+config/door-csrf.key
+tests/fixtures/outlines/missing.jsonl
+
+# the recognition library's wheel and sdist (uv build in ink/)
+ink/dist/

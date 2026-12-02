@@ -1,0 +1,4 @@
+{
+ "what": "formula.png: the sum of the first n squares, typeset; a transcription holds each of these pieces",
+ "expect": ["\\sum", "k^2", "n(n+1)(2n+1)", "6"]
+}

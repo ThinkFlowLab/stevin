@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stevin · boards</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --paper: #fbfaf6; --rule: #d9d6cc; --text: #2b2e33; --muted: #6b6f76; --accent: #1b5e9c; --hover: #f3f1ea;
+    --notice-bg: #fff4d6; --notice-rule: #b07d14; --bad: #a0321a;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  /* One screen: the notice and the new board above, the About link below, always in view; only the list scrolls. */
+  body { font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--paper);
+         display: grid; grid-template-rows: auto 1fr auto; height: 100dvh; }
+  .col { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 20px; }
+  h1 { font-size: 26px; margin: 0 0 2px; letter-spacing: .01em; }
+  .sub { color: var(--muted); margin: 0 0 14px; }
+  #notice { border: 3px solid var(--notice-rule); background: var(--notice-bg); border-radius: 10px;
+            padding: 12px 16px; margin: 0 0 16px; font-size: 16px; line-height: 1.45; }
+  #notice strong { text-transform: uppercase; letter-spacing: .02em; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin: 0; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--text); flex: 1; min-width: 12em; }
+  button { font: inherit; cursor: pointer; border-radius: 8px; }
+  form button { padding: 8px 16px; border: 1px solid var(--accent); background: var(--accent); color: #fff; }
+  #form-error { color: var(--bad); font-size: 13px; min-height: 1.4em; margin: 4px 0 6px; }
+  main { overflow-y: auto; min-height: 140px; }
+  #boards { border-top: 1px solid var(--rule); }
+  #boards { list-style: none; margin: 0; padding: 0; }
+  #boards li, #archived-list li { display: flex; align-items: center; border-bottom: 1px solid var(--rule); }
+  #boards a { display: flex; gap: 12px; align-items: baseline; padding: 11px 6px; color: var(--text); text-decoration: none; flex: 1; min-width: 0; }
+  #boards a:hover, #boards a:focus-visible { background: var(--hover); }
+  .name { font-weight: 600; flex: 1; overflow-wrap: anywhere; }
+  .meta { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  .row-act { margin: 0 4px 0 8px; padding: 4px 10px; border: 1px solid var(--rule); background: #fff; color: var(--muted); font-size: 13px; }
+  .row-act:hover { color: var(--text); border-color: var(--muted); }
+  #empty { color: var(--muted); margin: 14px 6px; }
+  details { margin: 10px 0 14px; color: var(--muted); }
+  summary { cursor: pointer; font-size: 14px; padding: 4px 6px; }
+  #archived-list { list-style: none; margin: 4px 0 0; padding: 0; }
+  #archived-list .name { font-weight: 500; color: var(--muted); padding: 9px 6px; }
+  footer { padding-bottom: 14px; color: var(--muted); font-size: 13px; }
+  footer .rule { border-top: 1px solid var(--rule); padding-top: 10px; }
+  footer a { color: var(--accent); }
+  footer p { margin: 0; }
+  /* A screen too short for all of it (a phone held sideways): the page scrolls as a whole instead. */
+  @media (max-height: 560px) { body { display: block; height: auto; } main { overflow: visible; } }
+</style>
+</head>
+<body>
+<header class="col">
+  <h1>Stevin</h1>
+  <p class="sub" id="who">Your boards</p>
+  <div id="notice" role="note">
+    <strong>All data</strong> you put into Stevin (ink, typed text, speech, the agents' work and your settings) is
+    visible to <span id="operator">the operator of this installation</span> and copied nightly to their account, and they
+    <strong>will</strong> use it to improve Stevin.
+  </div>
+  <form id="new-board">
+    <input id="board-name" name="board" required maxlength="64" pattern="[A-Za-z0-9._\-]+" autocomplete="off"
+           placeholder="a new board's name: letters, digits, . _ -" aria-label="new board name">
+    <button type="submit">New board</button>
+  </form>
+  <p id="form-error" role="alert"></p>
+</header>
+
+<main class="col" aria-label="boards">
+  <ul id="boards"></ul>
+  <p id="empty" hidden>No boards yet. Name one above to start.</p>
+  <details id="archived" hidden>
+    <summary>Archived boards (<span id="archived-count">0</span>): out of this list, kept</summary>
+    <ul id="archived-list"></ul>
+  </details>
+</main>
+
+<footer class="col"><div class="rule">
+  <p><a id="about" href="about">About Stevin</a></p>
+</div></footer>
+<script type="module" src="welcome.js"></script>
+</body>
+</html>

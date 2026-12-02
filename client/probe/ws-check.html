@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the link's suspend and wake (client/ws.js: hidden tabs let go of their socket), with a stand-in
+     WebSocket, run in headless Chrome by tests/test_ws_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+const sockets = [];
+class FakeWS {
+  constructor(url) { this.url = url; this.readyState = 0; sockets.push(this); setTimeout(() => { this.readyState = 1; this.onopen && this.onopen(); }, 0); }
+  send() {}
+  close() { this.readyState = 3; setTimeout(() => this.onclose && this.onclose(), 0); }
+}
+FakeWS.CLOSED = 3; FakeWS.CLOSING = 2; FakeWS.OPEN = 1;
+window.WebSocket = FakeWS;
+const { Link } = await import('../ws.js');
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const tick = () => new Promise(r => setTimeout(r, 20));
+
+await check('a_suspended_link_closes_and_does_not_reconnect_until_woken', async () => {
+  const states = [];
+  const link = new Link('ws://x/ws', { onState: (s) => states.push(s) });
+  link.connect(); await tick();
+  ok(link.state === 'open', link.state);
+  link.suspend(); await tick(); await new Promise(r => setTimeout(r, 700));
+  ok(link.state === 'suspended' && sockets.length === 1, `${link.state} ${sockets.length}`);
+  link.wake(); await tick();
+  ok(link.state === 'open' && sockets.length === 2, `${link.state} ${sockets.length}`);
+});
+await check('a_closed_socket_still_reconnects_when_not_suspended', async () => {
+  const link = new Link('ws://x/ws', {});
+  link.connect(); await tick();
+  const n = sockets.length;
+  link.ws.close(); await new Promise(r => setTimeout(r, 700));
+  ok(sockets.length === n + 1, `${sockets.length} vs ${n + 1}`);
+  link.close();
+});
+document.title = JSON.stringify(out);
+</script>

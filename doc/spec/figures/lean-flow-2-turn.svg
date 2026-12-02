@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1870 1067" width="1870" height="1067" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">A prover&#x27;s turn: its file, its stubs as modules, and what Lean says</title>
+<desc id="d">A turn&#x27;s file imports the other steps&#x27; statements as modules; the kernel builds them in a Lean project of their own, reads the file with a few commands appended that ask Lean what it declares, uses and rests on, and the answers go to the gates and back to the prover. The running example: step c1_s2&#x27;s turn.</desc>
+<defs>
+<marker id="m-text" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#1f5fbf"/></marker>
+<marker id="m-struct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#2e7d32"/></marker>
+<marker id="m-module" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#b35300"/></marker>
+<marker id="m-lean" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#6a3fb5"/></marker>
+<marker id="m-record" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#455a64"/></marker>
+<marker id="m-code" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#a0321a"/></marker>
+</defs>
+<rect width="1870" height="1067" fill="#ffffff"/>
+<text x="40" y="34" font-size="18" font-weight="bold" fill="#1d1d1f">A prover&#x27;s turn: its file, its stubs as modules, and what Lean says</text>
+<rect x="40" y="48" width="14" height="14" rx="3" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="60" y="60" font-size="11.5" fill="#5f6368">Lean text</text>
+<rect x="125.80000000000001" y="48" width="14" height="14" rx="3" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="145.8" y="60" font-size="11.5" fill="#5f6368">what Lean read, held as data</text>
+<rect x="329.4" y="48" width="14" height="14" rx="3" fill="#fdf0e3" stroke="#b35300" stroke-width="1.5"/>
+<text x="349.4" y="60" font-size="11.5" fill="#5f6368">a Lean module</text>
+<rect x="440.0" y="48" width="14" height="14" rx="3" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="460.0" y="60" font-size="11.5" fill="#5f6368">the kernel, and what Lean answers</text>
+<rect x="674.6" y="48" width="14" height="14" rx="3" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="694.6" y="60" font-size="11.5" fill="#5f6368">code that decides</text>
+<text x="810.0" y="60" font-size="11.5" fill="#5f6368" font-style="italic">an arrow has the colour of what flows along it; a dashed panel is the running example</text>
+<rect x="40" y="90" width="320" height="88" rx="8" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="52" y="112" font-size="13.5" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">The prover&#x27;s declarations</text>
+<text x="52" y="132" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the file for this step as the previous figure read</text>
+<text x="52" y="148" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">it: its Part&#x27;s declarations, what code drops left</text>
+<text x="52" y="163" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">out</text>
+<rect x="40" y="210" width="320" height="88" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="52" y="232" font-size="13.5" font-weight="bold" fill="#2e7d32" text-anchor="start" xml:space="preserve">Its stubs</text>
+<text x="52" y="252" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the other steps&#x27; statements with sorry for a proof,</text>
+<text x="52" y="268" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the proved rows and closed facts it names, the</text>
+<text x="52" y="283" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">plan&#x27;s toolkit, the page&#x27;s signed definitions</text>
+<rect x="530" y="140" width="320" height="118" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="542" y="162" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">Build the turn</text>
+<text x="542" y="178" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">assemble.compose_modules</text>
+<text x="542" y="196" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">splits what the turn needs into two modules and the</text>
+<text x="542" y="212" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">turn&#x27;s file, each text taken command by command as</text>
+<text x="542" y="227" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Lean&#x27;s outline lists them; &lt;X&gt; is a name code gives</text>
+<text x="542" y="242" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the row&#x27;s turns</text>
+<rect x="1020" y="90" width="320" height="73" rx="8" fill="#fdf0e3" stroke="#b35300" stroke-width="1.5"/>
+<text x="1032" y="112" font-size="13.5" font-weight="bold" fill="#b35300" text-anchor="start" xml:space="preserve">Parts.&lt;X&gt;.Defs</text>
+<text x="1032" y="132" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the page&#x27;s signed definitions and the statement&#x27;s</text>
+<text x="1032" y="148" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">own notions</text>
+<rect x="1020" y="190" width="320" height="58" rx="8" fill="#fdf0e3" stroke="#b35300" stroke-width="1.5"/>
+<text x="1032" y="212" font-size="13.5" font-weight="bold" fill="#b35300" text-anchor="start" xml:space="preserve">Parts.&lt;X&gt;.Stubs</text>
+<text x="1032" y="232" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the stubs&#x27; statements; imports Defs</text>
+<rect x="1020" y="290" width="320" height="73" rx="8" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="1032" y="312" font-size="13.5" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">The turn&#x27;s file</text>
+<text x="1032" y="332" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">imports Defs and Stubs; then the prover&#x27;s</text>
+<text x="1032" y="348" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">declarations</text>
+<rect x="1510" y="90" width="320" height="180" rx="8" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="1522" y="112" font-size="13.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">The kernel compiles</text>
+<text x="1522" y="128" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">/compile; kernel/decls.py</text>
+<text x="1522" y="146" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">builds the two modules in a Lean project of their</text>
+<text x="1522" y="162" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">own (named by a hash of their texts, so a turn with</text>
+<text x="1522" y="177" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the same stubs reuses it), then reads the turn&#x27;s</text>
+<text x="1522" y="192" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">file with commands appended that report what it</text>
+<text x="1522" y="208" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">declares (each declaration&#x27;s kind, the hash of its</text>
+<text x="1522" y="224" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">type, the constants it uses), the axioms each rests</text>
+<text x="1522" y="239" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">on, the constants it refers to and the declarations</text>
+<text x="1522" y="254" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">it imports: the report&#x27;s commands</text>
+<rect x="1510" y="430" width="320" height="104" rx="8" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="1522" y="452" font-size="13.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">What Lean answers</text>
+<text x="1522" y="472" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">errors and goal states; each declaration&#x27;s axioms,</text>
+<text x="1522" y="488" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">type hash and uses; or that the run itself failed</text>
+<text x="1522" y="503" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">(a build, a timeout), which is no verdict on the</text>
+<text x="1522" y="518" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">file</text>
+<rect x="1020" y="470" width="320" height="134" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="1032" y="492" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">The gates</text>
+<text x="1032" y="508" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">assemble.map_errors, name_problems</text>
+<text x="1032" y="526" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Lean&#x27;s errors moved to the prover&#x27;s own line</text>
+<text x="1032" y="542" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">numbers; refused: a stub restated, another step&#x27;s</text>
+<text x="1032" y="557" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">name, a Mathlib name declared again, sorry beside</text>
+<text x="1032" y="572" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the theorem, an axiom other than Lean&#x27;s standard</text>
+<text x="1032" y="588" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">three</text>
+<rect x="530" y="420" width="320" height="73" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="542" y="442" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">Back to the prover</text>
+<text x="542" y="462" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Lean&#x27;s errors and the gates&#x27; reasons, on its next</text>
+<text x="542" y="478" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">turn</text>
+<rect x="530" y="560" width="320" height="134" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="542" y="582" font-size="13.5" font-weight="bold" fill="#2e7d32" text-anchor="start" xml:space="preserve">The step closes</text>
+<text x="542" y="598" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">well_formed.accept</text>
+<text x="542" y="616" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the file compiles without sorry and passes the</text>
+<text x="542" y="632" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">gates: its Part is compiled once more on its own</text>
+<text x="542" y="647" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">with the stubs as modules, and recorded. No mark: a</text>
+<text x="542" y="662" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">row is proved only by the certificate check (next</text>
+<text x="542" y="678" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">figure)</text>
+<path d="M360,134 L445,134 L445,185 L530,185" fill="none" stroke="#1f5fbf" stroke-width="1.7" marker-end="url(#m-text)"/>
+<path d="M360,254 L445,254 L445,213 L530,213" fill="none" stroke="#2e7d32" stroke-width="1.7" marker-end="url(#m-struct)"/>
+<path d="M850,199 L935,199 L935,126 L1020,126" fill="none" stroke="#b35300" stroke-width="1.7" marker-end="url(#m-module)"/>
+<path d="M850,199 L935,199 L935,219 L1020,219" fill="none" stroke="#b35300" stroke-width="1.7" marker-end="url(#m-module)"/>
+<path d="M850,199 L935,199 L935,326 L1020,326" fill="none" stroke="#1f5fbf" stroke-width="1.7" marker-end="url(#m-text)"/>
+<path d="M1340,126 L1450,126 L1450,140 L1510,140" fill="none" stroke="#b35300" stroke-width="1.7" marker-end="url(#m-module)"/>
+<rect x="1352" y="111" width="79" height="19" rx="3" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1392" y="124" font-size="11" font-weight="bold" fill="#b35300" text-anchor="middle" xml:space="preserve">built first</text>
+<path d="M1340,219 L1420,219 L1420,166 L1510,166" fill="none" stroke="#b35300" stroke-width="1.7" marker-end="url(#m-module)"/>
+<path d="M1340,326 L1390,326 L1390,210 L1510,210" fill="none" stroke="#1f5fbf" stroke-width="1.7" marker-end="url(#m-text)"/>
+<text x="1396" y="257" font-size="11" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">read with</text>
+<text x="1396" y="272" font-size="11" font-weight="normal" fill="#1f5fbf" text-anchor="start" xml:space="preserve">the report&#x27;s</text>
+<text x="1396" y="287" font-size="11" font-weight="normal" fill="#1f5fbf" text-anchor="start" xml:space="preserve">commands</text>
+<path d="M1670,270 L1670,430" fill="none" stroke="#6a3fb5" stroke-width="1.7" marker-end="url(#m-lean)"/>
+<path d="M1510,482 L1425,482 L1425,537 L1340,537" fill="none" stroke="#6a3fb5" stroke-width="1.7" marker-end="url(#m-lean)"/>
+<path d="M1020,523 L935,523 L935,456 L850,456" fill="none" stroke="#a0321a" stroke-width="1.7" marker-end="url(#m-code)"/>
+<text x="941" y="494" font-size="11" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">refused</text>
+<path d="M1020,551 L935,551 L935,627 L850,627" fill="none" stroke="#a0321a" stroke-width="1.7" marker-end="url(#m-code)"/>
+<text x="941" y="593" font-size="11" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">passes</text>
+<line x1="40" y1="734" x2="1830" y2="734" stroke="#5f6368" stroke-width="1" stroke-dasharray="2 3"/>
+<text x="40" y="758" font-size="12.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Running example. The claim c1, “n² + n is even for every natural number n”, is planned as two steps, c1_s1: n² + n = n(n + 1), and c1_s2: n(n + 1) is even; each step&#x27;s prover names a helper aux. Here: the turn of c1_s2 (its declarations from the previous figure),</text>
+<text x="40" y="774" font-size="12.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">with c1_s1 its one stub; &lt;X&gt; stands for the name code gives the turn.</text>
+<rect x="40" y="793.5" width="320" height="123" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="41" y="794.5" width="318" height="23" rx="5" fill="#e8f5e9"/>
+<text x="50" y="810" font-size="11.5" font-weight="bold" fill="#2e7d32" text-anchor="start" xml:space="preserve">Its stubs</text>
+<text x="50" y="834" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">the other step, as a stub:</text>
+<text x="50" y="848" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem c1_s1 (n : ℕ) :</text>
+<text x="50" y="862" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">    n ^ 2 + n = n * (n + 1) := by</text>
+<text x="50" y="876" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  sorry</text>
+<text x="50" y="890" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· no signed definitions on this page,</text>
+<text x="50" y="905" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· so Parts.&lt;X&gt;.Defs declares nothing</text>
+<rect x="530" y="793.5" width="320" height="166" rx="6" fill="#ffffff" stroke="#b35300" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="531" y="794.5" width="318" height="23" rx="5" fill="#fdf0e3"/>
+<text x="540" y="810" font-size="11.5" font-weight="bold" fill="#b35300" text-anchor="start" xml:space="preserve">Parts.&lt;X&gt;.Stubs</text>
+<text x="540" y="834" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Mathlib</text>
+<text x="540" y="848" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Parts.&lt;X&gt;.Defs</text>
+<text x="540" y="862" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace Page</text>
+<text x="540" y="876" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">noncomputable section</text>
+<text x="540" y="890" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem c1_s1 (n : ℕ) :</text>
+<text x="540" y="905" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">    n ^ 2 + n = n * (n + 1) := by</text>
+<text x="540" y="919" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  sorry</text>
+<text x="540" y="933" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end</text>
+<text x="540" y="947" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end Page</text>
+<rect x="1020" y="793.5" width="320" height="194" rx="6" fill="#ffffff" stroke="#1f5fbf" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="1021" y="794.5" width="318" height="23" rx="5" fill="#e7effb"/>
+<text x="1030" y="810" font-size="11.5" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">The turn&#x27;s file</text>
+<text x="1030" y="834" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Mathlib</text>
+<text x="1030" y="848" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Parts.&lt;X&gt;.Defs</text>
+<text x="1030" y="862" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Parts.&lt;X&gt;.Stubs</text>
+<text x="1030" y="876" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace Page</text>
+<text x="1030" y="890" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">noncomputable section</text>
+<text x="1030" y="905" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem aux (n : ℕ) : Even (n * (n + 1)) :=</text>
+<text x="1030" y="919" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  Nat.even_mul_succ_self n</text>
+<text x="1030" y="933" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem c1_s2 (n : ℕ) : Even (n * (n + 1)) :=</text>
+<text x="1030" y="947" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  aux n</text>
+<text x="1030" y="961" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end</text>
+<text x="1030" y="976" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end Page</text>
+<rect x="1510" y="793.5" width="320" height="166" rx="6" fill="#ffffff" stroke="#6a3fb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="1511" y="794.5" width="318" height="23" rx="5" fill="#f1eafa"/>
+<text x="1520" y="810" font-size="11.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">What Lean answers</text>
+<text x="1520" y="834" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">errors  none</text>
+<text x="1520" y="848" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">c1_s2   theorem, no sorry</text>
+<text x="1520" y="862" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">        type hash  v4.35.0:3408337297</text>
+<text x="1520" y="876" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">        uses       aux</text>
+<text x="1520" y="890" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">aux     theorem</text>
+<text x="1520" y="905" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">axioms  propext, Classical.choice,</text>
+<text x="1520" y="919" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">        Quot.sound</text>
+<text x="1520" y="933" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· the gates pass: c1_s2 closes, and</text>
+<text x="1520" y="947" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· its Part is recorded (previous figure)</text>
+<text x="40" y="1022" font-size="11.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">What these commands report is Lean&#x27;s report about a file a model wrote: it guides, gates or refuses, and never accepts; only the certificate check (next figure) can lead to a mark. The stub modules hold statements only, never another step&#x27;s proof.</text>
+</svg>

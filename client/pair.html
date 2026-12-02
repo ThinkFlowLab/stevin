@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stevin · pair this device</title>
+<link rel="icon" href="data:,">
+<style>
+  body { font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: #2b2e33; background: #fbfaf6; margin: 0; }
+  main { max-width: 34em; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 24px; margin: 0 0 12px; }
+  ol { padding-left: 1.2em; } li { margin: 0 0 10px; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid #d9d6cc; border-radius: 8px; width: 100%; box-sizing: border-box; }
+  button { font: inherit; padding: 10px 18px; border: 1px solid #1b5e9c; background: #1b5e9c; color: #fff; border-radius: 8px; cursor: pointer; margin-top: 10px; }
+  #said { min-height: 1.5em; margin-top: 12px; } .bad { color: #a0321a; } .small { color: #6b6f76; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pair this device with Stevin</h1>
+  <ol>
+    <li>If this browser warns that the page is not secure, first install the computer's root certificate:
+      <a href="/tablet/ca.crt">download it</a>, then add it in this device's settings as a CA certificate
+      (Android: Security › Encryption › Install a certificate; iPad: Settings › Profile Downloaded, then General ›
+      About › Certificate Trust Settings). It vouches for this computer's door alone.</li>
+    <li>Give this device a name you will recognise in the list of devices on the computer:
+      <input id="label" maxlength="60" autocomplete="off"></li>
+    <li><button id="pair" type="button">Pair this device</button></li>
+  </ol>
+  <p id="said" role="status"></p>
+  <p class="small">The link is good for five minutes and once. The computer's gear (Services › Devices) lists every paired
+    device and takes one off at a time.</p>
+</main>
+<script type="module" src="pair.js"></script>
+</body>
+</html>

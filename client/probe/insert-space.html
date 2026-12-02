@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- The real page in a frame: three strokes one under the other, a lasso around the lowest, then insert space between the
+     first two (down 100 px), close more than the gap (up 300 px), and undo. For a headless check on a scratch page. -->
+<iframe id="f" style="width:1400px;height:900px"></iframe>
+<script type="module">
+const q = new URLSearchParams(location.search), board = q.get('board') || 'space-test', page = q.get('page') || '1';
+const f = document.getElementById('f');
+f.src = `/?board=${board}&page=${page}`;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+f.onload = async () => { try {
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, sheet = d.getElementById('sheet'), r = sheet.getBoundingClientRect();
+  sheet.setPointerCapture = () => {}; sheet.releasePointerCapture = () => {};
+  w.stevin.setPenWidth && w.stevin.setPenWidth('normal');
+  let pid = 10;
+  const ev = (type, x, y, id) => sheet.dispatchEvent(new w.PointerEvent(type, { pointerId: id, pointerType: 'pen', isPrimary: true,
+    button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: 0.4, clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+  const stroke = async (pts) => { const id = pid++; ev('pointerdown', ...pts[0], id); for (const p of pts.slice(1)) { ev('pointermove', ...p, id); await wait(5); } ev('pointerup', ...pts[pts.length - 1], id); await wait(60); };
+  const ys = () => [...w.stevin.layers.strokes.values()].map(x => Math.round(x.ev.points[0][1] - w.stevin.layers.view.y));
+  await stroke([[300, 200], [360, 200]]);
+  await stroke([[300, 300], [360, 300]]);
+  await stroke([[300, 400], [360, 400]]);
+  d.querySelector('button[data-tool="lasso"]').click();
+  const loop = []; for (let i = 0; i <= 40; i++) { const t = 2 * Math.PI * i / 40; loop.push([330 + 60 * Math.cos(t), 400 + 25 * Math.sin(t)]); }
+  await stroke(loop); await wait(300);
+  const out = { before: ys() };
+  const region = () => { const g = w.stevin.regions.all()[0]; return g ? Math.round(Math.min(...g.polygon.map(p => p[1])) - w.stevin.layers.view.y) : null; };
+  out.regionBefore = region();
+  d.querySelector('button[data-tool="space"]').click();
+  await stroke([[500, 250], [500, 300], [500, 350]]);                  // down 100 from y 250
+  out.afterDown = ys(); out.regionAfterDown = region();
+  await wait(1500);
+  { const s = await (await fetch(`/api/pages/${board}/${page}`)).json();
+    out.serverAfterDown = { ys: s.strokes.map(x => Math.round(x.points[0][1] - w.stevin.layers.view.y)), region: s.regions.length ? Math.round(Math.min(...s.regions[0].polygon.map(p => p[1])) - w.stevin.layers.view.y) : null }; }
+  await stroke([[500, 250], [500, 100], [500, -50]]);                  // up 300: only the gap closes
+  out.afterUp = ys();
+  w.stevin.undo(); await wait(200); out.afterUndo = ys();
+  w.stevin.undo(); await wait(200); out.afterUndo2 = ys();
+  await wait(1500);
+  const s = await (await fetch(`/api/pages/${board}/${page}`)).json();
+  out.server = { ys: s.strokes.map(x => Math.round(x.points[0][1] - w.stevin.layers.view.y)), region: s.regions.length ? Math.round(Math.min(...s.regions[0].polygon.map(p => p[1])) - w.stevin.layers.view.y) : null };
+  document.title = JSON.stringify(out);
+} catch (e) { document.title = 'error: ' + e.stack; } };
+</script>

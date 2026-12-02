@@ -1,0 +1,46 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the Prove forecast's client parts (doc/spec/4-proof/forecast.md): the verdict at the top of a
+     plan with its sign, the costly badge beside hard. Run in headless Chrome by tests/test_forecast_browser.py. -->
+<body>
+<script type="module">
+import { replyBlock } from '../reply.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const plan = (forecast, steps) => ({ id: 'rp1', mode: 'ideas', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [],
+  resolved: [], further: [], forecast, steps: steps || [{ item: 's1', kind: 'claim', label: 'derived', text: 'easy' }] });
+
+await check('a_red_cross_says_not_today_above_the_steps', () => {
+  const d = replyBlock(plan({ verdict: 'not today', sign: 'cross', line: "not today: 9 out of 10 runs like this need more than today's budget has left · this prediction is uncertain", stage: 'plan', calibrated: false, p50: 30 }), async () => ({}));
+  const f = d.querySelector('.forecast');
+  ok(f && f.querySelector('.fc-cross svg') && /not today/.test(f.textContent), d.innerHTML.slice(0, 300));
+  ok(f.compareDocumentPosition(d.querySelector('.step')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the verdict comes before the steps');
+  ok(/uncertain/.test(f.textContent) && /uncertain/.test(f.title), f.title);
+});
+
+await check('a_warning_sign_in_the_holds_colour_says_past_the_hold', () => {
+  const d = replyBlock(plan({ verdict: 'likely past the hold', sign: 'warn', line: 'likely past the hold: 7 of 10', stage: 'first' }), async () => ({}));
+  const i = d.querySelector('.forecast .fc-warn');
+  ok(i && i.title === 'triggers the automatic spending hold', d.innerHTML.slice(0, 300));
+});
+
+await check('a_fit_shows_the_line_and_no_sign', () => {
+  const d = replyBlock(plan({ verdict: 'fits before the hold', sign: null, line: 'fits before the hold in 9 of 10 runs like this', stage: 'prove' }), async () => ({}));
+  ok(d.querySelector('.forecast') && !d.querySelector('.forecast i'), d.innerHTML.slice(0, 300));
+  ok(!replyBlock(plan(null), async () => ({})).querySelector('.forecast'), 'no forecast, no line');
+});
+
+await check('costly_sits_beside_hard_and_a_predicted_one_says_so', () => {
+  const d = replyBlock(plan(null, [
+    { item: 's1', kind: 'claim', label: 'derived', text: 'a', hard: true, costly: { why: 'split into 8', cost: 1.11, predicted: false } },
+    { item: 's2', kind: 'claim', label: 'derived', text: 'b', costly: { why: 'Mathlib lacks it', cost: 0, predicted: true } },
+    { item: 's3', kind: 'claim', label: 'derived', text: 'c' }]), async () => ({}));
+  const steps = [...d.querySelectorAll('.step')];
+  ok(steps[0].querySelector('.hard') && steps[0].querySelector('.costly') && /split into 8/.test(steps[0].querySelector('.costly').title), steps[0].innerHTML);
+  ok(steps[1].querySelector('.costly.predicted') && steps[1].querySelector('.costly').textContent === 'costly?', steps[1].innerHTML);
+  ok(!steps[2].querySelector('.costly'), 'no badge without a fact');
+});
+
+document.title = JSON.stringify(out);
+</script>

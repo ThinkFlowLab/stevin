@@ -1,0 +1,78 @@
+# No machine attribution in the repository's record (AGENTS.md, Attribution; scripts/attribution.py says what counts).
+# A pull request: its commits (message, author, committer), title and body are checked, and the job `attribution`
+# fails on any; the ruleset on main requires it, so the squash commit made from them is clean. A push to main: its new
+# commits are checked. An issue, an issue's or a pull request's comment: the line is removed from the text, the rest
+# kept as written. The text of an event reaches the script through the environment and a file, never the shell's code.
+name: attribution
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+concurrency:
+  group: attribution-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}-${{ github.event.comment.id || 0 }}
+jobs:
+  attribution:
+    if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: commits
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then range="$BASE..$HEAD"
+          elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE..$AFTER"
+          else range="HEAD~1..HEAD"; fi
+          python3 -I scripts/attribution.py commits "$range"
+      - name: title and body
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n\n%s\n' "$TITLE" "$BODY" > "$RUNNER_TEMP/pr.md"
+          python3 -I scripts/attribution.py check --markdown "$RUNNER_TEMP/pr.md" \
+            || { echo "::error::machine attribution in the pull request's title or body (AGENTS.md, Attribution): remove the lines above"; exit 1; }
+
+  clean:
+    if: github.event_name == 'issues' || github.event_name == 'issue_comment'
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7   # the default branch's script, never a pull request's
+      - name: remove machine attribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          if [ "$EVENT" = issue_comment ]; then text="$COMMENT_BODY"; path="repos/$REPO/issues/comments/$COMMENT_ID"
+          else text="$ISSUE_BODY"; path="repos/$REPO/issues/$NUMBER"; fi
+          printf '%s' "$text" > "$RUNNER_TEMP/in.md"
+          if python3 -I scripts/attribution.py check --markdown "$RUNNER_TEMP/in.md"; then exit 0; fi
+          python3 -I scripts/attribution.py strip --markdown "$RUNNER_TEMP/in.md" > "$RUNNER_TEMP/out.md"
+          gh api --method PATCH "$path" -F "body=@$RUNNER_TEMP/out.md" > /dev/null
+          echo "removed the machine attribution from $path"

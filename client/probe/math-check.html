@@ -1,0 +1,100 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<link rel="stylesheet" href="../style.css">
+<!-- Checks of client/math.js, run in headless Chrome by tests/test_math_browser.py: what is typeset, displayed or left
+     as written. The result is the page's title. -->
+<body>
+<script type="module">
+import { mathNodes, passageEl } from '../math.js';
+
+const out = {};
+function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const kinds = (text, own) => mathNodes(text, own).filter(n => n.className).map(n => n.className);
+
+check('delimited_formulas_are_typeset', () => {
+  eq(kinds('for $x \\in [N]$ and \\[ x^2 \\]'), ['math', 'math display'], 'inline and display');
+});
+check('a_displayed_environment_without_delimiters_is_typeset_whole_2026_10_13', () => {
+  // Corollary F.11 of arXiv:2601.08297: "we have \begin{align*} … \end{align*}" was typeset piece by piece
+  eq(kinds('for any $l \\in [N]$, we have \\begin{align*} & \\frac{a}{b} = O\\left(\\!\\frac{\\log N}{K}\\!\\right),\\\\ & c = 1 \\end{align*}'),
+     ['math', 'math display'], 'align*');
+  eq(kinds('\\begin{equation} x = y \\end{equation} and \\begin{gather*} a \\\\ b \\end{gather*}'), ['math display', 'math display'], 'equation, gather*');
+});
+check('mathbbm_reads_as_mathbb', () => {
+  eq(kinds('$\\mathbbm{1}\\{x=0\\}$'), ['math'], '\\mathbbm');
+});
+check('a_formula_runs_over_a_line_break_not_over_a_blank_line', () => {
+  eq(kinds('for $i \\in\n[N]$ and $x$'), ['math', 'math'], 'one line break');
+  eq(kinds('costs $5\n\nand $6'), [], 'a blank line ends it');
+});
+check('text_commands_are_prose_and_a_bold_heading_keeps_its_formula', () => {
+  const ns = mathNodes('\\textcolor{blue}{\\textbf{\\textup{Stage I: \\ac{sdh} Emergence.}}} In Stage I, a \\emph{concentrated} score $x$');
+  eq(ns.filter(n => n.className).map(n => n.className), ['math'], 'only $x$ is typeset');
+  const text = ns.map(n => n.textContent).join('');
+  if (!text.startsWith('Stage I: SDH Emergence. In Stage I, a concentrated score')) throw new Error(text);
+  const head = mathNodes('(1) \\textbf{The last ${(d-d_c)}/{2}$ frequencies.} For any $s$');
+  eq(head.filter(n => n.className).map(n => n.className), ['math'], 'the formula after the heading');
+  if (!(head[1].tagName === 'B' && head[1].querySelector('.math'))) throw new Error('a bold heading keeps its formula typeset');
+});
+
+check('a_text_inside_a_formula_in_a_row_stays_on_its_line_2026_10_20', () => {
+  // a step of an answer: KaTeX writes \text{ for } as a span of class text, and the margin's rule for a row's text
+  // (#claims .text: a clamp, and display: block on the selected row) must not break "≤ 2 for 1" into three lines
+  const ul = document.createElement('ul'); ul.id = 'claims';
+  for (const cls of ['claim', 'claim selected']) {
+    const li = document.createElement('li'); li.className = cls;
+    const text = document.createElement('div'); text.className = 'text';
+    const step = document.createElement('div'); step.className = 'reply'; step.innerHTML = '<div class="step"><b>2</b><span class="tag">def</span><div class="body"></div></div>';
+    li.append(text, step); ul.append(li);
+    for (const box of [text, step.querySelector('.body')]) box.append(...mathNodes('define $K_n=\\{c : |p_k(c)|\\le2\\text{ for }1\\le k\\le n\\}$'));
+  }
+  document.body.append(ul);
+  for (const t of ul.querySelectorAll('.katex .text')) {
+    eq(getComputedStyle(t).display !== 'block' && getComputedStyle(t).display !== '-webkit-box', true, `display of \\text in ${t.closest('li').className}: ${getComputedStyle(t).display}`);
+    const k = t.closest('.katex').getBoundingClientRect(), r = t.getBoundingClientRect();
+    eq(Math.abs(r.bottom - k.bottom) < 8, true, `\\text on the formula's line in ${t.closest('li').className}`);
+  }
+  ul.remove();
+});
+
+// Lean names are code, never formulas: as the Genius's replies and the Critic's breakdown write them
+const codes = (text) => mathNodes(text).flatMap(n => n.tagName === 'CODE' ? [[n.textContent, null]]
+  : n.tagName === 'A' && n.className === 'mathlib' ? [[n.textContent, n.href]] : []);
+const DOCS = 'https://leanprover-community.github.io/mathlib4_docs/find/?pattern=';
+
+check('a_lean_name_in_backticks_is_code_and_a_mathlib_name_links_to_its_documentation', () => {
+  const t = 'In Mathlib these are `Nat.exists_prime_gt_modEq_one` and `Nat.infinite_setOf_prime_modEq_one`; $p \\equiv 1 \\pmod 8$.';
+  eq(codes(t), [['Nat.exists_prime_gt_modEq_one', `${DOCS}Nat.exists_prime_gt_modEq_one#doc`],
+                ['Nat.infinite_setOf_prime_modEq_one', `${DOCS}Nat.infinite_setOf_prime_modEq_one#doc`]], 'codes');
+  eq(kinds(t), ['mathlib', 'mathlib', 'math'], 'two names and one formula');
+  if (mathNodes(t).map(n => n.textContent).join('').includes('`')) throw new Error('a backtick is shown');
+});
+check('the_breakdowns_bare_names_are_code_and_its_formulas_typeset', () => {
+  const t = 'The helper tk_s1 establishes infinitude using Mathlib’s Nat.infinite_setOf_prime_modEq_one, and s1 simply restates it.  \n'
+    + 'The helpers tk_s3 and s3_aux turn a square root in \\(\\mathbb Z/p\\mathbb Z\\) into a witness using ZMod.natCast_zmod_val; s3 wraps s3_aux.  \n'
+    + 'Finally, Set.Infinite.mono promotes the set of primes congruent to \\(1\\pmod8\\).';
+  eq(codes(t), [['tk_s1', null], ['Nat.infinite_setOf_prime_modEq_one', `${DOCS}Nat.infinite_setOf_prime_modEq_one#doc`],
+                ['tk_s3', null], ['s3_aux', null], ['ZMod.natCast_zmod_val', `${DOCS}ZMod.natCast_zmod_val#doc`], ['s3_aux', null],
+                ['Set.Infinite.mono', `${DOCS}Set.Infinite.mono#doc`]], 'codes');
+  eq(mathNodes(t).filter(n => n.className === 'math').length, 2, 'two formulas');
+  const text = mathNodes(t).map(n => n.textContent).join('');
+  if (!text.includes('modEq_one, and s1') || !text.includes('Set.Infinite.mono promotes')) throw new Error(`punctuation and spaces kept: ${text}`);
+});
+check('bare_latex_and_abbreviations_are_not_lean_names', () => {
+  eq(codes('for x_i and a_n, x_10 and p_{k}, e.g. Fig.2 and i.e. the U.S. case, README.md and page_lean.py'), [], 'no code');
+  eq(kinds('for x_i and a_n'), ['math', 'math'], 'still typeset');
+});
+check('a_page_name_is_code_without_a_link', () => {
+  eq(codes('see Page.claim_inf_primes and `hasSum_zeta_two`'), [['Page.claim_inf_primes', null], ['hasSum_zeta_two', null]], 'no link');
+});
+
+check('a_passage_from_latex_source_is_typeset_and_a_pdfs_is_not', () => {
+  const passage = 'Theorem 2 (Jackson). For every prime number $p$ such that $p \\equiv \\ 3 \\ \\mathrm{mod} \\ 8$, there exist $a, b \\in \\mathbb{N}$ such that $p=a^2 + 2 b^2$.';
+  eq(passageEl({ passage, sourceFormat: 'latex' }).querySelectorAll('.math').length, 4, 'from LaTeX source: four formulas');
+  eq(passageEl({ passage, sourceFormat: 'docx' }).querySelectorAll('.math').length, 4, 'from Word: four formulas');
+  const pdf = passageEl({ passage, sourceFormat: 'pdf' });
+  eq([pdf.querySelectorAll('.math').length, pdf.textContent.includes('$p$')], [0, true], 'from a PDF: as it stands');
+});
+
+document.title = JSON.stringify(out);
+</script>

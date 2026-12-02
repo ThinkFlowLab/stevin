@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/status.js that need no server, run in headless Chrome by tests/test_status_browser.py. -->
+<body>
+<script type="module">
+import { degradedOf, servicesView } from '../status.js';
+
+const out = {};
+function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+
+check('a_paused_search_service_is_a_notice_in_the_strip_2026_10_14', () => {
+  const d = degradedOf({ total: 3, paused: { leansearch: 540 } });
+  ok(d && d.state === 'warn' && d.text === "LeanSearch paused 9 min: searches use the laptop's index", JSON.stringify(d));
+  const v = servicesView({ kernel: { state: 'ok', text: '' }, search: d });
+  ok(v.state === 'warn' && v.text.includes('LeanSearch paused'), JSON.stringify(v));
+});
+check('nothing_paused_says_nothing', () => {
+  ok(degradedOf({ paused: {} }) === null && degradedOf(null) === null, 'null');
+  ok(degradedOf({ paused: { arxiv: 60 } }) === null, 'a literature service is the Librarian\'s, not a search the agents work around');
+});
+document.title = JSON.stringify(out);
+</script>

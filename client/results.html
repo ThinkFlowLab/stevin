@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stevin · numbered results</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<style>
+  /* A paper's numbered results in full, opened in a tab of its own from the Papers panel. */
+  :root { --paper: #fbfaf6; --rule: #d9d6cc; --text: #2b2e33; --muted: #6b6f76; --accent: #1b5e9c; --bad: #a0321a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: var(--paper); }
+  .col { max-width: 860px; margin: 0 auto; padding: 20px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 6px; font-size: 14px; }
+  #toc { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 13px; margin: 10px 0 18px; }
+  #toc a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  article { border-top: 1px solid var(--rule); padding: 12px 0 10px; }
+  article h2 { font-size: 15px; margin: 0 0 4px; }
+  article h2 .page { color: var(--muted); font-weight: normal; margin-left: 6px; }
+  .statement { white-space: pre-line; overflow-wrap: anywhere; }
+  .math .katex { font-size: 1.05em; }
+  .math.display { display: block; margin: 6px 0; overflow-x: auto; overflow-y: hidden; }
+  .math-raw { font-family: ui-monospace, Consolas, monospace; font-size: .92em; color: var(--muted); }
+  .warn { color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="col">
+  <h1 id="title">Numbered results</h1>
+  <p class="sub" id="who"></p>
+  <nav id="toc"></nav>
+  <main id="list"><p class="sub">loading…</p></main>
+</div>
+<script type="module" src="results.js"></script>
+</body>
+</html>

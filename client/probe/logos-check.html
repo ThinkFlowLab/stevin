@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a model's icon (client/logos.js): the dollar signs of an output price on the decades and the
+     1-2-5 steps, the vendor of an id, the logo or the initial. Run in headless Chrome by tests/test_logos_browser.py. -->
+<body>
+<script type="module">
+import { badge, vendorOf, upstreamOf, shortName, modelIcon, LOGOS } from '../logos.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const show = (b) => (b.signs ? `${b.signs}${b.tier}` : '0');
+
+await check('the_signs_are_decades_and_the_colour_the_1_2_5_step', () => {
+  const want = [[null, '0'], [0, '0'], [0.5, '0'], [0.99, '0'], [1, '1bronze'], [1.99, '1bronze'], [2, '1silver'], [4.12, '1silver'],
+    [4.99, '1silver'], [5, '1gold'], [9.99, '1gold'], [10, '2bronze'], [19.99, '2bronze'], [20, '2silver'], [49.99, '2silver'],
+    [50, '2gold'], [100, '3bronze'], [500, '3gold'], [5000, '3gold'], ['x', '0']];
+  const bad = want.filter(([v, w]) => show(badge(v)) !== w).map(([v, w]) => `${v}: ${show(badge(v))}, not ${w}`);
+  ok(!bad.length, bad.join('; '));
+});
+
+await check('the_vendor_is_the_prefix_without_tilde_or_variant', () => {
+  ok(vendorOf('~anthropic/claude-fable-latest') === 'anthropic', vendorOf('~anthropic/claude-fable-latest'));
+  ok(vendorOf('openai/gpt-6-luna:batch') === 'openai', 'batch');
+  ok(vendorOf('') === '' && vendorOf(null) === '' && vendorOf('nofamily') === '', 'no vendor');
+});
+
+await check('an_upstreams_name_before_a_colon_is_not_the_vendor', () => {
+  ok(vendorOf('local:Qwen/Qwen3-32B') === 'qwen' && upstreamOf('local:Qwen/Qwen3-32B') === 'local', 'local:Qwen');
+  ok(upstreamOf('openai/gpt-6-luna:batch') === '' && upstreamOf('deepseek/deepseek-v4.1-flash') === '', 'a colon after the vendor');
+  ok(shortName('local:Qwen/Qwen3-32B') === 'Qwen3-32B · local' && shortName('qwen/qwen3.8-27b') === 'qwen3.8-27b', shortName('local:Qwen/Qwen3-32B'));
+});
+
+await check('a_known_vendor_has_its_logo_and_its_signs', async () => {
+  const i = modelIcon('anthropic/claude-opus-5.5', { in: 4, out: 20 });
+  const img = i.querySelector('img');
+  ok(img && img.src.endsWith('/vendor/logos/anthropic.svg'), i.outerHTML);
+  ok(i.querySelector('.dollars.silver').textContent === '$$', i.outerHTML);
+});
+
+await check('every_logo_file_is_there_and_an_image', async () => {
+  const bad = [];
+  for (const [v, f] of Object.entries(LOGOS)) {          // fetched, not decoded: decoding waits on virtual time in --dump-dom
+    const r = await fetch(new URL(`../vendor/logos/${f}`, location.href));
+    const head = new Uint8Array(await r.arrayBuffer()).slice(0, 8);
+    const png = head[0] === 0x89 && head[1] === 0x50, svg = String.fromCharCode(...head).startsWith('<svg');
+    if (!r.ok || !(f.endsWith('.png') ? png : svg)) bad.push(v);
+  }
+  ok(!bad.length, `not loaded: ${bad.join(', ')}`);
+});
+
+await check('an_unknown_vendor_is_its_initial_and_no_price_no_signs', () => {
+  const i = modelIcon('frobnicate/model-x', null);
+  ok(!i.querySelector('img') && i.querySelector('.monogram').textContent === 'F', i.outerHTML);
+  ok(!i.querySelector('.dollars') && i.dataset.badge === '', i.outerHTML);
+});
+
+document.title = JSON.stringify(out);
+</script>

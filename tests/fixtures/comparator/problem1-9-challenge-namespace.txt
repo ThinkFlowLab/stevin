@@ -1,0 +1,19 @@
+Building Challenges.CClaim1InequalityS4V1
+⚠ [8924/8924] Replayed Challenges.CClaim1InequalityS4V1
+warning: Challenges/CClaim1InequalityS4V1.lean:9:8: declaration uses `sorry`
+Build completed successfully (8924 jobs).
+Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, claim_claim_1_inequality_s4, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenges.CClaim1InequalityS4V1
+PANIC at dumpConstant Export:237:48: Constant claim_claim_1_inequality_s4 not found in environment.
+backtrace:
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(+0x9984485) [0x61742e088485]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(+0x997b9f7) [0x61742e07f9f7]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(lean_panic_fn_borrowed+0x2b) [0x61742e07fadb]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(panic spec at dumpConstant (lean4export)+0x2ae) [0x617427b2919e]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(List.forIn'.loop [arity↓] spec at main (lean4export)+0x2a1) [0x617427b1ae61]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(main [λ] (lean4export)+0x167) [0x617427b1b387]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(main [boxed, λ] (lean4export)+0x13) [0x617427b1b623]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(<apply/3>+0x970) [0x61742e08fbc0]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(M.run [arity↓] (lean4export)+0x30) [0x617427b1d490]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(+0x9932fa7) [0x61742e036fa7]
+/home/user/stevin/kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export(+0x9933625) [0x61742e037625]
+uncaught exception: Child exited with 134

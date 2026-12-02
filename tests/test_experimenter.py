@@ -1,0 +1,247 @@
+"""The Experimenter against a scripted model and the fake sandbox (fast: nothing runs, nothing is confined here;
+tests/test_sandbox_slow.py has the walls)."""
+
+import json
+
+from aiohttp.test_utils import TestServer
+
+from agents import experimenter
+from agents.ledger import Ledger
+from agents.llm import FakeLLM
+from agents.schemas import evidence_text, extract_program, parse_result_line
+from sandbox.client import SandboxClient
+from server.store import validate
+from tests.fake_agents import fake_sandbox_app, program
+
+OK = {"status": "no counterexample", "bound": "every A ⊆ {1,…,16} with |A| ≤ 6", "checked": 14892, "counterexample": None}
+
+
+class Bus:
+    def __init__(self):
+        self.events = []
+
+    async def append(self, ev):
+        ev = {"board": "t", "page": "1", "t0": 1, **ev}
+        assert validate(ev) is None, validate(ev)          # what the server would say
+        self.events.append(ev)
+        return ev
+
+
+async def sandbox():
+    srv = TestServer(fake_sandbox_app())
+    await srv.start_server()
+    return srv, SandboxClient(f"http://127.0.0.1:{srv.port}")
+
+
+def test_the_page_text_is_composed_from_the_numbers_not_by_the_model():
+    assert evidence_text(OK) == "no counterexample: every A ⊆ {1,…,16} with |A| ≤ 6 · 14 892 cases · evidence"
+    ce = evidence_text({"status": "counterexample", "counterexample": "A = {1, 2, 3}", "notes": "THIS PROVES THE CLAIM IS FALSE"})
+    assert ce == "counterexample A = {1, 2, 3} · not kernel-checked" and "PROVES" not in ce
+    assert len(evidence_text({"status": "counterexample", "counterexample": "x" * 500})) <= 160
+    assert evidence_text({"status": "value", "value": "1/12"}) == "computed 1/12 · not kernel-checked"
+    assert parse_result_line('{"status": "proved"}') is None and parse_result_line("junk\n") is None
+    assert parse_result_line('noise\n{"status": "agrees", "value": "B = {1, 4}"}\n')["status"] == "agrees"
+    assert extract_program("```sage\nfactor(6)\n```") == ("sage", "factor(6)\n") and extract_program("```bash\nrm -rf /\n```") is None
+
+
+async def test_a_failing_program_goes_back_to_the_model_and_the_second_lands():
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK, marker="# FAIL_ONCE")},
+                       {"tag": "experimenter.fix", "match": "", "reply": program(OK)}], Ledger())
+        notes = []
+
+        async def progress(t):
+            notes.append(t)
+        res = await experimenter.experiment(llm, sb, "Statement to test: …", purpose="examples", progress=progress)
+        assert res["status"] == "no counterexample" and res["turns"] == 2 and res["checked"] == 14892
+        assert res["text"].startswith("no counterexample: every A") and res["sandbox"]["backend"] == "fake"
+        assert "ZeroDivisionError" in json.dumps([c for c in llm.calls]) or len(llm.calls) == 2
+        assert notes[0].startswith("writing a program") and any("sandbox" in n for n in notes) and any("fixing" in n for n in notes)
+    finally:
+        await srv.close()
+
+
+async def test_every_path_ends_in_evidence_and_nothing_carries_a_mark():
+    srv, sb = await sandbox()
+    try:
+        bus = Bus()
+        claim = {"id": "c1", "short": "sum-free", "prose": "Every finite A has a sum-free subset of size ≥ |A|/3.", "kind": "claim", "symbols": {}}
+        example = {"id": "c2", "short": "ex", "prose": "A = {1,…,5}, θ = 0.4 gives B = {1, 4}.", "kind": "example", "dependsOn": ["sum-free"]}
+        llm = FakeLLM([{"tag": "experimenter", "match": "worked this example", "reply": program({"status": "agrees", "value": "B = {1, 4}"})},
+                       {"tag": "experimenter", "match": "", "reply": program(OK)}], Ledger())
+        evs = await experimenter.test(bus, llm, sb, claim, [claim, example], verb="test examples", budget={"turns": 2}, request_id="rq1")
+        assert [(e["purpose"], e["status"]) for e in evs] == [("own-example", "agrees"), ("examples", "no counterexample")]
+        assert evs[0]["exampleId"] == "c2" and "requestId" not in evs[0] and evs[1]["requestId"] == "rq1"   # the last one closes the tap
+        assert evs[0]["text"] == "your example checks out: B = {1, 4}" and "RESULT" in evs[1]["code"]
+        # a program that never works: still one evidence event, saying so (R-49)
+        dead = FakeLLM([{"tag": tag, "match": "", "reply": program(OK, marker="# TIMEOUT")} for tag in ("experimenter", "experimenter.fix")], Ledger())
+        evs = await experimenter.test(bus, dead, sb, claim, [claim], verb="more examples", budget={"turns": 2, "wall_s": 5}, request_id="rq2")
+        assert [(e["status"], e["turns"]) for e in evs] == [("failed", 2)] and "wall clock" in evs[0]["text"]
+        # a sandbox that is down: said at once, no further turns
+        gone = await experimenter.experiment(dead, SandboxClient("http://127.0.0.1:9"), "x", purpose="examples", turns=4)
+        assert gone["status"] == "failed" and gone["turns"] == 1 and "unreachable" in gone["text"]
+    finally:
+        await srv.close()
+
+
+# ---- a reported counterexample is re-checked before the page may call it one ----
+
+CE = {"status": "counterexample", "bound": "Riemann sums, n in {1,…,16384}", "checked": 1, "counterexample": "n=1: bounds [0, 0] do not contain 16/3",
+      "value": "16/3", "notes": "exact symbolic integration confirms 16/3"}
+
+
+def verdict(v, why="evaluated"):
+    return program({"verdict": v, "why": why})
+
+
+async def test_a_counterexample_that_is_no_instance_goes_back_and_the_corrected_test_lands():
+    """A true statement about an integral, "refuted" at the test's own parameter n=1, goes back for a corrected test."""
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(CE)},
+                       {"tag": "experimenter.confirm", "match": "", "reply": verdict("not an instance", "the statement has no n; the integral is 16/3")},
+                       {"tag": "experimenter.fix", "match": "It is withdrawn", "reply": program(OK)}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Statement to test (claim): the integral is 16/3", purpose="examples")
+        assert res["status"] == "no counterexample" and res["turns"] == 2 and not res.get("withdrawn")
+        assert [(r["counterexample"][:3], r["verdict"]) for r in res["rechecks"]] == [("n=1", "not an instance")]
+        assert [c["tag"] for c in llm.calls] == ["experimenter", "experimenter.confirm", "experimenter.fix"]
+        ev = experimenter.evidence_event("c1", res)
+        assert validate({"board": "t", "page": "1", "t0": 1, **ev}) is None and ev["rechecks"][0]["code"]
+    finally:
+        await srv.close()
+
+
+async def test_the_second_program_sees_the_statement_and_the_witness_and_nothing_of_the_first_program():
+    srv, sb = await sandbox()
+    try:
+        seen = []
+
+        class Spy(FakeLLM):
+            async def chat(self, messages, **kw):
+                if kw.get("tag") == "experimenter.confirm":
+                    seen.append(list(messages))             # as sent: the list grows afterwards
+                return await super().chat(messages, **kw)
+        llm = Spy([{"tag": "experimenter", "match": "", "reply": program({**CE, "counterexample": "A = {1, 2, 3}"}, marker="# SECRET_OF_THE_FIRST")},
+                   {"tag": "experimenter.confirm", "match": "", "reply": verdict("confirmed", "1 + 2 = 3 lies in A")}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Statement to test (claim): A is sum-free", purpose="examples")
+        assert res["status"] == "counterexample" and res["counterexample"] == "A = {1, 2, 3}" and res["rechecks"][0]["verdict"] == "confirmed"
+        assert res["text"] == "counterexample A = {1, 2, 3} · re-run by a second program · not kernel-checked" and len(res["text"]) <= 160
+        said = json.dumps(seen[0])
+        assert "A is sum-free" in said and "A = {1, 2, 3}" in said and "SECRET_OF_THE_FIRST" not in said and len(seen[0]) == 2
+    finally:
+        await srv.close()
+
+
+async def test_an_unconfirmed_counterexample_ends_inconclusive_and_is_never_shown_as_one():
+    srv, sb = await sandbox()
+    try:
+        for second in (verdict("not confirmed", "the statement holds there"), "no program here"):      # refuted twice; or a re-check that never ran
+            llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(CE)}, {"tag": "experimenter.fix", "match": "", "reply": program(CE)},
+                           {"tag": "experimenter.confirm", "match": "", "reply": second}], Ledger())
+            res = await experimenter.experiment(llm, sb, "Statement to test (claim): …", purpose="refute")
+            assert res["status"] == "inconclusive" and res["counterexample"] is None and res["withdrawn"].startswith("n=1")
+            assert res["text"].startswith("inconclusive: a reported counterexample (n=1") and len(res["text"]) <= 160
+            assert len(res["rechecks"]) == (2 if "verdict" in second else 1)
+            assert validate({"board": "t", "page": "1", "t0": 1, **experimenter.evidence_event("c1", res)}) is None
+    finally:
+        await srv.close()
+
+
+async def test_a_result_that_contradicts_itself_goes_back_without_a_second_program():
+    from agents.schemas import result_flaw
+    assert result_flaw({"status": "counterexample", "counterexample": None}) and result_flaw({"status": "no counterexample", "counterexample": "A = {1}"})
+    assert result_flaw(OK) is None and result_flaw(CE) is None
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program({"status": "counterexample", "counterexample": None})},
+                       {"tag": "experimenter.fix", "match": "no counterexample is given", "reply": program(OK)}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Statement to test (claim): …", purpose="examples")
+        assert res["status"] == "no counterexample" and "rechecks" not in res and [c["tag"] for c in llm.calls] == ["experimenter", "experimenter.fix"]
+    finally:
+        await srv.close()
+
+
+async def test_the_first_turn_may_pull_a_row_from_the_page_before_the_program():
+    from agents.tools import page_tools
+    from tests.test_tools import Bus as PageBus
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "Result of page.get", "reply": program(OK)},
+                       {"tag": "experimenter", "match": "", "reply": json.dumps({"tool": "page.get", "args": {"ref": "c1"}})}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Statement to test: …", purpose="examples", tools=page_tools(PageBus(), page="1"), page_calls=2)
+        assert res["status"] == "no counterexample" and res["turns"] == 1 and len(llm.calls) == 2
+        assert "c1 (claim) [proved]: the arc is sum-free" in llm.calls[1]["last"]
+        res = await experimenter.experiment(FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK)}], Ledger()), sb, "Statement to test: …", purpose="examples")
+        assert res["status"] == "no counterexample" and res["turns"] == 1           # without the page tools nothing changes
+    finally:
+        await srv.close()
+
+
+async def test_a_failed_program_is_kept_on_the_row():
+    """Programs killed at the 60 s wall must be readable afterwards, not overwritten by each turn's code. Every failed
+    program is kept, with why it failed and what it printed."""
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK, marker="# FAIL_ONCE")},
+                       {"tag": "experimenter.fix", "match": "", "reply": program(OK)}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Statement to test: …", purpose="examples")
+        assert len(res["failed"]) == 1 and "# FAIL_ONCE" in res["failed"][0]["code"] and res["failed"][0]["problem"].startswith("It exited")
+        bus = Bus()
+        await experimenter.append_evidence(bus, "c1", res)
+        kept = [e for e in bus.events if e["type"] == "output" and e.get("tool", "").startswith("failed program")]
+        assert len(kept) == 1 and "# FAIL_ONCE" in kept[0]["text"] and "Turn 1, did not produce a result: It exited" in kept[0]["text"]
+        assert bus.events[-1]["type"] == "evidence" and "failed" not in bus.events[-1]
+    finally:
+        await srv.close()
+
+
+def test_the_experimenter_is_told_to_estimate_and_ramp_under_ten_seconds():
+    """Estimate the complexity first, exponential when unsure; start
+    trivially small; grow the size while timing; aim under 10 seconds; the 60 s wall stays the hard limit."""
+    from agents.prompts import EXPERIMENTER, EXPERIMENTER_FIX
+    sys_ = EXPERIMENTER.format(cores=4, wall_s=60, page_tools="", languages="")
+    assert "assume it is exponential" in sys_ and "under 10 seconds" in sys_ and "killed after 60 seconds" in sys_
+    assert "trivially small" in EXPERIMENTER_FIX and "stop before 10 seconds" in EXPERIMENTER_FIX
+
+
+async def test_the_experimenter_is_told_the_threads_and_the_languages_its_sandbox_grants():
+    """The CPU threads are the sandbox's slice, shared by its runs (`cpuQuotaPercent` // 100), and only the languages its
+    `/info` lists are offered; without them, only Python, since a run in another language is refused with no fix turn."""
+    import os
+    for info, threads, said in (({"limits": {"cpuQuotaPercent": 300}, "languages": ["python", "gap", "gp", "maxima"]}, 3,
+                                 "Use ```gap or ```gp only when the task needs them; they start slowly."),
+                                ({"limits": {"cpuQuotaPercent": 700}, "languages": ["python", "gap", "gp", "maxima", "sage", "singular"]}, 7,
+                                 "Use ```sage, ```gap or ```gp only when the task needs them; they start slowly."),
+                                (None, os.cpu_count() or 1, "Only ```python runs on this installation.")):
+        srv = TestServer(fake_sandbox_app(info))
+        await srv.start_server()
+        try:
+            sb = SandboxClient(f"http://127.0.0.1:{srv.port}")
+            llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK)}], Ledger())
+            await experimenter.experiment(llm, sb, "Test it.", purpose="examples")
+            told = llm.prompts[0]
+            assert f"at most {threads} CPU threads, shared with the runs beside it," in told and said in told, info
+            assert ("```sage" in told) is ("sage" in ((info or {}).get("languages") or []))
+        finally:
+            await srv.close()
+
+
+async def test_a_program_that_prints_past_what_the_sandbox_keeps_is_told_why_its_result_was_lost():
+    """The sandbox keeps the first `output_kb` of each stream; a result line past it is lost, and the fix turn says so,
+    with the number the rules give."""
+    from agents.prompts import EXPERIMENTER
+    from sandbox.chain import Limits
+    kb = Limits().output_kb
+    assert f"only the first {kb} kB of output is kept, and a result line after that is lost" in EXPERIMENTER
+    assert f"It printed more than {kb} kB; only the first {kb} kB is kept" in experimenter.TRUNCATED
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK, marker="# FLOOD")},
+                       {"tag": "experimenter.fix", "match": "", "reply": program(OK)}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Test it.", purpose="examples")
+        fix = [c for c in llm.calls if c["tag"] == "experimenter.fix"][0]["last"]
+        assert fix.startswith("The program did not produce a result. " + experimenter.TRUNCATED)
+        assert res["status"] == "no counterexample"
+    finally:
+        await srv.close()

@@ -1,0 +1,63 @@
+# The public tree: what goes into ThinkFlowLab/stevin at the cut-over.
+#
+# One git pathspec per line; `:(exclude)<path>` for an exception inside an included directory; `#` comments.
+# `scripts/records.py public list` prints what it covers, `scripts/records.py public check` what in it points out of
+# it. A tracked file not covered here stays in ThinkFlowLab/stevin-ops: the plans, the RFC and the deck, the talks,
+# the background, the measurements, the decisions, the journal, IDEAS.md, REJECTED.md, internship/.
+
+# the code
+agents/
+client/
+config/
+corpus/
+hosted/
+ink/
+kernel/
+mcpserver/
+proxy/
+recog/
+sandbox/
+scripts/
+search/
+server/
+speech/
+tests/
+stevinctl
+pyproject.toml
+uv.lock
+.gitignore
+PUBLIC
+
+# the repository's own workings
+.github/
+.claude/agents/
+.claude/settings.json
+
+# the documentation (the instructions are AGENTS.md; CLAUDE.md only imports it; the machines and accounts are in
+# CLAUDE.local.md, private)
+README.md
+ACKNOWLEDGEMENTS.md
+CONTRIBUTING.md
+SECURITY.md
+RELEASING.md
+SUPPORT.md
+# the licence: the Apache-2.0 text, the attributions it obliges carrying on, every upstream's licence
+LICENSE
+NOTICE
+THIRD_PARTY_NOTICES.md
+AGENTS.md
+CLAUDE.md
+doc/spec/
+# how-tos for a person setting Stevin up: what each step changes and how to undo it
+doc/how-to/
+doc/agents-collaboration.py
+doc/lean-dataflow.py
+# The private halves: outside every line above, named here so that no later line takes them in.
+:(exclude)CLAUDE.local.md
+:(exclude)README.ops.md
+:(exclude)doc/spec-register/
+# The test of private code stays with it.
+:(exclude)tests/test_internship.py
+# A build script that reads private material, and the tests of private tools.
+:(exclude)tests/fixtures/c1/make.py
+:(exclude)tests/test_records_ops.py

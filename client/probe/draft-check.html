@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the Genius's unchecked draft on the client (R-233, R-56): shown with who checks it now, nothing on it to
+     adopt; the checked reply says what a withdrawn draft had said. Run in headless Chrome by tests/test_draft_browser.py. -->
+<body>
+<script type="module">
+import { draftBlock, replyBlock } from '../reply.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const draft = (kw) => ({ id: 'df1', replyId: 'rp1', mode: 'answer', round: 1, outcome: 'answered', restated: 'q', short: 'Yes, as drafted.', seconds: 61.2,
+  steps: [{ item: 's1', kind: 'claim', label: 'derived', text: 'easy', hard: true }], further: [{ item: 'fa', kind: 'question', text: 'more?' }], ...kw });
+
+await check('a_draft_says_it_is_unchecked_and_who_checks_it', () => {
+  const d = draftBlock(draft(), { agent: 'Critic', text: 'reading the answer step by step · round 1 of 3', lane: 'genius' });
+  ok(d.classList.contains('draft') && /not yet checked/.test(d.querySelector('h4').textContent), d.innerHTML.slice(0, 300));
+  ok(/being checked: Critic · reading the answer step by step/.test(d.querySelector('.checking').textContent), d.querySelector('.checking').textContent);
+  ok(/Yes, as drafted\./.test(d.querySelector('.short').textContent), 'the short answer is shown');
+  ok(/after 61 s/.test(d.querySelector('.provenance').textContent), d.querySelector('.provenance').textContent);
+});
+
+await check('nothing_on_a_draft_can_be_adopted', () => {
+  const d = draftBlock(draft(), null);
+  ok(d.querySelectorAll('.step').length === 2 && !d.querySelector('button'), d.innerHTML.slice(0, 400));
+  ok(d.querySelector('.step .hard'), 'hard is still a hint');
+  ok(/ended without a checked reply/.test(d.querySelector('.checking').textContent), 'a job that ended says so');
+});
+
+await check('an_ill_posed_draft_says_so_in_its_heading', () => {
+  const d = draftBlock(draft({ outcome: 'ill-posed', short: 'Ill-posed: the mass is missing.', steps: [] }), { agent: 'Critic', text: 'trying to refute the answer' });
+  ok(/ill-posed/.test(d.querySelector('h4').textContent) && d.classList.contains('ill-posed'), d.querySelector('h4').textContent);
+});
+
+await check('a_reply_says_what_the_withdrawn_draft_said', () => {
+  const r = { id: 'rp1', mode: 'answer', stage: 'full', outcome: 'answered', short: 'Yes.', restated: 'q', objections: [], resolved: [], further: [], steps: [],
+    drafted: { outcome: 'ill-posed', short: 'Ill-posed: the mass is missing.' } };
+  const w = replyBlock(r, async () => ({})).querySelector('.withdrawn');
+  ok(w && /the unchecked draft said: Ill-posed: the mass is missing\. \(ill-posed\) · withdrawn/.test(w.textContent), w ? w.textContent : 'no line');
+  ok(!replyBlock({ ...r, drafted: undefined }, async () => ({})).querySelector('.withdrawn'), 'no line without a withdrawn draft');
+});
+
+document.title = JSON.stringify(out);
+</script>

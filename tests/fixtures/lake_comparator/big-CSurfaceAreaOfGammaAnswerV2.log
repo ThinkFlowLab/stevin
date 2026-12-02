@@ -1,0 +1,105 @@
+Resolving dependencies
+Building Challenges.CSurfaceAreaOfGammaAnswerV2
+⚠ [9047/9047] Built Challenges.CSurfaceAreaOfGammaAnswerV2 (5.4s)
+warning: Challenges/CSurfaceAreaOfGammaAnswerV2.lean:11:8: declaration uses `sorry`
+Build completed successfully (9047 jobs).
+Exporting #[Quot, Quot.mk, Quot.lift, Quot.ind, Page.claim_surface_area_of_gamma_answer, propext, Quot.sound, Classical.choice, Nat.add, Nat.sub, Nat.mul, Nat.pow, Nat.gcd, Nat.div, Nat.mod, Nat.beq, Nat.ble, Nat.land, Nat.lor, Nat.xor, Nat.shiftLeft, Nat.shiftRight, String.ofList, Char.ofNat, List, eagerReduce, Nat, String, String.mk, Char, optParam, autoParam, semiOutParam, outParam] from Challenges.CSurfaceAreaOfGammaAnswerV2
+Building Solutions.CSurfaceAreaOfGammaAnswerV2
+✖ [9047/9047] Building Solutions.CSurfaceAreaOfGammaAnswerV2 (15s)
+trace: .> LEAN_PATH=/mnt/mathlib/mathlib/.lake/build/lib/lean:/mnt/mathlib/plausible/.lake/build/lib/lean:/mnt/mathlib/LeanSearchClient/.lake/build/lib/lean:/mnt/mathlib/importGraph/.lake/build/lib/lean:/mnt/mathlib/proofwidgets/.lake/build/lib/lean:/mnt/mathlib/aesop/.lake/build/lib/lean:/mnt/mathlib/Qq/.lake/build/lib/lean:/mnt/mathlib/batteries/.lake/build/lib/lean:/mnt/mathlib/Cli/.lake/build/lib/lean:/home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/.lake/build/lib/lean /home/user/.elan/toolchains/leanprover--lean4---v4.35.0/bin/lean /home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/Solutions/CSurfaceAreaOfGammaAnswerV2.lean -o /home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/.lake/build/lib/lean/Solutions/CSurfaceAreaOfGammaAnswerV2.olean -i /home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/.lake/build/lib/lean/Solutions/CSurfaceAreaOfGammaAnswerV2.ilean -c /home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/.lake/build/ir/Solutions/CSurfaceAreaOfGammaAnswerV2.c --setup /home/user/spike-v435/runs/CSurfaceAreaOfGammaAnswerV2-pT1SdZ/.lake/build/ir/Solutions/CSurfaceAreaOfGammaAnswerV2.setup.json --json
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:381:2: `push_neg` has been deprecated. Prefer using `push Not` instead.
+If you'd rather continue using `push_neg` in your project, you can implement it as follows:
+```
+open Lean.Parser.Tactic in
+macro "push_neg" cfg:optConfig loc:(location)? : tactic =>
+  `(tactic| push $cfg:optConfig Not $[$loc]?)
+```
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:408:2: `push_neg` has been deprecated. Prefer using `push Not` instead.
+If you'd rather continue using `push_neg` in your project, you can implement it as follows:
+```
+open Lean.Parser.Tactic in
+macro "push_neg" cfg:optConfig loc:(location)? : tactic =>
+  `(tactic| push $cfg:optConfig Not $[$loc]?)
+```
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:644:32: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:644:44: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:647:32: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:647:44: `if_pos` has been deprecated: Use `ite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵p̵o̵s̵i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:649:30: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:649:42: `if_neg` has been deprecated: Use `ite_eq_right` instead
+
+Hint: Replace the deprecated name:
+  i̵f̵_̵n̵e̵g̵i̲t̲e̲_̲e̲q̲_̲r̲i̲g̲h̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:699:59: this tactic is never executed
+
+Note: This linter can be disabled with `set_option linter.unreachableTactic false`
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:699:55: Unused tactic linter: `<;>` should be replaced with `;` or be removed.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:699:59: Unused tactic linter: `ring` does nothing.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:867:42: Variable name `hab` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hab
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:868:5: Variable name `hr` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _hr
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1069:16: This simp argument is unused:
+  hrect
+
+Hint: Omit it from the simp argument list.
+  [apply] simp [hIoo]
+
+Note: This linter can be disabled with `set_option linter.unusedSimpArgs false`
+error: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1190:4: Type mismatch
+  Measurable.comp (ContinuousLinearMap.measurable ?m.84) (measurable_fderiv ℝ Ψ)
+has type
+  Measurable (⇑?m.84 ∘ fderiv ℝ Ψ)
+but is expected to have type
+  Measurable fun u => (fderiv ℝ Ψ u) !₂[1, 0]
+error: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1193:4: Type mismatch
+  Measurable.comp (ContinuousLinearMap.measurable ?m.177) (measurable_fderiv ℝ Ψ)
+has type
+  Measurable (⇑?m.177 ∘ fderiv ℝ Ψ)
+but is expected to have type
+  Measurable fun u => (fderiv ℝ Ψ u) !₂[0, 1]
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1299:20: `dif_pos` has been deprecated: Use `dite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  d̵i̵f̵_̵p̵o̵s̵d̲i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1447:8: `dif_pos` has been deprecated: Use `dite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  d̵i̵f̵_̵p̵o̵s̵d̲i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+warning: Solutions/CSurfaceAreaOfGammaAnswerV2.lean:1487:8: `dif_pos` has been deprecated: Use `dite_eq_left` instead
+
+Hint: Replace the deprecated name:
+  d̵i̵f̵_̵p̵o̵s̵d̲i̲t̲e̲_̲e̲q̲_̲l̲e̲f̲t̲
+Some required targets logged failures:
+- Solutions.CSurfaceAreaOfGammaAnswerV2
+error: build failed
+error: Child exited with 1
+RC=1 SECONDS=52.475289684
+peakRSS_KB=7581552 wall=52.58

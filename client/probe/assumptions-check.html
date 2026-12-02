@@ -1,0 +1,103 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of an assumption row's detail, a claim's "Under a1" with its set-aside taps, and the drift in a claim's detail
+     (client/margin.js: assumptionDetail, assumptionsUsed; R-170 to R-173), run in headless Chrome by
+     tests/test_assumptions_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { offeredVerbs, Margin, marker } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const margin = () => new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; } });
+const buttons = (d) => [...d.querySelectorAll('button')];
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const binders = '(a b : ℕ) (ha : 0 < a) (hb : 0 < b)';
+const aStatement = { id: 'st-a', assumption: true, binders, vars: [{ name: 'a', type: 'ℕ' }, { name: 'b', type: 'ℕ' }],
+  hyps: [{ name: 'ha', type: '0 < a' }, { name: 'hb', type: '0 < b' }], readback: 'Let $a, b \\in \\mathbb{N}$ with $a > 0$ and $b > 0$.', version: 1 };
+const unsignedA = { id: 'ca', ref: 'a1', short: 'ab', kind: 'assumption', marks: ['open'], buttons: ['formalise'],
+  record: { statement: aStatement, assumption: { latest: { statementId: 'st-a' } }, requests: [] } };
+const signedA = { ...unsignedA, record: { ...unsignedA.record, signature: { signer: 'w' },
+  assumption: { signed: { statementId: 'st-a', binders, vars: aStatement.vars }, latest: { statementId: 'st-a' } } } };
+const claimRow = { id: 'cc', ref: 'c1', short: 'cong', kind: 'claim', marks: ['open'], buttons: ['formalise', 'prove'],
+  statementId: 'st-c', signedStatementId: null,
+  record: { requests: [], statement: { id: 'st-c', readback: 'Under a1: $a + b > 0$.', lean: `theorem claim_cong\n    ${binders} : a + b > 0`,
+    preambleDecls: 0, defs: [], assumptions: [{ claimId: 'ca', statementId: 'st-a', ref: 'a1' }] } } };
+
+await check('an_assumption_offers_formalise_and_never_prove', () => {
+  const v = offeredVerbs({ kind: 'assumption', buttons: ['formalise'], record: {} });
+  ok(v.includes('formalise') && !v.includes('prove'), v.join('|'));
+});
+await check('an_unsigned_assumption_shows_its_binders_and_a_sign', async () => {
+  const mg = margin();
+  mg.claims = [unsignedA, claimRow];
+  const d = mg.detail(unsignedA);
+  ok(d.querySelector('pre.lean').textContent === binders, d.innerHTML.slice(0, 300));
+  ok(/once signed, code puts these binders before the theorem/.test(d.textContent), d.textContent.slice(0, 300));
+  const sign = buttons(d).find(b => b.textContent === 'Sign assumption');
+  ok(sign && !sign.disabled, 'no Sign assumption');
+  sent.length = 0; sign.click(); await tick();
+  ok(sent.some(e => e.type === 'signature' && e.claimId === 'ca' && e.statementId === 'st-a'), JSON.stringify(sent));
+});
+await check('a_signed_assumption_names_what_it_fixes_and_the_statements_under_it', () => {
+  const mg = margin();
+  mg.claims = [signedA, claimRow];
+  const d = mg.detail(signedA);
+  ok(/Signed assumption fixing `a`, `b`/.test(d.textContent), d.querySelector('h4').textContent);
+  ok(/put before the statements of c1/.test(d.textContent), d.textContent.slice(0, 400));
+  ok(!buttons(d).some(b => b.textContent === 'Sign assumption') && buttons(d).some(b => b.textContent === 'Re-formalize'), 'buttons');
+});
+await check('a_claim_under_an_unsigned_assumption_waits_and_one_under_a_signed_one_can_be_signed', () => {
+  let mg = margin(); mg.claims = [unsignedA, claimRow];
+  let d = mg.detail(claimRow);
+  let sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
+  ok(sign && sign.disabled && /a1/.test(sign.title), `${sign && sign.disabled} ${sign && sign.title}`);
+  ok(/Under the page's assumptions: a1 \(sign it first\)/.test(d.textContent), d.querySelector('.assumptions-used').textContent);
+  ok(/Waits for the signature of a1/.test(d.querySelector('.waits').textContent), d.textContent.slice(-400));
+  const old = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, assumptions: [{ claimId: 'ca', statementId: 'st-old', ref: 'a1' }] } } };
+  mg = margin(); mg.claims = [signedA, old];
+  d = mg.detail(old);
+  ok(/a1 \(no longer as signed: Re-formalize\)/.test(d.textContent) && /Under a1 as it no longer stands/.test(d.textContent), d.textContent.slice(-400));
+  mg = margin(); mg.claims = [signedA, claimRow];
+  d = mg.detail(claimRow);
+  sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
+  ok(sign && !sign.disabled, 'Sign greyed under a signed assumption');
+});
+await check('set_aside_sends_a_scope_and_take_back_another', async () => {
+  const mg = margin(); mg.claims = [signedA, claimRow];
+  sent.length = 0;
+  buttons(mg.detail(claimRow)).find(b => b.textContent === 'set aside').click(); await tick();
+  ok(sent.some(e => e.type === 'scope' && e.claimId === 'cc' && e.assumptionId === 'ca' && e.out === true), JSON.stringify(sent));
+  const aside = { ...claimRow, setAside: ['ca'] };
+  mg.claims = [signedA, aside];
+  const d = mg.detail(aside);
+  ok(/Set aside on this row: a1/.test(d.textContent) && /Re-formalize to state it without/.test(d.textContent), d.querySelector('.assumptions-used').textContent);
+  sent.length = 0;
+  buttons(d).find(b => b.textContent === 'take back').click(); await tick();
+  ok(sent.some(e => e.type === 'scope' && e.out === false), JSON.stringify(sent));
+});
+await check('the_drift_is_on_the_card_before_and_after_the_signature', () => {
+  const drift = { rows: ['a1'], selfContained: false, items: [{ what: 'adds', hyp: 'ContDiff ℝ 1 F', name: 'h1', stronger: ['a1: Continuous F'] }] };
+  const before = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, drift } } };
+  const mg = margin(); mg.claims = [signedA, before];
+  ok(/⚠ Assumes `ContDiff ℝ 1 F` beyond a1, stronger than a1: `Continuous F`/.test(mg.detail(before).textContent), mg.detail(before).textContent.slice(0, 500));
+  const after = { ...before, signedStatementId: 'st-c', record: { ...before.record, signature: { signer: 'w' } } };
+  mg.claims = [signedA, after];
+  ok(/⚠ Assumes `ContDiff ℝ 1 F` beyond a1/.test(mg.detail(after).textContent), 'not kept after the signature');
+  const step = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, assumptions: [],
+    drift: { rows: ['a2'], selfContained: true, items: [{ what: 'leaves out', hyp: '5 < p', ref: 'a2' }] } } } };
+  mg.claims = [signedA, step];
+  ok(/Does without a2's `5 < p`: it assumes less than the page/.test(mg.detail(step).textContent), 'no leaves-out line');
+});
+await check('an_assumption_row_has_a_marker_of_its_own_and_no_open_box', () => {
+  for (const [row, title] of [[unsignedA, 'assumption · not signed yet'], [signedA, 'assumption · signed']]) {
+    const m = document.createElement('span'); m.append(marker(row));
+    const kd = m.querySelector('i.kd');
+    ok(kd && kd.textContent === 'hyp' && kd.title === title, m.innerHTML);
+    ok(!m.querySelector('.mk'), 'an open box beside it: ' + m.innerHTML);
+  }
+});
+document.title = JSON.stringify(out);
+</script>

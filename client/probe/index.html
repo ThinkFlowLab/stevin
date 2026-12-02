@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M0 pointer probe</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; display: grid; grid-template-columns: 1fr 340px; height: 100vh; }
+  #pad { display: block; width: 100%; height: 100vh; min-width: 0; touch-action: none; background: #fbfbf7; border-right: 1px solid #ccc; cursor: crosshair; }
+  aside { padding: 12px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 2px 4px; font-family: ui-monospace, monospace; }
+  td:first-child { color: #555; font-family: system-ui, sans-serif; }
+  .ok { color: #17803d; font-weight: 600 } .no { color: #b3261e; font-weight: 600 } .unk { color: #888 }
+  button { margin-top: 10px; padding: 6px 10px; }
+  #log { font-family: ui-monospace, monospace; font-size: 11px; white-space: pre; max-height: 30vh; overflow: auto; background: #f2f2f2; padding: 6px; margin-top: 10px; }
+</style>
+<canvas id="pad"></canvas>
+<aside>
+  <h3 style="margin:0 0 8px">M0 · pen probe</h3>
+  <div>Draw on the left with the pen. Vary pressure and tilt. Then press <b>Save results</b>.</div>
+  <table>
+    <tr><td>UA</td><td id="ua" style="font-size:10px"></td></tr>
+    <tr><td>devicePixelRatio</td><td id="dpr">–</td></tr>
+    <tr><td>screen / viewport</td><td id="scr">–</td></tr>
+    <tr><td>touch points</td><td id="mtp">–</td></tr>
+    <tr><td>round trip to laptop</td><td id="rtt">–</td></tr>
+    <tr><td>pointerType</td><td id="pt">–</td></tr>
+    <tr><td>pressure</td><td id="pr">–</td></tr>
+    <tr><td>tiltX / tiltY</td><td id="tilt">–</td></tr>
+    <tr><td>twist</td><td id="tw">–</td></tr>
+    <tr><td>buttons</td><td id="bt">–</td></tr>
+    <tr><td>coalesced / frame</td><td id="co">–</td></tr>
+    <tr><td>events / s</td><td id="hz">–</td></tr>
+    <tr><td>pointerrawupdate</td><td id="raw">–</td></tr>
+  </table>
+  <h4 style="margin:12px 0 4px">Verdict so far (pen events only)</h4>
+  <table>
+    <tr><td>pen seen</td><td id="v_pen" class="unk">no pen event yet</td></tr>
+    <tr><td>pressure varies</td><td id="v_pr" class="unk">–</td></tr>
+    <tr><td>tilt varies</td><td id="v_tilt" class="unk">–</td></tr>
+    <tr><td>coalesced &gt; 1</td><td id="v_co" class="unk">–</td></tr>
+    <tr><td>pen not touch</td><td id="v_pt" class="unk">–</td></tr>
+  </table>
+  <button id="save">Save results</button> <button id="clear">Clear</button>
+  <div id="status"></div>
+  <div id="log"></div>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const pad = $('pad'), ctx = pad.getContext('2d');
+function fit(){ const r = pad.getBoundingClientRect(); pad.width = Math.round(r.width*devicePixelRatio); pad.height = Math.round(r.height*devicePixelRatio); ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0); $('dpr').textContent = devicePixelRatio; }
+addEventListener('resize', fit); fit();
+$('ua').textContent = navigator.userAgent;
+$('scr').textContent = `${screen.width}×${screen.height} / ${innerWidth}×${innerHeight}`;
+$('mtp').textContent = navigator.maxTouchPoints;
+$('raw').textContent = ('onpointerrawupdate' in window) ? 'supported' : 'absent';
+
+const stats = {
+  started: new Date().toISOString(), ua: navigator.userAgent,
+  pointerTypes: {}, pen: { events: 0, pressureMin: 1, pressureMax: 0, pressureDistinct: new Set(),
+    tiltXMin: 0, tiltXMax: 0, tiltYMin: 0, tiltYMax: 0, twistMax: 0,
+    coalescedMax: 0, coalescedSum: 0, frames: 0, buttonsSeen: new Set() },
+  rawUpdateSupported: 'onpointerrawupdate' in window, devicePixelRatio,
+  screen: { width: screen.width, height: screen.height, innerWidth, innerHeight }, maxTouchPoints: navigator.maxTouchPoints,
+  roundTripMs: [], samples: []
+};
+// The round trip to the laptop (the one-hour check for a new pen or tablet): ten GETs of the smallest answer the server
+// gives, one after the other, the median shown. On the development laptop this is localhost; on the tablet it is the
+// hotspot link, and the pen's latency budget (R-21) has to fit around it.
+(async () => {
+  for (let i = 0; i < 10; i++) {
+    const t0 = performance.now();
+    try { await fetch('/probe/ping', { cache: 'no-store' }); stats.roundTripMs.push(+(performance.now() - t0).toFixed(1)); }
+    catch (err) { $('rtt').textContent = 'no answer: ' + err; return; }
+  }
+  const s = [...stats.roundTripMs].sort((a, b) => a - b);
+  $('rtt').textContent = `median ${s[s.length >> 1]} ms (min ${s[0]}, max ${s[s.length - 1]}, ${s.length} pings)`;
+})();
+let last = null, evCount = 0, evWindowStart = performance.now();
+const log = m => { $('log').textContent = m + '\n' + $('log').textContent.slice(0, 4000); };
+
+function cls(el, ok, text){ el.className = ok===null?'unk':ok?'ok':'no'; el.textContent = text; }
+function verdict(){
+  const p = stats.pen;
+  cls($('v_pen'), p.events>0 ? true : null, p.events>0 ? `yes (${p.events} events)` : 'no pen event yet');
+  if (p.events){
+    cls($('v_pr'), p.pressureDistinct.size>2, `${p.pressureDistinct.size} distinct, ${p.pressureMin.toFixed(3)}–${p.pressureMax.toFixed(3)}`);
+    const tr = Math.max(p.tiltXMax-p.tiltXMin, p.tiltYMax-p.tiltYMin);
+    cls($('v_tilt'), tr>2, `range ${tr}° (x ${p.tiltXMin}..${p.tiltXMax}, y ${p.tiltYMin}..${p.tiltYMax})`);
+    cls($('v_co'), p.coalescedMax>1, `max ${p.coalescedMax}, mean ${(p.coalescedSum/Math.max(1,p.frames)).toFixed(1)}`);
+  const touches = stats.pointerTypes.touch || 0;
+  cls($('v_pt'), p.events ? touches === 0 || p.events > touches : null, p.events ? `${p.events} pen, ${touches} touch` : '–');
+  }
+}
+
+function onMove(e){
+  stats.pointerTypes[e.pointerType] = (stats.pointerTypes[e.pointerType]||0)+1;
+  const co = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  const n = co.length;
+  $('pt').textContent = e.pointerType; $('pr').textContent = e.pressure.toFixed(3);
+  $('tilt').textContent = `${e.tiltX} / ${e.tiltY}`; $('tw').textContent = e.twist; $('bt').textContent = e.buttons; $('co').textContent = n;
+  evCount++; const now = performance.now();
+  if (now - evWindowStart > 1000){ $('hz').textContent = Math.round(evCount*1000/(now-evWindowStart)); evCount = 0; evWindowStart = now; }
+  if (e.pointerType === 'pen'){
+    const p = stats.pen; p.events++; p.frames++; p.coalescedSum += n; p.coalescedMax = Math.max(p.coalescedMax, n);
+    p.buttonsSeen.add(e.buttons);
+    for (const c of (n ? co : [e])){
+      p.pressureMin = Math.min(p.pressureMin, c.pressure); p.pressureMax = Math.max(p.pressureMax, c.pressure);
+      p.pressureDistinct.add(Math.round(c.pressure*1000));
+      p.tiltXMin = Math.min(p.tiltXMin, c.tiltX); p.tiltXMax = Math.max(p.tiltXMax, c.tiltX);
+      p.tiltYMin = Math.min(p.tiltYMin, c.tiltY); p.tiltYMax = Math.max(p.tiltYMax, c.tiltY);
+      p.twistMax = Math.max(p.twistMax, c.twist);
+    }
+    if (stats.samples.length < 2000 && e.buttons) stats.samples.push({t: Math.round(e.timeStamp), x: Math.round(e.clientX), y: Math.round(e.clientY), p: +e.pressure.toFixed(3), tx: e.tiltX, ty: e.tiltY, n});
+  }
+  if (e.buttons && last){
+    for (const c of (n ? co : [e])){
+      ctx.beginPath(); ctx.lineCap = 'round'; ctx.lineWidth = 1 + 8*c.pressure;
+      ctx.strokeStyle = e.pointerType==='pen' ? '#123' : '#b3261e';
+      const b = pad.getBoundingClientRect(); ctx.moveTo(last.x, last.y); ctx.lineTo(c.clientX-b.left, c.clientY-b.top); ctx.stroke(); last = {x:c.clientX-b.left, y:c.clientY-b.top};
+    }
+  } else { const b = pad.getBoundingClientRect(); last = {x:e.clientX-b.left, y:e.clientY-b.top}; }
+  verdict();
+}
+pad.addEventListener('pointerdown', e => { pad.setPointerCapture(e.pointerId); const b = pad.getBoundingClientRect(); last = {x:e.clientX-b.left,y:e.clientY-b.top};
+  log(`down ${e.pointerType} p=${e.pressure.toFixed(3)} tilt=${e.tiltX}/${e.tiltY} buttons=${e.buttons}`); onMove(e); });
+pad.addEventListener('pointermove', onMove);
+pad.addEventListener('pointerup', e => { last = null; log(`up ${e.pointerType}`); });
+pad.addEventListener('pointercancel', e => { last = null; log(`CANCEL ${e.pointerType}`); });
+pad.addEventListener('contextmenu', e => e.preventDefault());
+
+$('clear').onclick = () => ctx.clearRect(0,0,pad.width,pad.height);
+$('save').onclick = async () => {
+  const p = stats.pen;
+  const out = { ...stats, finished: new Date().toISOString(),
+    pen: { ...p, pressureDistinct: p.pressureDistinct.size, buttonsSeen: [...p.buttonsSeen] },
+    verdict: { penSeen: p.events>0, pressureVaries: p.pressureDistinct.size>2,
+      tiltVaries: Math.max(p.tiltXMax-p.tiltXMin, p.tiltYMax-p.tiltYMin)>2, coalescedAboveOne: p.coalescedMax>1,
+      roundTripMedianMs: stats.roundTripMs.length ? [...stats.roundTripMs].sort((a, b) => a - b)[stats.roundTripMs.length >> 1] : null } };
+  const t0 = performance.now();
+  try {
+    const r = await fetch('results', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(out)});
+    $('status').textContent = `saved: ${await r.text()} (round trip ${(performance.now()-t0).toFixed(0)} ms)`;
+  } catch (err) { $('status').textContent = 'save failed: ' + err; }
+};
+</script>

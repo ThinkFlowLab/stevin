@@ -1,0 +1,75 @@
+name: Defect
+description: Stevin did something wrong, failed to do what it should, or did it too slowly or badly. What you did, what you expected, what happened instead.
+title: "[Defect] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A defect is Stevin not doing what it is meant to do, or not doing it well enough: a wrong result, a crash, a job
+        that hangs, a button that does nothing, a page that shows the wrong thing; and equally a quality that falls short
+        while doing a task: too slow (a simple problem taking many minutes), inaccurate (a misread formula, a wrong
+        reading of a definition), too costly, or hard to follow. For a quality, say what you measured or saw (seconds,
+        dollars, how often) and what you would have found acceptable. Write it so that someone else can reproduce it
+        without asking you.
+        The fix and its plan come in the pull request (AGENTS.md, *Every change: an issue and a pull request*).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What you wanted to achieve
+      description: The mathematics or the task you were working on, in a sentence or two.
+      placeholder: Prove that the claim c1 on my page follows from a1 and d2.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      description: >-
+        The steps, in order: what you wrote or lassoed, what you tapped, what you said to the Chair, which models were set.
+      placeholder: |
+        1. Lassoed the claim, tapped Formalise, signed the read-back.
+        2. Tapped Prove.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: The result, or for a quality what would have been acceptable (an answer in under a minute, the formula read right).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: What the page showed, the exact message (copy it), how long it took, what it cost. A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where and when
+      description: |
+        The installation (your laptop, or your account on the hosted trial), the board and page, the date and time, the
+        rows involved (c1, d2, …). If you can, the events from the page's log (`server/pages/<board>/<page>.jsonl`) or the
+        lines from `logs/stevin.jsonl` or `logs/agents-<board>-<page>.log`.
+      placeholder: Hosted trial, board Complex, page 2, 2026-11-16 around 14:20, row c1.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: |
+        Does it happen again? Always, sometimes, once? The shortest way to see it again: a copy of the page, a recorded
+        page (`./stevinctl agents run --board … --page … --answers <file>`), a command, or a test. Write "not tried" if you have not.
+  - type: textarea
+    id: cause
+    attributes:
+      label: The cause, if known
+      description: Where in the code (`file:line`), or "unconfirmed". Leave empty if you do not know.
+  - type: textarea
+    id: impact
+    attributes:
+      label: What it costs
+      description: Does it block you, slow you down, cost money, or give a wrong mark? Is there a workaround?

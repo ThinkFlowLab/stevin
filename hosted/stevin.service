@@ -1,0 +1,21 @@
+# Each account's user unit, written by add-user.sh and again by update.sh from the account's own checkout.
+[Unit]
+Description=Stevin: this account's installation (proxy, egress gateway, server, kernel, sandbox)
+# tried again for as long as it takes (2026-10-12, after the worker's power cut): stevinctl start exits 1 unless every service is up
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/stevin
+Environment=PATH=%h/.elan/bin:%h/go/bin:%h/.local/bin:/usr/local/bin:/usr/local/go/bin:/usr/bin:/bin
+# no web proxy for the installation (2026-11-10): ./stevinctl gives the one `[egress] proxy` names to the egress gateway alone
+UnsetEnvironment=http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+ExecStart=%h/stevin/stevinctl start
+ExecStop=%h/stevin/stevinctl stop
+TimeoutStartSec=600
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

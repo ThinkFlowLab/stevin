@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# scripts/release.sh <tag> [--write | --publish] [--dry-run]
+#
+# A release: the code at a tag, with the index files a basic install downloads attached to
+# it (config/indexes.toml). Tags are calendar names, YYYY.MM-rcN for a candidate and YYYY.MM for a release; the
+# version in pyproject.toml is the same in PEP 440's form (2026.12rc1).
+#
+#   (no flag)  says what it would do: the files, their sha256, the repository, the tag. Changes nothing.
+#   --write    builds any index file that is missing (server/install.py, as setup does), and writes the repository,
+#              the tag and every file's sha256 into config/indexes.toml and the version into pyproject.toml: a change
+#              that goes in by pull request like any other.
+#   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
+#              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
+#              release (a pre-release for an -rcN tag) with the files attached. An outward act: run it only when the
+#              maintainer has said so.
+#
+# The repository is the one `gh` sees here; config/indexes.toml names the repository a stranger downloads from.
+set -euo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+usage() { sed -n 2,17p "$0"; }
+TAG=""; MODE=say
+while [ $# -gt 0 ]; do
+  take_common "$1" && { shift; continue; }
+  case "$1" in --write) MODE=write; shift ;; --publish) MODE=publish; shift ;; -*) die "release: unknown $1" ;; *) TAG="$1"; shift ;; esac
+done
+[[ "$TAG" =~ ^20[0-9]{2}\.(0[1-9]|1[0-2])(-rc[1-9][0-9]*)?$ ]] || die "release: a tag is YYYY.MM or YYYY.MM-rcN, not '${TAG}'"
+VERSION="${TAG/-rc/rc}"
+REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
+cd "$ROOT"
+# the files the release carries: every index file config/indexes.toml does not mark `release = false`
+mapfile -t FILES < <(python3 -c "
+import tomllib
+s = tomllib.load(open('config/indexes.toml', 'rb'))
+for name, f in s['files'].items():
+    if f.get('release', True) is not False:
+        print(name + '\t' + f['dest'])")
+
+section "release $TAG of $REPO (version $VERSION)"
+for line in "${FILES[@]}"; do
+  name="${line%%$'\t'*}"; dest="${line#*$'\t'}"
+  if [ -f "$dest" ]; then say "  $name: $dest, $(du -h "$dest" | cut -f1), sha256 $(sha256sum "$dest" | cut -c1-12)…"
+  else say "  $name: $dest is missing; --write builds it"; fi
+done
+[ "$MODE" = say ] && { say "nothing changed (--write, then --publish)"; exit 0; }
+
+if [ "$MODE" = write ]; then
+  section "the index files, built where missing"
+  run uv run python -m server.install indexes
+  section "config/indexes.toml and pyproject.toml"
+  run uv run python -m server.install stamp-release "$REPO" "$TAG"
+  run sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" pyproject.toml
+  run uv lock
+  say "now a pull request with these two files and uv.lock; after its merge, --publish on main"
+  exit 0
+fi
+
+section "publish"
+[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "release: --publish runs on main"
+git fetch -q origin main
+[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "release: main is not origin/main"
+[ -z "$(git status --porcelain --untracked-files=no)" ] || die "release: the checkout has changes"
+python3 -c "import tomllib,sys; s=tomllib.load(open('config/indexes.toml','rb')); sys.exit(not (s['repo']=='$REPO' and s['tag']=='$TAG'))" \
+  || die "release: config/indexes.toml does not name $REPO $TAG (--write first, by pull request)"
+assets=()
+for line in "${FILES[@]}"; do
+  name="${line%%$'\t'*}"; dest="${line#*$'\t'}"
+  want="$(python3 -c "import tomllib; print(tomllib.load(open('config/indexes.toml','rb'))['files']['$name']['sha256'])")"
+  [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ] || die "release: $dest is not the file config/indexes.toml names"
+  assets+=("$dest#$name")
+done
+pre=(); [[ "$TAG" == *-rc* ]] && pre=(--prerelease)
+run git tag -a "$TAG" -m "Stevin $TAG"
+run git push origin "$TAG"
+run gh release create "$TAG" "${pre[@]}" --title "Stevin $TAG" --notes "Stevin $TAG. The index files a basic install downloads (config/indexes.toml) are attached." "${assets[@]}"

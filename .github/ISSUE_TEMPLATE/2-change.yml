@@ -1,0 +1,38 @@
+name: Change
+description: Something Stevin already does should be done differently. What it does now, what it should do, and why.
+title: "[Change] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A change alters behaviour that already exists and works as built: a default, a layout, a prompt, a rule, the
+        wording on a button, a document. If Stevin does it wrongly, file a Defect; if it does not do it at all, a Feature.
+        Say why above all; what to build is the pull request's plan.
+  - type: textarea
+    id: now
+    attributes:
+      label: What Stevin does now
+      description: The behaviour as it is, where it is seen (the board and page, the button, the file), and a short example.
+    validations:
+      required: true
+  - type: textarea
+    id: wanted
+    attributes:
+      label: What it should do instead
+      description: The behaviour you want, as the user would see it. Not the implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why
+      description: Who it blocks or slows, what it costs now, what it makes possible. A case from real use is worth most.
+    validations:
+      required: true
+  - type: textarea
+    id: affected
+    attributes:
+      label: Who else is affected
+      description: |
+        Would anyone be worse off: the hosted colleagues, a restricted zone, someone relying on the old behaviour? Does it
+        touch a design invariant (AGENTS.md), or a requirement in `doc/spec/`?

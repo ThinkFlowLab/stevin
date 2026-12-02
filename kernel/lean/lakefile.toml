@@ -1,0 +1,67 @@
+name = "stevin-kernel"
+defaultTargets = ["Challenges"]
+
+[leanOptions]
+autoImplicit = false
+
+# Signed statements (written once by the service, read-only from then on).
+[[lean_lib]]
+name = "Challenges"
+globs = ["Challenges.+"]
+
+# Prover output; the service writes here, nothing else does.
+[[lean_lib]]
+name = "Solutions"
+globs = ["Solutions.+"]
+
+# A proof's parts as modules: written by the service into a certification's own project,
+# Parts/<challenge>/<Module>.lean, never kept.
+[[lean_lib]]
+name = "Parts"
+globs = ["Parts.+"]
+
+# /compile turns.
+[[lean_lib]]
+name = "Scratch"
+globs = ["Scratch.+"]
+
+# Mathlib and every package it requires, prebuilt from Mathlib's cache, shared by path so their 6 GB of oleans are mapped,
+# not copied. `mathlib-project` is a link to [kernel] mathlib_project that ./stevinctl setup and ./stevinctl start make
+# (kernel/vm/deploy.sh on a server): the project lives wherever the machine keeps it. Every transitive package is
+# listed, so Lake neither clones nor rebuilds anything.
+
+[[require]]
+name = "mathlib"
+path = "mathlib-project/.lake/packages/mathlib"
+
+[[require]]
+name = "plausible"
+path = "mathlib-project/.lake/packages/plausible"
+
+[[require]]
+name = "LeanSearchClient"
+path = "mathlib-project/.lake/packages/LeanSearchClient"
+
+[[require]]
+name = "importGraph"
+path = "mathlib-project/.lake/packages/importGraph"
+
+[[require]]
+name = "proofwidgets"
+path = "mathlib-project/.lake/packages/proofwidgets"
+
+[[require]]
+name = "aesop"
+path = "mathlib-project/.lake/packages/aesop"
+
+[[require]]
+name = "Qq"
+path = "mathlib-project/.lake/packages/Qq"
+
+[[require]]
+name = "batteries"
+path = "mathlib-project/.lake/packages/batteries"
+
+[[require]]
+name = "Cli"
+path = "mathlib-project/.lake/packages/Cli"

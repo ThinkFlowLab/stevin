@@ -1,0 +1,196 @@
+/* Styles of the specification's mockups.
+ *
+ * Taken once from the stylesheet of the project's first design document: the colour
+ * tokens, the mark swatches and the rules of the device frames and of everything drawn inside them. Every rule of a
+ * mockup is scoped under `.fig`, the class of the <figure> a mockup stands in, so that short class names such as
+ * `.bar`, `.body`, `.paper`, `.margin` and `.dt` cannot meet the built page's own. A module references the class
+ * names only; this file changes only when the mockup vocabulary changes.
+ *
+ * A mockup is:
+ *   <figure class="fig"><div class="scroll"><div class="dev pad|xt|tv"><div class="ui"> … </div></div></div>
+ *   <figcaption><b>Figure n.</b> …</figcaption></figure>
+ * with `.dev.pad` a tablet at 3:2, `.dev.xt` a foldable at 10:7 and `.dev.tv` a board-sized screen at 16:9; sizes
+ * inside `.ui` are in em of 1.25cqw, so a mockup scales with its frame.
+ *
+ * A place where a screenshot of today's page is still to be put is
+ *   <figure class="shot" data-shot="what the screenshot must show"><figcaption>…</figcaption></figure>
+ * (the last rules of this file; they are not from the RFC).
+ *
+ * The handwriting face is Caveat, fetched from Google Fonts by the line below; without the network the mockups fall
+ * back to the system's cursive face. The assembling script may vendor the font and drop the import.
+ */
+@import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+
+/* tokens: light, dark by preference, dark by choice */
+:root{
+  --ground:#f4f4f5; --surface:#ffffff; --text:#232527; --muted:#5a5e62;
+  --hairline:rgba(35,37,39,.14); --hairline-strong:rgba(35,37,39,.28);
+  --accent:#cf0a2c; --accent-soft:rgba(207,10,44,.08); --on-accent:#ffffff;
+  --proved:#157a52; --known:#2e5c87; --open:#b07d14; --refuted:#a0321a;
+  --ink:#34373c; --ink2:#1d4f91; --ink3:#8a3fa0;
+  --paper:#fcfcfa; --paper-dot:rgba(35,37,39,.13);
+  --shadow:0 1px 2px rgba(0,0,0,.05), 0 16px 40px rgba(0,0,0,.10);
+  --sans:'HarmonyOS Sans','IBM Plex Sans',system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --hand:'Caveat','Kalam','Segoe Print',cursive;
+  --gut:6.5rem;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ground:#15171a; --surface:#1e2125; --text:#e6e7e9; --muted:#a2a6ab;
+    --hairline:rgba(230,231,233,.14); --hairline-strong:rgba(230,231,233,.30);
+    --accent:#ff5a6e; --accent-soft:rgba(255,90,110,.12); --on-accent:#15171a;
+    --proved:#43c48a; --known:#79aee0; --open:#e5ad3f; --refuted:#ff8f6b;
+    --ink:#e6e7e9; --ink2:#86b0ee; --ink3:#cf95de;
+    --paper:#23272c; --paper-dot:rgba(230,231,233,.13);
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 16px 40px rgba(0,0,0,.55);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --ground:#15171a; --surface:#1e2125; --text:#e6e7e9; --muted:#a2a6ab;
+  --hairline:rgba(230,231,233,.14); --hairline-strong:rgba(230,231,233,.30);
+  --accent:#ff5a6e; --accent-soft:rgba(255,90,110,.12); --on-accent:#15171a;
+  --proved:#43c48a; --known:#79aee0; --open:#e5ad3f; --refuted:#ff8f6b;
+  --ink:#e6e7e9; --ink2:#86b0ee; --ink3:#cf95de;
+  --paper:#23272c; --paper-dot:rgba(230,231,233,.13);
+  --shadow:0 1px 2px rgba(0,0,0,.5), 0 16px 40px rgba(0,0,0,.55);
+  color-scheme:dark;
+}
+
+/* mark swatches and mark colours in running text: <i class="mark p"></i> proved, k known, o open, r refuted */
+.mark{display:inline-block;width:.7em;height:.7em;vertical-align:-.02em;margin-right:.35em;border:1.5px solid currentColor}
+.mark.p{background:var(--proved);border-color:var(--proved)}
+.mark.k{background:var(--known);border-color:var(--known)}
+.mark.o{background:transparent;border-color:var(--open)}
+.tp{color:var(--proved)}.tk{color:var(--known)}.to{color:var(--open)}
+.fig .m{font-family:var(--mono);font-size:.88em}
+
+/* figures and device frames */
+.fig{margin:2.6rem auto;max-width:1120px}
+.fig .scroll{overflow-x:auto;padding:6px}
+.figbar{display:flex;align-items:baseline;gap:.8rem;justify-content:flex-end;margin:0 6px .4rem;font-size:.8rem;color:var(--muted)}
+.figbar button{font:inherit;color:var(--accent);background:none;border:1px solid currentColor;border-radius:4px;padding:.25rem .6rem;cursor:pointer}
+.figbar button:hover{background:var(--accent);color:#fff}
+@media print{.figbar{display:none}}
+.fig .dev{container-type:inline-size;position:relative;width:100%;min-width:660px;background:var(--surface);border:1px solid var(--hairline-strong);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.fig .dev.pad{aspect-ratio:3/2}
+.fig .dev.xt{aspect-ratio:10/7;border-radius:10px}
+.fig .dev.tv{aspect-ratio:16/9;border-radius:4px;border:6px solid var(--text)}
+.fig figcaption{max-width:68ch;margin:.9rem auto 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
+.fig figcaption b{color:var(--text);font-weight:600}
+.fig .ui{position:absolute;inset:0;display:flex;flex-direction:column;font-size:1.25cqw;line-height:1.35;color:var(--text)}
+.fig .bar{display:flex;align-items:center;gap:1.4em;padding:.55em 1.2em;border-bottom:1px solid var(--hairline);font-family:var(--mono);font-size:.8em;letter-spacing:.02em}
+.fig .bar .dim, .fig .m.dim{color:var(--muted)}
+.fig .bar .strong{font-weight:500}
+.fig .bar .chip{margin-left:auto}
+.fig .chip{font-family:var(--mono);font-size:.72em;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent);padding:.15em .55em;border-radius:2px;white-space:nowrap}
+.fig .body{flex:1;display:flex;min-height:0}
+.fig .paper{flex:1;position:relative;background-color:var(--paper);background-image:radial-gradient(var(--paper-dot) .09em, transparent .1em);background-size:1.7em 1.7em;overflow:hidden}
+.fig .margin{width:30%;position:relative;border-left:1px solid var(--hairline);padding:.9em 1.1em;display:flex;flex-direction:column;gap:.55em;background:var(--surface);overflow:hidden}
+.fig .mh{font-family:var(--mono);font-size:.72em;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:.2em}
+.fig .cl{display:grid;grid-template-columns:auto 1fr;gap:.2em .55em;align-items:baseline;font-size:.92em;line-height:1.3}
+.fig .cl small{grid-column:2;font-family:var(--mono);font-size:.72em;color:var(--muted);line-height:1.3}
+.fig .cl.sel{background:var(--accent-soft);margin:0 -.5em;padding:.3em .5em;border-radius:2px}
+.fig .mk{display:inline-block;width:.75em;height:.75em;vertical-align:-.03em;border:.12em solid currentColor;flex:none}
+.fig .mk.p{background:var(--proved);border-color:var(--proved)}
+.fig .mk.k{background:var(--known);border-color:var(--known)}
+.fig .mk.o{background:transparent;border-color:var(--open)}
+.fig .mk.r, .mark.r{border-color:var(--refuted);background:linear-gradient(45deg,transparent 40%,var(--refuted) 40% 60%,transparent 60%),linear-gradient(-45deg,transparent 40%,var(--refuted) 40% 60%,transparent 60%)}
+.tr{color:var(--refuted)}
+.fig .diff del{color:var(--refuted);text-decoration:line-through}
+.fig .diff ins{text-decoration:none;color:var(--proved);font-weight:600}
+.fig .rep{display:grid;grid-template-columns:auto 1fr auto;gap:.2em .6em;align-items:baseline;padding:.4em 0;border-top:1px solid var(--hairline);font-size:.92em;line-height:1.35}
+.fig .rep small{grid-column:2 / 4;font-family:var(--mono);font-size:.74em;color:var(--muted);line-height:1.35}
+.fig .rep .m{font-size:.8em;color:var(--muted);white-space:nowrap}
+.fig .mf{margin-top:auto;font-size:.78em;color:var(--muted);line-height:1.35;border-top:1px solid var(--hairline);padding-top:.6em}
+.fig .tools{display:flex;gap:1.6em;padding:.5em 1.2em;border-top:1px solid var(--hairline);font-family:var(--mono);font-size:.78em;color:var(--muted)}
+.fig .tools .on{color:var(--text);border-bottom:2px solid var(--accent)}
+.fig .tools .right{margin-left:auto}
+.fig .ink{position:absolute;font-family:var(--hand);font-size:1.8em;line-height:1.15;color:var(--ink);white-space:nowrap;font-weight:400}
+.fig .ink.small{font-size:1.4em}
+.fig .ink.big{font-size:2.3em}
+.fig .ink.c2{color:var(--ink2)}
+.fig .ink.c3{color:var(--ink3)}
+.fig .ink.static{position:static;white-space:normal;margin:.15em 0}
+.fig .ink sub{font-size:.6em;vertical-align:-.25em}
+.fig .strike{text-decoration:line-through;text-decoration-thickness:.08em}
+.fig .sk{position:absolute;color:var(--ink);overflow:visible}
+.fig .sk .ht{font-family:var(--hand);fill:currentColor}
+.fig .lasso{position:absolute;pointer-events:none;overflow:visible}
+/* a row's detail, opened under its row in the margin */
+.fig .dt{background:var(--surface);border:1px solid var(--hairline-strong);border-radius:.4em;padding:.8em 1em;font-size:.95em}
+.fig .dt p{margin:.35em 0}
+.fig .dt p.big{font-size:1.15em;font-weight:500}
+.fig .dt .note{font-size:.85em;color:var(--muted)}
+.fig .ch{display:flex;justify-content:space-between;gap:1em;font-family:var(--mono);font-size:.75em;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:.4em}
+.fig .acts{display:flex;flex-wrap:wrap;gap:.5em;margin:.6em 0 .2em}
+.fig .btn{font-family:var(--mono);font-size:.74em;letter-spacing:.04em;border:1px solid var(--hairline-strong);border-radius:2px;padding:.3em .7em;color:var(--text);white-space:nowrap}
+.fig .btn.on{border-color:var(--text);background:var(--ground)}
+.fig .btn.big{font-size:.85em;padding:.5em 1em}
+.fig .btn.acc{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:500}
+.fig .res{margin-top:.7em;border-top:1px solid var(--hairline);padding-top:.5em}
+.fig .rh{display:flex;align-items:center;gap:.5em;font-family:var(--mono);font-size:.78em;color:var(--muted);margin-bottom:.2em}
+.fig .hit{margin:.5em 0 .8em}
+.fig .hit .rh{display:block;color:var(--text);font-family:var(--sans);font-size:.95em;line-height:1.3}
+.fig .hit .rh .mk{margin-right:.45em}
+.fig .hit blockquote{margin:.35em 0 .3em .9em;padding-left:.7em;border-left:2px solid var(--known);font-size:.92em;line-height:1.4}
+.fig .two{display:grid;grid-template-columns:1.3fr 1fr;gap:1.2em}
+.fig .lean{font-family:var(--mono);font-size:.8em;line-height:1.45;background:var(--ground);border:1px solid var(--hairline);padding:.7em .9em;margin:.3em 0;white-space:pre;overflow:hidden;border-radius:.3em}
+.fig .voice{margin-top:auto;border-top:1px solid var(--hairline);padding-top:.6em;font-size:.88em}
+.fig .vh{font-family:var(--mono);font-size:.74em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:.3em}
+.fig .voice p{margin:.3em 0;line-height:1.35}
+.fig .voice .you{font-style:italic;color:var(--muted)}
+.fig .co{position:absolute;z-index:5;width:1.7em;height:1.7em;border-radius:50%;background:var(--text);color:var(--ground);font-family:var(--mono);font-size:.85em;font-weight:500;font-style:normal;display:grid;place-items:center;box-shadow:0 0 0 .18em var(--surface)}
+/* Mate XT three panes */
+.fig .cols3{flex:1;display:grid;grid-template-columns:1fr 1.05fr 1.25fr;gap:0;min-height:0}
+.fig .pane{position:relative;padding:1.1em 1.3em;border-right:1px solid var(--hairline);overflow:hidden;font-size:1.08em;display:flex;flex-direction:column}
+.fig .pane .fill{margin-top:auto}
+.fig .next{margin-top:1em;border-top:1px solid var(--hairline);padding-top:.6em}
+.fig .next>div:not(.mh){display:grid;grid-template-columns:2.4em 1fr;gap:.4em;font-size:.86em;color:var(--muted);line-height:1.35;margin:.3em 0}
+.fig .next>div:not(.mh) b{font-family:var(--mono);font-weight:500;font-size:.85em;color:var(--muted)}
+.fig .thumb{margin-top:auto;display:flex;align-items:center;gap:.8em;font-size:.8em;color:var(--muted);font-family:var(--mono)}
+.fig .thumb svg{width:4.5em;height:4.5em;color:var(--ink);flex:none}
+.fig .pane:last-child{border-right:0}
+.fig .pane:first-child{background-color:var(--paper);background-image:radial-gradient(var(--paper-dot) .09em, transparent .1em);background-size:1.7em 1.7em}
+.fig .pane .ink.static{font-size:1.65em}
+.fig .pane .ink.static.small{font-size:1.3em}
+.fig .ask{margin-top:1.4em;background:var(--surface);border:1px solid var(--hairline-strong);border-radius:.4em;padding:.7em .9em;font-size:.92em}
+.fig .ask p{margin:.3em 0;line-height:1.4}
+.fig .ah{font-family:var(--mono);font-size:.74em;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.fig .rb{font-size:1.05em;line-height:1.45;margin:.3em 0}
+.fig .def{display:grid;grid-template-columns:auto 1fr;gap:.2em .8em;font-size:.86em;line-height:1.35;margin:.4em 0;align-items:baseline}
+.fig .def .m{font-size:.85em;white-space:nowrap}
+.fig .agree{display:flex;align-items:baseline;gap:.5em;font-size:.88em;margin:.4em 0;line-height:1.3}
+.fig .sign{display:flex;gap:.6em;margin:1em 0 .4em}
+.fig .pane .note{font-size:.8em;color:var(--muted);line-height:1.35;margin:.4em 0}
+/* big screen */
+.fig .tvbody{flex:1;display:grid;grid-template-columns:1fr 29%;min-height:0}
+.fig .board{position:relative;background-color:var(--paper);background-image:radial-gradient(var(--paper-dot) .09em, transparent .1em);background-size:1.7em 1.7em;overflow:hidden}
+.fig .side{position:relative;border-left:1px solid var(--hairline);padding:.9em 1.1em;display:flex;flex-direction:column;gap:.5em;overflow:hidden;background:var(--surface)}
+.fig .people{position:absolute;left:1.2em;bottom:1em;display:flex;gap:.8em}
+.fig .pp{font-family:var(--mono);font-size:.74em;color:var(--muted);border-left:.28em solid var(--ink);padding-left:.45em;background:var(--surface);padding-right:.5em}
+.fig .pp.b{border-color:var(--ink2)}.pp.v{border-color:var(--ink3)}
+.fig .cap{display:grid;grid-template-columns:3.2em 1fr;gap:.5em;font-size:.86em;line-height:1.3}
+.fig .cap b{font-family:var(--mono);font-size:.82em;font-weight:500;color:var(--ink)}
+.fig .cap b.b{color:var(--ink2)}.cap b.v{color:var(--ink3)}.cap b.a{color:var(--muted)}
+
+/* the Genius's answer (the mockup of an answer with steps) */
+.fig .step{display:grid;grid-template-columns:1.1em 5.9em 1fr auto;gap:.1em .55em;align-items:baseline;line-height:1.32;margin:.26em 0}
+.fig .step>b{font-family:var(--mono);font-weight:500;color:var(--muted)}
+.fig .step .btn{font-size:.7em;padding:.15em .5em}
+.fig .tag{font-family:var(--mono);font-size:.7em;letter-spacing:.05em;text-transform:uppercase;border:1px solid var(--hairline-strong);border-radius:2px;padding:.05em .3em;text-align:center;color:var(--muted);white-space:nowrap}
+.fig .tag.rec{border-color:var(--open);color:var(--open)}
+.fig .tag.ass{border-color:var(--refuted);color:var(--refuted)}
+.fig .obj{border-left:2px solid var(--open);padding-left:.7em;margin:.45em 0;font-size:.95em;line-height:1.35}
+.fig .cl.sub{margin-left:1.1em}
+.fig .cl .prog{font-style:normal}
+
+/* a screenshot still to be taken (not from the RFC) */
+figure.shot{margin:2.6rem auto;max-width:1120px}
+figure.shot::before{content:'Screenshot to be taken: ' attr(data-shot);display:grid;place-items:center;min-height:9rem;padding:1.2rem 1.6rem;border:1px dashed var(--hairline-strong);border-radius:8px;background:var(--surface);color:var(--muted);font-family:var(--mono);font-size:.82rem;line-height:1.5;text-align:center}
+figure.shot:has(img)::before{content:none}
+figure.shot img{display:block;width:100%;height:auto;border:1px solid var(--hairline-strong);border-radius:8px}
+figure.shot figcaption{max-width:68ch;margin:.9rem auto 0;font-size:.9rem;line-height:1.5;color:var(--muted)}
+figure.shot figcaption b{color:var(--text);font-weight:600}

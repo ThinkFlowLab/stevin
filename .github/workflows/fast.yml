@@ -1,0 +1,87 @@
+# The fast suite and the lint on every pull request and every push to main, on two Pythons: nothing it needs leaves
+# the repository; the browser suite runs beside it in a job of its own; the slow, net and gpu suites stay on the worker and the laptop, their verdict lines in the pull
+# request's body. 3.12 is what a clean clone may well find (Ubuntu 24.04's); 3.14 is what the installations run. The ruleset on main requires the checks
+# `fast (3.12)`, `fast (3.14)` and `lint` by these names.
+# Every workflow's jobs take the runner the repository's variable CI_RUNNER names (the label of runners of our own,
+# `scripts/ci-runner.sh`) and GitHub's ubuntu-24.04 when there is none; a public repository leaves it unset.
+name: fast
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  fast:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python }}
+          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
+      - run: uv sync --locked
+      - run: scripts/check.sh fast
+  browser:
+    # The browser suite (-m browser) in the runner's headless Chrome. STEVIN_CHROME names it, so a runner without one
+    # fails the job instead of skipping every test.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
+      - run: uv sync --locked
+      - env:
+          STEVIN_CHROME_NO_SANDBOX: "1"   # the runner's bwrap leaves Chrome's own sandbox no room (tests/browser_check.py)
+        run: |
+          export STEVIN_CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || echo 'no Chrome on the PATH')"
+          scripts/check.sh browser
+  lint:
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
+      - run: uv sync --locked --only-dev
+      - run: uv run --no-sync ruff check --output-format github .
+      # The public tree: any problem fails the job. The denylist names what may not be
+      # published, so it is never in the tree: CI reads it from the repository's secret PUBLIC_DENYLIST, when there is one.
+      - name: public check
+        env:
+          DENYLIST: ${{ secrets.PUBLIC_DENYLIST }}
+        run: |
+          set --
+          if [ -n "$DENYLIST" ]; then printf '%s\n' "$DENYLIST" > "$RUNNER_TEMP/denylist.txt"; set -- --denylist "$RUNNER_TEMP/denylist.txt"; fi
+          python3 scripts/records.py public check "$@"
+  public-tree:
+    # The public tree alone, exported as a release is (git archive with PUBLIC's pathspecs), passes its own fast suite:
+    # nothing public may need a file outside it.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
+      - name: export the public tree
+        run: |
+          mkdir -p "$RUNNER_TEMP/public"
+          git archive HEAD -- $(grep -v '^\s*#' PUBLIC | grep -v '^\s*$') | tar -x -C "$RUNNER_TEMP/public"
+          cd "$RUNNER_TEMP/public" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.org commit -qm public
+      - run: uv sync --locked
+        working-directory: ${{ runner.temp }}/public
+      - run: python3 scripts/records.py check && scripts/check.sh fast
+        working-directory: ${{ runner.temp }}/public

@@ -1,0 +1,107 @@
+# Releasing Stevin
+
+A release is the code at a tag with the index files a basic install downloads attached to it. Tags are calendar names:
+`YYYY.MM-rcN` for a release candidate, `YYYY.MM` for a release. `scripts/release.sh` makes one, in three steps:
+
+1. `scripts/release.sh <tag>` says what the release would carry;
+2. `--write` stamps the files' sha256, the tag and the version in a pull request;
+3. `--publish`, after that pull request is merged, tags `main` and makes the GitHub release.
+
+This file is the **release checklist**: what is tried before `--publish`, so that the most basic uses work for someone
+who has just cloned the repository. It is about whether Stevin works. Whether the repository shares only what it
+should is a separate check, kept with the project's records.
+
+## How it is used
+
+Copy the checklist below into the description of the release's `--write` pull request, and tick each box there as it is
+done, with what was seen (a number, a screenshot, the line that failed). That pull request is the release's record.
+
+- **Order.** The automatic part runs first. The by-hand part runs on a computer that has never had Stevin, or under a
+  HOME of its own (`scripts/fresh-install.sh` makes one).
+- **A failure** is fixed before the release, or written down in the pull request as known, with an issue, and the
+  release notes say so.
+- **What only some can try.** An item that needs a machine the maintainer does not have (macOS, a given tablet) says
+  who tried it, or that nobody did.
+- **A release candidate** may go out with items open, each named in its notes. A release may not.
+
+## The checklist
+
+### 1. On the release's commit, automatically
+
+- [ ] CI is green on `main` at the commit to be tagged.
+- [ ] `scripts/check.sh all --here` on a machine with many cores: every suite's verdict line in the pull request, and
+      every failure either fixed or shown to fail on the previous release too.
+- [ ] `scripts/check.sh net` passes (the model client and the proxy, against the live model service).
+- [ ] `scripts/fresh-install.sh --branch main`: a clean clone under a HOME of its own. Setup finishes, the kernel's
+      self-test passes, and the whole certificate check of the replayed proof passes. Write down setup's minutes and
+      the disk it took.
+- [ ] `./stevinctl --version` names the version the tag will have.
+
+### 2. Installing, by hand, following README.md and nothing else
+
+- [ ] **Linux desktop** (Ubuntu LTS or similar). `git clone`, then `./stevinctl setup` answered interactively:
+  - it names what the computer lacks, with the command for each;
+  - it asks for the model service, and the key, pasted hidden, is stored with mode 600;
+  - it shows the consent preview and turns consent on only on a yes;
+  - it ends with Stevin running and the page's address.
+- [ ] **WSL2 on Windows 11**, the same.
+- [ ] **A headless Linux server over SSH**, the same; without lingering, setup says to run `loginctl enable-linger`.
+- [ ] **macOS or native Windows**: setup refuses in one sentence and changes nothing.
+- [ ] **Setup a second time** over the first: it finishes in seconds and changes nothing.
+- [ ] **The index files** are downloaded from the release and checked against their sha256, not built. Done after
+      `--publish`, on a fresh clone of the tag, for every release except the very first.
+- [ ] **What is missing is said:** with Go removed, or without user namespaces, setup says what is missing and how to
+      add it.
+
+### 3. Basic use, in the computer's own browser
+
+- [ ] A new board and page. Write with the mouse or a pen, type text, and lasso it: a reading and a row appear in
+      the margin.
+- [ ] **The Chair:** a question typed to it is answered, and the Stop button stops a long answer.
+- [ ] **A simple claim to `proved`:**
+  - Formalise gives a statement with a read-back;
+  - after the signature, Prove ends in `proved` with a certificate;
+  - the Critic's breakdown is shown.
+- [ ] **A well-known theorem:** Literature finds it, and the row is marked `known` with its passage.
+- [ ] **The Experimenter:** a small numerical check runs in the sandbox, and a plot is drawn as ink.
+- [ ] **Money:**
+  - the daily limit is shown on the status strip;
+  - with a small limit set in the gear, the hold appears and waits for continue or cancel.
+- [ ] **The record:** export the page, and `./stevinctl recheck <archive>` passes on the computer.
+- [ ] **The gear's model dialog:** it lists the models; a shortlist saved there appears on the toolbar; a page's model
+      changed there is the one its next job runs on.
+
+### 4. A tablet
+
+- [ ] **On a home network:**
+  - `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair`;
+  - the tablet opens the link, installs the computer's root from the pairing page, and pairs;
+  - the pen writes, a lasso is read, and the Chair answers.
+- [ ] **Unpaired:** another device on the same network reaches only the pairing page, and a spent link is refused.
+- [ ] **Taking a device off:** a device taken off in the gear is refused at its next request.
+- [ ] **Consent from the tablet:** a consent turned on there waits until it is confirmed on the computer.
+- [ ] **Voice**, where consent allows it: the talk button on the tablet works over the door.
+- [ ] **On a network that keeps devices apart**, the hotspot how-to followed as written:
+  - Linux: `scripts/tablet/hotspot-linux.sh`;
+  - Windows with WSL: `./stevinctl tablet up`;
+  - its *Undo* section leaves nothing behind.
+- [ ] **Removing the root:** the tablet's root is removed as the how-to says.
+
+### 5. Model services
+
+- [ ] **OpenRouter**, the default: every call charged, and `./stevinctl report` shows the day's spend.
+- [ ] **A second model service** where one is at hand (another router, a provider's own API, or a vLLM or SGLang
+      server of one's own):
+  - a page's model set to `<name>:<model>` runs there and is charged;
+  - a model with no price on a service that reports no cost is refused with its sentence.
+- [ ] **Without consent to models**, nothing is sent, and the page says why.
+
+### 6. Then
+
+- [ ] **The release notes** list:
+  - what changed since the last release;
+  - the items left open, if this is a candidate;
+  - the known failures, with their issues.
+- [ ] **Publishing:** `scripts/release.sh <tag> --publish`, on the maintainer's word, from `main` at the merged
+      `--write` pull request.
+- [ ] **The published release:** a fresh clone of the tag installs with the index files downloaded from it.

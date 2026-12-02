@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- The real page in a frame, a pen stroke sent into it and held still at its end: does the stroke become a shape and
+     reach the server with its shape and what was drawn? For a headless check (?board=…&page=…, a scratch page). -->
+<iframe id="f" style="width:1400px;height:900px"></iframe>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const f = document.getElementById('f');
+f.src = `/?board=${q.get('board') || 'shapes-test'}&page=${q.get('page') || '1'}`;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+f.onload = async () => { try {
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, sheet = d.getElementById('sheet'), r = sheet.getBoundingClientRect();
+  sheet.setPointerCapture = () => {}; sheet.releasePointerCapture = () => {};   // a synthetic pointer cannot be captured
+  const ev = (type, x, y, p) => sheet.dispatchEvent(new w.PointerEvent(type, { pointerId: 7, pointerType: 'pen', isPrimary: true,
+    button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: p, clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+  ev('pointerdown', 300, 300, 0.4);
+  for (let i = 1; i <= 60; i++) { ev('pointermove', 300 + i * 5, 300 + 4 * Math.sin(i / 3) + i * 0.15, 0.4); await wait(8); }
+  await wait(Number(q.get('hold') ?? 800));          // held still at the end (?hold=0: lifted at once)
+  ev('pointerup', 600, 309, 0);
+  await wait(1500);
+  const last = [...w.stevin.layers.strokes.values()].slice(-1)[0];
+  const got = await (await fetch(`/api/pages/${q.get('board') || 'shapes-test'}/${q.get('page') || '1'}`)).json();
+  const onServer = got.strokes.find(s => s.id === last.ev.id);
+  document.title = JSON.stringify({ shape: last.ev.shape, points: last.ev.points.length, drawn: (last.ev.drawn || []).length,
+    server: onServer ? { shape: onServer.shape, drawn: (onServer.drawn || []).length } : null });
+} catch (e) { document.title = 'error: ' + e; } };
+</script>

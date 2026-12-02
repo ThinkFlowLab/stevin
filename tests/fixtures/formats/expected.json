@@ -1,0 +1,38 @@
+{
+ "tests/fixtures/formats/v0/calculus-10.jsonl.gz": {
+  "from": 0,
+  "events": 2382,
+  "state": "186d9348ba98038d9b56e9bb101981558861ae702c1f2f1e171c461941650671",
+  "to": 2
+ },
+ "tests/fixtures/formats/v0/sum-free-18.jsonl.gz": {
+  "from": 0,
+  "events": 3081,
+  "state": "30f8e0ea4052efea436f01072fb04c8ce3dfee310c25d691cb8e390c762e0579",
+  "to": 2
+ },
+ "tests/fixtures/formats/v0/testing-3-trees.jsonl.gz": {
+  "from": 0,
+  "events": 1536,
+  "state": "7336bcf9e56e85b8d1ba6ceeb1fbca93b01b406ceb0ee279b707ef02afe02c81",
+  "to": 2
+ },
+ "tests/fixtures/formats/v0/problem1-16.jsonl.gz": {
+  "from": 0,
+  "events": 750,
+  "state": "5aae80b287d869c64374938bb5795baf5294c43ea6e5d38fb0e3bf362e1ce87d",
+  "to": 2
+ },
+ "tests/fixtures/formats/v1-older-shapes.jsonl": {
+  "from": 1,
+  "events": 12,
+  "state": "b9e0d12f04dbbd194f1b23d6fd243c528d0f275403b147f7659b4507cf0e0c18",
+  "to": 2
+ },
+ "tests/fixtures/formats/v2-outside-namespace.jsonl": {
+  "from": 2,
+  "events": 170,
+  "to": 3,
+  "state": "f3f3e83b6ffa4ef9b436d08ceff7a44c39085d8459fe56af0fe99214c68e7072"
+ }
+}

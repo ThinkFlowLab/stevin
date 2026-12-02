@@ -1,0 +1,703 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2100 2260" width="2100" height="2260" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title>Stevin: collaboration of the agents, as built</title>
+<defs>
+<marker id="a-read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#455a64"/></marker>
+<marker id="s-read" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#455a64"/></marker>
+<marker id="a-lib" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#2e7d32"/></marker>
+<marker id="s-lib" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#2e7d32"/></marker>
+<marker id="a-gen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#6a3fb5"/></marker>
+<marker id="s-gen" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#6a3fb5"/></marker>
+<marker id="a-form" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#1f5fbf"/></marker>
+<marker id="s-form" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#1f5fbf"/></marker>
+<marker id="a-exp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#b35300"/></marker>
+<marker id="s-exp" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#b35300"/></marker>
+<marker id="a-crit" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#a0321a"/></marker>
+<marker id="s-crit" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#a0321a"/></marker>
+<marker id="a-box" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#00695c"/></marker>
+<marker id="s-box" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#00695c"/></marker>
+<marker id="a-chair" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#ad1457"/></marker>
+<marker id="s-chair" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#ad1457"/></marker>
+<marker id="a-papers" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#5d4037"/></marker>
+<marker id="s-papers" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#5d4037"/></marker>
+<marker id="a-report" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#37474f"/></marker>
+<marker id="s-report" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#37474f"/></marker>
+<marker id="a-exer" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#6a3d9a"/></marker>
+<marker id="s-exer" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#6a3d9a"/></marker>
+<marker id="a-review" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#8a5a00"/></marker>
+<marker id="s-review" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#8a5a00"/></marker>
+<marker id="a-grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#5f6368"/></marker>
+<marker id="s-grey" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M10,0.8 L0,5 L10,9.2 z" fill="#5f6368"/></marker>
+</defs>
+<rect width="2100" height="2260" fill="#ffffff"/>
+<text x="40" y="38" font-size="22" font-weight="bold" fill="#1d1d1f" text-anchor="start">Stevin · how the agents collaborate, as built</text>
+<text x="40" y="60" font-size="12" font-weight="normal" fill="#5f6368" text-anchor="start">Sources: agents/driver.py, agents/*.py, agents/chair.py, server/marks.py, server/app.py, server/timeline.py, server/speech.py, server/spending.py, proxy/, search/. Where this figure and the modules of doc/spec/5-agents/ differ, the modules hold.</text>
+<rect x="40" y="84" width="300" height="156" rx="8" fill="#fffdf5" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="52" y="106" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Mathematician · the page</text>
+<text x="52" y="122" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">browser on the tablet or laptop; pen, eraser, lasso</text>
+<text x="52" y="138.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Taps: formalise · prove · Re-formalize · Sign ·</text>
+<text x="52" y="154.04000000000002" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Literature · ideas · try harder · adopt · test</text>
+<text x="52" y="169.22000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">examples · check my example · redraw · attack ·</text>
+<text x="52" y="184.40000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">forget · The gear: consent, the daily limit. The</text>
+<text x="52" y="199.58000000000004" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Chair&#x27;s panel: a message by keyboard or the talk</text>
+<text x="52" y="214.76000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">button, ?, stop, Critic. At a hold: continue |</text>
+<text x="52" y="229.94000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">cancel all. Nothing is searched for unasked.</text>
+<rect x="450" y="84" width="710" height="156" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="462" y="106" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Server · the page&#x27;s record, the fold, the mark rules</text>
+<text x="462" y="122" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">server/store.py, server/marks.py, server/app.py · where the workspace runs</text>
+<text x="462" y="138.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">An append-only log per page, folded to claims with marks and pushed to every socket. server/marks.py is the only source of</text>
+<text x="462" y="154.04000000000002" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">a mark; an event that carries one is refused. The server itself freezes a signed statement as a kernel challenge, verifies</text>
+<text x="462" y="169.22000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">every cited passage verbatim and says what kind of source it is, and WRITES claims of its own: an adopted step of the</text>
+<text x="462" y="184.40000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Genius, a row the Chair was asked to write (typed ink it places), and a row for what the Librarian found on a Literature</text>
+<text x="462" y="199.58000000000004" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">tap, with its own copy of the citation, so that row is `known` and the tapped row only points to it. An agent&#x27;s figure it</text>
+<text x="462" y="214.76000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">places in the mathematician&#x27;s last view, cuts into short strokes and gives a `diagram` row of its own. The page&#x27;s</text>
+<text x="462" y="229.94000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">timeline, its whole history, is a pure function of the log.</text>
+<rect x="1270" y="84" width="300" height="156" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1282" y="106" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Speech to text</text>
+<text x="1282" y="122" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">server/speech.py · the talk button&#x27;s recording, kept</text>
+<text x="1282" y="135.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">beside the page&#x27;s log</text>
+<text x="1282" y="152.72000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Transcribed through the metering proxy (with</text>
+<text x="1282" y="167.90000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">consent to speech), else by Whisper on a machine</text>
+<text x="1282" y="183.08000000000004" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">the mathematician controls, where one is</text>
+<text x="1282" y="198.26000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">configured. The text becomes a `say` to the Chair.</text>
+<rect x="1680" y="84" width="300" height="156" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1692" y="106" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Metering proxy :8402</text>
+<text x="1692" y="122" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">proxy/ · where the workspace runs · every model call of</text>
+<text x="1692" y="135.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">every agent</text>
+<text x="1692" y="152.72000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">One daily limit over all agents. Holds all agent</text>
+<text x="1692" y="167.90000000000003" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">work once they spent a set share of it since the</text>
+<text x="1692" y="183.08000000000004" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">mathematician last acted, until continue or cancel</text>
+<text x="1692" y="198.26000000000005" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">all. Outside models only with consent.</text>
+<path d="M344,140 L446,140" fill="none" stroke="#5f6368" stroke-width="1.8" marker-end="url(#a-grey)"/>
+<rect x="349" y="100" width="92" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="395" y="112.0" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="middle">ink, lasso, taps,</text>
+<text x="395" y="125.65" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="middle">signature →</text>
+<path d="M446,194 L344,194" fill="none" stroke="#5f6368" stroke-width="1.8" marker-end="url(#a-grey)"/>
+<rect x="349" y="202" width="92" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="395" y="214.0" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="middle">← margin: claims,</text>
+<text x="395" y="227.65" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="middle">marks, regions</text>
+<path d="M1164,140 L1266,140" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)"/>
+<rect x="1176" y="114" width="77" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1215" y="126.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="middle">V1 recording →</text>
+<path d="M1266,194 L1164,194" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)"/>
+<rect x="1172" y="202" width="87" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1215" y="214.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="middle">← V2 text: a say</text>
+<path d="M1574,204 L1676,204" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)" stroke-dasharray="5 4"/>
+<rect x="1591" y="212" width="67" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1625" y="224.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="middle">if consented</text>
+<rect x="40" y="276" width="1940" height="166" rx="8" fill="#f3f3f0" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="52" y="298" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Driver · agents/driver.py</text>
+<text x="240" y="298" font-size="11" font-weight="normal" fill="#5f6368" text-anchor="start">one process per page, a WebSocket client of the server. Every trigger is its own background job: one job per row and lane, rows worked concurrently (invariant 8); each lane has its own progress note.</text>
+<rect x="52" y="310" width="165" height="122" rx="6" fill="#eceff1" stroke="#455a64" stroke-width="1.2"/>
+<text x="62.0" y="328" font-size="12.5" font-weight="bold" fill="#455a64" text-anchor="start">reading</text>
+<text x="62.0" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">not a lane: every lasso →</text>
+<text x="62.0" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Conjecturer, at once: it</text>
+<text x="62.0" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">reads the image of the</text>
+<text x="62.0" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">ink itself</text>
+<rect x="227" y="310" width="165" height="122" rx="6" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.2"/>
+<text x="237.0909090909091" y="328" font-size="12.5" font-weight="bold" fill="#2e7d32" text-anchor="start">librarian lane</text>
+<text x="237.0909090909091" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">ONLY on a tap:</text>
+<text x="237.0909090909091" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Literature, on any row</text>
+<text x="237.0909090909091" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">(claim, example,</text>
+<text x="237.0909090909091" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">question, definition,</text>
+<text x="237.0909090909091" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">diagram). Every job ends</text>
+<text x="237.0909090909091" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">in a `literature` event</text>
+<rect x="402" y="310" width="165" height="122" rx="6" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.2"/>
+<text x="412.1818181818182" y="328" font-size="12.5" font-weight="bold" fill="#6a3fb5" text-anchor="start">genius lane</text>
+<text x="412.1818181818182" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">unasked: every new</text>
+<text x="412.1818181818182" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">question → answer, at</text>
+<text x="412.1818181818182" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">once. Taps: ideas, try</text>
+<text x="412.1818181818182" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">harder; redraw on a</text>
+<text x="412.1818181818182" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">diagram, by whoever drew</text>
+<text x="412.1818181818182" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">it</text>
+<rect x="577" y="310" width="165" height="122" rx="6" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.2"/>
+<text x="587.2727272727273" y="328" font-size="12.5" font-weight="bold" fill="#1f5fbf" text-anchor="start">formal lane</text>
+<text x="587.2727272727273" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">taps on claims, examples,</text>
+<text x="587.2727272727273" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">definitions: formalise,</text>
+<text x="587.2727272727273" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">prove, Re-formalize; a</text>
+<text x="587.2727272727273" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">signature resumes. The</text>
+<text x="587.2727272727273" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Lemma retriever first, a</text>
+<text x="587.2727272727273" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">closing attempt after</text>
+<rect x="752" y="310" width="165" height="122" rx="6" fill="#fdf0e3" stroke="#b35300" stroke-width="1.2"/>
+<text x="762.3636363636364" y="328" font-size="12.5" font-weight="bold" fill="#b35300" text-anchor="start">experimenter lane</text>
+<text x="762.3636363636364" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">taps on any row: test</text>
+<text x="762.3636363636364" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">examples, check my</text>
+<text x="762.3636363636364" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">example, more examples</text>
+<rect x="927" y="310" width="165" height="122" rx="6" fill="#fbeae6" stroke="#a0321a" stroke-width="1.2"/>
+<text x="937.4545454545455" y="328" font-size="12.5" font-weight="bold" fill="#a0321a" text-anchor="start">critic lane</text>
+<text x="937.4545454545455" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">ONLY on a tap: attack, on</text>
+<text x="937.4545454545455" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a claim or an example;</text>
+<text x="937.4545454545455" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">its own lane, so it never</text>
+<text x="937.4545454545455" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">waits behind ideas</text>
+<rect x="1103" y="310" width="165" height="122" rx="6" fill="#fce4ec" stroke="#ad1457" stroke-width="1.2"/>
+<text x="1112.5454545454545" y="328" font-size="12.5" font-weight="bold" fill="#ad1457" text-anchor="start">chair lane</text>
+<text x="1112.5454545454545" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a message or ? in the</text>
+<text x="1112.5454545454545" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Chair&#x27;s panel, typed or</text>
+<text x="1112.5454545454545" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">spoken; never unasked.</text>
+<text x="1112.5454545454545" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">One turn at a time; a new</text>
+<text x="1112.5454545454545" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">message stops it, or</text>
+<text x="1112.5454545454545" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">joins a task at its next</text>
+<text x="1112.5454545454545" y="426.36800000000005" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">step</text>
+<rect x="1278" y="310" width="165" height="122" rx="6" fill="#efebe9" stroke="#5d4037" stroke-width="1.2"/>
+<text x="1287.6363636363637" y="328" font-size="12.5" font-weight="bold" fill="#5d4037" text-anchor="start">papers lane</text>
+<text x="1287.6363636363637" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a paper attached to the</text>
+<text x="1287.6363636363637" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">page: parsed in the</text>
+<text x="1287.6363636363637" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">sandbox, each page&#x27;s</text>
+<text x="1287.6363636363637" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">image read by the reader,</text>
+<text x="1287.6363636363637" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">outlined, identified by</text>
+<text x="1287.6363636363637" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">code</text>
+<rect x="1453" y="310" width="165" height="122" rx="6" fill="#eceff1" stroke="#37474f" stroke-width="1.2"/>
+<text x="1462.7272727272727" y="328" font-size="12.5" font-weight="bold" fill="#37474f" text-anchor="start">report lane</text>
+<text x="1462.7272727272727" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">the Report button, or the</text>
+<text x="1462.7272727272727" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Chair&#x27;s page.do report:</text>
+<text x="1462.7272727272727" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">the page written up as a</text>
+<text x="1462.7272727272727" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">technical report, a PDF</text>
+<text x="1462.7272727272727" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">with its programs and</text>
+<text x="1462.7272727272727" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">proofs</text>
+<rect x="1628" y="310" width="165" height="122" rx="6" fill="#f0e8f7" stroke="#6a3d9a" stroke-width="1.2"/>
+<text x="1637.8181818181818" y="328" font-size="12.5" font-weight="bold" fill="#6a3d9a" text-anchor="start">exercise lane</text>
+<text x="1637.8181818181818" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a tap: Check answer, on</text>
+<text x="1637.8181818181818" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">an exercise of a tutor</text>
+<text x="1637.8181818181818" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">page; and verify, started</text>
+<text x="1637.8181818181818" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">by code on each derived</text>
+<text x="1637.8181818181818" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">result a tutor reply</text>
+<text x="1637.8181818181818" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">states</text>
+<rect x="1803" y="310" width="165" height="122" rx="6" fill="#fbf1df" stroke="#8a5a00" stroke-width="1.2"/>
+<text x="1812.909090909091" y="328" font-size="12.5" font-weight="bold" fill="#8a5a00" text-anchor="start">review lane</text>
+<text x="1812.909090909091" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Revise on a page with a</text>
+<text x="1812.909090909091" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">change of a signed</text>
+<text x="1812.909090909091" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">definition pending:</text>
+<text x="1812.909090909091" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">started by code when the</text>
+<text x="1812.909090909091" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">review opens, once per</text>
+<text x="1812.909090909091" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">opening</text>
+<path d="M805,244 L805,272" fill="none" stroke="#5f6368" stroke-width="1.8" marker-end="url(#a-grey)" marker-start="url(#s-grey)"/>
+<rect x="812" y="250" width="393" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="817" y="262.0" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">every event, both ways; the server starts the driver at the first lasso or tap</text>
+<rect x="40" y="488" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="52" y="510" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Conjecturer</text>
+<rect x="307.9" y="498" width="20" height="15" rx="7.5" fill="#455a64"/>
+<text x="317.95" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">C</text>
+<text x="52" y="526" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Agents model · no reasoning · mark: open</text>
+<text x="52" y="539.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">only</text>
+<text x="52" y="556.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Reads a lassoed region from the image of the ink</text>
+<text x="52" y="571.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">itself, one call; its reading is the record, with</text>
+<text x="52" y="587.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">no separate recogniser. Sorts what it finds into</text>
+<text x="52" y="602.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">claim, definition, example, question, diagram;</text>
+<text x="52" y="617.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">where the ink is ambiguous it asks (R-29, tap</text>
+<text x="52" y="632.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">choices).</text>
+<text x="52" y="651.7999999999997" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="100.0" y="651.7999999999997" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">reading, claim, question</text>
+<rect x="450" y="488" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="462" y="510" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Critic</text>
+<rect x="717.9" y="498" width="20" height="15" rx="7.5" fill="#ad1457"/>
+<text x="727.9499999999999" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">H</text>
+<rect x="692.8" y="498" width="20" height="15" rx="7.5" fill="#a0321a"/>
+<text x="702.8499999999999" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">A</text>
+<rect x="667.6999999999999" y="498" width="20" height="15" rx="7.5" fill="#6a3fb5"/>
+<text x="677.7499999999999" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">G</text>
+<rect x="642.5999999999999" y="498" width="20" height="15" rx="7.5" fill="#2e7d32"/>
+<text x="652.6499999999999" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">L</text>
+<rect x="617.4999999999999" y="498" width="20" height="15" rx="7.5" fill="#1f5fbf"/>
+<text x="627.5499999999998" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">F</text>
+<text x="462" y="526" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Critic model · as verifier: a model of</text>
+<text x="462" y="539.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">another family, fresh context</text>
+<text x="462" y="556.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">May withhold, never grant. The breakdown of an</text>
+<text x="462" y="571.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">accepted proof (naming Mathlib&#x27;s theorem when the</text>
+<text x="462" y="587.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">retriever closed it); the second readings of a</text>
+<text x="462" y="602.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">passage: its sense, and whether the Librarian&#x27;s</text>
+<text x="462" y="617.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">typeset restatement is faithful; the Genius: quick</text>
+<text x="462" y="632.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">check, refutation plan, verification step by step,</text>
+<text x="462" y="647.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">now shown what the Librarian found. On an attack</text>
+<text x="462" y="662.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">tap it tries to break the row as written; reads a</text>
+<text x="462" y="678.1599999999996" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Chair reply when asked.</text>
+<text x="462" y="697.3399999999996" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="510.0" y="697.3399999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">breakdown; reply (attack)</text>
+<rect x="860" y="488" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="872" y="510" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Genius</text>
+<rect x="1127.9" y="498" width="20" height="15" rx="7.5" fill="#6a3fb5"/>
+<text x="1137.95" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">G</text>
+<text x="872" y="526" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Agents model · reasoning at the page&#x27;s</text>
+<text x="872" y="539.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">effort · mark: none, always open</text>
+<text x="872" y="556.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Answers in natural language: quick (no reasoning,</text>
+<text x="872" y="571.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">gated in code), then thorough (tools, rounds of</text>
+<text x="872" y="587.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">verification). What it remembers is looked up by</text>
+<text x="872" y="602.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">the Librarian BEFORE the Critic reads; the</text>
+<text x="872" y="617.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">citations are recorded after the final draft. A</text>
+<text x="872" y="632.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">step becomes a claim only by an adopt tap; an</text>
+<text x="872" y="647.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">adopted, confirmed recollection is `known`. Draws</text>
+<text x="872" y="662.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">diagrams, asks for plots; tries Lean (lean.try,</text>
+<text x="872" y="678.1599999999996" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">mathlib.*).</text>
+<text x="872" y="697.3399999999996" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="920.0" y="697.3399999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">reply, figure (ink, no mark)</text>
+<rect x="1270" y="488" width="300" height="240" rx="8" fill="#fbfbf8" stroke="#9aa0a6" stroke-width="1.2"/>
+<text x="1282" y="510" font-size="14" font-weight="bold" fill="#1d1d1f" text-anchor="start">Marks are computed, never written</text>
+<text x="1282" y="530" font-size="11" font-weight="bold" fill="#1d1d1f" text-anchor="start">proved / refuted</text>
+<text x="1282" y="543" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">the kernel accepted a proof of the signed statement and</text>
+<text x="1282" y="556.4" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">the certificate check passed; incomplete without the</text>
+<text x="1282" y="569.8" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">Critic&#x27;s breakdown.</text>
+<text x="1282" y="585.1999999999999" font-size="11" font-weight="bold" fill="#1d1d1f" text-anchor="start">known</text>
+<text x="1282" y="598.1999999999999" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">a verbatim passage in a local copy (a paper, a reference</text>
+<text x="1282" y="611.5999999999999" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">entry, a zbMATH review, a page&#x27;s paper identified as</text>
+<text x="1282" y="624.9999999999999" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">published) and the second reading agrees; on the row the</text>
+<text x="1282" y="638.3999999999999" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">server wrote, or on an adopted step the Librarian</text>
+<text x="1282" y="651.7999999999998" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">confirmed. From a preprint: dashed.</text>
+<text x="1282" y="667.1999999999998" font-size="11" font-weight="bold" fill="#1d1d1f" text-anchor="start">open · answered</text>
+<text x="1282" y="680.1999999999998" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">open: everything else. answered: an exercise&#x27;s, proved</text>
+<text x="1282" y="693.5999999999998" font-size="10.8" font-weight="normal" fill="#5f6368" text-anchor="start">from the answer, no gap.</text>
+<rect x="40" y="846" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="52" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Lemma retriever</text>
+<rect x="307.9" y="856" width="20" height="15" rx="7.5" fill="#1f5fbf"/>
+<text x="317.95" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">F</text>
+<text x="52" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">no model of its own (one naming call) · mark: none</text>
+<text x="52" y="900.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">In a formal job, and as a tool of the Genius</text>
+<text x="52" y="916.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">(R-60). Says what the statement is called, takes</text>
+<text x="52" y="931.2199999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Mathlib&#x27;s own lists of named theorems, the index of</text>
+<text x="52" y="946.3999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">the pinned Mathlib, LeanSearch and Loogle:</text>
+<text x="52" y="961.5799999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">declarations that exist. After every signature: one</text>
+<text x="52" y="976.7599999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">compile turn, `exact D1 | … | exact?`; only Lean&#x27;s</text>
+<text x="52" y="991.9399999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">&quot;Try this&quot; counts, then the certificate check.</text>
+<text x="52" y="1011.1199999999997" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="100.0" y="1011.1199999999997" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">lemmas; certificate (as the kernel</text>
+<text x="100.0" y="1025.6399999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">returned it)</text>
+<rect x="450" y="846" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="462" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Formaliser</text>
+<rect x="717.9" y="856" width="20" height="15" rx="7.5" fill="#1f5fbf"/>
+<text x="727.9499999999999" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">F</text>
+<text x="462" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Agents model · no reasoning · mark: proved,</text>
+<text x="462" y="897.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">through the kernel only</text>
+<text x="462" y="914.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Prose → one Lean statement through Mathlib names</text>
+<text x="462" y="929.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">(the retriever&#x27;s candidates in its prompt),</text>
+<text x="462" y="945.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">compiled with a copy that tries trivial tactics;</text>
+<text x="462" y="960.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">read-back from the Lean; the definitions and</text>
+<text x="462" y="975.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">assumptions before it first. A row and its adopted</text>
+<text x="462" y="990.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">steps in one call; its hidden steps in another.</text>
+<text x="462" y="1005.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">After the signature, if Mathlib did not close it:</text>
+<text x="462" y="1020.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">proof search in short compile turns, the first (and</text>
+<text x="462" y="1036.1599999999996" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">after a restart) a briefing that looks names up; a</text>
+<text x="462" y="1051.3399999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">name check by code after each compile.</text>
+<text x="462" y="1070.5199999999998" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="510.0" y="1070.5199999999998" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">statement, search, certificate</text>
+<rect x="860" y="846" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="872" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Librarian</text>
+<rect x="1127.9" y="856" width="20" height="15" rx="7.5" fill="#1f5fbf"/>
+<text x="1137.95" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">F</text>
+<rect x="1102.8000000000002" y="856" width="20" height="15" rx="7.5" fill="#6a3fb5"/>
+<text x="1112.8500000000001" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">G</text>
+<rect x="1077.7000000000003" y="856" width="20" height="15" rx="7.5" fill="#2e7d32"/>
+<text x="1087.7500000000002" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">L</text>
+<text x="872" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Agents model · no reasoning · mark: known</text>
+<text x="872" y="897.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">only, on a row the server writes</text>
+<text x="872" y="914.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Never unasked. Names the result, then: the index of</text>
+<text x="872" y="929.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">named theorems, the page&#x27;s identified papers, its</text>
+<text x="872" y="945.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">shelf, the works those papers cite, the zbMATH</text>
+<text x="872" y="960.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">mirror, and outside with consent to literature</text>
+<text x="872" y="975.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">search. The model points, code verifies the quote</text>
+<text x="872" y="990.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">verbatim; text from a PDF or a review is restated</text>
+<text x="872" y="1005.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">in LaTeX and the Critic must accept the</text>
+<text x="872" y="1020.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">restatement. A work of before 1950: its scan at the</text>
+<text x="872" y="1036.1599999999996" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Internet Archive or by a web search, downloaded</text>
+<text x="872" y="1051.3399999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">when out of copyright.</text>
+<text x="872" y="1070.5199999999998" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="920.0" y="1070.5199999999998" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">citation, literature, lookup</text>
+<rect x="1270" y="846" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1282" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Experimenter</text>
+<rect x="1537.9" y="856" width="20" height="15" rx="7.5" fill="#a0321a"/>
+<text x="1547.95" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">A</text>
+<rect x="1512.8000000000002" y="856" width="20" height="15" rx="7.5" fill="#6a3fb5"/>
+<text x="1522.8500000000001" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">G</text>
+<rect x="1487.7000000000003" y="856" width="20" height="15" rx="7.5" fill="#b35300"/>
+<text x="1497.7500000000002" y="867" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">E</text>
+<text x="1282" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the page&#x27;s Agents model · no reasoning · mark: none</text>
+<text x="1282" y="900.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Programs in the sandbox, in short turns; the page&#x27;s</text>
+<text x="1282" y="916.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">text is composed in code from the program&#x27;s last</text>
+<text x="1282" y="931.2199999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">JSON line. A reported counterexample counts only</text>
+<text x="1282" y="946.3999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">after a second program, in a fresh context,</text>
+<text x="1282" y="961.5799999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">evaluated the statement at it. Plots with</text>
+<text x="1282" y="976.7599999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">stevindraw; redraws its own.</text>
+<text x="1282" y="995.9399999999997" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="1330.0" y="995.9399999999997" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">evidence, figure (never a mark)</text>
+<rect x="1680" y="488" width="300" height="240" rx="8" fill="#fafafa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1692" y="510" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Chair</text>
+<rect x="1947.9" y="498" width="20" height="15" rx="7.5" fill="#ad1457"/>
+<text x="1957.95" y="509" font-size="10" font-weight="bold" fill="#ffffff" text-anchor="middle">H</text>
+<text x="1692" y="526" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">the model set in the page&#x27;s settings · mark: none, it</text>
+<text x="1692" y="539.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">changes no mark</text>
+<text x="1692" y="556.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">The page&#x27;s conversation, one turn at a time. Given</text>
+<text x="1692" y="571.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">the timeline (the whole history), the rows, the</text>
+<text x="1692" y="587.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">thread and how the workspace works. Asked to do</text>
+<text x="1692" y="602.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">something, works it as a task: tools write rows,</text>
+<text x="1692" y="617.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">ask, hint, start jobs as a tap of its own, and it</text>
+<text x="1692" y="632.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">follows up when they have ended, never waiting.</text>
+<text x="1692" y="647.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Offers and the rest are taps. Streams with live</text>
+<text x="1692" y="662.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">counts and steps; Stop ends a task and its jobs.</text>
+<text x="1692" y="682.1599999999996" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
+<text x="1740.0" y="682.1599999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">chair (reply), typed ink, its taps</text>
+<rect x="1680" y="846" width="300" height="150" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1692" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Page tools</text>
+<text x="1692" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">agents/tools.py · page.get, .search, .proof, more,</text>
+<text x="1692" y="897.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">grep; paper.search, paper.get</text>
+<text x="1692" y="914.72" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Every agent pulls the rows and the page&#x27;s papers it</text>
+<text x="1692" y="929.9" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">needs instead of being fed them (papers in a pool</text>
+<text x="1692" y="945.0799999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">of their own). A long reply is kept whole in the</text>
+<text x="1692" y="960.2599999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">page&#x27;s log and read cut, the cut naming a handle</text>
+<text x="1692" y="975.4399999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">for more and grep. Every job leaves a `told`</text>
+<text x="1692" y="990.6199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">record.</text>
+<path d="M856,568 L754,568" fill="none" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#a-gen)"/>
+<rect x="754" y="520" width="102" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="805" y="532.0" font-size="10.5" font-weight="bold" fill="#6a3fb5" text-anchor="middle">G2 · G5 · G7</text>
+<text x="805" y="545.65" font-size="10.5" font-weight="normal" fill="#6a3fb5" text-anchor="middle">check, plan, verify</text>
+<path d="M754,624 L856,624" fill="none" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#a-gen)" stroke-dasharray="5 4"/>
+<rect x="771" y="634" width="67" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="805" y="646.0" font-size="10.5" font-weight="bold" fill="#6a3fb5" text-anchor="middle">objections →</text>
+<text x="805" y="659.65" font-size="10.5" font-weight="normal" fill="#6a3fb5" text-anchor="middle">G8 revise</text>
+<path d="M550,842 L550,732" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)"/>
+<rect x="441" y="762" width="102" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="538" y="774.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="end">F7 breakdown of the</text>
+<text x="538" y="787.65" font-size="10.5" font-weight="normal" fill="#1f5fbf" text-anchor="end">accepted proof</text>
+<path d="M900,842 L712,732" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#a-lib)"/>
+<rect x="695" y="808" width="136" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="700" y="820.0" font-size="10.5" font-weight="bold" fill="#2e7d32" text-anchor="start">L4 second readings:</text>
+<text x="700" y="833.65" font-size="10.5" font-weight="normal" fill="#2e7d32" text-anchor="start">the sense, the restatement</text>
+<path d="M1030,732 L1030,842" fill="none" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#a-gen)"/>
+<rect x="1035" y="756" width="107" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1040" y="768.0" font-size="10.5" font-weight="bold" fill="#6a3fb5" text-anchor="start">G4 confirm what it</text>
+<text x="1040" y="781.65" font-size="10.5" font-weight="normal" fill="#6a3fb5" text-anchor="start">remembers · G3 tools</text>
+<path d="M1145,732 L1300,842" fill="none" stroke="#6a3fb5" stroke-width="1.8" marker-end="url(#a-gen)"/>
+<rect x="1255" y="810" width="97" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1260" y="822.0" font-size="10.5" font-weight="bold" fill="#6a3fb5" text-anchor="start">G3 run a program</text>
+<text x="1260" y="835.65" font-size="10.5" font-weight="normal" fill="#6a3fb5" text-anchor="start">G6 test the answer</text>
+<path d="M344,924 L446,924" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)"/>
+<rect x="349" y="876" width="92" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="395" y="888.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="middle">F1 candidates</text>
+<text x="395" y="901.65" font-size="10.5" font-weight="normal" fill="#1f5fbf" text-anchor="middle">for the statement</text>
+<path d="M344,986 L446,986" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)" stroke-dasharray="5 4"/>
+<rect x="349" y="996" width="92" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="395" y="1008.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="middle">F5 if not closed:</text>
+<text x="395" y="1021.65" font-size="10.5" font-weight="normal" fill="#1f5fbf" text-anchor="middle">lemmas that exist</text>
+<path d="M1572,916 C1632,906 1632,986 1575,976" fill="none" stroke="#b35300" stroke-width="1.8" marker-end="url(#a-exp)"/>
+<rect x="1581" y="1000" width="77" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1620" y="1012.0" font-size="10.5" font-weight="bold" fill="#b35300" text-anchor="middle">E2 re-check a</text>
+<text x="1620" y="1025.65" font-size="10.5" font-weight="normal" fill="#b35300" text-anchor="middle">counterexample</text>
+<path d="M1830,732 L1830,842" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)"/>
+<rect x="1835" y="756" width="112" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1840" y="768.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="start">H1 the rows it needs,</text>
+<text x="1840" y="781.65" font-size="10.5" font-weight="normal" fill="#ad1457" text-anchor="start">the timeline</text>
+<path d="M1910,484 L1910,448 L1560,448 L1560,446" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)"/>
+<rect x="1567" y="432" width="403" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1572" y="444.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="start">H2 starts jobs in the other lanes, as a tap of its own; follows up when they end</text>
+<path d="M1720,484 L1720,474 L650,474 L650,484" fill="none" stroke="#ad1457" stroke-width="1.8" marker-end="url(#a-chair)" stroke-dasharray="5 4"/>
+<rect x="821" y="466" width="378" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1010" y="478.0" font-size="10.5" font-weight="bold" fill="#ad1457" text-anchor="middle">H4 on request (the Critic button): the Critic reads a reply, another family</text>
+<text x="40" y="1100" font-size="12.5" font-weight="bold" fill="#5f6368" text-anchor="start">where the workspace runs</text>
+<rect x="40" y="1146" width="300" height="104" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="52" y="1168" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Mathlib index</text>
+<text x="52" y="1184" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">kernel/mathlib_index.py · 451 000 declarations</text>
+<text x="52" y="1200.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">From the compiler&#x27;s files and Lean&#x27;s own list of</text>
+<text x="52" y="1216.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">what exists (add_comm is generated, not written);</text>
+<text x="52" y="1231.22" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Mathlib&#x27;s lists of named theorems joined.</text>
+<rect x="450" y="1146" width="300" height="104" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="462" y="1168" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Kernel service :8600</text>
+<text x="462" y="1184" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">Lean 4 + Mathlib pinned · confined</text>
+<text x="462" y="1200.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">/compile · /challenges, write-once · /certify.</text>
+<text x="462" y="1216.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Where it runs is configuration and consent; each</text>
+<text x="462" y="1231.22" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">certificate names the environment that graded it.</text>
+<rect x="860" y="1146" width="300" height="104" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="872" y="1168" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Named theorems · the shelf</text>
+<text x="872" y="1184" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">corpus/names.py (ProofWiki, 27 000 entries) ·</text>
+<text x="872" y="1197.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">corpus/index</text>
+<text x="872" y="1214.7199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">An entry, a paper, a stored review: local copies a</text>
+<text x="872" y="1229.8999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">passage is verified against.</text>
+<rect x="1270" y="1146" width="300" height="104" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1282" y="1168" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Sandbox service :8610</text>
+<text x="1282" y="1184" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">systemd slice, namespaces, landrun · no network</text>
+<text x="1282" y="1200.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Runs every program a model wrote; parses each</text>
+<text x="1282" y="1216.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">fetched PDF.</text>
+<path d="M190,1090 L190,1142" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)"/>
+<rect x="195" y="1108" width="87" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="200" y="1120.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="start">names that exist</text>
+<path d="M600,1090 L600,1142" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)"/>
+<rect x="605" y="1100" width="200" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="610" y="1112.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="start">F2 statement + trivial copy · F4 the</text>
+<text x="610" y="1125.65" font-size="10.5" font-weight="normal" fill="#1f5fbf" text-anchor="start">closing turn · F6 search turns, certify</text>
+<path d="M970,1090 L970,1142" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#a-lib)"/>
+<rect x="883" y="1108" width="82" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="960" y="1120.0" font-size="10.5" font-weight="bold" fill="#2e7d32" text-anchor="end">L2 names, shelf</text>
+<path d="M1420,1090 L1420,1142" fill="none" stroke="#b35300" stroke-width="1.8" marker-end="url(#a-exp)"/>
+<rect x="1425" y="1100" width="92" height="32" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1430" y="1112.0" font-size="10.5" font-weight="bold" fill="#b35300" text-anchor="start">E1 program →</text>
+<text x="1430" y="1125.65" font-size="10.5" font-weight="normal" fill="#b35300" text-anchor="start">← last line: JSON</text>
+<text x="118" y="1296" font-size="12.5" font-weight="bold" fill="#00695c" text-anchor="start">on a machine the mathematician controls</text>
+<rect x="40" y="1318" width="300" height="104" rx="8" fill="#e0f2f1" stroke="#00695c" stroke-width="1.4"/>
+<text x="52" y="1340" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Loogle</text>
+<text x="52" y="1356" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">over the very Mathlib the kernel checks against ·</text>
+<text x="52" y="1369.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">confined</text>
+<text x="52" y="1386.7199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Full patterns, the page&#x27;s formulas included: the</text>
+<text x="52" y="1401.8999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">service is the mathematician&#x27;s own. Another</text>
+<text x="52" y="1417.08" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">revision is refused.</text>
+<rect x="450" y="1318" width="300" height="104" rx="8" fill="#e0f2f1" stroke="#00695c" stroke-width="1.4"/>
+<text x="462" y="1340" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">LeanSearch</text>
+<text x="462" y="1356" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">by an English sentence · Qwen3-Embedding-8B · confined</text>
+<text x="462" y="1372.86" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Published descriptions reused, the workspace&#x27;s own</text>
+<text x="462" y="1388.04" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">for what is newer; each says which, so all can be</text>
+<text x="462" y="1403.22" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">redone.</text>
+<rect x="860" y="1318" width="300" height="104" rx="8" fill="#e0f2f1" stroke="#00695c" stroke-width="1.4"/>
+<text x="872" y="1340" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">zbMATH Open mirror</text>
+<text x="872" y="1356" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">4.07 M publications · 1.24 M with review text ·</text>
+<text x="872" y="1369.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">confined</text>
+<text x="872" y="1386.7199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">The published dump, indexed there: no request</text>
+<text x="872" y="1401.8999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">leaves per search. A review comes to the workspace</text>
+<text x="872" y="1417.08" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">as a local copy.</text>
+<rect x="1270" y="1318" width="300" height="104" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
+<text x="1282" y="1340" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Egress gateway :8404 → outside</text>
+<text x="1282" y="1356" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">arXiv · zbMATH API · Crossref · Internet Archive · web</text>
+<text x="1282" y="1369.86" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">· Zenodo</text>
+<text x="1282" y="1386.7199999999998" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Only with consent. Typed routes, keywords only.</text>
+<text x="1282" y="1401.8999999999999" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Retry-After, breaker, cache, daily cap. Every</text>
+<text x="1282" y="1417.08" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">request on the page.</text>
+<path d="M100,1254 L100,1314" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)" stroke-dasharray="5 4"/>
+<path d="M310,1254 L310,1264 L510,1264 L510,1314" fill="none" stroke="#1f5fbf" stroke-width="1.8" marker-end="url(#a-form)" stroke-dasharray="5 4"/>
+<rect x="515" y="1264" width="151" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="520" y="1276.0" font-size="10.5" font-weight="bold" fill="#1f5fbf" text-anchor="start">F1 by the claim&#x27;s own English</text>
+<path d="M920,1254 L920,1314" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#a-lib)" stroke-dasharray="5 4"/>
+<rect x="925" y="1264" width="122" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="930" y="1276.0" font-size="10.5" font-weight="bold" fill="#2e7d32" text-anchor="start">L3 by the claim&#x27;s words</text>
+<path d="M1144,1090 L1144,1108 L1215,1108 L1215,1370 L1266,1370" fill="none" stroke="#2e7d32" stroke-width="1.8" marker-end="url(#a-lib)" stroke-dasharray="5 4"/>
+<rect x="1218" y="1264" width="107" height="19" rx="3" fill="#ffffff" fill-opacity="0.93"/>
+<text x="1223" y="1276.0" font-size="10.5" font-weight="bold" fill="#2e7d32" text-anchor="start">lookup, with consent</text>
+<text x="40" y="1462" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">The messages, by lane</text>
+<rect x="40" y="1474" width="181" height="4" fill="#455a64"/>
+<text x="40.0" y="1498" font-size="12.5" font-weight="bold" fill="#455a64" text-anchor="start">Reading</text>
+<text x="40" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">C1  a lasso: the server cuts the</text>
+<text x="40" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      ink out as an image → the</text>
+<text x="40" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Conjecturer, at once</text>
+<text x="40" y="1561" font-size="10.8" fill="#1d1d1f" xml:space="preserve">C2  Conjecturer reads the image →</text>
+<text x="40" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reading, the record; claims</text>
+<text x="40" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      by kind; an ambiguity</text>
+<text x="40" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      becomes a tap question</text>
+<rect x="235" y="1474" width="181" height="4" fill="#2e7d32"/>
+<text x="235.4" y="1498" font-size="12.5" font-weight="bold" fill="#2e7d32" text-anchor="start">Librarian lane · a Literature tap</text>
+<text x="235" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L1  what is this called? the model</text>
+<text x="235" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      only names</text>
+<text x="235" y="1547" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L2  the named theorems, the page&#x27;s</text>
+<text x="235" y="1561" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      identified papers, the</text>
+<text x="235" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      shelf, then the works those</text>
+<text x="235" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      papers cite</text>
+<text x="235" y="1606" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L3  the zbMATH mirror, then</text>
+<text x="235" y="1620" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      outside with consent</text>
+<text x="235" y="1637" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L4  the model points, code</text>
+<text x="235" y="1651" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      verifies verbatim; the</text>
+<text x="235" y="1665" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Critic reads the sense, and</text>
+<text x="235" y="1679" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the restatement where there</text>
+<text x="235" y="1693" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      is one</text>
+<text x="235" y="1710" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L5  citation → the SERVER writes a</text>
+<text x="235" y="1724" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      known row of its own; the</text>
+<text x="235" y="1738" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      tapped row points to it</text>
+<text x="235" y="1755" font-size="10.8" fill="#1d1d1f" xml:space="preserve">L6  literature: where it looked,</text>
+<text x="235" y="1769" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      what it found; always</text>
+<rect x="431" y="1474" width="181" height="4" fill="#6a3fb5"/>
+<text x="430.8" y="1498" font-size="12.5" font-weight="bold" fill="#6a3fb5" text-anchor="start">Genius lane</text>
+<text x="431" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G1  quick: one call without</text>
+<text x="431" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reasoning, gated in code</text>
+<text x="431" y="1547" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G2  Critic&#x27;s quick check; only</text>
+<text x="431" y="1561" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      “agree” shows it, with Try</text>
+<text x="431" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      harder</text>
+<text x="431" y="1592" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G3  thorough: generate, with tools</text>
+<text x="431" y="1606" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      (Librarian, Experimenter)</text>
+<text x="431" y="1623" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G4  Librarian confirms what it</text>
+<text x="431" y="1637" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      remembers, beside G5 and G6</text>
+<text x="431" y="1654" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G5  Critic plans a refutation · G6</text>
+<text x="431" y="1668" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Experimenter runs it</text>
+<text x="431" y="1685" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G7  Critic verifies step by step,</text>
+<text x="431" y="1699" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      shown what was found · G8</text>
+<text x="431" y="1713" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      revise</text>
+<text x="431" y="1730" font-size="10.8" fill="#1d1d1f" xml:space="preserve">G9  reply, then the citations with</text>
+<text x="431" y="1744" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the final step numbers</text>
+<text x="431" y="1761" font-size="10.8" fill="#1d1d1f" xml:space="preserve">adopt tap → the server writes the</text>
+<text x="431" y="1775" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      claim; a confirmed</text>
+<text x="431" y="1789" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      recollection is known</text>
+<rect x="626" y="1474" width="181" height="4" fill="#1f5fbf"/>
+<text x="626.2" y="1498" font-size="12.5" font-weight="bold" fill="#1f5fbf" text-anchor="start">Formal lane</text>
+<text x="626" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F0  Formalise on a row: its</text>
+<text x="626" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      adopted steps of the</text>
+<text x="626" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      selected answer stated with</text>
+<text x="626" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      it in one call; each signed</text>
+<text x="626" y="1572" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      in its own detail</text>
+<text x="626" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F1  Lemma retriever: candidates</text>
+<text x="626" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      that exist (names, index,</text>
+<text x="626" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      LeanSearch, Loogle) → lemmas</text>
+<text x="626" y="1634" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F2  the theorem with the page&#x27;s</text>
+<text x="626" y="1648" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      definition rows (namespace</text>
+<text x="626" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Page), trivial copy compiled</text>
+<text x="626" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      → statement; a new notion →</text>
+<text x="626" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a definition row</text>
+<text x="626" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F2′  a definition row: its Lean</text>
+<text x="626" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      under the name its words</text>
+<text x="626" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      define → statement; the</text>
+<text x="626" y="1749" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Critic looks for it under</text>
+<text x="626" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      another name</text>
+<text x="626" y="1780" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F3  the mathematician signs → the</text>
+<text x="626" y="1794" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      server freezes the challenge</text>
+<text x="626" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F4  the closing turn: is it</text>
+<text x="626" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      already in Mathlib? →</text>
+<text x="626" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      certificate</text>
+<text x="626" y="1856" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F5  if not: the candidates go to</text>
+<text x="626" y="1870" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the search · F6  short</text>
+<text x="626" y="1884" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      compile turns, certificate</text>
+<text x="626" y="1898" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      check; a file with sorry</text>
+<text x="626" y="1912" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      compiled, never certified,</text>
+<text x="626" y="1926" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      its complete helpers cached</text>
+<text x="626" y="1943" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F6′  a plan&#x27;s steps not yet closed</text>
+<text x="626" y="1957" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      as stubs → conditional; put</text>
+<text x="626" y="1971" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      together and certified once</text>
+<text x="626" y="1985" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      they have closed</text>
+<text x="626" y="2002" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F7  Critic writes the breakdown →</text>
+<text x="626" y="2016" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      proved is complete</text>
+<text x="626" y="2033" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F8  Prove with hidden steps: the</text>
+<text x="626" y="2047" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      plan as one file →</text>
+<text x="626" y="2061" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      conditional; each step</text>
+<text x="626" y="2075" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      attacked, searched, planned</text>
+<text x="626" y="2092" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F9  a step false → its siblings</text>
+<text x="626" y="2106" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      stopped, Ideas again; open</text>
+<text x="626" y="2120" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      leaves → a residue row</text>
+<text x="626" y="2137" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F10  cheaper prover: first rounds,</text>
+<text x="626" y="2151" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      then sheet and toolkit</text>
+<text x="626" y="2168" font-size="10.8" fill="#1d1d1f" xml:space="preserve">F11  the forecast; coverage lookup</text>
+<rect x="822" y="1474" width="181" height="4" fill="#b35300"/>
+<text x="821.6" y="1498" font-size="12.5" font-weight="bold" fill="#b35300" text-anchor="start">Experimenter lane</text>
+<text x="822" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">E1  the mathematician&#x27;s own</text>
+<text x="822" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      examples first, then a</text>
+<text x="822" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      search for a counterexample</text>
+<text x="822" y="1561" font-size="10.8" fill="#1d1d1f" xml:space="preserve">E2  a reported counterexample goes</text>
+<text x="822" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      to a second program;</text>
+<text x="822" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      unconfirmed → inconclusive</text>
+<text x="822" y="1606" font-size="10.8" fill="#1d1d1f" xml:space="preserve">E3  evidence → small print only</text>
+<rect x="1017" y="1474" width="181" height="4" fill="#a0321a"/>
+<text x="1017.0" y="1498" font-size="12.5" font-weight="bold" fill="#a0321a" text-anchor="start">Critic lane · an attack tap</text>
+<text x="1017" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">A1  Critic (another family): small</text>
+<text x="1017" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      and extreme cases, a search</text>
+<text x="1017" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      by program, a missing</text>
+<text x="1017" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hypothesis, a reading that</text>
+<text x="1017" y="1572" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      fails</text>
+<text x="1017" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">A2  a counterexample goes to a</text>
+<text x="1017" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      second program (as E2);</text>
+<text x="1017" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      unconfirmed → back once,</text>
+<text x="1017" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      then not called one</text>
+<text x="1017" y="1648" font-size="10.8" fill="#1d1d1f" xml:space="preserve">A3  reply (attack):</text>
+<text x="1017" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      counterexample, hole, or</text>
+<text x="1017" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nothing found; a repair to</text>
+<text x="1017" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      adopt</text>
+<text x="1017" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">adopt the witness → formalise →</text>
+<text x="1017" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      only the kernel makes the</text>
+<text x="1017" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      row refuted</text>
+<rect x="1212" y="1474" width="181" height="4" fill="#ad1457"/>
+<text x="1212.4" y="1498" font-size="12.5" font-weight="bold" fill="#ad1457" text-anchor="start">Chair lane · a message or ?</text>
+<text x="1212" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">V1  the talk button: the recording</text>
+<text x="1212" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      → the server&#x27;s speech</text>
+<text x="1212" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      endpoint → V2  its text, a</text>
+<text x="1212" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      say</text>
+<text x="1212" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H0  a say or ? → one turn: the</text>
+<text x="1212" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      timeline, the rows, the</text>
+<text x="1212" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      thread, how the workspace</text>
+<text x="1212" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      works</text>
+<text x="1212" y="1634" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H1  page tools as it needs;</text>
+<text x="1212" y="1648" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      page.costs: a row&#x27;s jobs,</text>
+<text x="1212" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      money and errors;</text>
+<text x="1212" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      page.python: a program over</text>
+<text x="1212" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a read-only copy of the</text>
+<text x="1212" y="1704" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      records, in the sandbox on</text>
+<text x="1212" y="1718" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the workspace&#x27;s machine;</text>
+<text x="1212" y="1732" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      lean.try and mathlib.* on</text>
+<text x="1212" y="1746" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the kernel and the index</text>
+<text x="1212" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H2  writes the rows asked for</text>
+<text x="1212" y="1777" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      (typed ink the server</text>
+<text x="1212" y="1791" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      places); starts jobs as a</text>
+<text x="1212" y="1805" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      tap of its own: ideas,</text>
+<text x="1212" y="1819" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      literature, test examples,</text>
+<text x="1212" y="1833" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      attack, formalise</text>
+<text x="1212" y="1850" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H3  proposes the rest as taps:</text>
+<text x="1212" y="1864" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      forget, a row, ink under a</text>
+<text x="1212" y="1878" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      row, an order</text>
+<text x="1212" y="1895" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H4  the Critic button → the Critic</text>
+<text x="1212" y="1909" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the reply, another</text>
+<text x="1212" y="1923" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      family, fresh context</text>
+<text x="1212" y="1940" font-size="10.8" fill="#1d1d1f" xml:space="preserve">it follows up when the work it</text>
+<text x="1212" y="1954" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      started has ended; no mark</text>
+<text x="1212" y="1971" font-size="10.8" fill="#1d1d1f" xml:space="preserve">⚡ learn from this → lessons</text>
+<text x="1212" y="1985" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      proposed; kept on a tap,</text>
+<text x="1212" y="1999" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      searched, given to the agent</text>
+<text x="1212" y="2013" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      at fault</text>
+<text x="1212" y="2030" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H5  tutor page: each stated result</text>
+<text x="1212" y="2044" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a row; remembered → the</text>
+<text x="1212" y="2058" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Librarian, before the Critic</text>
+<text x="1212" y="2072" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads; derived → verify</text>
+<rect x="1408" y="1474" width="181" height="4" fill="#37474f"/>
+<text x="1407.8" y="1498" font-size="12.5" font-weight="bold" fill="#37474f" text-anchor="start">Report lane · the Report button</text>
+<text x="1408" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R1  the Chair outlines it from the</text>
+<text x="1408" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      rows as code states them,</text>
+<text x="1408" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the history, the</text>
+<text x="1408" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      conversation; or asks about</text>
+<text x="1408" y="1572" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the story there, and the</text>
+<text x="1408" y="1586" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      next message answers</text>
+<text x="1408" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R2  a section per turn, the facts</text>
+<text x="1408" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      by macro → the server&#x27;s</text>
+<text x="1408" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      gates and a compile; refused</text>
+<text x="1408" y="1645" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      → again, ≤ 3, else the</text>
+<text x="1408" y="1659" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      section is code&#x27;s</text>
+<text x="1408" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R3  the Critic (another family)</text>
+<text x="1408" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the draft, macros as</text>
+<text x="1408" y="1704" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      what they say, against the</text>
+<text x="1408" y="1718" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      record; objected → revised</text>
+<text x="1408" y="1732" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      once, read again; open → a</text>
+<text x="1408" y="1746" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      note</text>
+<text x="1408" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R4  the server draws the plots</text>
+<text x="1408" y="1777" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      again by their programs,</text>
+<text x="1408" y="1791" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      compiles in the sandbox,</text>
+<text x="1408" y="1805" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      keeps the bundle; no mark</text>
+<rect x="1603" y="1474" width="181" height="4" fill="#6a3d9a"/>
+<text x="1603.2" y="1498" font-size="12.5" font-weight="bold" fill="#6a3d9a" text-anchor="start">Exercise lane · Check answer</text>
+<text x="1603" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X1  the exercise stated (Sage or</text>
+<text x="1603" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the Formaliser), its notes</text>
+<text x="1603" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      kept out → statement,</text>
+<text x="1603" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      frozen, unsigned</text>
+<text x="1603" y="1575" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X2  the Critic (another family)</text>
+<text x="1603" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the Lean against its</text>
+<text x="1603" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      words in place of a</text>
+<text x="1603" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      signature → check; refused →</text>
+<text x="1603" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      ends</text>
+<text x="1603" y="1648" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X3  the Formaliser&#x27;s prover, given</text>
+<text x="1603" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the answer as its notes →</text>
+<text x="1603" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      certificate</text>
+<text x="1603" y="1693" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X4  the Critic compares the answer</text>
+<text x="1603" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      with the proof: gaps and</text>
+<text x="1603" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nitpicks → check; no gap →</text>
+<text x="1603" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      answered</text>
+<text x="1603" y="1752" font-size="10.8" fill="#1d1d1f" xml:space="preserve">Hints: the Genius&#x27;s next nudge →</text>
+<text x="1603" y="1766" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hint, never the solution</text>
+<text x="1603" y="1783" font-size="10.8" fill="#1d1d1f" xml:space="preserve">verify: a tutor&#x27;s derived result →</text>
+<text x="1603" y="1797" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      X1, X2, then Prove as F4 to</text>
+<text x="1603" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      F9, the tutor&#x27;s proof as its</text>
+<text x="1603" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      notes → proved or refuted,</text>
+<text x="1603" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      read not signed</text>
+<rect x="1799" y="1474" width="181" height="4" fill="#8a5a00"/>
+<text x="1798.6000000000001" y="1498" font-size="12.5" font-weight="bold" fill="#8a5a00" text-anchor="start">Review lane · Revise</text>
+<text x="1799" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W1  each changed definition</text>
+<text x="1799" y="1530" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      against the signed one, once</text>
+<text x="1799" y="1544" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      per pair: Old beside new,</text>
+<text x="1799" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      rfl by the kernel →</text>
+<text x="1799" y="1572" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      equivalence</text>
+<text x="1799" y="1589" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W2  else the Critic (another</text>
+<text x="1799" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      family): equivalent? its</text>
+<text x="1799" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      proposition → a search under</text>
+<text x="1799" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      [review] turns → certificate</text>
+<text x="1799" y="1648" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W3  every row it reaches stated</text>
+<text x="1799" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      again against the new</text>
+<text x="1799" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      definitions (code first,</text>
+<text x="1799" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      else the statement stage) →</text>
+<text x="1799" y="1704" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      statement</text>
+<text x="1799" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W4  each old proof certified</text>
+<text x="1799" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      against the new statement →</text>
+<text x="1799" y="1749" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      certificate; Accept is the</text>
+<text x="1799" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      server&#x27;s, on the kernel&#x27;s</text>
+<text x="1799" y="1777" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      word</text>
+<text x="40" y="2226" font-size="11" font-weight="normal" fill="#5f6368" text-anchor="start">Solid arrow: one agent&#x27;s job calls another, or a service. Dashed: what comes back, or a path taken only when allowed or available. Letters in a box&#x27;s corner: the lanes that agent works in.</text>
+<text x="40" y="2244" font-size="11" font-weight="normal" fill="#5f6368" text-anchor="start">Every agent&#x27;s model calls go through the metering proxy :8402 (top right: one daily limit, the hold), not drawn. Eight agents, ten lanes and the reading of a region. An LLM may propose; only the kernel may accept.</text>
+</svg>

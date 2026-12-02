@@ -1,0 +1,90 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/keys.js, run in headless Chrome by tests/test_keys_browser.py. Real KeyboardEvents are dispatched on
+     real elements, so `target`, `isComposing` and the modifiers are the browser's. The result is the page's title. -->
+<body>
+<textarea id="ta"></textarea><input id="in"><select id="sel"><option>a</option></select>
+<div id="ce" contenteditable="true">x</div><div id="plain" tabindex="0">y</div>
+<script type="module">
+import { keyAction, KEYMAP, TOOL_KEYS } from '../keys.js';
+
+const out = {};
+function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+
+/** The action the page would take for this key on that element. */
+function act(id, init, ctx = {}) {
+  let got;
+  const el = document.getElementById(id);
+  const h = (e) => { got = keyAction(e, ctx); };
+  el.addEventListener('keydown', h);
+  el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+  el.removeEventListener('keydown', h);
+  return got;
+}
+
+check('tool_keys_on_the_page', () => {
+  eq(act('plain', { key: 'p' }), { act: 'tool', tool: 'pen' }, 'p');
+  eq(act('plain', { key: 'e' }), { act: 'tool', tool: 'eraser' }, 'e');
+  eq(act('plain', { key: 'l' }), { act: 'tool', tool: 'lasso' }, 'l');
+  eq(act('plain', { key: 's' }), { act: 'tool', tool: 'space' }, 's');
+});
+check('the_rectangular_lasso_and_the_shapes_2026_10_12', () => {
+  eq(act('plain', { key: 'm' }), { act: 'tool', tool: 'marquee' }, 'm');
+  eq(act('plain', { key: 'r' }), { act: 'tool', tool: 'box' }, 'r');
+  eq(act('plain', { key: 'a' }), { act: 'tool', tool: 'arrow' }, 'a');
+  eq(act('plain', { key: 'o' }), { act: 'tool', tool: 'ellipse' }, 'o');
+  eq(act('plain', { key: 'i' }), { act: 'tool', tool: 'line' }, 'i');
+});
+check('question_mark_shows_the_keys_and_the_list_names_every_tool_key', () => {
+  eq(act('plain', { key: '?', shiftKey: true }), { act: 'keymap' }, '?');
+  const listed = new Set(KEYMAP.flatMap(([, rows]) => rows.map(([k]) => k)));
+  for (const k of Object.keys(TOOL_KEYS)) if (!listed.has(k)) throw new Error(`${k} is not in the key map`);
+});
+check('typing_into_a_box_or_a_field_is_not_the_pages', () => {
+  for (const id of ['ta', 'in', 'sel', 'ce'])
+    for (const key of ['p', 'e', 'l', 'm', 'r', 'a', 'o', 'i', '?', 's', 'f', '0', '+', '-', ' ', 'ArrowLeft', 'Escape', 'Delete', 'Backspace'])
+      eq(act(id, { key }, { selection: true }), null, `${key} in ${id}`);
+});
+check('undo_and_redo_also_from_a_box', () => {
+  eq(act('plain', { key: 'z', ctrlKey: true }), { act: 'undo' }, 'ctrl+z');
+  eq(act('plain', { key: 'Z', ctrlKey: true, shiftKey: true }), { act: 'redo' }, 'ctrl+shift+z');
+  eq(act('plain', { key: 'y', metaKey: true }), { act: 'redo' }, 'cmd+y');
+  eq(act('ta', { key: 'z', ctrlKey: true }), null, 'the box undoes its own typing');
+});
+check('altgr_is_a_character_not_a_shortcut', () => {
+  eq(act('plain', { key: 'z', ctrlKey: true, altKey: true }), null, 'ctrl+alt+z');
+  eq(act('plain', { key: '\\', ctrlKey: true, altKey: true }), null, 'AltGr backslash');
+  eq(act('plain', { key: 'p', altKey: true }), null, 'alt+p');
+});
+check('a_composition_is_not_the_pages', () => {
+  eq(act('plain', { key: 'e', isComposing: true }), null, 'composing');
+  eq(act('plain', { key: 'Process', keyCode: 229 }), null, 'IME process key');
+});
+check('escape_closes_unless_the_log_has_it', () => {
+  eq(act('plain', { key: 'Escape' }), { act: 'escape' }, 'escape');
+  eq(act('plain', { key: 'Escape' }, { overlay: true }), null, 'with the log open');
+});
+check('delete_only_with_lassoed_ink', () => {
+  eq(act('plain', { key: 'Delete' }, { selection: true }), { act: 'delete' }, 'Delete');
+  eq(act('plain', { key: 'Backspace' }, { selection: true }), { act: 'delete' }, 'Backspace');
+  eq(act('plain', { key: 'Delete' }), null, 'nothing lassoed');
+});
+check('view_keys', () => {
+  eq(act('plain', { key: '+' }), { act: 'zoom', factor: 1.25 }, '+');
+  eq(act('plain', { key: '=' }), { act: 'zoom', factor: 1.25 }, '=');
+  eq(act('plain', { key: '-' }), { act: 'zoom', factor: 0.8 }, '-');
+  eq(act('plain', { key: '0' }), { act: 'reset' }, '0');
+  eq(act('plain', { key: 'f' }), { act: 'fit' }, 'f');
+  eq(act('plain', { key: 'ArrowDown' }), { act: 'pan', dx: 0, dy: 80 }, 'down');
+});
+check('space_grabs_only_when_idle', () => {
+  eq(act('plain', { key: ' ' }), { act: 'grab' }, 'idle');
+  eq(act('plain', { key: ' ' }, { active: true }), null, 'mid-stroke');
+});
+check('other_keys_do_nothing', () => {
+  for (const key of ['q', 'P', 'R', 'Enter', 'Tab', 'F5', 'toString', 'constructor']) eq(act('plain', { key }), null, key);
+});
+
+document.title = JSON.stringify(out);
+</script>
+</body>

@@ -1,0 +1,17 @@
+# OpenRouter's catalogue through the proxy (/agents/v1/models), read 2026-11-04 16:00 CET; dollars per million tokens
+model	input	cache_read	cache_write_5m	output	note
+anthropic/claude-opus-5.5	4.00	0.20	5.00	20.00	cache write 1h 8.00
+anthropic/claude-sonnet-5.5	2.00	0.10	2.50	10.00	cache write 1h 4.00
+anthropic/claude-fable-5.1	10.00	0.25	12.50	50.00	cache write 1h 20.00
+openai/gpt-6-astra	10.00	1.00	12.50	50.00	above 272k prompt tokens 20 / 2 / 25 / 75
+deepseek/deepseek-v4.1-flash	0.045	0.018	-	0.50	the lowest host's price; the [hosts] list paid 1.7x on Groups/3
+qwen/qwen3.8-27b	0.15	0.037	-	1.875
+# Groups/3's ledger re-priced from its tokens at these prices (fresh input, cache read, cache write, output)
+tag	model	calls	repriced_usd	ledger_usd	usd_per_call	output_share	tokens_in_per_call	tokens_out_per_call
+planner.toolkit	opus	68	4.659	4.659	0.069	58%	32412	1984
+planner.sheet	opus	8	3.558	3.558	0.445	86%	14275	19031
+critic.attack	astra	39	2.118	2.118	0.054	60%	3629	656
+planner	opus	15	1.903	1.903	0.127	47%	41139	2982
+formaliser.tree	opus	21	1.055	1.055	0.050	57%	38361	1441
+prover	deepseek	211	0.203	0.347	0.002	62%	16809	1188
+readback	opus	18	0.336	0.324	0.018	63%	1742	584

@@ -1,0 +1,81 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/leaninput.js with the vendored table, run in headless Chrome by tests/test_lean_input_browser.py: the
+     pure core typed character by character, and a real textarea typed through execCommand('insertText'). -->
+<body><textarea id="ta"></textarea>
+<script type="module">
+import { createTable, afterInsert, flush, inMath, attach } from '../leaninput.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+
+const t = createTable(await (await fetch('../vendor/lean-abbreviations.json')).json());
+
+/** Type `text` one character at a time as the browser would insert it, then flush if asked; '⇥' is a Tab. */
+function typed(text, { end = false } = {}) {
+  let s = { value: '', caret: 0, start: -1 };
+  for (const ch of text) {
+    if (ch === '⇥') { s = flush(t, s); continue; }
+    const value = s.value.slice(0, s.caret) + ch + s.value.slice(s.caret);
+    s = afterInsert(t, { ...s, value, caret: s.caret + ch.length }, ch);
+  }
+  return end ? flush(t, s) : s;
+}
+
+await check('the_table_is_lean_s', () => {
+  eq(t.size, 1857, 'size');
+  for (const [k, v] of [['forall', '∀'], ['N', 'ℕ'], ['R', 'ℝ'], ['in', '∈'], ['le', '≤'], ['_1', '₁'], ['^-1', '⁻¹'], ['integral', '∫']]) eq(t.get(k), v, k);
+});
+await check('a_statement_typed_with_abbreviations', () => {
+  eq(typed('\\forall n \\in \\N, n \\ge 0', { end: true }).value, '∀ n ∈ ℕ, n ≥ 0', 'statement');
+});
+await check('a_complete_key_is_replaced_at_once', () => {
+  const s = typed('\\forall');
+  eq(s.value, '∀', 'value'); eq(s.start, -1, 'closed');
+});
+await check('sub_and_superscripts', () => {
+  eq(typed('a\\_1', { end: true }).value, 'a₁', 'subscript');
+  eq(typed('x\\^-1', { end: true }).value, 'x⁻¹', 'inverse');
+});
+await check('a_space_ends_it_and_stays', () => { eq(typed('\\a b').value, 'α b', 'value'); });
+await check('tab_ends_it_and_is_consumed', () => { eq(typed('\\a⇥b').value, 'αb', 'value'); });
+await check('a_prefix_becomes_the_shortest_key', () => { eq(typed('\\alp ').value, 'α ', 'value'); });
+await check('a_backslash_that_begins_no_key_stays_as_typed', () => { eq(typed('\\☃ x').value, '\\☃ x', 'value'); });
+await check('what_was_typed_before_a_dead_end_is_replaced_as_in_lean_s_editors', () => { eq(typed('\\zzq').value, 'ζzq', 'value'); });
+await check('a_backslash_ends_one_and_opens_the_next', () => { eq(typed('\\N\\R', { end: true }).value, 'ℕℝ', 'value'); });
+await check('a_character_that_continues_no_key_follows_the_replacement', () => {
+  eq(typed('\\to)').value, '→)', 'arrow and paren');
+});
+await check('lean_s_meanings_not_latex_s', () => {
+  eq(typed('\\int ').value, 'ℤ ', '\\int');
+  eq(typed('\\sub ').value, '⊆ ', '\\sub');
+  eq(typed('\\integral ').value, '∫ ', '\\integral');
+});
+await check('nothing_expands_inside_dollars', () => {
+  eq(typed('$\\int_0^1 \\alpha$ and \\a ').value, '$\\int_0^1 \\alpha$ and α ', 'value');
+  eq(inMath('$x$ $y', 6), true, 'open formula'); eq(inMath('a\\$b', 4), false, 'escaped dollar');
+});
+await check('a_double_backslash_is_a_backslash', () => { eq(typed('\\\\', { end: true }).value, '\\', 'value'); });
+await check('cursor_values_place_the_caret_inside', () => {
+  const s = typed('\\<>');
+  eq(s.value, '⟨⟩', 'value'); eq(s.caret, 1, 'caret between');
+});
+await check('a_paste_is_kept', () => {
+  const s = afterInsert(t, { value: '\\forall x', caret: 9, start: -1 }, '\\forall x', 'insertFromPaste');
+  eq(s.value, '\\forall x', 'value'); eq(s.start, -1, 'no abbreviation');
+});
+await check('a_real_textarea_typed_key_by_key', () => {
+  const ta = document.getElementById('ta');
+  const ime = attach(ta, t);
+  ta.focus();
+  for (const ch of '\\forall x \\in \\R, x\\^2 \\ge 0') document.execCommand('insertText', false, ch);
+  ime.flush();
+  eq(ta.value, '∀ x ∈ ℝ, x² ≥ 0', 'value');
+  eq(ta.selectionStart, ta.value.length, 'caret at the end');
+  document.execCommand('undo');
+  if (ta.value === '∀ x ∈ ℝ, x² ≥ 0') throw new Error('the browser cannot undo a replacement');
+});
+
+document.title = JSON.stringify(out);
+</script>
+</body>

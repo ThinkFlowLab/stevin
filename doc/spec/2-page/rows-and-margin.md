@@ -1,0 +1,145 @@
+---
+title: Rows, their kinds, notes and verbs
+order: 60
+---
+# Rows, their kinds, notes and verbs
+
+Everything the agents read from the ink, and everything they answer, stands in the margin as rows. A row has an
+identifier that a person can write in ink and a model can be told to use, a kind that decides what can be done with
+it, and verbs that start work on it. This module specifies the identifiers, the kinds and the rules in code that
+settle them, which rows are formalised, notes as the mathematician's instruction to the agents, the verbs, and how a
+row is forgotten, brought back, reordered and brought up to date.
+
+## Design
+
+A row's identifier is a letter for its kind and a number (R-77): `c3` is the third claim, `d1` the first definition,
+`p1/c3` a row of another page of the board. The kind decides what happens to a row, so each kind has a definition,
+which is told to the Conjecturer; where a rule in code can see it, the rule settles the kind whatever the model
+called it (R-45). Rows of kinds other than claim are headed by an icon in place of the open box (R-82 in
+`2-page/regions-and-reading.md`).
+
+| Letter | Kind | What it is | Icon |
+|---|---|---|---|
+| `c` | claim | A statement asserted to be true. | the open box, or its mark |
+| `d` | definition | A sentence that introduces or names a notion, or gives an object a value, and asserts nothing to be proved ("Define …", "take A = …"). | `def` |
+| `a` | assumption | A setup that fixes objects and assumes something of them, names no notion and gives no object a value ("Let a, b ∈ ℕ with a, b > 0", "Let p be a prime with p > 5", "Assume f is continuous"). It never shows the open box, since nothing about it is to be proved. | `hyp` |
+| `q` | question | Ink that asks for an answer. | `?` |
+| `e` | example | A worked example. | `e.g` |
+| `n` | note | Ink addressed to the agents (R-78). | a notepad |
+| `f` | diagram (a figure) | A drawing: a sketch in the mathematician's hand or a figure an agent drew (`5-agents/experimenter-and-figures.md`). | a set square |
+| `o` | other | Ink that is none of these. | |
+| `x` | computation | A kind that is withdrawn; rows written with it keep it and their letter. | |
+
+A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`).
+
+The verbs on a row depend on its kind (R-31):
+
+| Kind | Verbs |
+|---|---|
+| claim, example | Formalise, Prove, Test examples, Attack (`3-statements/sign-off.md`, `4-proof/proof-search.md`, `5-agents/experimenter-and-figures.md`, `5-agents/critic-and-attack.md`) |
+| definition, assumption | Formalise; never Prove |
+| question | none for answering: the Genius answers it unasked (`5-agents/genius.md`) |
+| diagram | Redraw |
+| note | none |
+| every row | Ideas (`5-agents/genius.md`) and Literature (`5-agents/librarian.md`); a row the server wrote from the literature does not offer to be looked up again |
+
+A row's small print says what evidence stands behind it, what is running, why a job ended and, last, what the row has
+cost (`6-runtime/jobs-waits-and-failures.md`; R-213 in `6-runtime/money-and-storage.md`). Every row has a bin and a
+drag handle (R-39, R-40, R-106). A changed signed definition or assumption has rules of its own
+(`3-statements/page-history-and-review.md`).
+
+## Requirements
+
+### R-31 · Fixed-answer questions are tap choices; verbs depend on the kind
+
+A question with a fixed set of answers (yes or no, one of a few readings) MUST be put as a tap choice on the row or in the margin,
+never as text to type or as speech. The verbs on a margin row MUST depend on the kind of ink, and a
+verb MUST NOT be offered unless something acts on it. A wrong reading has no verb: it is corrected in the ink and
+lassoed again. A second tap on a running verb stops it (R-76 in `6-runtime/jobs-waits-and-failures.md`).
+
+### R-39 · Every row carries a bin; forgetting is a tombstone
+
+Every row in the margin MUST carry a bin, at its right. Forgetting a row MUST remove it and every record naming it
+from the fold, as a tombstone in the log; lassoing the same ink again writes it again. Forgetting the last row of a
+region MUST forget the region and its reading; and any job running on a forgotten row MUST stop.
+
+### R-40 · Rows are reorderable and the order is part of the record
+
+The rows of the margin MUST be reorderable by the mathematician, by a drag handle, a strip the row's full height
+along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
+undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
+on the right for a left hand.
+
+### R-45 · Which rows are formalised, and the kinds settled by rules in code
+
+Claims and worked examples MUST be formalised as statements and may be proved (`3-statements/sign-off.md`).
+Definition rows and assumption rows MUST be formalised on their own rows, read back and signed (R-155, R-170), and
+MUST NOT offer Prove; every statement of the page that uses them is put together from their signed Lean by code
+(`3-statements/definitions-and-assumptions.md`, R-184). Questions, notes, diagrams and other rows are not formalised
+and MUST NOT offer Formalise or Prove.
+
+The kind of a row MUST be settled by rules in code, whatever kind the Conjecturer gave it. The rules are tried in
+this order, and the first that matches decides:
+
+1. a request for a figure ("Draw …", "Sketch …", "Plot …", "Illustrate …", "Make a diagram of …") MUST be a question,
+   a note included, unless it is a note that names a figure row or is lassoed with a drawing (R-78); "Sketch of proof"
+   and a random draw ("Draw two cards at random") are not requests for a figure;
+2. a sentence that opens with a directive asking for an answer ("Find …", "Solve …", "Compute …", "Determine …",
+   "Evaluate …", "Classify …") MUST be a question, beside "Prove that" too;
+3. "Prove that X" and "Show that X" MUST be a claim and MUST NOT be a question;
+4. a sentence that introduces, fixes or names objects or assumes something about them and asserts nothing to be
+   proved ("Let …", "Assume …", "Suppose …", "Fix …", "Define …", "take A = …") MUST be a definition or an
+   assumption: an assumption when it names no notion and gives no object a value, a definition otherwise (R-170).
+
+Besides these, only what "For example", "Example" or "E.g." leads in MAY be an example, and no new row has the kind
+computation (`x`, withdrawn): a computation is a claim, and so can be formalised and refuted.
+
+### R-77 · Every row has an identifier
+
+Every row MUST have an identifier, a letter for its kind and a number, computed by the server's fold from the page's
+log and by nothing else: one counter per kind per page over every row ever written, so that a number is never reused,
+a forgotten row keeps its number, a re-fold gives the same identifiers, and nothing a browser or an agent sends can
+set one. Every place that names a row (the margin, a row's detail, the archive, the session report, every prompt to a
+model) MUST use it, as the mathematician does in ink, and a row of another page MUST be named with its page.
+
+### R-78 · Note rows: the mathematician's instruction to the agents
+
+A row of kind note is the mathematician's instruction to the agents ("use induction on n", "this is c3 with p = 2",
+"see d1 on page 1", "ignore the earlier answer"), written in ink and lassoed, on its own or with a claim. It MUST be
+attached to the rows it is about by a rule in code, never by a model (the rows it names by identifier, in its text
+outside formulas, else the other rows of its lasso, else the whole page), MUST be shown to every job on those rows at
+the job's start, as the mathematician's note (`5-agents/context.md`), and MUST NOT offer a verb, start a job, set a
+mark or unlock anything a gate refuses: it is a proposal like a model's. A job MUST NOT wait on a note; one written
+while a job runs is seen by the next job. The row shows a grey square in place of a mark, the text, and the rows it
+applies to.
+
+A note asks for nothing. Ink that asks for an answer (a question mark, how, why, what, propose, suggest, reformulate)
+MUST be a question, settled by a rule in code whatever the model called it, even when it names a row, and the rows it
+names MUST be what it depends on. A request for a figure MUST NOT be a note, since a note starts no job, unless it
+says how to change a figure already drawn (it names the figure row, or is lassoed with the drawing), where it steers
+that figure's Redraw (R-84 in `5-agents/experimenter-and-figures.md`); otherwise it is a question (R-45).
+
+### R-106 · Unforget; outdated work says so; Bring up to date
+
+A forgotten row MUST come back, with every record behind it, on an unforget, the undo of a forget; the last of a row's
+forgets and unforgets decides. A row whose statement was written with a definition that has since been forgotten, or
+replaced by an adopted row, MUST say so ("written with d1, forgotten since"), from the told record of the job that
+wrote the statement; this is not a mark, and the statement, signed or not, does not change. The same holds for every
+answer of the Genius, attack of the Critic and test of the Experimenter on a row: one written with a definition that
+has since been forgotten, replaced by an adopted row, or with definitions that now stand in another order, MUST be
+shown as outdated, folded under a line that says what changed, until its verb is tapped again; the row MUST offer one
+tap, Bring up to date, that asks every such verb again, and MUST say when a Re-formalize since ended without a
+statement. A request MUST count as done once its job has left its told record, whatever it produced.
+
+### R-185 · A Chair note about rows is shown in their detail
+
+A note the Chair writes about rows MUST be shown in their detail, where it can be forgotten, and has no ink on the
+sheet; a note the
+mathematician writes in ink stays a row.
+
+## Not built / open
+
+- Two verbs are specified and not offered: "compute" on an integral, a limit or an ODE
+  (`4-proof/offloaded-tasks.md`), and "repairs" on a refuted claim (R-26 in `3-statements/marks.md`). The server
+  accepts both among its request verbs, but nothing acts on them, so by R-31 no row offers them. The flag on a row an ill-posed answer blames ("repair: step n there", R-54) is not a verb.
+- Which verbs are used and which are missed is not measured.

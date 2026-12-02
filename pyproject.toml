@@ -1,0 +1,58 @@
+[project]
+name = "stevin-math"
+version = "2026.12rc1"    # the next release candidate, tagged 2026.12-rc1 (scripts/release.sh)
+description = "Stevin: the workspace server, the agents, the kernel service"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "aiohttp==3.14.5",
+    "pillow>=11",
+    "pypdf>=5",
+    "fonttools>=4",
+    "segno>=1.6.6",
+    "markdown-it-py>=4.3.0",
+    "stevin-ink",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-aiohttp>=1.0",
+    "pytest-xdist>=3.6",
+    "ruff==0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+asyncio_mode = "auto"
+markers = [
+    "slow: needs the built Lean project and the certificate tools",
+    "gpu: needs the search services where the config puts them (tests/test_search_gpu.py)",
+    "net: needs the metering proxy and an OpenRouter key",
+    "docker: needs dockerd and the sandbox image (./stevinctl setup sage); always slow as well",
+    "heavy: slow, and minutes of Lean: the whole of c1 through the certificate check (run by name, scripts/check.sh leaves it out)",
+    "browser: needs the Windows Chrome that ./stevinctl shot uses (client geometry, run in the page's own engine)",
+]
+addopts = "-m 'not slow and not gpu and not net and not browser and not heavy'"
+
+[tool.uv]
+package = false
+
+# The recognition library (ink/) is a package of its own, built as its own wheel; here it is installed from its
+# directory, editable, and locked with the rest.
+[tool.uv.workspace]
+members = ["ink"]
+
+[tool.uv.sources]
+stevin-ink = { workspace = true }
+
+[tool.ruff]
+# CI's lint job: only what is a bug, not style. The oldest Python `requires-python` admits, so syntax
+# newer than it (an f-string reusing its quotes, 3.12) is an error. Unused imports and variables (F401, F841, F541)
+# are left for a cleanup of their own: an import may be kept for its side effect or as a re-export.
+target-version = "py311"
+extend-exclude = ["client/vendor", "kernel/lean"]
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82", "F601"]

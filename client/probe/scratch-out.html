@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- The real page in a frame: a word of two strokes, a scribble over it (erases it, is not kept), undo, and a zigzag over
+     empty paper (stays ink). For a headless check on a scratch page. -->
+<iframe id="f" style="width:1400px;height:900px"></iframe>
+<script type="module">
+const q = new URLSearchParams(location.search), board = q.get('board') || 'scratch-test', page = q.get('page') || '1';
+const f = document.getElementById('f');
+f.src = `/?board=${board}&page=${page}`;
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+f.onload = async () => { try {
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, sheet = d.getElementById('sheet'), r = sheet.getBoundingClientRect();
+  sheet.setPointerCapture = () => {}; sheet.releasePointerCapture = () => {};
+  let pid = 10;
+  const ev = (type, x, y, id) => sheet.dispatchEvent(new w.PointerEvent(type, { pointerId: id, pointerType: 'pen', isPrimary: true,
+    button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, pressure: 0.4, clientX: r.left + x, clientY: r.top + y, bubbles: true }));
+  const stroke = async (pts) => { const id = pid++; ev('pointerdown', ...pts[0], id); for (const p of pts.slice(1)) { ev('pointermove', ...p, id); await wait(4); } ev('pointerup', ...pts[pts.length - 1], id); await wait(80); };
+  const line = (a, b, n = 20) => Array.from({ length: n + 1 }, (_, i) => [a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n]);
+  const chain = (...v) => v.slice(1).flatMap((p, i) => line(v[i], p, 12).slice(i ? 1 : 0));
+  const count = () => w.stevin.layers.strokes.size;
+  await stroke(line([300, 300], [330, 280])); await stroke(line([335, 300], [370, 285]));
+  const out = { word: count() };
+  await stroke(chain([295, 275], [310, 308], [325, 275], [340, 308], [355, 275], [370, 308], [378, 280]));
+  out.afterScratch = count();
+  w.stevin.undo(); await wait(200); out.afterUndo = count();
+  await stroke(chain([600, 300], [615, 330], [630, 300], [645, 330], [660, 300], [675, 330]));     // over nothing
+  out.zigzagOverNothing = count();
+  await wait(1500);
+  const s = await (await fetch(`/api/pages/${board}/${page}`)).json();
+  out.server = { strokes: s.strokes.length };
+  document.title = JSON.stringify(out);
+} catch (e) { document.title = 'error: ' + e.stack; } };
+</script>

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Stevin · sum-free.board</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<!-- Every control is in the top bar: the hand that holds the pen rests on the lower part of the screen and,
+     for a right-hander, to the right of the pen, so nothing there may be tapped. The margin is on the side away from
+     the writing hand (a per-browser setting); the strip at the bottom only shows. One row, in four
+     groups: the page's file operations at the left, then drawing, then the agents, then the settings at the right. -->
+<header id="toolbar">
+  <!-- Page operations are not pen tools (R-3): they never change what pen-down does. -->
+  <span class="group" id="pages">
+    <a id="boards-link" class="button" href="./" title="your boards"></a>
+    <button id="page-menu" class="page-menu" aria-haspopup="true" title="pages of this board"><span id="page-number">1</span></button>
+    <button id="page-history" title="history of this page: commits, tags and branches"></button>
+    <button id="page-new" title="a new page on this board"></button>
+    <button id="page-delete" title="move this page's record to the board's trash (tap twice)"></button>
+    <a id="page-export" class="button" download title="export this page as one archive: record, claims, ink, Lean files (R-20)"></a>
+    <button id="fit" title="fit all ink in view (f)"></button>
+  </span>
+  <span class="group" id="tool-group" role="toolbar" aria-label="pen tools">
+    <button data-tool="pen" class="active" aria-pressed="true" title="pen (p)"></button>
+    <button data-tool="eraser" title="eraser (e): whole strokes"></button>
+    <!-- a tool with variants shows the last one picked; the chevron, or a second click, lists the others -->
+    <button data-tool="lasso" data-variants="lasso marquee" title="lasso (l, or drag with the mouse's right button): read the ink; tap a region for its rows, hold to move it"></button><button class="pick" data-pick="lasso" title="the lasso's shapes: free (l) or rectangle (m)" aria-label="choose the lasso" aria-haspopup="true"></button>
+    <button data-tool="box" data-variants="box arrow ellipse line" title="box (r): drag from corner to corner; Shift for a square"></button><button class="pick" data-pick="box" title="the shapes: box (r), arrow (a), circle (o), line (i)" aria-label="choose the shape" aria-haspopup="true"></button>
+    <button data-tool="text" title="text (t): tap where to type; Enter on an empty line, Escape or a tap elsewhere puts it on the page as ink"></button>
+    <button data-tool="space" title="insert space (s): drag down from a line to push the ink below it down; up to close a gap"></button>
+  </span>
+  <span class="group">
+    <!-- the ink colour in one place, the five of the palette behind it -->
+    <button id="colour" aria-haspopup="true" title="the ink's colour"><span class="swatch"></span></button>
+    <button id="pen-settings" title="the pen's width and pressure on this screen"></button>
+    <button id="undo" disabled title="undo (ctrl+z): your last stroke or erase"></button>
+    <button id="redo" disabled title="redo (ctrl+y)"></button>
+  </span>
+  <span class="group">
+    <button id="papers-open" title="papers on this page: attach a paper for the agents to read"></button>
+    <a id="page-report" class="button" download title="this page as a report: the PDF with its LaTeX, every program the Experimenter ran, the Lean statements and proofs"></a>
+    <button id="page-tutor" title="learn a subject on a page of its own, with a tutor: a syllabus, lessons and exercises"></button>
+    <button id="talk" disabled title="tap to talk to the Chair, tap again to send"></button>
+    <button id="chair-open" title="the Chair: a conversation with the agent that has read this page's whole history"></button>
+    <button id="chair-ask" title="Where am I on this page, what keeps failing, and what would get me unstuck?">?</button>
+    <!-- the page's models, each its vendor's logo with its price as dollar signs (client/logos.js); a tap lists the shortlist -->
+    <button id="pick-agents" class="model-button" data-role="model" aria-haspopup="true" title="the Agents' model"></button>
+    <button id="pick-prover" class="model-button" data-role="prover_model" aria-haspopup="true" title="the prover's model"></button>
+    <button id="pick-critic" class="model-button" data-role="critic_model" aria-haspopup="true" title="the Critic's model"></button>
+  </span>
+  <span class="spacer"></span>
+  <span class="group">
+    <button id="hand-toggle" title="writing hand"></button>
+    <button id="keymap-open" title="every key of the page (?)"></button>
+    <button id="settings-open" title="settings: services, models, lessons, money, storage"></button>
+  </span>
+</header>
+<!-- The bars under the toolbar, in one grid row of their own, so that a bar shown never takes the page's. -->
+<div id="bars">
+<!-- doc/spec/6-runtime/money-and-storage.md: shown only while all agent work is on hold; the answer is here, since the strip takes no tap. -->
+<div id="hold-bar" role="alert" hidden></div>
+<!-- doc/spec/3-statements/page-history-and-review.md: a commit opened read-only; a change of meaning pending until Revise. -->
+<div id="view-bar" role="status" hidden></div>
+<div id="pending-bar" role="alert" hidden></div>
+<!-- doc/spec/5-agents/tutor.md R-265: a tutor page's teaching material with a problem, and Fix. -->
+<div id="fix-bar" role="alert" hidden></div>
+</div>
+<div id="review" role="dialog" aria-label="the review of a change" hidden></div>
+<!-- client/voice.js: while a recording for the Chair runs, a red pulsing frame round the screen and this bar,
+     where no thumb on a talk button covers it. -->
+<div id="rec-frame" hidden></div>
+<div id="rec-bar" role="status" hidden><span class="rec-dot"></span><span class="say">Recording for the Chair <span class="secs">0 s</span></span><button class="send" title="stop and send to the Chair (or tap the microphone again)">Send</button><button class="cancel" title="stop and throw the recording away (Escape)">Cancel</button></div>
+<div id="tool-pick" class="popover" role="menu" hidden></div>
+<div id="colour-pick" class="popover" role="radiogroup" aria-label="ink colour" hidden></div>
+<div id="page-list" class="popover" role="menu" aria-label="pages of this board" hidden></div>
+<div id="keymap" class="popover" role="dialog" aria-label="the page's keys" hidden></div>
+<div id="pen-popover" class="popover" hidden>
+  <div class="row" id="pen-widths" role="radiogroup" aria-label="pen width"></div>
+  <label class="row">pressure response <span class="small">none</span><input id="pen-thinning" type="range" min="0" max="0.9" step="0.1" value="0.6"><span class="small">strong</span></label>
+  <div class="row" id="text-sizes" role="radiogroup" aria-label="size of typed text"><span class="small">typed text</span></div>
+  <canvas id="pen-sample" width="300" height="44" aria-label="a stroke from a light touch to full pressure and back, as the pen draws it now"></canvas>
+  <label class="row"><input id="shape-on" type="checkbox"> straighten: hold the pen still at the end of a stroke</label>
+  <label class="row"><input id="shape-join" type="checkbox"> join ends to nearby shapes, within <input id="shape-join-px" type="range" min="4" max="40" step="2" value="12"> <span id="shape-join-px-value"></span></label>
+  <label class="row"><input id="scratch-on" type="checkbox"> scratch out: scribbling over ink erases it</label>
+  <p class="small">For the strokes you draw from now on; what is on the page keeps its look. The sample goes from a light touch to full pressure and back.</p>
+</div>
+<!-- client/papers.js: the papers attached to this page, for every agent to read. -->
+<div id="papers" class="popover" role="dialog" aria-label="papers on this page" hidden></div>
+<div id="history" class="popover" role="dialog" aria-label="the page's history" hidden></div>
+<div id="report-menu" class="popover" role="menu" aria-label="the page as a report" hidden></div>
+<!-- client/tutor.js: a tutor page on a subject, opened from this page. -->
+<div id="tutor-menu" class="popover" role="dialog" aria-label="learn a subject with the tutor" hidden></div>
+<div id="settings" class="popover" hidden>
+  <!-- five tabs; what "Status in full" said is in the tab it belongs to -->
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="services">Services</button><button role="tab" data-tab="models">Models</button><button role="tab" data-tab="lessons">Lessons</button><button role="tab" data-tab="money">Money</button><button role="tab" data-tab="storage">Storage</button>
+  </div>
+  <section data-tab="services" role="tabpanel">
+    <dl class="status-detail" id="detail-services"></dl>
+    <!-- Invariant 6: consent to leave the machines you control, one check-mark per component, for every page. -->
+    <h3>Outside this computer</h3>
+    <div id="consent-rows"></div>
+    <div id="paper-domains"></div>
+    <p class="small">Ticked: may use a service outside. Unticked: runs on a machine you control, or is off. For every page; holds from the next request.</p>
+    <!-- R-263: the boards a program (an MCP client) may reach while MCP is ticked above; client/consent.js -->
+    <h3>MCP</h3>
+    <div id="mcp-boards"></div>
+    <!-- The door (server/door.py): the devices paired with this computer, each taken off on its own. -->
+    <h3>Devices</h3>
+    <div id="door-devices"></div>
+  </section>
+  <section data-tab="models" role="tabpanel" hidden>
+    <!-- server/pipeline.py: which pipeline writes a statement, for the whole installation. -->
+    <h3>Formaliser</h3>
+    <label class="row">Statements are written by <select id="formaliser-pipeline" aria-label="the pipeline that writes statements"></select></label>
+    <p class="small" id="formaliser-note">Sage (Hirtz, Jafarrahmani et al.) is the default: several stages and a semantic check before you sign, slower. The Formaliser answers in one call, often within half a minute. The row says which wrote a statement.</p>
+    <!-- the page's models are chosen on the toolbar (Agents, Prover, Critic) from this shortlist, a laptop's own. -->
+    <h3>The shortlist</h3>
+    <ul id="shortlist" class="shortlist"></ul>
+    <div class="row"><button id="models-choose" type="button">Add or change models…</button></div>
+    <p class="small">The toolbar's three model buttons list these, up to ten, for every page. Each shows its vendor and its output price: no $ under $1 per M tokens, $ from $1, $$ from $10, $$$ from $100; bronze, silver and gold for the steps 1, 2 and 5 within each.</p>
+    <!-- agents/llm.may_edit: whether a cheap model is offered edit tools, for the whole installation. -->
+    <label class="row"><input id="cheap-edits" type="checkbox"> Allow cheap models (&lt; $1 / M out tokens) to edit</label>
+    <p class="small" id="cheap-edits-note">Cheaper models often perform worse when they're allowed to edit.</p>
+    <!-- the effort is a `setting` event of the page, as the models are -->
+    <h3>This page's effort</h3>
+    <label class="row" id="effort-row">Effort <span class="small">off</span><input id="effort" type="range" min="0" max="3" step="1" value="2"><span class="small">high</span> <b id="effort-value"></b></label>
+    <p class="small" id="effort-note">For the agents that reason at length: the Genius and the Critic's verification. The prover's compile turns stay short.</p>
+    <p class="small">Effort is logarithmic too: by experience, a step up can multiply what a call costs by nearly ten.</p>
+    <!-- server/providers.py: who a model's calls leave out, measured by a scan or learned from failures here. -->
+    <h3>Providers</h3>
+    <p class="small">One model is served by many providers, and some serve it badly: the reasoning loops, the reply ends mid-thought, or an image gets no answer. A provider that failed a kind of call is not used for it, and says why. Probe again checks it now; passed, it is used again.</p>
+    <label class="row"><input id="provider-probes" type="checkbox" checked> Check providers while I work</label>
+    <p class="small" id="provider-probes-note"></p>
+    <div id="providers"></div>
+    <h3>Where they run</h3>
+    <dl class="status-detail" id="detail-models"></dl>
+  </section>
+  <section data-tab="lessons" role="tabpanel" hidden>
+    <label class="row"><input id="lessons-feed" type="checkbox"> Give lessons to the agents they are about</label>
+    <label class="row">Show · <select id="lessons-filter"><option value="">all</option><option value="active">kept</option><option value="struck">struck</option><option value="retired">retired</option></select></label>
+    <div id="lessons-list" class="lessons"></div>
+  </section>
+  <section data-tab="money" role="tabpanel" hidden>
+    <!-- doc/spec/6-runtime/money-and-storage.md: one limit over all agents a day, and a hold on what they spend while you are away. -->
+    <label class="row" id="daily-row">Today's limit, all agents together · $<input id="daily-usd" type="number" min="1" step="1" aria-label="today's limit in dollars"></label>
+    <!-- doc/spec/6-runtime/money-and-storage.md: a key with a weekly limit is spread over the working week, by day and half day. -->
+    <label class="row" id="markers-row" hidden>A working day starts at <input id="day-marker" type="number" min="0" max="23" step="1" aria-label="the hour a working day starts, UTC">:00 UTC (Monday at 00:00), and is split at <input id="split-marker" type="number" min="0" max="23" step="1" aria-label="the hour that splits a day, UTC">:00 UTC</label>
+    <label class="row"><input id="hold-on" type="checkbox"> hold all agent work when it spends <input id="hold-pct" type="number" min="1" max="100" step="1" aria-label="share of the limit"> % of <span id="hold-of">the limit</span> while you are away</label>
+    <h3>Spent</h3>
+    <p class="small" id="week-now" style="white-space: pre-line" hidden></p>
+    <p class="small" id="spend-now"></p>
+    <dl class="status-detail" id="detail-money"></dl>
+    <p class="small">What each row has cost is in its small print; ask the Chair why.</p>
+  </section>
+  <section data-tab="storage" role="tabpanel" hidden>
+    <!-- doc/spec/6-runtime/money-and-storage.md: one budget for what the workspace writes, and a hold on what the agents write while you are away. -->
+    <label class="row">What the workspace may write · <input id="storage-gb" type="number" min="1" step="1" aria-label="storage budget in gigabytes"> GB</label>
+    <label class="row"><input id="storage-hold-on" type="checkbox"> hold all agent work, running programs included, when it writes <input id="storage-hold-pct" type="number" min="1" max="100" step="1" aria-label="share of the storage budget"> % of the budget while you are away</label>
+    <p class="small" id="storage-now"></p>
+    <dl class="status-detail" id="detail-storage"></dl>
+  </section>
+  <!-- the writing hand, kept for ?hand= and the probes; the toolbar's hand button sets it -->
+  <select id="handedness" hidden><option value="right">right: margin on the left</option><option value="left">left: margin on the right</option></select>
+  <!-- the version and the acknowledgements, a page of their own; a new tab, so the board stays as it is -->
+  <p class="small" id="about-line"><a id="about-open" href="about" target="_blank" rel="noopener">About Stevin</a></p>
+</div>
+<!-- The gear's three models, from every model service's catalogue through the proxy: a laptop's choice, not a page's. -->
+<div id="models-dialog" class="popover" hidden>
+  <h3>The shortlist: up to ten models</h3>
+  <div class="row" id="quick-slots"></div>
+  <input id="models-search" type="search" placeholder="search, e.g. deepseek, qwen, reasoning" aria-label="search the models">
+  <!-- one line of help; the info button opens what the signs after a name mean, per model service -->
+  <p class="small models-hint"><span id="models-status">loading the models…</span>
+    <button id="models-info-open" class="info" type="button" aria-label="what the signs in the list mean" aria-expanded="false" title="what the signs in the list mean">ⓘ</button></p>
+  <div id="models-info" class="small" hidden></div>
+  <ul id="models-list"></ul>
+  <div class="row"><button id="models-save" type="button">Save</button><button id="models-cancel" type="button">Cancel</button></div>
+</div>
+<!-- what a model button lists: the model now, in full, and the shortlist; a tap on one is a `setting` event of the page -->
+<div id="model-pick" class="popover" role="menu" hidden>
+  <h3 id="model-pick-role"></h3>
+  <div id="model-pick-now" class="model-now"></div>
+  <ul id="model-pick-list" class="shortlist"></ul>
+  <p class="small warn" id="family-warn" hidden>The Critic and the Agents are of one family: a solver and a grader that share weights agree on the same wrong proof (R-57).</p>
+  <p class="small" id="model-pick-note">Prices in dollars per million tokens, in / out. The next job uses the choice. The shortlist is in the gear, under Models.</p>
+</div>
+<main>
+  <aside id="margin">
+    <div id="margin-handle" title="drag to resize the margin · double-tap to collapse it"></div>
+    <div id="margin-strip"><button id="margin-expand" title="open the margin">›</button><span id="margin-count" title="nothing at work"></span></div>
+    <div id="margin-body">
+      <h2>Claims on this page <button id="margin-collapse" title="collapse the margin">‹</button></h2>
+      <div id="questions"></div>
+      <!-- while the margin has no row: how to start, for whoever opens a new board without the builders at hand -->
+      <div id="start" hidden>
+        <h3>How to start</h3>
+        <ol>
+          <li><span data-icon="pen"></span> Write a claim, a question or an example, by hand or with
+            <span data-icon="text"></span> the text tool (t).</li>
+          <li><span data-icon="lasso"></span> Circle it with the lasso (l). The agents read it, and its rows appear here.</li>
+          <li>Tap a row for what can be done with it: formalise, prove, ideas, literature… You sign the Lean statement
+            before any proof is searched; only Lean's kernel can mark a row <code>proved</code>.</li>
+        </ol>
+        <p>Or ask the Chair, <span data-icon="chat"></span> typed or <span data-icon="voice"></span> spoken: “what can I do here?”</p>
+      </div>
+      <ul id="claims"></ul>
+    </div>
+  </aside>
+  <div id="sheet">
+    <div id="paper">
+      <canvas id="ink"></canvas>
+      <canvas id="live"></canvas>
+      <!-- what to do with the ink just lassoed: beside it, on the side away from the writing hand -->
+      <!-- the Chair's panel: on the side away from the margin, hidden until opened; it takes no touch (R-85) -->
+      <aside id="chair" hidden aria-label="the conversation with the Chair"></aside>
+      <div id="chair-grip" title="drag inward with the pen or the mouse to open the conversation with the Chair"></div>
+      <div id="lasso-bar" hidden role="toolbar" aria-label="the lassoed ink">
+        <button data-act="move" title="move: drag with the pen to where it goes"></button>
+        <button data-act="duplicate" title="duplicate: a copy below it"></button>
+        <span class="swatches" role="group" aria-label="recolour"></span>
+        <button data-act="delete" title="delete this ink (undo brings it back)"></button>
+        <button data-act="close" title="close"></button>
+        <span class="hint" hidden>drag with the pen</span>
+      </div>
+    </div>
+  </div>
+</main>
+<!-- Filled every 10 s from /api/status (R-4, R-19): what is shown, never a control. Details are in the settings panel. -->
+<footer id="status" aria-live="polite">
+  <span class="seg" id="place"><b id="board-name">sum-free · page 1</b></span>
+  <span class="seg" id="services-seg" title="the workspace, the agents, the kernel, the models and the sandbox; in full under the gear, Services"><i id="services-dot" class="dot warn"></i><span id="services">connecting to the workspace</span></span>
+  <span class="seg"><i class="dot" id="cloud-dot"></i><span id="cloud">$…</span></span>
+  <span class="seg"><i class="dot" id="storage-dot"></i><span id="storage">storage …</span></span>
+  <span class="spacer"></span>
+  <span class="seg" title="zoom"><span aria-hidden="true">🔍</span> <span id="zoom" aria-label="zoom">100%</span></span>
+  <span class="seg" id="latency">– ms</span>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

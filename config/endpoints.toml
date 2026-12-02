@@ -1,0 +1,383 @@
+# Every model is one OpenAI-compatible endpoint (R-27). Change the URL to move a model
+# between machines; nothing else changes. Secrets live in api_key_file, never here.
+
+[proxy]
+# The metering proxy the agents talk to (proxy/broker.py). It forwards each call to its model service and
+# enforces budgets.toml. Routing is /<application>/v1/...; the app token lives in app_token_file.
+url = "http://127.0.0.1:8402"
+admin_url = "http://127.0.0.1:8403"
+port = 8402
+admin_port = 8403
+application = "agents"
+app_token_file = "proxy/.app-token"
+admin_token_file = "proxy/.admin-token"
+# The default model endpoint: the table [upstream.<name>] named here. A model id goes there as it is
+# (`deepseek/deepseek-v4.1-flash`); an id that begins with another model service's name and a colon goes to that one
+# (`local:Qwen/Qwen3-32B` to [upstream.local] as `Qwen/Qwen3-32B`), so one installation can mix model services. Every call
+# still goes through this proxy and is metered (proxy/upstreams.py). A restricted zone sets its own default.
+upstream = "openrouter"
+
+# A model service: `url`; `api_key_file` (default ~/.apikeys/<name>; "" for a server of your own that asks for no key);
+# `controlled = true` for a server on a machine you control, which then needs no consent (invariant 6); `kind`, what it
+# takes: "openrouter" (everything Stevin asks for), "openai" (OpenAI's own API: reasoning effort, prompt caching), "anthropic"
+# (its OpenAI-compatible API), "vllm" or "sglang" (a server of your own), "generic" (any other OpenAI-compatible router);
+# read from the URL when absent. A model service whose replies report no cost is metered at `prices`, dollars per million
+# tokens, [input, output], per model id or `default`; a model with no price there and none in the model service's catalogue is
+# refused, so that the daily limit never misses a call (R-50). For example:
+#   [upstream.local]
+#   url = "http://10.0.0.5:8000/v1"
+#   kind = "vllm"
+#   controlled = true
+#   api_key_file = ""
+#   prices = { default = [0, 0] }
+[upstream.openrouter]
+url = "https://openrouter.ai/api/v1"
+kind = "openrouter"
+api_key_file = "~/.apikeys/openrouter_ai"
+# Checked 2026-12-02: model listed, 1,050,000-token context, $1 per M input tokens, $5 per M output.
+default_model = "openai/gpt-6.1-terra"
+# This is a reasoning model and max_tokens counts its thinking: with reasoning on, even at effort "low" or "medium",
+# it can spend a whole 6000-token budget thinking and return nothing. Every agent call therefore sends
+# {enabled = false}; the client retries once with reasoning off if a reply is all thinking.
+default_reasoning = { enabled = false }
+
+# Agents: all through the proxy. The proof search's compile turns and the Experimenter's programs on a cheap model of
+# their own (the Prover's, server/config.CHEAP_ROLES), the Critic on a model of another family than the Genius (R-57),
+# every other agent on one model.
+# `machine` is what the status strip shows for the model (R-4); every agent call is a cloud call here.
+[agents]
+# The workspace server starts a driver (agents/driver.py) for a page at the first lasso or tap on it when
+# none is on it, and again after the driver went idle; a driver started this way reads lassos from that
+# moment on, never a page's history. `idle_s` is how long a driver waits with nothing to do before it
+# exits. `./stevinctl agents` still starts and stops drivers by hand.
+autostart = true
+idle_s = 1800
+# Which API an agent's endpoint speaks, in any agent's table: "chat" (Chat
+# Completions, what every local inference server speaks, R-27), "responses" (the Responses API), or "auto", the default:
+# the Responses API for an OpenAI model on an endpoint that is not `controlled` (OpenRouter through the proxy), where its
+# maker's own tools are offered (apply_patch), Chat Completions for every other model. A model whose providers refuse
+# the Responses API is remembered and asked over Chat Completions (agents/llm.py, agents/responses_api.py).
+# api = "auto"
+# A model that reads text only, such as a restricted zone's: `vision = false` in its table. No call to it
+# carries an image; a lasso of handwriting then says on the page to type it or say it to the Chair, a paper is read from
+# its text layer (or its LaTeX source), and Redraw says why it cannot. It belongs to the endpoint, whatever model the
+# page's setting picks there. Absent, a model is taken to read images.
+# vision = false
+
+[agents.conjecturer]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+[agents.reader]
+# The vision reading of a page's papers (agents/reader.py): each page's image into Markdown with LaTeX, once
+# per paper. A model that reads images; the page's model setting does not apply to it (server/config.OWN_MODEL_ROLES).
+# Without the models consent, a `local` table here (a vision model on a machine the author controls) reads instead; none
+# is configured.
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+# [agents.reader.local]
+# url = "http://127.0.0.1:8001/v1"
+# model = "qwen3-vl-8b"
+# machine = "a GPU server of the author's"
+# controlled = true
+
+[agents.formaliser]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+# The prover's turns are this endpoint's too, and they grow past any fixed wall: no call has one; every call streams and
+# is cut only when it goes silent (`idle_s`), so a long turn that is still coming is never lost.
+idle_s = 120                       # a call is cut only after this long without a byte of its reply; no wall over the whole call
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+# The proof search's compile turns: short turns against Lean's goal state, many of them, so a cheap model of their own
+# (server/config.CHEAP_ROLES). A table with a model alone is laid over the Formaliser's and takes everything else from it.
+[agents.prover]
+model = "deepseek/deepseek-v4.1-flash-1017"
+
+# Sage (Hirtz, Jafarrahmani, Sagueni, Zhou, Deng, Zhang, arXiv:2609.35790), the experimental statement stage chosen in the
+# gear (agents/sage.py): every stage, the Rater and the Corrector on one
+# model, as the paper runs one. Its settings follow the paper as far as it says (Table 9): reasoning on, here at this
+# endpoint's effort; the temperature the workspace's usual one; no token limit of our own (R-109).
+[agents.sage]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { effort = "medium" }
+retry_reasoning = { effort = "low" }
+idle_s = 120
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+[agents.librarian]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+[agents.critic]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "anthropic/claude-sonnet-5.5"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+# Recognition reads every lasso with one prompt, whatever the ink holds. `prompt` is a key of stevin_ink.prompts.PROMPTS:
+# `unified` transcribes every written line and describes any drawing on its own `Diagram:` line, so a lasso around a
+# sentence, a formula and a sketch together need not be called one of the three. The grouping still says what the ink
+# looks like (expression / group / diagram) and that kind stays on the record; it does not choose a model. A
+# single-expression reader cannot read the prose a mathematician writes beside the formula.
+# The Genius answers questions in natural language. Reasoning ON and a silence limit of its own: its calls are the long
+# ones. A stronger model pays here more than anywhere; a third-party one makes every call an escalation (R-19).
+[agents.genius]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-6.1-terra"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+# DeepSeek takes a reasoning effort (low, medium, high), not a token cap. On one question medium answers in 334 s with
+# 12 600 tokens, 8 300 of them reasoning; `enabled = true` alone thinks until the cap and returns nothing.
+reasoning = { effort = "medium" }
+provider = { sort = "throughput" }      # the same model comes at 35 and at 390 tokens a second from different providers
+retry_reasoning = { effort = "low" }    # when a reply is all thinking: think less, not not at all (the draft without reasoning had three fatal errors)
+# max_tokens_cap = 48000   (unused: a call writes what its money left buys, up to the model's own most)
+idle_s = 120                       # a call is cut only after this long without a byte of its reply; no wall over the whole call
+
+# The Critic's verification pass on the Genius's written answers. It SHOULD be of another model family than the Genius
+# (R-57: a solver and a grader that share weights agree on the same wrong proof). Remove this table to fall back to [agents.critic].
+[agents.verifier]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "anthropic/claude-sonnet-5.5"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { effort = "medium" }
+provider = { sort = "throughput" }
+# max_tokens_cap = 24000   (unused: a call writes what its money left buys, up to the model's own most)
+idle_s = 120                       # a call is cut only after this long without a byte of its reply; no wall over the whole call
+
+# The thinking of the planner's two writings for a cheaper prover, whatever the page's effort. Medium: Opus 5.5's medium
+# (its default, about 3 000 thinking tokens) costs $0.573 per closed step, its high $0.81 and can run away to 128 000
+# tokens on one sheet.
+[agents.efforts]
+sheet = "medium"
+toolkit = "medium"
+
+# The page's models: the gear offers these three for "Agents" and "Critic", and an effort for the endpoints
+# above whose reasoning names one (the Genius, the verifier). A page's choice is a `setting` event in its record; a page
+# without one runs on the tables above. The gear's second dialog picks the three from OpenRouter's catalogue and writes
+# config/models.local.toml, which wins over this list.
+[models]
+quick = ["openai/gpt-6.1-terra", "deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-sonnet-5.5"]
+# Models that hide their reasoning: while they think, their stream carries only keep-alives, which then count as the reply
+# going on instead of silence.
+# The client also learns it from any reply that shows it; this list covers a driver's first call.
+hidden_reasoning = ["openai/gpt-6-astra", "openai/gpt-6.1-terra"]
+
+# A model's calls go to any provider except those the provider scan excluded for that kind of call
+# (config/providers.json, `./stevinctl providers scan | ls`; server/providers.py). An installation that wants a model
+# on named providers only lists them here, by model, whichever agent and whatever the page's setting; each table's
+# routing sort still applies among them, and the scan's exclusions never leave out all of them. None as shipped:
+# providers change their serving, and a list written by hand ages.
+#   "lab/open-27b" = ["alibaba", "baidu"]
+[hosts]
+
+# The Experimenter writes short programs; the sandbox service runs them (sandbox/README.md). No reasoning: short turns.
+[agents.experimenter]
+url = "http://127.0.0.1:8402/agents/v1"
+model = "deepseek/deepseek-v4.1-flash-1017"
+machine = "openrouter.ai (cloud, via proxy)"
+controlled = false                 # invariant 6: outside, so only with consent to "models"
+application = "agents"
+reasoning = { enabled = false }
+provider = { sort = "throughput" }      # the fastest providers first (see SLOW_TOKENS_PER_S in agents/llm.py)
+
+# The Librarian may ask the scholarly services for keywords through the egress gateway (config/egress.toml) and fetch the
+# arXiv papers it finds into the local index; every query is a `lookup` event on the page. false = the local index only.
+[librarian]
+online = true
+services = ["arxiv", "zbmath"]
+# 50: every remembered reference is checked element by element, by queries that loosen step by step
+# (corpus/reference.py); one outside request is one lookup, the zbMATH mirror costs none. What model-chosen words
+# leave the machine is decided by the consent to literature search, not by this number.
+max_lookups_per_claim = 50
+max_fetch = 2
+max_lookups_per_page = 500
+# Whether the Librarian may ask outside at all is the consent to literature search (config/consent.toml, the gear's
+# panel), and it asks only inside a job started by a tap. Nothing is searched for unasked.
+
+# No separate recogniser: the Conjecturer reads a lasso's image itself and its reading is the record (R-29). Where one
+# side was right, the Conjecturer was six times in seven; one call instead of two. The bench (`./stevinctl bench recog`, its own
+# routes below) keeps the comparison; uncomment this table, naming a vision model, only to answer POST …/recognise
+# without a lasso.
+# [recogniser]
+# url = "http://127.0.0.1:8001/v1"
+# model = "qwen3-vl-8b"
+# machine = "a GPU server of the author's"
+# prompt = "unified"
+# timeout_s = 60
+# wait_s = 300
+
+# Speech to text for voice: one OpenAI-compatible /audio/transcriptions endpoint (R-27). Whisper large-v3-turbo on a
+# GPU server of the author's (speech/vm/) takes 0.4 s for 9.5 s of speech. A Tier 2 install names OpenRouter through the
+# proxy instead, accepted at setup:
+#   url = "http://127.0.0.1:8402/agents/v1"   model = "openai/whisper-large-v3"   via_proxy = true
+# (its reply carries usage.cost, $0.0000075 a second, which the proxy meters). The recordings stay on
+# the laptop beside the page's log (server/pages/<board>/<page>.audio/), so a bench of the author's own voice builds itself.
+[speech]
+# OpenAI's gpt-transcribe through the proxy, metered, with the author's consent. On eight recordings of the author's
+# voice it was right 7 times, Whisper large-v3 4 (and Whisper invents "Thank you." on silence).
+url = "http://127.0.0.1:8402/agents/v1"
+model = "openai/gpt-transcribe"
+machine = "openrouter.ai (cloud, via proxy)"
+via_proxy = true
+language = "en"
+timeout_s = 60
+controlled = false                 # invariant 6: outside, so only with consent to "speech"
+# Where speech goes without that consent (server/consent.py tries [speech] first): Whisper on a machine the author
+# controls (speech/vm/), e.g. url = "http://127.0.0.1:8003/v1", model = "whisper-large-v3". None is configured, so
+# without the consent voice is off and its button says why.
+[speech.local]
+url = ""
+model = "whisper-large-v3"
+machine = ""
+controlled = true
+
+# Routes for `./stevinctl bench recog`: the same ink through different models and prompts, timed (recog/bench.py).
+# Nothing here is used by the running workspace; `current` in the bench means the [recogniser] above, commented out
+# (name a route instead).
+# `prompt` pins one of expression / group / diagram / unified; without it the route follows the kind the
+# grouping gave the selection.
+
+[bench.deepseek-flash]
+# Through the metering proxy, so a bench is charged to the session like any other call.
+url = "http://127.0.0.1:8402/agents/v1"
+model = "deepseek/deepseek-v4.1-flash"
+machine = "openrouter.ai (cloud, via proxy)"
+app_token_file = "proxy/.app-token"
+prompt = "unified"
+reasoning = { enabled = false }
+timeout_s = 120
+
+[bench.deepseek-flash-split]
+# Same model, the three per-kind prompts: separates "a bigger model reads better" from "one prompt is enough".
+url = "http://127.0.0.1:8402/agents/v1"
+model = "deepseek/deepseek-v4.1-flash"
+machine = "openrouter.ai (cloud, via proxy)"
+app_token_file = "proxy/.app-token"
+reasoning = { enabled = false }
+timeout_s = 120
+
+# The kernel runs on machines the author controls (invariant 5): this machine's own by default; a server's kernel
+# service (kernel/vm/deploy.sh) is named as `url` in config/endpoints.local.toml, this machine's as `fallback_url` (with
+# fallback_controlled and fallback_machine), and this machine's is always the one for ./stevinctl recheck. The driver and the
+# server take the first of `url` and `fallback_url` that answers with this machine's Mathlib revision and walls that
+# passed its self-test (server/config.choose_kernel); which machine answered is the kernel's /info to say, and every
+# certificate records it. `slots`: Lean runs at once; 1 here (8 threads), a server's own config/endpoints.local.toml
+# sets more (16 certifications at once on a large server).
+[kernel]
+url = "http://127.0.0.1:8600"
+# Invariant 6: whether each kernel is on a machine the author controls, stated, never inferred from the URL
+# (a service reached on localhost may be a tunnel's end).
+controlled = true
+machine = "this machine"
+host = "127.0.0.1"
+port = 8600
+slots = 1
+mathlib_project = "~/src/lean/stevin-mathlib"
+toolchain = "leanprover/lean4:v4.35.0"
+# Certificate check (R-5): comparator at the tag matching the toolchain, its lean4export, the
+# landrun sandbox and the nanoda external kernel; all built by kernel/tools/setup.sh.
+# Paths relative to the repository root unless absolute.
+comparator = "kernel/tools/comparator/.lake/build/bin/comparator"
+lean4export = "kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bin/lean4export"
+landrun = "~/go/bin/landrun"
+nanoda = "kernel/tools/nanoda_lib/target/release/nanoda_bin"
+timeout_s = 300
+# Every Lean run goes behind the walls of sandbox/chain.py (no network, no sockets, home unreadable); the service runs
+# nothing unless its self-test shows the escapes refused. No tight memory cap: a cold compile maps ~6 GiB of oleans.
+sandbox = true
+memory_max_mb = 6144
+permitted_axioms = ["propext", "Quot.sound", "Classical.choice"]
+# A row's proof put together as one file with a namespace per part (doc/spec/4-proof/assembly-and-reuse.md); false
+# joins the parts by leanfile.join as before, which is also what happens when a part has no Part Lean read.
+namespaced = true
+
+# The sandbox service: every program a model wrote runs here (sandbox/README.md). Python behind the native walls of
+# sandbox/chain.py in the tool venv; Sage, GAP, PARI/GP, Maxima and Singular in a container without network. The image
+# is named here and nowhere else: a request can never choose one. `./stevinctl setup sage` pulls it.
+[sandbox]
+url = "http://127.0.0.1:8610"
+controlled = true                  # the laptop
+host = "127.0.0.1"
+port = 8610
+machine = "laptop"
+landrun = "~/go/bin/landrun"
+scratch = ".run/sandbox"            # on disk: /tmp is RAM-backed here and would count against the memory it is meant to spare
+docker_image = "stevin-sandbox-sage:1"    # built from sandbox/Dockerfile, which pins the upstream image by digest
+
+# stevin-mcp: Stevin as a server of the Model Context Protocol (mcpserver/README.md, R-263), for another system's agent.
+# A process of its own on the loopback address only; one more client of the workspace server (the routes of a program
+# that is a client) and of the kernel service for a compile. Off unless started: `./stevinctl mcp start`, or with
+# `autostart = true` together with the other services. A client sends the token as `Authorization: Bearer <token>`.
+[mcp]
+port = 8620
+token_file = ".run/mcp.token"      # written when missing, readable by the account alone
+client = "mcp"                     # the name its events carry on a page's record, unless a client sends X-Stevin-Client;
+                                   # never an agent's, the server's or the mathematician's (then "mcp")
+autostart = false
+rechecks = 1                       # archive_recheck runs at once: each runs Lean beside the kernel's slots, one at a time
+                                   # (mcpserver/tools.py AT_ONCE)
+
+[server]
+# Browser client and WebSocket. localhost is a secure context, so no TLS here.
+host = "127.0.0.1"
+port = 8765
+# The DNS names this server answers to besides IP addresses and localhost (server/origin.py, R-226): a request for any
+# other name is refused, so that a foreign name made to resolve to this computer reaches nothing. A laptop's own name
+# (e.g. "laptop.local") goes here, in config/endpoints.local.toml.
+# names = []
+
+# Search services on a machine the author controls (search/vm/DEPLOY.md), here on this one's loopback.
+# When they are down the Lemma retriever works from this machine's own index (Mathlib's name lists, `exact?`) and says so.
+# Loogle runs over the very Mathlib revision the laptop's kernel checks against; an answer from another revision is refused.
+[search.loogle]
+url = "http://127.0.0.1:8088"
+controlled = true
+machine = "this machine"
+timeout_s = 20
+
+# The zbMATH Open mirror: the published dump (doi:10.5281/zenodo.21497975), indexed. A Literature search asks it first; the
+# live API through the egress gateway is the fallback when the mirror is down, under the gateway's traffic control.
+[search.zbmath]
+url = "http://127.0.0.1:8089"
+controlled = true
+machine = "this machine"
+timeout_s = 20
+
+# LeanSearch, self-hosted: Mathlib declarations by an English sentence (an embedding of each declaration's English
+# description; the published descriptions reused, ours for what is newer). The Lemma retriever asks it with the claim's own words.
+[search.leansearch]
+url = "http://127.0.0.1:8090"
+controlled = true
+machine = "this machine"
+timeout_s = 20

@@ -1,0 +1,195 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a definition row's detail and of a claim's Sign waiting on the definitions it uses (client/margin.js:
+     definitionDetail, definitionsUsed, readback; doc/spec/3-statements/page-history-and-review.md, R-155), run in headless
+     Chrome by tests/test_definitions_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { offeredVerbs, Margin, marker } from '../margin.js';
+import { ChairPanel } from '../chair.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const margin = () => new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; } });
+const buttons = (d) => [...d.querySelectorAll('button')];
+
+const decl = 'def r (n : ℕ) : Prop := ∃ a : ℕ, a * a = n';
+const dStatement = { id: 'st-d', definition: true, decl, decls: ['r'], readback: 'We say $n$ is a square when …', version: 1,
+  shadows: [], tokens: [] };
+const unsignedDef = { id: 'cd', ref: 'd1', short: 'square', kind: 'definition', marks: ['open'], buttons: ['formalise', 'ideas'],
+  leanName: 'r', proposedWith: 'cc', record: { statement: dStatement, definition: { name: 'r', latest: { statementId: 'st-d' } }, requests: [] } };
+const signedDef = { ...unsignedDef, record: { ...unsignedDef.record, signature: { signer: 'w' },
+  definition: { name: 'r', signed: { statementId: 'st-d', decls: ['r'], decl } } } };
+const claimRow = { id: 'cc', ref: 'c1', short: 'four', kind: 'claim', marks: ['open'], buttons: ['formalise', 'prove'],
+  statementId: 'st-c', signedStatementId: null,
+  record: { requests: [], statement: { id: 'st-c', readback: '$4$ is a square.', lean: 'namespace Page …', preambleDecls: 0,
+    defs: [{ claimId: 'cd', statementId: 'st-d' }] } } };
+
+await check('a_definition_offers_formalise_and_never_prove', () => {
+  const v = offeredVerbs({ kind: 'definition', buttons: ['ideas', 'literature'], record: {} });
+  ok(v.includes('formalise') && !v.includes('prove'), v.join('|'));
+  ok(!offeredVerbs({ kind: 'definition', buttons: ['formalise', 'prove'], record: {} }).includes('prove'), 'prove offered');
+});
+await check('an_unsigned_definition_shows_its_lean_and_a_sign', async () => {
+  const mg = margin();
+  mg.claims = [unsignedDef, claimRow];
+  const d = mg.detail(unsignedDef);
+  ok(d.querySelector('pre.lean').textContent === decl, d.innerHTML);
+  ok(/proposed with c1/.test(d.textContent), 'no proposed-with line');
+  const sign = buttons(d).find(b => b.textContent === 'Sign definition');
+  ok(sign && !sign.disabled, 'no Sign definition');
+  sign.click();
+  await new Promise(r => setTimeout(r, 0));
+  ok(sent.some(e => e.type === 'signature' && e.claimId === 'cd' && e.statementId === 'st-d'), JSON.stringify(sent));
+});
+await check('a_signed_definition_says_so_and_offers_re_formalize_only', () => {
+  const mg = margin();
+  mg.claims = [signedDef];
+  const d = mg.detail(signedDef);
+  ok(/Signed definition of `r`/.test(d.textContent), d.querySelector('h4').textContent);
+  ok(!buttons(d).some(b => b.textContent === 'Sign definition') && buttons(d).some(b => b.textContent === 'Re-formalize'), 'buttons');
+});
+await check('a_claim_s_sign_waits_on_its_unsigned_definitions', () => {
+  const mg = margin();
+  mg.claims = [unsignedDef, claimRow];
+  const d = mg.detail(claimRow);
+  const sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
+  ok(sign && sign.disabled && sign.title === 'waits for the signature of d1', `${sign && sign.disabled} ${sign && sign.title}`);
+  ok(/Uses the page's definitions: d1 `r` \(sign it first\)/.test(d.textContent), d.querySelector('.defs-used').textContent);
+});
+await check('a_claim_on_signed_definitions_can_be_signed', () => {
+  const mg = margin();
+  mg.claims = [signedDef, claimRow];
+  const d = mg.detail(claimRow);
+  const sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
+  ok(sign && !sign.disabled, 'Sign greyed');
+  ok(/d1 `r` \(signed\)/.test(d.textContent) && /nothing beyond Mathlib and the page's definitions/.test(d.textContent), d.textContent);
+});
+await check('a_hidden_mathlib_name_and_a_token_are_said_on_the_card', () => {
+  const mg = margin();
+  const row = { ...unsignedDef, record: { ...unsignedDef.record, statement: { ...dStatement, decls: ['Prime', 'π'], shadows: ['Prime'], tokens: ['π'],
+    duplicates: [{ ref: 'd4', claimId: 'cd4', name: 'sq', how: 'the same term' }] } } };
+  mg.claims = [row];
+  const t = mg.detail(row).textContent;
+  ok(/_root_\.Prime/.test(t) && /πₚ/.test(t) && /Looks like d4 `sq`/.test(t), t);
+});
+await check('a_row_proved_under_a_replaced_definition_is_hatched_and_offers_to_bring_it_up_to_date', () => {
+  const was = { mark: 'proved', under: [{ ref: 'd1', why: 'replaced by d2' }], statementId: 'st-c', certificateId: 'ce' };
+  const row = { ...claimRow, marks: ['open'], outdated: was, smallPrint: 'proved under d1, replaced by d2 · Bring up to date',
+    statementId: 'st-c', signedStatementId: 'st-c', record: { ...claimRow.record, statement: { ...claimRow.record.statement, id: 'st-c' } } };
+  const m = document.createElement('span'); m.append(marker(row)); document.body.append(m);
+  const sw = m.querySelector('.mk.was.p');
+  ok(sw && /out of date/.test(sw.title), m.innerHTML);
+  const mg = margin(); mg.claims = [signedDef, row];
+  const d = mg.detail(row);
+  ok(/proved under d1, replaced by d2/.test(d.textContent), d.textContent.slice(0, 200));
+  ok([...d.querySelectorAll('button')].some(b => b.textContent === 'Bring up to date'), 'no Bring up to date');
+});
+// ---- the tie in the ink, the detail's proposed definitions, an offer (doc/spec/3-statements/definitions-and-assumptions.md)
+await check('on_a_tie_in_the_ink_a_proposed_definition_comes_before_its_claim', () => {
+  const mg = new Margin(document.createElement('ul'), document.createElement('div'), { send: async () => ({}),
+    strokes: () => new Map([['s1', { bbox: { y0: 10 } }], ['s2', { bbox: { y0: 50 } }]]) });
+  mg.strokes = () => new Map([['s1', { bbox: { y0: 10 } }], ['s2', { bbox: { y0: 50 } }]]);
+  const c2 = { id: 'c2', strokeIds: ['s2'], kind: 'claim', record: {} }, d7 = { id: 'd7', strokeIds: ['s2'], kind: 'definition', proposedWith: 'c2', record: {} };
+  const q = { id: 'q', strokeIds: ['s1'], kind: 'question', record: {} };
+  mg.update({ claims: [q, c2, d7], recognitions: [], regions: [], order: [] });
+  ok(mg.rows.map(r => r.key).join(',') === 'q,d7,c2', mg.rows.map(r => r.key).join(','));
+  mg.update({ claims: [d7, q, c2], recognitions: [], regions: [], order: ['c2'] });
+  ok(mg.rows.map(r => r.key).join(',') === 'c2,q,d7', 'the mathematician\'s order first: ' + mg.rows.map(r => r.key).join(','));
+});
+await check('a_claim_s_card_says_beside_its_buttons_what_it_waits_for_and_shows_the_proposed_definition_with_its_sign', async () => {
+  const mg = margin();
+  mg.claims = [unsignedDef, claimRow];
+  const d = mg.detail(claimRow);
+  const waits = d.querySelector('.waits');
+  ok(waits && /Waits for the signature of d1: proposed with this statement/.test(waits.textContent), waits ? waits.textContent : d.innerHTML.slice(0, 300));
+  const box = d.querySelector('.readback.proposed');
+  ok(box && /Proposed with this statement: d1 `r`/.test(box.textContent) && /a square/.test(box.textContent), box ? box.textContent : 'no box');
+  const sign = buttons(box).find(b => b.textContent === 'Sign d1');
+  ok(sign, 'no Sign d1 in the claim\'s detail');
+  sent.length = 0; sign.click();
+  await new Promise(r => setTimeout(r, 0));
+  ok(sent.some(e => e.type === 'signature' && e.claimId === 'cd' && e.statementId === 'st-d'), JSON.stringify(sent));
+});
+await check('an_offer_shows_its_reason_both_definitions_and_review_this_change_and_holds_the_sign', async () => {
+  const mg = margin();
+  const offer = { name: 'r', decl: 'def r (n : ℕ) : Prop := ∃ a : ℕ, n = a ^ 2', why: 'the lemmas are about a ^ 2', readback: '$n$ is a square $a^2$',
+    replaces: { claimId: 'cd', statementId: 'st-d', ref: 'd1' }, state: 'offered' };
+  const row = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, defs: [], offers: [offer] } } };
+  mg.claims = [signedDef, row];
+  const d = mg.detail(row);
+  const box = d.querySelector('.readback.offer');
+  ok(box && /Proposed change of d1 `r`/.test(box.textContent) && /Why: the lemmas are about a \^ 2/.test(box.textContent), box ? box.textContent : 'no offer');
+  ok(box.querySelectorAll('pre.lean').length === 2, 'the two Lean side by side');
+  const sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
+  ok(sign && sign.disabled && /proposed change of d1 `r`/.test(d.querySelector('.waits').textContent), 'Sign not held with its reason');
+  sent.length = 0;
+  buttons(box).find(b => b.textContent === 'Review this change').click();
+  await new Promise(r => setTimeout(r, 0));
+  const e = sent.find(x => x.type === 'review');
+  ok(e && e.action === 'offer' && e.claimId === 'cc' && e.statementId === 'st-c' && e.offer === 0, JSON.stringify(sent));
+  const done = { ...row, record: { ...row.record, statement: { ...row.record.statement, offers: [{ ...offer, state: 'outdated' }] } } };
+  mg.claims = [signedDef, done];
+  const t = mg.detail(done).textContent;
+  ok(/outdated: d1 was signed otherwise since/.test(t) && !/Review this change/.test(t), t.slice(0, 300));
+});
+await check('a_statement_trivial_from_its_hypotheses_is_flagged', () => {
+  const mg = margin();
+  const row = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, trivialBy: 'simp_all' } } };
+  mg.claims = [signedDef, row];
+  ok(/follows from its own hypotheses \(`simp_all` closes it\)/.test(mg.detail(row).textContent), 'no warning');
+});
+await check('the_chairs_turn_on_a_choice_opens_the_conversation_and_offers_review_this_change', () => {
+  const mk = (t) => document.body.appendChild(document.createElement(t));
+  const panel = new ChairPanel({ panel: mk('div'), grip: mk('div'), button: mk('button'), stuck: mk('button'), sheet: mk('div') },
+    { send: async () => ({}), board: 't', page: '1', author: 'w', known: () => true, onRef: () => {}, attachInput: () => {}, act: async () => {} });
+  panel.add({ type: 'chair', id: 'ch-0', role: 'reply', sayIds: [], text: 'an ordinary reply' });
+  ok(!panel.open, 'an ordinary reply opened the panel');
+  panel.add({ type: 'chair', id: 'ch-1', role: 'reply', sayIds: [], text: 'Two offers replace d1 `r` …', opens: true, situation: 'offers:a,b',
+    proposals: [{ id: 'p1', kind: 'offer', row: 'c2', ref: 'd1', name: 'r', claimId: 'cc', statementId: 'st-c', offer: 0 }] });
+  ok(panel.open, 'the Chair\'s turn on a choice did not open the conversation');
+  ok(/Review c2's change of d1 r/.test(panel.panel.textContent), panel.panel.textContent.slice(0, 300));
+  ok([...panel.panel.querySelectorAll('code.lean-name')].some(c => c.textContent === 'r'), 'the name r in the offer is code (R-43)');
+});
+await check('a_newer_unsigned_version_of_a_signed_definition_can_be_withdrawn_and_ctrl_z_names_the_withdraw', async () => {
+  // a definition formalised again twice by a tap has a way back other than a reset
+  const v2 = { ...dStatement, id: 'st-d2', decl: 'def r (n : ℕ) : Prop := n = 2', version: 2 };
+  const row = { ...unsignedDef, record: { ...unsignedDef.record, statement: v2, signature: { signer: 'w' },
+    definition: { name: 'r', signed: { statementId: 'st-d', decls: ['r'], decl } } } };
+  const undo = [];
+  const mg = new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; },
+    onWithdraw: (claimId, id) => undo.push([claimId, id]) });
+  mg.claims = [row];
+  const w = buttons(mg.detail(row)).find(b => b.textContent === 'Withdraw');
+  ok(w, 'no Withdraw');
+  w.click();
+  await new Promise(r => setTimeout(r, 10));
+  const ev = sent.filter(e => e.type === 'withdraw').pop();
+  ok(ev && ev.claimId === 'cd' && !ev.statementIds && undo.length === 1 && undo[0][1] === ev.id, JSON.stringify([ev, undo]));
+  ok(!buttons(margin().detail(signedDef)).some(b => b.textContent === 'Withdraw'), 'Withdraw on the signed version');
+  const never = buttons(margin().detail(unsignedDef)).find(b => b.textContent === 'Withdraw');
+  ok(never && /the one before stands again, or none/.test(never.title), 'Withdraw on a row never signed takes back its newest');
+});
+await check('the_audit_lists_how_the_page_s_notation_is_written_in_lean', () => {
+  // a definition `$A^{(M)}$` is `A_sup_M` in Lean; its detail and a claim using it say so in the audit
+  const st = { id: 'st-a', definition: true, decl: 'def A_sup_M : ℕ := 2', decls: ['A_sup_M'], readback: 'Let $A^{(M)} = 2$.',
+    version: 1, shadows: [], tokens: [], uses: { A_sup_M: [] } };
+  const d2 = { id: 'cd2', ref: 'd2', short: 'masked', kind: 'definition', marks: ['open'], buttons: ['formalise'], defines: '$A^{(M)}$',
+    leanName: 'A_sup_M', notations: { A_sup_M: '$A^{(M)}$' }, record: { statement: st, definition: { name: 'A_sup_M', latest: { statementId: 'st-a' } }, requests: [] } };
+  const c3 = { id: 'cc3', ref: 'c3', short: 'bound', kind: 'claim', marks: ['open'], buttons: ['formalise', 'prove'], statementId: 'st-c3',
+    record: { requests: [], statement: { id: 'st-c3', readback: '$A^{(M)} \\le 3$.', lean: 'namespace Page …', preambleDecls: 0,
+      defs: [{ claimId: 'cd2', statementId: 'st-a' }] } } };
+  const mg = margin();
+  mg.claims = [d2, c3];
+  for (const [row, ref] of [[d2, ''], [c3, '(d2)']]) {
+    const d = mg.detail(row);
+    const rows = [...d.querySelectorAll('table.audit tr.notation')];
+    ok(/Definitions audit/.test(d.textContent), `no audit on ${row.ref}`);
+    ok(rows.length === 1 && rows[0].querySelector('code').textContent === 'A_sup_M' && rows[0].textContent.includes(ref), d.innerHTML);
+  }
+  const plain = margin(); plain.claims = [signedDef];
+  ok(!plain.detail(signedDef).querySelector('tr.notation'), 'a name that is its own notation is listed');
+});
+document.title = JSON.stringify(out);
+</script>

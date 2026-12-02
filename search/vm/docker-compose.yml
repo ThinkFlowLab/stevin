@@ -1,0 +1,27 @@
+# The embedding model of the self-hosted LeanSearch on the official vLLM image:
+# Qwen3-Embedding-8B, the model LeanSearch v2 embeds its descriptions with. Loopback
+# only; the confined search service on this machine calls it, the laptop never does. Weights come from the bind-mounted Hugging
+# Face cache filled by deploy.sh; HF_HUB_OFFLINE keeps the container off the network. GPU memory: 0.42 of the A40
+# (at 0.38 vLLM may find no room left for its cache).
+services:
+  embed:
+    image: vllm/vllm-openai:v0.29.0
+    container_name: stevin-embed
+    command: ["--model", "Qwen/Qwen3-Embedding-8B", "--served-model-name", "qwen3-embedding-8b", "--runner", "pooling",
+              "--host", "0.0.0.0", "--port", "8002", "--dtype", "bfloat16",
+              "--gpu-memory-utilization", "0.42", "--max-model-len", "2048"]
+    ports: ["127.0.0.1:8002:8002"]
+    environment: [HF_HOME=/hf, HF_HUB_OFFLINE=1]
+    volumes: ["${HOME}/hf-cache:/hf"]
+    ipc: host
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 60
+      start_period: 600s
+    deploy:
+      resources:
+        reservations:
+          devices: [{driver: nvidia, count: all, capabilities: [gpu]}]

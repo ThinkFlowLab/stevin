@@ -1,0 +1,57 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<link rel="stylesheet" href="../style.css">
+<!-- Checks of the margin's layout, run in headless Chrome by tests/test_margin_layout.py. The page's own <main> is taken
+     from client/index.html and styled by client/style.css, then filled with more rows than fit. The result is the
+     page's title: a JSON object {check: null | "why it failed"}. -->
+<body style="width: 1200px; height: 800px">
+<header style="height: 40px"></header>
+<footer style="height: 24px"></footer>
+<script type="module">
+const out = {};
+function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const near = (a, b, tol, msg) => { if (Math.abs(a - b) > tol) throw new Error(`${msg}: ${a} not within ${tol} of ${b}`); };
+
+const page = new DOMParser().parseFromString(await (await fetch('../index.html')).text(), 'text/html');
+document.querySelector('header').after(document.adoptNode(page.querySelector('main')));
+const claims = document.getElementById('claims');
+for (let i = 1; i <= 80; i++) {
+  const li = document.createElement('li');
+  li.className = 'claim';
+  li.textContent = `c${i}: a row long enough to take a line or two of the margin, so that eighty of them overfill it`;
+  claims.append(li);
+}
+const margin = document.getElementById('margin'), body = document.getElementById('margin-body');
+const handle = document.getElementById('margin-handle'), main = document.querySelector('main');
+
+// Only the marked grip drags, in the middle of the margin's edge, and in a column of its own: the rows' scroll bar lies
+// beside it, never under it (a full-height handle would cover the scroll bar).
+function handleCentred(when) {
+  const m = margin.getBoundingClientRect(), h = handle.getBoundingClientRect();
+  near((h.top + h.bottom) / 2, (m.top + m.bottom) / 2, 1, `${when}: the grip's middle against the margin's`);
+  if (h.height > 100) throw new Error(`${when}: the grip is ${h.height}px tall, more than the marked bar needs`);
+  const bar = getComputedStyle(handle, '::after');
+  if (bar.top !== `${h.height / 2}px`) throw new Error(`${when}: the bar is at ${bar.top}, not the middle ${h.height / 2}px`);
+}
+function scrollBarClear(when) {
+  const h = handle.getBoundingClientRect(), b = body.getBoundingClientRect();
+  if (h.left < b.right - 0.5 && b.left < h.right - 0.5) throw new Error(`${when}: the grip [${h.left}, ${h.right}] lies over the rows' box [${b.left}, ${b.right}]`);
+}
+
+for (const hand of ['right', 'left']) {
+  main.classList.toggle('left-handed', hand === 'left');
+  body.scrollTop = 0;
+  check(`the_rows_overfill_the_margin_${hand}_hand`, () => {
+    if (body.scrollHeight <= body.clientHeight + 100) throw new Error(`nothing to scroll: ${body.scrollHeight} ≤ ${body.clientHeight}`);
+    if (margin.scrollHeight > margin.clientHeight + 1) throw new Error('the margin itself overflows');
+  });
+  check(`the_handle_is_the_grip_at_the_top_${hand}_hand`, () => handleCentred('at the top'));
+  check(`the_grip_leaves_the_scroll_bar_free_${hand}_hand`, () => scrollBarClear('at the top'));
+  body.scrollTop = body.scrollHeight;
+  check(`the_handle_stays_centred_when_the_rows_scroll_${hand}_hand`, () => {
+    if (body.scrollTop < 100) throw new Error(`the body did not scroll: ${body.scrollTop}`);
+    handleCentred('scrolled to the bottom');
+  });
+}
+document.title = JSON.stringify(out);
+</script>
+</body>

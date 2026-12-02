@@ -1,0 +1,153 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the hidden steps' client parts (doc/spec/4-proof/hidden-step-trees.md) and the Chair's notes on
+     detail, run in headless Chrome by tests/test_hidden_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { Margin, inDetail, faultPrint } from '../margin.js';
+import { replyBlock } from '../reply.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const margin = () => new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; },
+  strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const c3 = { id: 'c3', ref: 'c3', short: 'paint', kind: 'claim', marks: ['open'], buttons: ['formalise'], strokeIds: ['s1'], record: { requests: [] } };
+const n2 = { id: 'n2', ref: 'n2', short: 'chair-note', kind: 'note', proposedBy: 'chair', about: ['c3'], appliesTo: ['c3'], strokeIds: ['s1'],
+  prose: 'Prove c3 in one piece.', marks: [], record: {} };
+const ink = { id: 'n1', ref: 'n1', short: 'idea', kind: 'note', strokeIds: ['s1'], prose: 'Idea to start.', marks: [], record: {} };
+
+await check('a_chair_note_on_rows_is_on_their_card_not_in_the_margin', async () => {
+  ok(inDetail(n2) && !inDetail(ink), 'inDetail');
+  const mg = margin();
+  mg.update({ claims: [c3, n2, ink], recognitions: [], regions: [], order: [] });
+  ok(mg.claims.map(c => c.id).join(',') === 'c3,n1', mg.claims.map(c => c.id).join(','));
+  const d = mg.detail(c3);
+  const box = d.querySelector('details.detail-notes');
+  ok(box && /1 note to the agents/.test(box.querySelector('summary').textContent) && /Prove c3 in one piece/.test(box.textContent), d.innerHTML.slice(0, 300));
+  sent.length = 0;
+  [...box.querySelectorAll('button')].find(b => b.textContent === 'forget').click(); await tick();
+  ok(sent.some(e => e.type === 'forget' && e.claimId === 'n2'), JSON.stringify(sent));
+});
+
+await check('a_hard_step_carries_a_badge_beside_its_adopt_in_the_genius_s_order', () => {
+  const reply = { id: 'rp1', mode: 'answer', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [], resolved: [], further: [],
+    steps: [{ item: 's1', kind: 'claim', label: 'derived', text: 'easy', title: 'An easy step' },
+            { item: 's2', kind: 'claim', label: 'remembered', text: 'Wolstenholme', hard: true, hardBy: 'not found in Mathlib' }] };
+  const d = replyBlock(reply, async () => ({}));
+  const steps = [...d.querySelectorAll('.step')];
+  ok(steps.length === 2 && !steps[0].querySelector('.hard') && /An easy step/.test(steps[0].textContent), d.innerHTML.slice(0, 300));
+  const h = steps[1].querySelector('.step-end .hard');
+  ok(h && h.textContent === 'hard' && /not found in Mathlib/.test(h.title) && h.nextElementSibling && h.nextElementSibling.textContent === 'adopt', steps[1].innerHTML);
+});
+
+await check('the_tree_is_folded_its_lemmas_drawn_when_open_and_what_is_open_stays_open_across_renders', async () => {
+  // a node opened stays open at the next event; levels unfold one at a time
+  const nodes = [
+    { node: 'n1', level: 1, item: 's2', origin: 'answer', title: 'Wolstenholme for $p \\ge 5$', theorem: 'c_s2', state: 'planned', seconds: 30,
+      lean: 'theorem c_s2 : True := by sorry', readback: 'For every prime $p \\ge 5$, the step holds.' },
+    { node: 'n2', level: 2, parentNode: 'n1', origin: 'planner', title: 'A binomial sum', theorem: 'c_s2_a', state: 'searching', turn: 4, maxTurns: 10, cost: 0.012,
+      lean: 'theorem c_s2_a : True := by sorry', file: 'out-1' },
+    { node: 'n3', level: 1, item: 's1', origin: 'answer', title: 'No single partial row', theorem: 'c_s1', state: 'false', counterexample: 'p = 0' },
+    { node: 'n4', level: 1, origin: 'planner', title: 'Factorial split at multiples of p', theorem: 'c_f', state: 'open', lean: 'theorem c_f : True := by sorry' }];
+  const parent = { id: 'cp', ref: 'c1', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'],
+    record: { requests: [], answers: [{ id: 'r1' }, { id: 'r2' }], selected: 'r2', tree: { replyId: 'r1', nodes, running: true } } };
+  const mg = margin();
+  let fetched = 0;
+  mg.fetchEvent = async () => { fetched += 1; return { text: 'theorem c_s2_a : True := trivial' }; };
+  mg.render = () => {};
+  mg.claims = [parent];
+  const block = () => mg.treeBlock(parent, parent.record);
+  const heads = (d) => [...d.querySelectorAll('.fold-head')];
+  const head = (d, re) => heads(d).find(h => re.test(h.textContent));
+  let d = block();
+  ok(/Hidden steps · 4 nodes · running · tree on answer 1; answer 2 selected/.test(d.querySelector('h4').textContent), d.querySelector('h4').textContent);
+  // folded: the answer's steps in item order, then the row's own plan as a group; no lemma, no Lean drawn
+  ok(heads(d).map(h => h.textContent.slice(2, 14)).join('|') === 'No single pa|Wolstenholme|c1\'s own pla', heads(d).map(h => h.textContent).join('|'));
+  ok(/1 lemma, 0 compile/.test(head(d, /Wolstenholme/).textContent) && !/A binomial sum|theorem/.test(d.textContent), d.textContent);
+  ok(/c1's own plan · its search stopped; its planner's 1 lemma, 0 compile/.test(head(d, /own plan/).textContent), head(d, /own plan/).textContent);
+  ok(/refuted, dead · p = 0/.test(head(d, /No single/).textContent), 'false node');
+  head(d, /Wolstenholme/).click();
+  d = block();
+  ok(/For every prime/.test(d.textContent) && /theorem c_s2 : True/.test(d.textContent), 'read-back and Lean of an open node');
+  ok(/A binomial sum/.test(d.textContent) && /searching, turn 4 of 10/.test(head(d, /A binomial sum/).textContent) && /\$0\.012/.test(head(d, /A binomial sum/).textContent), d.textContent);
+  ok(!/theorem c_s2_a/.test(d.textContent), 'the lemma itself stays folded');
+  // a new event re-renders the detail: what was open stays open
+  nodes[1] = { ...nodes[1], turn: 5 };
+  d = block();
+  ok(/searching, turn 5 of 10/.test(head(d, /A binomial sum/).textContent), 'kept open across a re-render');
+  head(d, /A binomial sum/).click(); d = block();
+  ok(/no read-back/.test(d.textContent) && /theorem c_s2_a : True := by sorry/.test(d.textContent), 'a node without a read-back says so');
+  head(d, /last file/).click(); d = block(); await tick(); await tick(); d = block();
+  ok(/theorem c_s2_a : True := trivial/.test(d.textContent) && fetched === 1, `the last file, fetched once: ${fetched}`);
+  d = block(); ok(fetched === 1, 'not fetched again');
+  head(d, /own plan/).click(); d = block();
+  ok(/Factorial split at multiples of p/.test(d.textContent), 'the own plan opened');
+});
+
+await check('a_question_s_answer_offers_formalise_the_answer_and_then_names_its_row', async () => {
+  const reply = { id: 'rq1', mode: 'answer', stage: 'full', outcome: 'answered', short: 'Exactly 1, 2, 4.', restated: 'Which n?', steps: [], further: [], objections: [] };
+  let tapped = 0;
+  const d = replyBlock(reply, async () => ({}), null, { rows: [], ref: 'q1', answer: { done: null, tap: async () => { tapped += 1; } } });
+  const b = [...d.querySelectorAll('button')].find(x => x.textContent === 'Formalise the answer');
+  ok(b, d.innerHTML.slice(0, 300)); b.click(); await tick();
+  ok(tapped === 1, 'not tapped');
+  const done = replyBlock(reply, async () => ({}), null, { rows: [], ref: 'q1', answer: { done: { ref: 'c4', marks: ['open'] }, tap: async () => {} } });
+  ok(/the answer is formalised as c4 · open/.test(done.textContent) && ![...done.querySelectorAll('button')].some(x => x.textContent === 'Formalise the answer'), done.textContent);
+});
+
+await check('a_failed_node_shows_its_warning_sign_and_a_residue_says_under_a1', () => {
+  const nodes = [{ node: 'n1', level: 1, title: 'Broken', theorem: 'c_s1', state: 'open', why: 'failed: see the warning sign',
+    fault: { text: 'RuntimeError: refused', at: '20:25:35' }, told: { calls: 3, cost: 0.01, seconds: 40 } }];
+  const parent = { id: 'cp', ref: 'c1', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], record: { requests: [], tree: { nodes, running: false } } };
+  const mg = margin(); mg.claims = [parent];
+  const d = mg.treeBlock(parent, parent.record);
+  ok(/⚠ 1 failed · Hidden steps/.test(d.querySelector('h4').textContent) && d.querySelector('.warn'), d.innerHTML.slice(0, 300));
+  const res = { id: 'cr', ref: 'c9', kind: 'claim', residueOf: 'cp', marks: ['open'], buttons: [], strokeIds: ['s1'], statementId: 'st-r', residueStatementId: 'st-r',
+    record: { requests: [], statement: { id: 'st-r', readback: 'r', lean: 'theorem x : True := by sorry', underAssumptions: ['a1'] } } };
+  mg.claims = [parent, res];
+  const det = mg.detail(res);
+  ok(/The residue of c1 · derived by code, not signed/.test(det.textContent) && /Under a1: every leaf assumes exactly what a1 assumes/.test(det.textContent)
+     && ![...det.querySelectorAll('button')].some(b => /Sign/.test(b.textContent)), det.textContent.slice(0, 400));
+});
+
+await check('a_warning_says_how_to_recover_or_why_not_and_the_log_opens_at_the_failure', () => {
+  // "the log" opens at the failure, not at the job's last note, which may say only "search stopped"
+  const opened = [];
+  const f = { agent: 'Formaliser', text: '2 of 173 hidden steps not done', error: "Expansion correction vanishes: ValueError: statement has no `theorem … := by`",
+    how: 'tap “prove” again: it tries once more', errorTs: 111, ts: 999 };
+  const s = faultPrint(f, () => opened.push(f.errorTs || f.ts));
+  ok(/tap “prove” again: it tries once more/.test(s.textContent) && s.querySelector('.recover:not(.no)'), s.textContent);
+  s.querySelector('a.log-link').click();
+  ok(opened[0] === 111, `opened at ${opened[0]}`);
+  const no = faultPrint({ ...f, how: undefined, whyNot: 'a bug in the workspace; the log has the traceback' }, () => {});
+  ok(no.querySelector('.recover.no') && /a bug in the workspace/.test(no.textContent), no.textContent);
+  // the row itself: the sign, and the log opened at errorTs
+  const mg = margin(); const at = []; mg.showLog = (ts) => at.push(ts);
+  const row = { id: 'c5', ref: 'c5', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], smallPrint: 'tree ended open', record: { requests: [], fault: f } };
+  mg.update({ claims: [row], recognitions: [], regions: [], order: [] });
+  const link = mg.list.querySelector('a.log-link');
+  ok(link, mg.list.innerHTML.slice(0, 300));
+  link.click(); ok(at[0] === 111, `row log at ${at[0]}`);
+});
+
+await check('a_leaf_in_a_residue_names_its_row_and_the_new_answer_says_why_it_was_asked', () => {
+  const nodes = [{ node: 'n1', level: 1, title: 'Upper half equals lower half', theorem: 'c_s1', state: 'residue', residue: { claimId: 'cr', k: 0, n: 1 } },
+                 { node: 'n2', level: 1, title: 'Cast', theorem: 'c_s2', state: 'closed' }];
+  const parent = { id: 'cp', ref: 'c6', kind: 'claim', marks: ['known'], buttons: [], strokeIds: ['s1'], record: { requests: [], tree: { nodes, running: false } } };
+  const res = { id: 'cr', ref: 'c7', kind: 'claim', residueOf: 'cp', marks: ['open'], buttons: [], strokeIds: ['s1'], record: { requests: [] } };
+  const mg = margin(); mg.claims = [parent, res]; mg.render = () => {};
+  const d = mg.treeBlock(parent, parent.record);
+  ok(/open: 1 step, now row c7/.test(d.querySelector('h4').textContent), d.querySelector('h4').textContent);
+  ok([...d.querySelectorAll('.fold-head')].some(h => /in the residue, row c7/.test(h.textContent)), d.textContent);
+  const asked = { why: 'the residue would be too big (54 open leaves, more than 4): ideas again, told what failed', failed: ['Block expansion', 'and 53 more'] };
+  let b = mg.askedBlock({ id: 'c5', ref: 'c5' }, asked);
+  ok(/asked because c5's tree ended with 54 steps open, too many for one residue/.test(b.textContent) && !/Block expansion/.test(b.textContent), b.textContent);
+  b.querySelector('.fold-head').click(); b = mg.askedBlock({ id: 'c5', ref: 'c5' }, asked);
+  ok(/Block expansion/.test(b.textContent) && /and 53 more/.test(b.textContent), b.textContent);
+});
+
+document.title = JSON.stringify(out);
+</script>

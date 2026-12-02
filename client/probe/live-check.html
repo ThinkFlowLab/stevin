@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the margin's live count of a job's model calls (doc/spec/6-runtime/jobs-waits-and-failures.md), run in
+     headless Chrome by tests/test_live_browser.py: a ticker updates its row in place, every call at work added up on
+     one line of a fixed height, and the row's Stop, first in the slot, stops every job of the row. -->
+<link rel="stylesheet" href="../style.css">
+<body><div id="start"></div><ul id="list" style="width:260px"><li data-id="c-1"><div class="small">open · proof search: turn 40 of 40</div></li></ul><div id="qs"></div>
+<script type="module">
+import { Margin } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const m = new Margin(document.getElementById('list'), document.getElementById('qs'),
+  { send: async (ev) => { sent.push(ev); return {}; }, author: 'W', board: 'b', page: '1', strokes: new Map() });
+
+await check('a_tick_shows_the_tokens_rate_money_and_time_on_its_row', () => {
+  m.ticker({ type: 'ticker', claimId: 'c-1', lane: 'formal', verb: 'prove', agent: 'Formaliser (planning)', tag: 'planner', call: 'planner@1',
+             in: 40000, thinking: 330000, answer: 0, usd: 0.4, seconds: 1000, rate: 330 });
+  const live = document.querySelector('li[data-id="c-1"] .live-slot .live');
+  ok(live, 'no live line');
+  ok(live.textContent === 'Formaliser (planning) · 16 min · $0.40 · 330k thought, 0 written · 330/s', live.textContent);
+});
+await check('the_next_tick_replaces_it_in_place', () => {
+  m.ticker({ type: 'ticker', claimId: 'c-1', lane: 'formal', verb: 'prove', agent: 'Formaliser (planning)', tag: 'planner', call: 'planner@1', in: 40000, thinking: 331000, answer: 0, usd: 0.41, seconds: 1003, rate: 330 });
+  ok(document.querySelectorAll('li[data-id="c-1"] .live').length === 1, 'one live line');
+  ok(document.querySelector('.live').textContent.includes('331k thought'), document.querySelector('.live').textContent);
+});
+await check('the_rows_stop_is_a_halt_naming_the_row', async () => {
+  const slot = document.querySelector('li[data-id="c-1"] .live-slot');
+  ok(slot.firstElementChild.matches('button.row-stop'), 'the Stop comes first, in its fixed place');
+  slot.querySelector('button.row-stop').click();
+  await new Promise(r => setTimeout(r, 0));
+  ok(sent.length === 1 && sent[0].type === 'halt' && sent[0].claimId === 'c-1' && !sent[0].verb, JSON.stringify(sent));
+});
+await check('the_calls_of_a_row_s_tree_are_added_up_on_one_line_that_keeps_its_height', () => {
+  // dozens of node calls under one row must not take turns on its line, one line long, then two
+  const slot = document.querySelector('li[data-id="c-1"] .live-slot');
+  const h = slot.offsetHeight;
+  for (let i = 0; i < 6; i++) m.ticker({ type: 'ticker', claimId: 'c-1', lane: 'formal', verb: 'prove', agent: i % 2 ? 'Critic' : 'Experimenter', tag: 'x',
+    call: `node@${i}`, in: 10, thinking: 1000, answer: 500, usd: 0.01, seconds: 30 + i, rate: 50 });
+  const live = slot.querySelectorAll('.live');
+  ok(live.length === 1 && live[0].textContent.startsWith('7 calls · 16 min · $0.47 · 337k thought, 3.0k written'), live[0] && live[0].textContent);
+  ok(slot.offsetHeight === h && h > 0, `height ${h} then ${slot.offsetHeight}`);
+});
+await check('the_stop_stays_between_calls', () => {
+  // the Stop must not come and go with every call; the counts go, the Stop stays until the fold says the row is idle
+  for (const call of ['planner@1', 'node@0', 'node@1', 'node@2', 'node@3', 'node@4', 'node@5'])
+    m.ticker({ type: 'ticker', claimId: 'c-1', lane: 'formal', verb: 'prove', agent: 'Genius', tag: 'x', call, in: 1, thinking: 2, answer: 3, usd: 0, seconds: 2, rate: 2, gone: true });
+  ok(!document.querySelector('li[data-id="c-1"] .live'), 'no counts without a call');
+  ok(document.querySelector('li[data-id="c-1"] .live-slot button.row-stop'), 'the Stop stays');
+});
+await check('every_count_the_code_can_write_fits_two_lines_under_the_row_s_text_at_the_default_margin', () => {
+  // the count sits under the row's text, always two lines high; at the default margin (30% of
+  // the tablet's 1 280 px) every count fits two lines; narrower, it is cut at two, its Stop first
+  const box = document.createElement('div'); box.id = 'claims'; box.style.width = '384px';
+  const ul = document.createElement('ul'); box.append(ul); document.body.append(box);
+  const mm = new Margin(ul, document.getElementById('qs'), { send: async () => ({}), author: 'W', board: 'b', page: '1', strokes: new Map() });
+  const li = mm.row({ claim: { id: 'c-9', ref: 'c5', short: 's', kind: 'claim', prose: 'Prove that $p^3$ divides it.', marks: ['open'], record: {}, buttons: [], strokeIds: [] }, key: 'k' });
+  ul.append(li);
+  mm.ticker({ type: 'ticker', claimId: 'c-9', verb: 'prove', agent: 'Critic', call: 'a', seconds: 1 });
+  const slot = li.querySelector('.live-slot'), text = li.querySelector('.text');
+  ok(slot && Math.abs(slot.getBoundingClientRect().left - text.getBoundingClientRect().left) < 1 && slot.getBoundingClientRect().top >= text.getBoundingClientRect().bottom,
+     'the count is under the row\'s text, not beside it');
+  const h = slot.getBoundingClientRect().height, two = 2 * 11.5 * 1.35;
+  ok(Math.abs(h - two) < 1.5, `two lines high: ${h}`);
+  mm.refused.set('c-9', 'x');
+  for (const agent of ['Formaliser (planning)', 'Experimenter', 'Conjecturer']) for (const v of [0, 999999]) for (const s of [59, 3599, 35999]) for (const n of [1, 60]) {
+    mm.ticks.clear();
+    for (let i = 0; i < n; i++) mm.ticker({ type: 'ticker', claimId: 'c-9', verb: 'prove', agent, call: 'k' + i, thinking: v / n, answer: v / n, rate: 9999 / n, usd: 99.99 / n, seconds: s });
+    const line = slot, probe = document.createElement('div');
+    probe.style.cssText = `width:${slot.clientWidth}px;font-size:11.5px;line-height:1.35;font-variant-numeric:tabular-nums`;
+    for (const n of slot.childNodes) probe.append(n.cloneNode(true));
+    document.body.append(probe);
+    const lines = Math.round(probe.getBoundingClientRect().height / (11.5 * 1.35));
+    probe.remove();
+    ok(lines <= 2, `${lines} lines: ${line.textContent}`);
+    ok(Math.abs(slot.getBoundingClientRect().height - h) < 0.5, 'the same height whatever it says');
+  }
+  box.remove();
+});
+document.title = JSON.stringify(out);
+</script>

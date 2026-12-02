@@ -1,0 +1,61 @@
+{
+ "modules": {
+  "Parts.Cert1.Defs": "import Mathlib\n\n\nnamespace Page\n\nend Page\n",
+  "Parts.Cert1.P0": "import Mathlib\nimport Parts.Cert1.Defs\n\nnamespace Page\n\nnoncomputable section\n\ntheorem helper_tac : True := trivial\n\nend\n\nend Page\n",
+  "Parts.Cert1.P1": "import Mathlib\nimport Parts.Cert1.Defs\nimport Parts.Cert1.P0\n\nnamespace Page\n\nnoncomputable section\n\ntheorem aux : 1 = 1 := rfl\n\ntheorem s1 : 1 = 1 := aux\n\nend\n\nend Page\n",
+  "Parts.Cert1.P2": "import Mathlib\nimport Parts.Cert1.Defs\nimport Parts.Cert1.P0\n\nnamespace Page\n\nnoncomputable section\n\ntheorem aux_2 : 2 = 2 := rfl\n\ntheorem s2 : 2 = 2 := aux_2\n\nend\n\nend Page\n"
+ },
+ "solutionModule": "import Mathlib\nimport Parts.Cert1.Defs\nimport Parts.Cert1.P0\nimport Parts.Cert1.P1\nimport Parts.Cert1.P2\n\nnamespace Page\n\nnoncomputable section\n\ntheorem main : 1 = 1 ∧ 2 = 2 := ⟨s1, s2⟩\n\nend\n\nend Page\n",
+ "structure": [
+  {
+   "part": 0,
+   "module": "Parts.Cert1.P0",
+   "theorem": "",
+   "declares": [
+    "helper_tac"
+   ],
+   "imports": [],
+   "label": "the plan's toolkit"
+  },
+  {
+   "part": 1,
+   "module": "Parts.Cert1.P1",
+   "theorem": "s1",
+   "declares": [
+    "aux",
+    "s1"
+   ],
+   "imports": [
+    "Parts.Cert1.P0"
+   ],
+   "label": "step 1"
+  },
+  {
+   "part": 2,
+   "module": "Parts.Cert1.P2",
+   "theorem": "s2",
+   "declares": [
+    "aux_2",
+    "s2"
+   ],
+   "imports": [
+    "Parts.Cert1.P0"
+   ],
+   "label": "step 2"
+  },
+  {
+   "part": 3,
+   "module": "Solutions.Cert1",
+   "theorem": "main",
+   "declares": [
+    "main"
+   ],
+   "imports": [
+    "Parts.Cert1.P0",
+    "Parts.Cert1.P1",
+    "Parts.Cert1.P2"
+   ],
+   "label": "the row's conditional proof"
+  }
+ ]
+}

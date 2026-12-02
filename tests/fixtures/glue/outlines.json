@@ -1,0 +1,1928 @@
+{
+"01b18600e6cfde56": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+19,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+24,
+54
+]
+},
+{
+"error": false,
+"from": [
+26,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+37,
+7
+]
+},
+{
+"error": false,
+"from": [
+39,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+49,
+32
+]
+},
+{
+"error": false,
+"from": [
+51,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+61,
+32
+]
+},
+{
+"error": false,
+"from": [
+63,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+63,
+14
+]
+},
+{
+"error": false,
+"from": [
+65,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+98,
+14
+]
+},
+{
+"error": false,
+"from": [
+100,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+100,
+8
+]
+}
+],
+"081572580d08699e": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+103,
+14
+]
+},
+{
+"error": false,
+"from": [
+105,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+105,
+8
+]
+}
+],
+"1c8111e97445e9e4": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+19,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+25,
+54
+]
+},
+{
+"error": false,
+"from": [
+27,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+39,
+7
+]
+},
+{
+"error": false,
+"from": [
+41,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+52,
+32
+]
+},
+{
+"error": false,
+"from": [
+54,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+65,
+32
+]
+},
+{
+"error": false,
+"from": [
+67,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+101,
+14
+]
+},
+{
+"error": false,
+"from": [
+103,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+103,
+8
+]
+}
+],
+"1de04acfcd881145": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "lemma",
+"name": "claim_partition_of_unity",
+"to": [
+68,
+51
+]
+},
+{
+"error": false,
+"from": [
+70,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+104,
+14
+]
+},
+{
+"error": false,
+"from": [
+106,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+106,
+8
+]
+}
+],
+"2f3b7330d7c60a87": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "variable",
+"name": "",
+"to": [
+68,
+20
+]
+},
+{
+"error": false,
+"from": [
+70,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+104,
+14
+]
+},
+{
+"error": false,
+"from": [
+106,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+106,
+8
+]
+}
+],
+"4151bc1e9fd51f54": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+102,
+14
+]
+},
+{
+"error": false,
+"from": [
+104,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+104,
+8
+]
+}
+],
+"51c161912131dab6": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+20,
+13
+]
+},
+{
+"error": false,
+"from": [
+22,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+28,
+54
+]
+},
+{
+"error": false,
+"from": [
+30,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+30,
+7
+]
+},
+{
+"error": false,
+"from": [
+32,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+44,
+7
+]
+},
+{
+"error": false,
+"from": [
+46,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+57,
+32
+]
+},
+{
+"error": false,
+"from": [
+59,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+70,
+32
+]
+},
+{
+"error": false,
+"from": [
+72,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+106,
+14
+]
+},
+{
+"error": false,
+"from": [
+108,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+108,
+8
+]
+}
+],
+"5a9fcc427561dbff": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+20,
+11
+]
+},
+{
+"error": false,
+"from": [
+22,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+28,
+54
+]
+},
+{
+"error": false,
+"from": [
+30,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+30,
+7
+]
+},
+{
+"error": false,
+"from": [
+32,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+44,
+7
+]
+},
+{
+"error": false,
+"from": [
+46,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+57,
+32
+]
+},
+{
+"error": false,
+"from": [
+59,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+70,
+32
+]
+},
+{
+"error": false,
+"from": [
+72,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+106,
+14
+]
+},
+{
+"error": false,
+"from": [
+108,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+108,
+8
+]
+}
+],
+"aefd3d09291a6306": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+69,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+103,
+14
+]
+},
+{
+"error": false,
+"from": [
+105,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+105,
+8
+]
+}
+],
+"c700b8cbfcd93298": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "attribute",
+"name": "",
+"to": [
+68,
+57
+]
+},
+{
+"error": false,
+"from": [
+70,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+104,
+14
+]
+},
+{
+"error": false,
+"from": [
+106,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+106,
+8
+]
+}
+],
+"d139e1c155de5cf7": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "open",
+"name": "",
+"to": [
+20,
+18
+]
+},
+{
+"error": false,
+"from": [
+22,
+0
+],
+"kind": "declaration",
+"name": "claim_partition_of_unity",
+"to": [
+34,
+10
+]
+},
+{
+"error": false,
+"from": [
+36,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+36,
+8
+]
+}
+],
+"d98fa8731b0e7e2b": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+71,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+105,
+14
+]
+},
+{
+"error": false,
+"from": [
+107,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+107,
+8
+]
+}
+],
+"d9c387eb569c48f5": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+5,
+0
+],
+"kind": "open",
+"name": "",
+"to": [
+5,
+18
+]
+},
+{
+"error": false,
+"from": [
+8,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+8,
+21
+]
+},
+{
+"error": false,
+"from": [
+9,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+18,
+78
+]
+},
+{
+"error": false,
+"from": [
+19,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+19,
+3
+]
+},
+{
+"error": false,
+"from": [
+22,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+28,
+54
+]
+},
+{
+"error": false,
+"from": [
+30,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+42,
+7
+]
+},
+{
+"error": false,
+"from": [
+44,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+55,
+32
+]
+},
+{
+"error": false,
+"from": [
+57,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+68,
+32
+]
+},
+{
+"error": false,
+"from": [
+70,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+104,
+14
+]
+},
+{
+"error": false,
+"from": [
+106,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+106,
+8
+]
+}
+],
+"dfd506b117a301b0": [
+{
+"error": false,
+"from": [
+3,
+0
+],
+"kind": "namespace",
+"name": "",
+"to": [
+3,
+14
+]
+},
+{
+"error": false,
+"from": [
+6,
+0
+],
+"kind": "section",
+"name": "",
+"to": [
+6,
+21
+]
+},
+{
+"error": false,
+"from": [
+7,
+0
+],
+"kind": "declaration",
+"name": "IsOrthogonalScalingFunction",
+"to": [
+16,
+78
+]
+},
+{
+"error": false,
+"from": [
+17,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+17,
+3
+]
+},
+{
+"error": false,
+"from": [
+20,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_preimage_Ico",
+"to": [
+26,
+54
+]
+},
+{
+"error": false,
+"from": [
+28,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_disjoint_Ico",
+"to": [
+40,
+7
+]
+},
+{
+"error": false,
+"from": [
+42,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setIntegral",
+"to": [
+53,
+32
+]
+},
+{
+"error": false,
+"from": [
+55,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4_shift_setLIntegral",
+"to": [
+66,
+32
+]
+},
+{
+"error": false,
+"from": [
+68,
+0
+],
+"kind": "in",
+"name": "claim_partition_of_unity_s4",
+"to": [
+103,
+14
+]
+},
+{
+"error": false,
+"from": [
+105,
+0
+],
+"kind": "end",
+"name": "",
+"to": [
+105,
+8
+]
+}
+]
+}

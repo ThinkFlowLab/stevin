@@ -1,0 +1,117 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the page's history and the review's pairing (client/history.js, client/review.js;
+     doc/spec/3-statements/page-history-and-review.md), run in headless Chrome by tests/test_history_browser.py. The
+     result is the page's title. -->
+<body>
+<script type="module">
+import { HistoryPanel, commitBand, branchDialog, commitName } from '../history.js';
+import { pairs, Review } from '../review.js';
+import { pendingWords } from '../pending.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const sent = [];
+const history = { branch: 'main', branches: [
+  { name: 'main', commits: [{ id: 'k2', ts: Date.UTC(2026, 9, 20, 9, 5), tag: null, auto: true, reason: 'before the change of `r`' },
+                            { id: 'k1', ts: Date.UTC(2026, 9, 19, 17, 0), tag: { phrase: 'before the box certificates', text: '' } }] },
+  { name: 'radius', fromCommit: 'k1', commits: [] }] };
+
+await check('the_panel_lists_branches_and_commits_with_tags', () => {
+  const pop = document.createElement('div');
+  const p = new HistoryPanel(document.createElement('button'), pop, { board: 't', page: '1', branch: 'main', commit: null, author: 'w',
+    newId: (x) => `${x}-1`, send: async (ev) => { sent.push(ev); return { id: ev.id }; }, go: () => {} });
+  p.update(history);
+  p.render();
+  const t = pop.textContent;
+  ok(/History · main/.test(t) && /before the box certificates/.test(t) && /radius/.test(t) && /from before the box certificates/.test(t), t);
+  ok(/before a change of meaning/.test(t), 'the commit made at the clash is said so');
+  ok([...pop.querySelectorAll('button')].some(b => b.textContent === 'Commit'), 'no Commit');
+  ok([...pop.querySelectorAll('button')].some(b => b.textContent === 'go back to this'), 'no reset on the older commit');
+});
+await check('commit_sends_a_commit_then_its_tag', async () => {
+  const pop = document.createElement('div');
+  const p = new HistoryPanel(document.createElement('button'), pop, { board: 't', page: '1', branch: 'main', commit: null, author: 'w',
+    newId: (x) => `${x}-2`, send: async (ev) => { sent.push(ev); return { id: ev.id }; }, go: () => {} });
+  p.update(history); p.render();
+  pop.querySelector('.commit-form input').value = 'escape radius 2';
+  pop.querySelector('.commit-form button').click();
+  await new Promise(r => setTimeout(r, 20));
+  ok(sent.some(e => e.type === 'commit') && sent.some(e => e.type === 'tag' && e.phrase === 'escape radius 2' && e.commitId === 'k-2'), JSON.stringify(sent));
+});
+await check('a_commit_opened_read_only_says_so_and_how_back', () => {
+  const bar = document.createElement('div');
+  let back = false;
+  commitBand(bar, history.branches[0].commits[1], 'main', () => { back = true; });
+  ok(/before the box certificates/.test(bar.textContent) && /read-only/.test(bar.textContent) && /starts a branch/.test(bar.textContent), bar.textContent);
+  bar.querySelector('button').click();
+  ok(back, 'no way back');
+});
+await check('the_first_edit_asks_for_a_branch_name_from_the_tag', async () => {
+  const p = branchDialog(history.branches[0].commits[1], ['main', 'before the box certificates']);
+  const dlg = document.querySelector('.branch-dialog');
+  ok(dlg && dlg.querySelector('input').value === 'before the box certificates 2', dlg && dlg.querySelector('input').value);
+  dlg.querySelector('button.primary').click();
+  ok(await p === 'before the box certificates 2', 'the name');
+  ok(commitName({ ts: Date.UTC(2026, 9, 19, 17, 0), tag: null }).startsWith('2026-10-'), 'an untagged commit by its date');
+});
+await check('the_review_pairs_a_new_definition_with_the_row_whose_name_it_takes', () => {
+  const before = { claims: [{ id: 'cd1', ref: 'd1', kind: 'definition' }, { id: 'c1', ref: 'c1' }, { id: 'c2', ref: 'c2' }] };
+  const now = { claims: [{ id: 'cd1', ref: 'd1', kind: 'definition', place: 0 }, { id: 'cd2', ref: 'd2', kind: 'definition', place: 1 },
+                          { id: 'c1', ref: 'c1', place: 2 }, { id: 'c2', ref: 'c2', place: 3 }, { id: 'c3', ref: 'c3', place: 4 }] };
+  const ps = pairs(before, now, { clashes: [{ claimId: 'cd2', signedClaimId: 'cd1', name: 'r' }], reach: ['c1'] });
+  const k = ps.map(p => `${p.old ? p.old.ref : '-'}>${p.new ? p.new.ref : '-'}:${p.kind}`);
+  ok(JSON.stringify(k) === JSON.stringify(['d1>d2:definition', 'c1>c1:reached', 'c2>c2:same', '->c3:added']), JSON.stringify(k));
+  ok(pendingWords({ clashes: [{ name: 'r' }, { name: 'r' }] }) === 'pending: `r` has two definitions', 'the bar\'s words');
+});
+await check('the_review_shows_the_signed_definition_it_replaces_and_why_the_new_one_came', async () => {
+  // a definition replaced by an offer shows the signed one on the left, not the offer on both sides; and says why
+  const sig = (decl) => ({ definition: { signed: { statementId: 'old', decl, readback: 'old words' } } });
+  const d6 = { id: 'cd6', ref: 'd6', kind: 'definition', place: 0, statementId: 'new',
+    record: { ...sig('def X := 1'), statement: { definition: true, decl: 'def X := 2', readback: 'new words', why: 'X needs real coordinates',
+      offerOf: { claimId: 'c9', statementId: 's9', offer: 0 } } } };
+  const d10 = { id: 'cd10', ref: 'd10', kind: 'definition', place: 1, record: { ...sig('def S := 1'), statement: { definition: true, decl: 'def S := 1' } } };
+  const d11 = { id: 'cd11', ref: 'd11', kind: 'definition', place: 2, statementId: 'n11',
+    record: { statement: { definition: true, decl: 'def S := 3', proposedWith: 'c7' } } };
+  const pending = { review: true, names: ['S', 'X'], reach: [], clashes: [
+      { claimId: 'cd6', ref: 'd6', signedClaimId: 'cd6', signedRef: 'd6', name: 'X', statementId: 'new' },
+      { claimId: 'cd11', ref: 'd11', signedClaimId: 'cd10', signedRef: 'd10', name: 'S', statementId: 'n11' }],
+    equivalences: [{ claimId: 'cd6', new: 'new', tier: 'not equivalent', how: 'the Critic: different types' },
+                   { claimId: 'cd11', new: 'n11', tier: 'failed', how: 'the proposition does not compile: {raw log}' }] };
+  const now = { claims: [d6, d10, d11, { id: 'c7', ref: 'c7', place: 3 }, { id: 'c9', ref: 'c9', place: 4 }], pending };
+  const ps = pairs({ claims: [] }, now, pending);
+  ok(ps[0].old.record.statement.decl === 'def X := 1' && ps[0].new.record.statement.decl === 'def X := 2', 'd6 left shows its signed Lean');
+  const root = document.createElement('div');
+  const r = new Review(root, { fetchCommit: async () => ({ claims: [] }) });
+  r.now = now; r.isOpen = true; r.before = { claims: [] };
+  r.render();
+  const t = root.textContent;
+  ok(/offered by the statement of c9, which you tapped: X needs real coordinates/.test(t), t);
+  ok(/proposed by the statement of c7; it declares `S`, which d10 declares otherwise/.test(t), t);
+  ok(!/new definitions/.test(t) && root.querySelector('.review-head button.primary').disabled && /sign d6, d11 first/.test(t), 'unsigned: Accept waits');
+  d6.record.definition.signed.statementId = 'new'; d11.record.definition = { signed: { statementId: 'n11' } };
+  r.render();
+  ok(!root.querySelector('.review-head button.primary').disabled, 'every new definition signed: Accept open');
+  pending.clashes.push({ claimId: 'cd12', signedClaimId: 'cd10', signedRef: 'd10', ref: 'd12', name: 'S', statementId: 'n12' });
+  r.render();
+  ok(root.querySelector('.review-head button.primary').disabled && /`S` has 2 new definitions/.test(root.textContent), 'two for S: Accept waits');
+  pending.clashes.pop(); r.render();
+  ok(/not equivalent to the signed one · the Critic: different types/.test(t) && /the comparison failed · the proposition does not compile/.test(t) && !/raw log/.test(t), t);
+});
+await check('at_an_even_split_the_taller_cell_sets_the_row_and_a_narrower_one_is_marked_clipped', () => {
+  const grid = document.createElement('div');
+  grid.style.width = '600px';
+  document.body.append(grid);
+  const cell = (lines) => { const c = document.createElement('div'); c.className = 'cell'; c.style.overflow = 'hidden';
+    c.innerHTML = Array(lines).fill('line').join('<br>'); return c; };
+  const [a, b] = [cell(2), cell(8)];
+  grid.append(a, b);
+  const r = new Review(document.createElement('div'), {});
+  r.split = 0.5; r.heights(grid);
+  ok(a.style.height === b.style.height && b.scrollHeight <= parseFloat(b.style.height) + 1 && !b.classList.contains('clipped'), `${a.style.height} ${b.scrollHeight}`);
+  r.split = 0.7; r.heights(grid);
+  ok(b.classList.contains('clipped') && !a.classList.contains('clipped'), 'the narrower right is clipped and says so');
+  grid.remove();
+});
+document.title = JSON.stringify(out);
+</script>

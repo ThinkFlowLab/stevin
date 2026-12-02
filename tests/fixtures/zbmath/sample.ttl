@@ -1,0 +1,44 @@
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <https://schema.org/> .
+@prefix zbmath: <https://zbmath.org/> .
+
+<https://zbmath.org/doctype/journal-article> a rdfs:Class ;
+    rdfs:label "Journal Article" .
+
+zbmath:4180790 a schema:ScholarlyArticle ;
+    rdfs:label "Sum-free subsets" ;
+    dcterms:creator <https://zbmath.org/authors/alon.noga>,
+        <https://zbmath.org/authors/kleitman.daniel-j> ;
+    dcterms:identifier "0718.11006" ;
+    dcterms:issued "1990"^^xsd:gYear ;
+    dcterms:subject msc:11B13,
+        msc:20K01 ;
+    dcterms:title "Sum-free subsets" ;
+    dcterms:type <https://zbmath.org/doctype/collection-article> ;
+    schema:author <https://zbmath.org/authors/alon.noga>,
+        <https://zbmath.org/authors/kleitman.daniel-j> ;
+    schema:identifier [ a schema:PropertyValue ;
+            schema:propertyID "zbl_id" ;
+            schema:value "0718.11006" ] ;
+    schema:review <https://zbmath.org/review/4180790> .
+
+zbmath:6383667 a schema:ScholarlyArticle ;
+    dcterms:creator <https://zbmath.org/authors/eberhard.sean> ;
+    dcterms:identifier "1308.11010" ;
+    dcterms:isPartOf <https://zbmath.org/journal/Annals_of_Mathematics> ;
+    dcterms:issued "2014"^^xsd:gYear ;
+    dcterms:title "Sets of integers with no large sum-free subset" ;
+    schema:sameAs <https://doi.org/10.4007/annals.2014.180.2.5> ;
+    schema:url <https://arxiv.org/abs/1301.4579> .
+
+<https://zbmath.org/review/4180790> a schema:Review ;
+    schema:inLanguage "English" ;
+    schema:itemReviewed zbmath:4180790 ;
+    schema:reviewAspect "review" ;
+    schema:reviewBody "The authors show that every set of \\(n\\) nonzero integers contains a sum-free subset of size greater than \\(n/3\\), and say \"why\" in G\u00e1l's manner." ;
+    schema:reviewer <https://zbmath.org/authors/erdos.paul> .
+
+<https://zbmath.org/review/6383667> a schema:Review ;
+    schema:itemReviewed zbmath:6383667 ;
+    schema:reviewAspect "summary" ;
+    schema:reviewBody "zbMATH Open Web Interface contents unavailable due to conflicting licenses." .

@@ -1,0 +1,42 @@
+name: Feature
+description: Stevin cannot do something you need. The need, what you would like, and why.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A feature is something Stevin does not do at all yet. Start from the need, not the solution: the best way to meet
+        it may differ from the first one that comes to mind. Search the issues first; it may have
+        been looked at before.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you are trying to do
+      description: The mathematics or the work you could not do, or could only do the long way round.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: The workaround, if any, and what it costs (time, taps, money, leaving Stevin for another tool).
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like
+      description: How it could look to the user. A sketch, or an example of a session with it, helps.
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Why it matters
+      description: Who would use it and how often; what it makes possible; how it serves the first open-source release.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints and earlier decisions
+      description: |
+        The design invariants it touches (AGENTS.md), related issues, and anything it must not break (consent, the marks, running on a laptop).

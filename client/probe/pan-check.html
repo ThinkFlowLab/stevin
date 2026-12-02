@@ -1,0 +1,74 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of panning a page zoomed out: a pan copies the drawn ink and fills only the strokes
+     in the strips it uncovers, many view changes in one frame are drawn once, and what is shown matches a full redraw.
+     Run in headless Chrome by tests/test_pan_browser.py. -->
+<body style="margin:0"><canvas id="ink"></canvas><canvas id="live"></canvas>
+<script type="module">
+import { InkLayers } from '../ink.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+
+const W = 800, H = 500;
+const layers = new InkLayers(document.getElementById('ink'), document.getElementById('live'));
+layers.fit(W, H);
+// A page as a plot leaves it: 4000 strokes over 8000 × 5000 page px, so that at 10% all of it is in view.
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 4000; i++) {
+  const x = rnd() * 8000, y = rnd() * 5000, pts = [];
+  for (let j = 0; j < 20; j++) pts.push([x + j * 3, y + Math.sin(j / 3) * 8, 0.5]);
+  layers.add({ type: 'stroke', id: `s${i}`, points: pts }, false);
+}
+let fills = 0;
+const fill = layers.ink.fill.bind(layers.ink);
+layers.ink.fill = (p) => { fills++; fill(p); };
+layers.setView({ zoom: 0.1, x: 0, y: 0 }); layers.drawLive();
+
+const pixels = () => layers.ink.getImageData(0, 0, layers.inkCanvas.width, layers.inkCanvas.height).data;
+function differing(a, b) { let n = 0; for (let i = 3; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 64) n++; return n / (a.length / 4); }
+
+await check('a_small_pan_fills_only_the_strokes_it_uncovers', () => {
+  fills = 0;
+  layers.setView({ x: layers.view.x + 30 }); layers.drawLive();      // 3 screen px at 10%
+  ok(fills < 200, `${fills} fills for a 3 px pan of 4000 strokes`);
+});
+await check('many_view_changes_in_a_frame_are_drawn_once', () => {
+  fills = 0;
+  for (let i = 0; i < 10; i++) layers.setView({ x: layers.view.x + 7, y: layers.view.y + 3 });
+  layers.drawLive();
+  ok(fills < 400, `${fills} fills`);
+});
+await check('a_pan_shows_what_a_full_redraw_shows', () => {
+  for (let i = 0; i < 40; i++) { layers.setView({ x: layers.view.x + 13.37, y: layers.view.y - 4.1 }); layers.drawLive(); }
+  const panned = pixels();
+  const d = layers.drawn;
+  ok(Math.abs(d.x - layers.view.x) * 0.1 * layers.dpr < 1 && Math.abs(d.y - layers.view.y) * 0.1 * layers.dpr < 1, 'drawn more than a device pixel off');
+  const v = layers.view; layers.view = { ...d }; layers.redrawAll(); const full = pixels(); layers.view = v;
+  const frac = differing(panned, full);
+  ok(frac < 0.002, `${(frac * 100).toFixed(2)}% of pixels differ`);
+});
+await check('the_view_still_gets_the_exact_redraw', async () => {
+  await new Promise(r => setTimeout(r, 400));
+  const d = layers.drawn, v = layers.view;
+  ok(d.x === v.x && d.y === v.y && d.zoom === v.zoom, JSON.stringify({ d, v }));
+});
+await check('a_zoom_draws_everything', () => {
+  fills = 0;
+  layers.setView({ zoom: 0.12, x: 0, y: 0 }); layers.drawLive();
+  ok(fills > 2000, `${fills} fills`);
+});
+await check('a_stroke_added_after_a_pan_lands_with_the_rest', () => {
+  layers.setView({ zoom: 0.1, x: 0, y: 0 }); layers.drawLive();
+  layers.setView({ x: 55.5 }); layers.drawLive();
+  layers.add({ type: 'stroke', id: 'new', points: [[300, 300, 0.5], [3000, 3000, 0.5]] });
+  const panned = pixels();
+  const v = layers.view; layers.view = { ...layers.drawn }; layers.redrawAll(); const full = pixels(); layers.view = v;
+  ok(differing(panned, full) < 0.002, 'the new stroke is not where a redraw puts it');
+});
+// How long one pan event costs, before (a full redraw) and now, for the record.
+const t0 = performance.now(); for (let i = 0; i < 30; i++) { layers.view.x += 10; layers.redrawAll(); } const full = (performance.now() - t0) / 30;
+const t1 = performance.now(); for (let i = 0; i < 30; i++) { layers.setView({ x: layers.view.x + 10 }); layers.drawLive(); } const pan = (performance.now() - t1) / 30;
+out.ms_per_event = { full_redraw: Math.round(full * 10) / 10, pan: Math.round(pan * 10) / 10 };
+document.title = JSON.stringify({ check: Object.values(out).some(v => typeof v === 'string') ? 'failed' : null, ...out });
+</script>

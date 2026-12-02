@@ -1,0 +1,21 @@
+# A worktree slot's user unit (2026-11-13, #22): `stevin-wt@<k>` starts ~/stevin-wt/wt<k> as hosted/stevin.service starts
+# the account's main installation, after a reboot too (the account lingers). Installed and enabled by `./stevinctl wt new`,
+# disabled by `./stevinctl wt rm`.
+[Unit]
+Description=Stevin: worktree slot %i of this account (~/stevin-wt/wt%i)
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/stevin-wt/wt%i
+Environment=PATH=%h/.elan/bin:%h/go/bin:%h/.local/bin:/usr/local/bin:/usr/local/go/bin:/usr/bin:/bin
+UnsetEnvironment=http_proxy https_proxy HTTP_PROXY HTTPS_PROXY all_proxy ALL_PROXY
+ExecStart=%h/stevin-wt/wt%i/stevinctl start
+ExecStop=%h/stevin-wt/wt%i/stevinctl stop
+TimeoutStartSec=900
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=default.target

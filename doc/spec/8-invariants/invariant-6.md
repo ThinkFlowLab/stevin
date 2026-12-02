@@ -1,0 +1,25 @@
+---
+title: "Invariant 6 · Nothing leaves machines the mathematician controls without the mathematician's explicit consent"
+order: 70
+---
+# Invariant 6 · Nothing leaves machines the mathematician controls without the mathematician's explicit consent
+
+Data goes to a machine the mathematician does not control only for a component the mathematician has consented to, and only while that consent stands. "The mathematician" is the person who works on the page and whose installation it is. How consent is shown, set and enforced is consent (`7-platform/consent.md`) (R-107, R-18).
+
+## The rules
+
+1. **Per component, for the whole installation.** Consent is given in the settings, one check-mark per component: the agents' models, speech, Mathlib search, literature search, web search and downloads, experiments, kernel checks and telemetry (R-107).
+2. **At any time.** Consent can be given or withdrawn at any time. A withdrawal takes effect at the next request; a request already sent is not recalled.
+3. **Without consent: on the mathematician's machines, or off.** A component without consent runs on a machine the mathematician controls, or it is off, and the page says which at the button that would use it.
+4. **Consent permits; it does not require.** A component configured on a machine the mathematician controls may still be preferred for quality, speed or cost. What can be hosted on a machine the mathematician controls is hosted there in preference (R-71).
+5. **Enforced where the traffic leaves.** Every endpoint states whether the mathematician controls it; the metering proxy, the egress gateway and the choice of kernel and sandbox enforce the consent, and what goes outside obeys the gateway's traffic control (R-72).
+6. **Visible and on the record.** Every outside destination is named in the status strip with its count of calls; a service's terms of use are read before it is offered; every change of consent is logged; every job's `told` record names where each of its calls went and what consent was in force.
+7. **One opt-out.** Web search and downloads of works out of copyright are on where the consent file does not name them, by the maintainers' decision "for now": the one exception to *explicit* consent. The panel and `./stevinctl consent` show the component on like any other, and the mathematician turns it off there; Tier 3 has it off. What it sends is search words built by code from a remembered reference, and requests for old works; never the page (R-166).
+8. **Whatever is consented:**
+   - the tablet talks only to the workspace's machine;
+   - the page's records stay where the workspace runs;
+   - programs a model wrote have no network wherever they run, Lean included (R-63);
+   - no consent changes how a mark is computed (invariant 1, invariant 2).
+9. **A tier sets only the defaults**: Tier 3 none, Tier 2 models, speech and the searches, Tier 1 all but telemetry (`7-platform/tiers-and-install.md`).
+10. **In a hosted installation** each person is the mathematician of their own installation, and the machines are the operator's: the records stay on the operator's machine, which holds them and directs only to services the operator trusts. The welcome page says so before anything else, with the notice that the operator reads and uses the data (R-117).
+11. **Money and time are not part of this invariant.** Ceilings on spending are money and storage (`6-runtime/money-and-storage.md`) (R-50, R-108).

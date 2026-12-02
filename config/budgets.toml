@@ -1,0 +1,155 @@
+# Money: one daily limit over all agents, kept by the metering proxy, and a hold on what the agents spend between two
+# actions of the mathematician (R-50, R-108). The limit below is the default; the gear's panel and
+# `./stevinctl spending` set it in config/spending.toml, which wins. No job and no session has a money or time limit of its
+# own. What else is here is shape (turns, rounds, tool calls, lookups, concurrency) and the shared machines' limits.
+# A run without any ceiling can empty an account in under an hour: the daily limit and the hold are the guard.
+
+[daily]
+currency = "USD"
+[daily.applications]
+agents = 30.00       # the default daily limit over all agents, through OpenRouter
+
+[session]
+# Shape of a proof search, not money: the prover's turns per claim. No call has a token limit of its own; each writes
+# what its money left buys (agents/llm.out_limit, R-109).
+max_turns_per_claim = 40
+briefing_calls = 6            # lookups in the prover's briefing turn: its first turn and the first after each restart (R-79)
+
+# Proof searches at once per page driver. With the kernel on a server they do not queue behind one Lean slot; this
+# bounds how many run at the same moment.
+[formal]
+max_concurrent = 8
+# A signed statement can be false: from this turn of a proof search on, a search on its negation runs beside
+# it, with turns of its own; the first certificate either finds ends both.
+refute_after_turns = 30
+refute_turns = 20
+
+# What a model's programs may use on the laptop: every thread, at low weight and with one left
+# for the rest of the machine; 2 GiB over all runs, swap forbidden, so a run past its cap is killed and never swapped.
+[sandbox]
+memory_mb_per_run = 1024
+total_memory_mb = 2048
+max_concurrent = 2
+cpu_quota_percent = 700     # of 800 on this laptop; cgroups cannot arbitrate against Windows, only .wslconfig can
+cpu_weight = 20
+wall_s_default = 60
+wall_s_max = 600
+tasks_max = 256
+shm_mb = 64
+fsize_mb = 256              # the largest single file a run may write
+scratch_mb = 512            # a run that leaves more than this in its scratch directory is reported as killed: "disk"
+output_kb = 64              # of stdout and of stderr
+output_file_mb = 8          # of files handed back (a plot, a table)
+
+# One tap on "test examples": at most this many program turns per experiment, each run at most wall_s in the sandbox.
+[experimenter]
+turns = 4
+wall_s = 60
+
+# A plot of the Experimenter or a diagram of the Genius, drawn as ink (agents/figure.py, server/figures.py):
+# program turns and the sandbox's wall clock per run; what the server takes from one; how big it is drawn.
+[figure]
+turns = 3
+wall_s = 60
+max_points = 40000          # after stevindraw's simplification
+max_polylines = 6000
+max_segments = 8000         # short strokes on the page, after the server cut the figure
+view_fraction = 0.45        # of the width of the mathematician's view
+min_width_px = 280
+max_width_px = 900
+max_height_px = 900
+min_text_px = 12           # a label's capital letters on the page, at least: the figure grows for them
+min_mark_px = 6            # a marker's width on the page, at least
+
+# The page tools (agents/tools.py): page.get and page.search, offered to the Genius, the Critic, the Formaliser and the
+# Experimenter. They cost nothing but a model turn each and count against no other budget; this is their cap per job.
+[tools]
+page_calls = 8
+paper_calls = 8              # paper.search and paper.get in one job: a pool of their own
+
+# One attack of the Critic on a tap (agents/critic.attack): its programs and the second program that checks a
+# counterexample included. No money or time limit of its own: a second tap on attack stops it.
+[view]
+# What a model reads of one output, in characters, by kind. The whole output is kept in the page's log as an `output`
+# event; a cut says what it left out and how to read it (more, grep). Chosen so that about 95% of recorded outputs of
+# each kind fit whole; revisited by hand from the cuts `./stevinctl report` counts.
+row = 8000          # a row's record (page.get): 121 recorded, median 2 138, at most 6 013; cut by section
+search = 4000       # page search results (page.search): at most 2 885 recorded; whole lines, best first
+program = 4000      # a program's output: its start and its end
+compiler = 4000     # compiler output: the first errors in full, the count of the rest
+python = 4000       # a Python result over the page's records (the Chair)
+proof = 12000       # a proof the kernel accepted (page.proof): a long recorded one is 7 839
+other = 4000        # any other tool's reply
+route = 8000        # the argument behind a row, fed to the prover: 163 answers on record, median 1 420, at most 4 625
+timeline = 40000    # the page's history as the Chair reads it; the oldest part folded per row
+paper = 8000        # a part of a page's paper, paper.get
+outcome = 32000     # what the next Ideas is told of a row's plans and tree: one recorded, 12 059; generous until measured
+
+# Lean as a scratchpad and Mathlib as a library (agents/lean_tools.py): lean.try, mathlib.get, .uses, .search,
+# for the Genius and the Chair. A try compiles and is never certified. Their own cap per job, apart from tool_calls: a try
+# is iterative (a name, its signature, the argument order, again).
+[lean]
+calls = 20                  # lean.try and the mathlib tools in one job (at 12 the Chair can spend all of them on
+                            # searches and gets and never reach lean.try)
+wall_s = 180                # one try's wall clock on the kernel (the kernel's own is 300 s)
+uses = 12                   # places mathlib.uses returns, Archive first
+
+[attack]
+tool_calls = 4              # experimenter.run; the page tools count against [tools] page_calls
+
+# The Prove forecast (doc/spec/4-proof/forecast.md): information only, it gates nothing. Whether it is reliable
+# is the backtest's, refreshed automatically (agents/forecast_refresh.py, logs/forecast-calibration.json).
+# `min_steps`: the finished steps on the page's kind of models (own and the seed, config/forecast-seed.json) below which
+# it says "too few records". `coverage`: the Mathlib coverage lookup on each stated step, on the page's prover model.
+# `quota`: a model's token quota where a provider sets one, {"<model>" = tokens left}.
+[forecast]
+min_steps = 20
+coverage = true
+
+# One answer of the Genius, verification included: its shape. No money or time limit of its own.
+[genius]
+quick = true                # first ask, without reasoning, whether the Genius knows at once; the Critic reads it once; "Try harder" goes on
+rounds = 3                  # generate, verify, revise: at most this many readings by the Critic
+rounds_ideas = 1
+rounds_plan = 3             # Ideas on a claim, its proof plan: read as a plan and revised as an answer is
+tool_calls = 6
+remembered_lookups = 50       # remembered steps the Librarian looks up per reply: all of them
+max_concurrent = 2
+
+# The Librarian searches on a Literature tap and for the results the Genius names, never unasked.
+
+
+# One turn of the Chair, the page's conversation (agents/chair.py), a task once it acts. No money or time limit of its
+# own: the mathematician sees the tokens and the money live and stops a turn with the button; the hold (R-108) holds it
+# with all agent work. Limits of shape only.
+[chair]
+page_calls = 12             # page.get and page.search in one turn; a task reads each outcome
+task_steps = 16             # writes, asks, hints and jobs in one task (no waits: the Chair follows up)
+followup_wait_s = 1200      # work the Chair started: followed up as it stands after this long, if it has not ended
+
+# The Chair on a tutor page (doc/spec/5-agents/tutor.md): over [chair], a lesson writes more (an example row, a figure,
+# an exercise). check_turns: the prover's compile turns for one Check answer on an exercise (a derived result is proved
+# as any Prove is, R-153). Every result a lesson states is a row too (R-151), so a lesson writes more;
+# remembered_lookups: the remembered results one turn looks up before its reply is shown (R-152).
+[tutor]
+task_steps = 28
+task_writes = 20
+check_turns = 20
+remembered_lookups = 8
+
+# A page's papers (doc/spec/5-agents/papers.md): an upload's size, the page images for the vision reading
+# (rendered in the sandbox, corpus/parsers/render.py), and how many pages are read at once.
+[papers]
+max_mb = 50                  # per file, the same in Caddy (hosted/front.py), the server and the client
+render_dpi = 150
+jpeg_quality = 80
+pages_at_once = 4            # vision calls in flight for one paper
+max_pages = 400
+
+[report]                     # the page written up as a report (agents/report_writer.py); money under the daily limit and the hold
+section_turns = 3            # model turns per section, the gates and a compile after each; then the section is code's
+page_calls = 8               # page.get and the like per turn of the writer
+# a section's turn is a short turn against LaTeX, reasoning off: a turn left to reason once wrote 175 510 tokens in 9 minutes
+
+[review]                    # a reviewed change of a signed definition (agents/review.py)
+equivalence_turns = 12      # the proof that a changed definition is equivalent to the signed one: lower than a claim's search

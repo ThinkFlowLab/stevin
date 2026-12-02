@@ -1,0 +1,39 @@
+# What hosted/provision-zone.sh needs to know about a restricted network zone. Copy it to
+# /root/zone.toml, fill it in, and run:  sudo bash hosted/provision-zone.sh <admin account> /root/zone.toml
+# Nothing in it is secret: the keys and the token are files named here, each root's, mode 0600.
+
+[zone]
+name = "the green zone"                     # said on the page and in the gear: "nothing may leave the green zone"
+host = "stevin.example.internal"            # the name (or address) the users' browsers open: https://<host>/k/<token>
+
+# TLS for that name. No certificate authority on the internet can reach the zone, so either Caddy's own ("internal": the
+# users' browsers are given its root certificate, /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt), or the
+# zone's own certificate and key ("files").
+tls = "internal"
+# tls = "files"
+# tls_cert = "/etc/ssl/stevin/stevin.crt"      # not under /etc/stevin, which Caddy's account cannot enter
+# tls_key = "/etc/ssl/stevin/stevin.key"
+
+# The model: an OpenAI-compatible endpoint inside the zone (vLLM), its model id as GET /v1/models lists it, the file
+# holding its key (hosted/zone-probe.py says whether one is needed). It reads text only.
+model_url = "http://10.0.0.5:8000/v1"
+model = "the-model-id"
+model_key_file = "/root/zone-model.key"
+# What the model needs in a request to think no more, sent with every turn meant to run without thinking (the prover's
+# compile turns above all): hosted/zone-probe-thinking.py says which switch the model listens to. DeepSeek's chat
+# template takes the one below; a Qwen3 hybrid takes { chat_template_kwargs = { enable_thinking = false } }.
+reasoning_off = { chat_template_kwargs = { thinking = false } }
+
+# The web proxy everything outside goes through (cntlm on this machine). Only the egress gateway is given it, and it
+# carries only the Librarian's search queries and downloads (literature, the Internet Archive, papers by URL).
+web_proxy = "http://127.0.0.1:3128"
+
+# The code comes in from GitHub, by fetch only: a fine-grained token with read access to the repository's contents.
+github_token_file = "/root/github-read.token"
+
+# LeanSearch's index, built on the worker's GPU (hosted/leansearch-bundle.sh there) and downloaded here, where the
+# 8B embedding model runs on the CPU for the queries alone; for Mathlib v4.35.0, the release asset below. The sha256 may
+# stay empty for a GitHub release asset: the download is checked against the digest GitHub reports for it. Leave the
+# URL empty to go without LeanSearch for now.
+leansearch_index_url = "https://api.github.com/repos/ThinkFlowLab/stevin/releases/assets/732752501"
+leansearch_index_sha256 = ""

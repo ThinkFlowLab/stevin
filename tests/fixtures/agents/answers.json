@@ -1,0 +1,42 @@
+{
+  "signer": "author1",
+  "default_choice": 0,
+  "questions": [
+    {
+      "match": "Arc",
+      "choice": 1
+    }
+  ],
+  "claims": [
+    {
+      "match": "arc",
+      "sign": true,
+      "search": true,
+      "formalise_known": true
+    },
+    {
+      "match": "b-theta",
+      "sign": true,
+      "search": true,
+      "formalise_known": true
+    },
+    {
+      "match": "sum-free",
+      "sign": true,
+      "search": true,
+      "formalise_known": true
+    },
+    {
+      "match": "expect",
+      "sign": true,
+      "search": false,
+      "formalise": true,
+      "formalise_known": true,
+      "note": "search not run in this cut"
+    },
+    {
+      "match": "",
+      "sign": false
+    }
+  ]
+}

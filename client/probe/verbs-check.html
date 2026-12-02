@@ -1,0 +1,161 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the row's verb buttons while a lane is at work (client/margin.js: runningVerb, busyReason, verbButtons), run in
+     headless Chrome by tests/test_verbs_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { verbButtons, busyReason, runningVerb, offeredVerbs, marker, Margin, cancelTarget, rowAtWork } from '../margin.js';
+import { replyBlock, senseNote } from '../reply.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const button = (claim, v) => [...verbButtons(claim, async () => {}).querySelectorAll('button')].find(b => b.textContent.replace('🛑 ', '').startsWith(v));
+
+const formalising = { id: 'c4', kind: 'claim', buttons: ['formalise', 'prove', 'ideas'],
+  record: { notes: [{ lane: 'formal', text: 'Sage: the Rater' }], requests: [{ id: 'rq1', verb: 'formalise' }] } };
+const answering = { id: 'q1', kind: 'question', buttons: ['ideas', 'literature'],
+  record: { notes: [{ lane: 'genius', text: 'thinking' }], requests: [] } };
+const proving = { id: 'c7', kind: 'claim', buttons: ['formalise', 'prove'],
+  record: { notes: [{ lane: 'formal', text: 'proof search' }], requests: [{ id: 'rq2', verb: 'prove' }] } };
+
+await check('prove_is_greyed_while_formalise_runs_and_says_why', () => {
+  ok(runningVerb(formalising.record, 'prove') === 'formalise', runningVerb(formalising.record, 'prove'));
+  const b = button(formalising, 'prove');
+  ok(b.disabled && b.textContent === 'prove' && b.title === 'Prove becomes available after you sign the statement', `${b.disabled} ${b.textContent} ${b.title}`);
+  const w = verbButtons(formalising, async () => ({})).querySelector('.note.waits');
+  ok(w && w.textContent === 'prove: Prove becomes available after you sign the statement', w ? w.textContent : 'no reason as text');
+});
+await check('only_the_running_verb_is_its_stop', () => {
+  const b = button(formalising, 'formalise');
+  ok(!b.disabled && b.textContent === '🛑 formalise' && b.classList.contains('cancel') && b.dataset.cancels === 'rq1', b.textContent);
+  ok(!button(formalising, 'ideas').disabled, 'another lane is not touched');
+});
+await check('ideas_is_greyed_while_a_questions_first_answer_is_written', () => {
+  const b = button(answering, 'ideas');
+  ok(b.disabled && b.textContent === 'ideas' && b.title === 'Ideas become available after the first answer', `${b.textContent} ${b.title}`);
+});
+await check('formalise_is_greyed_while_prove_runs', () => {
+  ok(busyReason(proving, 'formalise') === 'available after the proof search ends, or Stop it', busyReason(proving, 'formalise'));
+  ok(button(proving, 'prove').textContent === '🛑 prove', 'the proof search is its own cancel');
+});
+// one Stop per row in a fixed place; a tapped verb is its 🛑 at once
+const assembling = { id: 'c5', ref: 'c5', kind: 'claim', buttons: ['formalise', 'prove'], marks: ['open'], strokeIds: [], prose: 'p',
+  record: { notes: [{ lane: 'formal', agent: 'Formaliser', text: 'proof search starting', t0: 1794168418872 }], requests: [] } };
+const margin = (sent) => {
+  const mg = new Margin(document.createElement('ul'), document.createElement('div'), { send: async (ev) => { sent.push(ev); return {}; } });
+  return mg;
+};
+await check('a_job_no_tap_started_has_the_rows_stop_and_prove_stays_greyed', async () => {
+  ok(rowAtWork(assembling) && cancelTarget(assembling, 'prove') === null, 'at work, no verb is its cancel');
+  ok(button(assembling, 'prove').disabled, 'Prove is greyed: it is not the verb at work');
+  const sent = [];
+  const mg = margin(sent);
+  mg.claims = [assembling];
+  const li = mg.row({ claim: assembling, key: 'c5' });
+  const stop = li.querySelector('.live-slot > button.row-stop');
+  ok(stop && li.querySelector('.live-slot').firstElementChild === stop, 'the Stop, first in the slot, with no model call');
+  stop.click();
+  await new Promise(r => setTimeout(r, 0));
+  ok(sent.length === 1 && sent[0].type === 'halt' && sent[0].claimId === 'c5', JSON.stringify(sent));
+  const idle = mg.row({ claim: { ...assembling, record: { notes: [], requests: [] } }, key: 'c5' });
+  ok(!idle.querySelector('.live-slot'), 'an idle row has no slot');
+});
+await check('c5_after_bring_up_to_date_has_one_stop_and_ideas_is_its_cancel', () => {
+  // Re-formalize (no button; Sage) and Ideas at once: one Stop for the row, and Ideas is its cancel
+  const now = Date.now();
+  const c5 = { ...assembling, buttons: ['formalise', 'prove', 'ideas'],
+    record: { notes: [{ lane: 'genius', agent: 'Genius', text: 'thinking' }, { lane: 'formal', agent: 'Formaliser', text: 'Sage: the Distiller' }],
+              requests: [{ id: 'rq-r', verb: 'reformalise', t0: now }, { id: 'rq-i', verb: 'ideas', t0: now }] } };
+  const mg = margin([]);
+  mg.claims = [c5];
+  const li = mg.row({ claim: c5, key: 'c5' });
+  ok(li.querySelectorAll('button.row-stop').length === 1, 'one Stop for the row');
+  ok(button(c5, 'ideas').textContent === '🛑 Ideas' || button(c5, 'ideas').textContent === '🛑 ideas', button(c5, 'ideas').textContent);
+  ok(button(c5, 'ideas').dataset.cancels === 'rq-i', 'it names its tap');
+});
+await check('a_tapped_verb_is_its_cancel_at_once_and_the_cancel_names_the_tap', async () => {
+  const idle = { id: 'c8', kind: 'claim', buttons: ['ideas'], record: { notes: [], requests: [] } };
+  const sent = [];
+  const row = verbButtons(idle, async (id, v, extra) => { sent.push({ id, v, ...extra }); return {}; });
+  const b = [...row.querySelectorAll('button')].find(x => /ideas/i.test(x.textContent));
+  b.click();
+  ok(b.textContent.startsWith('🛑 ') && b.classList.contains('cancel') && !b.disabled, `at once: ${b.textContent}`);
+  await new Promise(r => setTimeout(r, 0));
+  const tap = sent[0];
+  ok(tap && tap.v === 'ideas' && /^rq/.test(tap.id) && !tap.stop, JSON.stringify(sent));
+  ok(cancelTarget(idle, 'ideas') === tap.id, 'drawn again before the push, still its cancel');
+  b.click();
+  await new Promise(r => setTimeout(r, 0));
+  ok(sent.length === 2 && sent[1].stop === true && sent[1].cancels === tap.id, JSON.stringify(sent));
+  ok(cancelTarget(idle, 'ideas') === null, 'cancelled: the button asks again');
+});
+await check('an_assumption_offers_formalise_and_nothing_the_agents_do_not_work', () => {
+  // Ideas on an assumption does nothing (server/marks.worked), so it is not offered
+  const a2 = { id: 'a2', kind: 'assumption', buttons: ['formalise'], record: { notes: [], requests: [] } };
+  ok(offeredVerbs(a2).join('|') === 'formalise', offeredVerbs(a2).join('|'));
+  ok(offeredVerbs({ ...a2, kind: 'definition' }).includes('ideas'), 'a definition keeps Ideas');
+});
+await check('nothing_is_greyed_on_an_idle_row', () => {
+  const idle = { ...formalising, record: { notes: [], requests: [{ id: 'rq1', verb: 'formalise' }] } };
+  ok(['formalise', 'prove', 'ideas'].every(v => !button(idle, v).disabled), 'greyed on an idle row');
+});
+await check('the_plan_has_no_tap_of_its_own_and_says_what_is_adopted_and_hidden', () => {
+  // a step becomes a row only by its own adopt
+  const steps = [1, 2, 3].map(i => ({ item: `s${i}`, kind: 'claim', label: 'derived', text: `step ${i}` }));
+  const reply = { id: 'rp-1', mode: 'ideas', outcome: 'answered', restated: 'r', short: 's', rounds: 1, steps, further: [], objections: [] };
+  const view = { replyId: 'rp-1', conditions: [{ claimId: 'c7', ref: 'c7', item: 's2', stated: true, signed: false }],
+    hidden: [{ item: 's1', kind: 'claim' }, { item: 's3', kind: 'claim' }], waits: ['c7'] };
+  const d = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' });
+  ok(![...d.querySelectorAll('button')].some(x => /plan/.test(x.textContent)), 'a plan tap is left');
+  ok(/adopted c7 \(stated, not signed\) · hidden: c1.1, c1.3/.test(d.textContent) && /Prove waits for the signature of c7/.test(d.textContent), d.textContent);
+  ok([...d.querySelectorAll('.step > b')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
+});
+await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', () => {
+  const parent = { id: 'c1', ref: 'c1', kind: 'claim', buttons: ['formalise', 'prove'], statementId: 'st1', signedStatementId: 'st1',
+    record: { notes: [], requests: [], plan: { replyId: 'rp', conditions: [], hidden: [], waits: ['c7', 'c9'] } } };
+  const row = verbButtons(parent, async () => ({}));
+  const b = [...row.querySelectorAll('button')].find(x => x.textContent === 'prove');
+  ok(b.disabled && row.querySelector('.note.waits').textContent === 'prove: waits for the signature of c7, c9', row.textContent);
+});
+// a tutor page's rows (R-146 to R-148)
+const exerciseRow = { id: 'w1', ref: 'w1', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'],
+  record: { notes: [], requests: [{ id: 'rq9', verb: 'check' }], told: [] } };
+await check('an_exercise_offers_check_answer_and_hints_and_nothing_else', () => {
+  ok(offeredVerbs(exerciseRow).join('|') === 'check|hint', offeredVerbs(exerciseRow).join('|'));
+  const labels = [...verbButtons({ ...exerciseRow, record: { notes: [], requests: [] } }, async () => {}).querySelectorAll('button')].map(b => b.textContent);
+  ok(labels.join('|') === 'Check answer|Hints', labels.join('|'));
+});
+await check('a_running_check_is_its_own_stop_and_hints_stay_live', () => {
+  const at = { ...exerciseRow, record: { ...exerciseRow.record, notes: [{ lane: 'exercise', text: 'proving' }] } };
+  const labels = [...verbButtons(at, async () => {}).querySelectorAll('button')].map(b => `${b.textContent}${b.disabled ? ' (off)' : ''}`);
+  ok(labels.join('|') === '🛑 Check answer|Hints', labels.join('|'));
+});
+await check('a_syllabus_offers_no_verb', () => ok(offeredVerbs({ kind: 'syllabus', buttons: [] }).length === 0, 'a verb'));
+await check('answered_is_a_swatch_of_its_own', () => {
+  const m = document.createElement('span');
+  m.append(marker({ ...exerciseRow, marks: ['answered'] }));
+  const sw = m.querySelector('.mk.a');
+  ok(sw && /answered/.test(sw.title) && m.querySelector('.kd').textContent === 'ex', m.innerHTML);
+});
+await check('the_syllabus_detail_sends_a_section_to_the_tutor', async () => {
+  const said = [];
+  const mg = new Margin(document.createElement('ul'), document.createElement('div'), { send: async () => ({}), onSay: (text, extra) => said.push([text, extra]) });
+  const d = mg.detail({ id: 'c-y', ref: 'y1', kind: 'syllabus', sections: ['Sites', 'Étale morphisms'], taught: [0], record: {} });
+  ok(d.querySelector('.section.taught') && d.querySelectorAll('.section').length === 2, d.innerHTML);
+  [...d.querySelectorAll('button')].find(b => b.textContent === 'An exercise on this' && b.closest('.section:not(.taught)')).click();
+  ok(said.length === 1 && said[0][1].syllabus.section === 1 && said[0][1].syllabus.ask === 'exercise' && /section 2/.test(said[0][0]), JSON.stringify(said));
+});
+await check('the_exercise_detail_has_check_answer_and_hints', () => {
+  const mg = new Margin(document.createElement('ul'), document.createElement('div'), { send: async () => ({}) });
+  const d = mg.detail({ ...exerciseRow, record: { notes: [], requests: [] } });
+  const labels = [...d.querySelectorAll('.verbs button')].map(b => b.textContent);
+  ok(labels.join('|') === 'Check answer|Hints', labels.join('|') || 'no buttons');
+});
+await check('a_reading_without_its_words_never_says_null', () => {
+  const n = senseNote({ sense: { first: 'states', second: null, agreed: true, why: null } });
+  ok(n.textContent === 'read the same way by the Critic', n.textContent);
+  const m = senseNote({ sense: { first: 'states', second: 'states', agreed: true, why: 'the p = 1 mod 4 branch', read: 'against the row it was found for' } });
+  ok(m.textContent === 'read the same way by the Critic (against the row it was found for): the p = 1 mod 4 branch', m.textContent);
+});
+document.title = JSON.stringify(out);
+</script>

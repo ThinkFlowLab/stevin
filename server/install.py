@@ -1,0 +1,443 @@
+"""The basic install (Tier 2, R-96): what `./stevinctl setup` does besides uv and Lean, written so that it runs before
+any virtual environment exists (the standard library only) and so that each part can be tested without a machine to
+install on.
+
+    python3 -m server.install check [--mathlib DIR]
+        what this computer lacks for a basic install, one sentence each with what to do; exit 1 when anything does.
+        It changes nothing and runs no sudo: what needs an administrator is printed for the person to run.
+    python3 -m server.install config --model-service NAME [--key-file FILE] [--mathlib DIR] [--force] [--dry-run]
+        config/endpoints.local.toml for a basic install: the model service and its key, the Mathlib project, the public
+        LeanSearch and zbMATH through the egress gateway, no Loogle. An existing file is left as it is unless --force.
+    python3 -m server.install indexes [--dry-run]
+        the index files the Librarian and the Lemma retriever read: downloaded from the release config/indexes.toml
+        names, checked against their sha256, else built here.
+    python3 -m server.install mathlib-dir
+        where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
+        ~/.local/share/stevin/mathlib-<toolchain tag>.
+
+Nothing here sends a page, a key or a model call anywhere: the downloads are the release's files and the public
+datasets the indexes are built from, the same for every installation, as the Lean toolchain and Mathlib are.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tomllib
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LOCAL = ROOT / "config" / "endpoints.local.toml"
+INDEXES = ROOT / "config" / "indexes.toml"
+MIN_FREE_GB = 25          # Mathlib's cache and build (about 6 GB), the toolchain (about 1 GB), the indexes, and room to work
+MIN_MEMORY_GB = 8         # one Lean with Mathlib's environment loaded holds about 5 GB
+
+# The model services a basic install offers at setup (config/endpoints.toml says what each kind takes, proxy/upstreams.py);
+# any other is written by hand in config/endpoints.local.toml.
+UPSTREAMS = {
+    "openrouter": {"url": "https://openrouter.ai/api/v1", "kind": "openrouter"},
+    "openai": {"url": "https://api.openai.com/v1", "kind": "openai"},
+    "anthropic": {"url": "https://api.anthropic.com/v1", "kind": "anthropic"},
+}
+
+
+# ---- the check ----
+
+def _which(tool: str, env: dict) -> bool:
+    return shutil.which(tool, path=env.get("PATH")) is not None
+
+
+def _read(path: str) -> str | None:
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return None
+
+
+def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
+          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None) -> list[str]:
+    """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
+    test; by default they are this computer's."""
+    env = dict(os.environ) if env is None else env
+    system = system or platform.system()
+    if system != "Linux":
+        return [f"a basic install runs on Linux or on Windows under WSL2, not on {system}: the kernel and the sandbox are "
+                "confined by Linux's own means (bubblewrap, Landlock)"]
+    out = []
+    for tool, how in (("git", "sudo apt install git"), ("curl", "sudo apt install curl"),
+                      ("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)"),
+                      ("go", "sudo apt install golang-go  (landrun, the confinement of Lean's builds, is built with it)"),
+                      ("bwrap", "sudo apt install bubblewrap  (the certificate check runs Lean inside it)")):
+        if not _which(tool, env):
+            out.append(f"no {tool}: {how}")
+    if read("/proc/sys/kernel/unprivileged_userns_clone") == "0":
+        out.append("unprivileged user namespaces are off, and bubblewrap needs them: "
+                   "sudo sysctl -w kernel.unprivileged_userns_clone=1")
+    if read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1":
+        ok = bwrap_ok() if bwrap_ok else _bwrap_works(env)
+        if not ok:
+            out.append("AppArmor keeps bubblewrap from making a user namespace (Ubuntu 24.04 and later): "
+                       "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, and the same line in "
+                       "/etc/sysctl.d/60-stevin.conf to keep it after a restart")
+    if _which("systemd-run", env) and not (user_units_ok() if user_units_ok else _user_units_work(env)):
+        out.append("systemd-run --user does not reach your user manager, and the kernel confines every Lean run in a unit "
+                   "of it: on a server reached over SSH, `loginctl enable-linger` (or `sudo loginctl enable-linger "
+                   "$USER`), then log in again")
+    if free_gb is not None and free_gb < MIN_FREE_GB:
+        out.append(f"{free_gb:.0f} GB free where Mathlib goes, {MIN_FREE_GB} GB needed: free some space, or name another "
+                   "place with --mathlib DIR")
+    if memory_gb is not None and memory_gb < MIN_MEMORY_GB:
+        out.append(f"{memory_gb:.0f} GB of memory, {MIN_MEMORY_GB} GB needed: one Lean with Mathlib loaded holds about 5 GB")
+    return out
+
+
+def _bwrap_works(env: dict) -> bool:
+    if not _which("bwrap", env):
+        return True                     # said above already
+    try:
+        return subprocess.run(["bwrap", "--ro-bind", "/", "/", "--unshare-user", "true"], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _user_units_work(env: dict) -> bool:
+    try:
+        return subprocess.run(["systemd-run", "--user", "--quiet", "--wait", "--collect", "true"], env=env,
+                              capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def _free_gb(path: Path) -> float:
+    p = path
+    while not p.exists():
+        p = p.parent
+    return shutil.disk_usage(p).free / 2**30
+
+
+def _memory_gb() -> float | None:
+    for line in (_read("/proc/meminfo") or "").splitlines():
+        if line.startswith("MemTotal:"):
+            return int(line.split()[1]) / 2**20
+    return None
+
+
+# ---- where Mathlib goes ----
+
+def toolchain_tag(root: Path = ROOT) -> str:
+    return (root / "kernel" / "lean" / "lean-toolchain").read_text().strip().split(":")[-1]
+
+
+def mathlib_dir(cfg: dict | None = None, home: Path | None = None, root: Path = ROOT) -> Path:
+    """[kernel] mathlib_project when it names a project that exists, else ~/.local/share/stevin/mathlib-<tag>."""
+    named = str(((cfg or {}).get("kernel") or {}).get("mathlib_project") or "")
+    if named:
+        p = Path(named).expanduser()
+        if (p / "lake-manifest.json").exists():
+            return p
+    return (home or Path.home()) / ".local" / "share" / "stevin" / f"mathlib-{toolchain_tag(root)}"
+
+
+# ---- the configuration ----
+
+def _q(v) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return str(v)
+    s = str(v)
+    if any(c in s for c in '"\\\n'):
+        raise ValueError(f"unsafe value {s!r}")
+    return f'"{s}"'
+
+
+def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None) -> str:
+    """config/endpoints.local.toml for a basic install. The committed config/endpoints.toml stays as it is; this file
+    is laid over it (server/config.load_config)."""
+    if upstream not in UPSTREAMS:
+        raise ValueError(f"no model service {upstream!r} at setup; one of {', '.join(UPSTREAMS)}, or write [upstream.<name>] by hand")
+    u = UPSTREAMS[upstream]
+    tables: list[tuple[str, dict]] = [
+        ("proxy", {"upstream": upstream}),
+        (f"upstream.{upstream}", {"url": u["url"], "kind": u["kind"], "controlled": False,
+                                  "api_key_file": key_file or f"~/.apikeys/{'openrouter_ai' if upstream == 'openrouter' else upstream}"}),
+        ("kernel", {"mathlib_project": str(mathlib)}),
+        # The public LeanSearch through the egress gateway, under the consent to Mathlib search, keywords only, at most
+        # one request in 10 s and 300 a day (config/egress.toml); no Loogle in a basic install (a local one holds about
+        # 6.4 GB of memory beside the kernel, a public one answers from another Mathlib and carries the page's formulas),
+        # and no zbMATH mirror: the Librarian asks zbMATH Open's API through the gateway
+        ("search.leansearch", {"url": "https://leansearch.net", "controlled": False, "via": "egress",
+                               "machine": "leansearch.net", "timeout_s": 60}),
+        ("search.loogle", {"url": ""}),
+        ("search.zbmath", {"url": ""}),
+    ]
+    out = ["# Written by ./stevinctl setup (server/install.py) for a basic install. Laid over config/endpoints.toml;",
+           "# edit it freely: setup leaves an existing file as it is unless asked with --force."]
+    for name, t in tables:
+        out += ["", f"[{name}]"] + [f"{k} = {_q(v)}" for k, v in t.items()]
+    return "\n".join(out) + "\n"
+
+
+# The three models a page offers (doc/spec/6-runtime/models.md, R-94) and the agents' tables each is written into, as
+# server/config.role_config reads them. The reader takes the Agents' model only when that model reads images.
+AGENTS_ROLES = ("conjecturer", "formaliser", "sage", "librarian", "genius")
+PROVER_ROLES = ("prover", "experimenter")        # [agents.prover] a `model` alone: laid over [agents.formaliser]
+CRITIC_ROLES = ("critic", "verifier")
+
+
+def _section_bounds(lines: list[str], table: str) -> tuple[int, int] | None:
+    """Where table `[table]` starts (its header's line) and ends (the next header, or the end), or None."""
+    start = None
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith("["):
+            if start is not None:
+                return start, i
+            name = s[2:].split("]]", 1)[0] if s.startswith("[[") else s[1:].split("]", 1)[0]
+            if not s.startswith("[[") and name.strip() == table:
+                start = i
+    return (start, len(lines)) if start is not None else None
+
+
+def set_keys(text: str, updates: dict[str, dict]) -> str:
+    """`text` (a TOML file) with each `[table] key = value` of `updates` set: the key's line replaced in a table that
+    has it, added under a table that does not, the table added at the end when the file has none. Comments, order and
+    every other table stay. Refused (ValueError) when the result does not read back with exactly these values."""
+    lines = text.splitlines()
+    for table, keys in updates.items():
+        for key, value in keys.items():
+            line = f"{key} = {_q(value)}"
+            got = _section_bounds(lines, table)
+            if got is None:
+                lines += ([""] if lines and lines[-1].strip() else []) + [f"[{table}]", line]
+                continue
+            start, end = got
+            at = next((i for i in range(start + 1, end) if lines[i].split("=", 1)[0].strip() == key and "=" in lines[i]), None)
+            if at is not None:
+                lines[at] = line
+            else:
+                last = max([i for i in range(start, end) if lines[i].strip()] or [start])
+                lines.insert(last + 1, line)
+    out = "\n".join(lines) + "\n"
+    back = tomllib.loads(out)
+    for table, keys in updates.items():
+        t = back
+        for part in table.split("."):
+            t = t.get(part) or {}
+        for key, value in keys.items():
+            if t.get(key) != value:
+                raise ValueError(f"[{table}] {key} would read back as {t.get(key)!r}, not {value!r}")
+    return out
+
+
+def model_updates(agents: str, prover: str, critic: str, *, vision: bool | None) -> dict[str, dict]:
+    """The model keys setup writes for the three choices. The reader follows the Agents' model only when the catalogue
+    says it reads images; otherwise it keeps the model configured for it."""
+    out = {f"agents.{r}": {"model": agents} for r in AGENTS_ROLES + (("reader",) if vision is True else ())}
+    out |= {f"agents.{r}": {"model": prover} for r in PROVER_ROLES}
+    out |= {f"agents.{r}": {"model": critic} for r in CRITIC_ROLES}
+    return out
+
+
+def write_models(agents: str, prover: str, critic: str, *, vision: bool | None, path: Path = LOCAL) -> str:
+    """config/endpoints.local.toml with the three models set; what was done, in one line."""
+    text = path.read_text() if path.exists() else ""
+    path.write_text(set_keys(text, model_updates(agents, prover, critic, vision=vision)))
+    return (f"Saved in {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: Agents {agents}, Prover {prover}, "
+            f"Critic {critic}.")
+
+
+def write_config(upstream: str, mathlib: Path, *, key_file: str | None = None, force: bool = False,
+                 path: Path = LOCAL, dry: bool = False) -> str:
+    """What was done, in one line."""
+    text = basic_config(upstream, mathlib, key_file=key_file)
+    tomllib.loads(text)                                    # never write what the loader would refuse
+    if path.exists() and not force:
+        return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: kept as it is (--force writes a basic install's)"
+    if dry:
+        return f"would write {path}:\n{text}"
+    path.write_text(text)
+    return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: written for a basic install on {upstream}"
+
+
+def install_key(src: str, dest: str) -> str:
+    """The key copied where the configuration names it, readable by this account alone."""
+    s, d = Path(src).expanduser(), Path(dest).expanduser()
+    if d.exists() and s.resolve() == d.resolve():
+        os.chmod(d, 0o600)
+        return f"key: {d} (mode 600)"
+    key = s.read_text().strip()
+    if not key:
+        raise ValueError(f"{s} is empty")
+    d.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    fd = os.open(d, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        fh.write(key + "\n")
+    os.chmod(d, 0o600)
+    return f"key: copied to {d} (mode 600)"
+
+
+# ---- the index files ----
+
+def index_plan(spec: dict) -> list[dict]:
+    """Each index file with where it goes, where it is downloaded from (None until a release names one, or for a file
+    always built here, `release = false`), its sha256 and the command that builds it."""
+    repo, tag = str(spec.get("repo") or ""), str(spec.get("tag") or "")
+    out = []
+    for name, f in (spec.get("files") or {}).items():
+        url = (f"https://github.com/{repo}/releases/download/{tag}/{name}"
+               if repo and tag and f.get("release", True) is not False else None)
+        out.append({"name": name, "dest": ROOT / str(f["dest"]), "url": url, "sha256": str(f.get("sha256") or ""),
+                    "build": str(f.get("build") or ""), "release": f.get("release", True) is not False})
+    return out
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _download(url: str, dest: Path, want: str) -> str | None:
+    """None when the file came and matched; else why not."""
+    tmp = dest.with_suffix(dest.suffix + ".part")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "stevin-setup"}), timeout=60) as r, \
+                open(tmp, "wb") as out:
+            shutil.copyfileobj(r, out, 1 << 20)
+    except Exception as e:  # noqa: BLE001
+        tmp.unlink(missing_ok=True)
+        return f"{type(e).__name__}: {e}"
+    got = sha256(tmp)
+    if want and got != want:
+        tmp.unlink(missing_ok=True)
+        return f"sha256 {got[:12]}…, not the {want[:12]}… config/indexes.toml names"
+    tmp.replace(dest)
+    return None
+
+
+def _gh_download(repo: str, tag: str, name: str, dest: Path, want: str) -> str | None:
+    """The same file through `gh`, signed in: a private repository's release, before the project is public."""
+    if not shutil.which("gh"):
+        return "no gh"
+    r = subprocess.run(["gh", "release", "download", tag, "--repo", repo, "--pattern", name, "--dir", str(dest.parent), "--clobber"],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        lines = (r.stderr or r.stdout or "").strip().splitlines()
+        return lines[-1] if lines else "gh failed"
+    if want and sha256(dest) != want:
+        dest.unlink(missing_ok=True)
+        return "sha256 does not match"
+    return None
+
+
+def indexes(dry: bool = False, *, log=print, build=None) -> int:
+    """Every index file in place, in the order config/indexes.toml names them: kept when it is there (a file built here
+    has a sha256 of its own: the index's status, server/indexes.py, says when one is stale), else downloaded from the
+    release and checked against its sha256, else through gh, else built here."""
+    spec = tomllib.loads(INDEXES.read_text())
+    build = build or _build
+    failed = 0
+    for f in index_plan(spec):
+        dest = f["dest"]
+        if dest.exists():
+            log(f"{f['name']}: in place")
+            continue
+        if dry:
+            log(f"{f['name']}: would download {f['url'] or '(no release named yet)'}, else build it ({f['build']})")
+            continue
+        why = _download(f["url"], dest, f["sha256"]) if f["url"] else ("always built here" if f.get("release") is False
+                                                                       else "no release named in config/indexes.toml yet")
+        if why and f["url"]:
+            log(f"{f['name']}: not downloaded ({why}); trying gh")
+            why = _gh_download(str(spec["repo"]), str(spec["tag"]), f["name"], dest, f["sha256"])
+        if why is None:
+            log(f"{f['name']}: downloaded and checked ({f['sha256'][:12]}…)")
+            continue
+        log(f"{f['name']}: {why}" + ("" if f.get("release") is False else "; building it here") + f" ({f['build']})")
+        if build(f) != 0 or not dest.exists():
+            log(f"{f['name']}: NOT BUILT")
+            failed += 1
+    return 1 if failed else 0
+
+
+def _build(f: dict) -> int:
+    return subprocess.run(["bash", "-c", f["build"]], cwd=ROOT).returncode
+
+
+# ---- a release (scripts/release.sh) ----
+
+def stamp_release(text: str, repo: str, tag: str, digests: dict[str, str]) -> str:
+    """config/indexes.toml's text naming a release: its repository, its tag and each released file's sha256, the rest
+    of the file (its comments) as it was. Checked by reading it back."""
+    import re
+    text = re.sub(r'(?m)^repo = ".*"$', f'repo = "{repo}"', text, count=1)
+    text = re.sub(r'(?m)^tag = ".*"$', f'tag = "{tag}"', text, count=1)
+    for name, digest in digests.items():
+        head = f'[files."{name}"]'
+        i = text.index(head)
+        j = text.find("\n[", i + len(head))
+        block = text[i:j if j >= 0 else len(text)]
+        block = re.sub(r'(?m)^sha256 = ".*"$', f'sha256 = "{digest}"', block, count=1)
+        text = text[:i] + block + (text[j:] if j >= 0 else "")
+    back = tomllib.loads(text)
+    assert back["repo"] == repo and back["tag"] == tag and all(back["files"][n]["sha256"] == d for n, d in digests.items())
+    return text
+
+
+# ---- the command line ----
+
+def _arg(argv: list[str], flag: str, default=None):
+    return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else default
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[0] if argv else "check"
+    sys.path.insert(0, str(ROOT))
+    from server.config import load_config
+    cfg = load_config(ROOT)
+    mathlib = Path(_arg(argv, "--mathlib") or mathlib_dir(cfg)).expanduser()
+    if cmd == "check":
+        have = (mathlib / "lake-manifest.json").exists()
+        problems = check(free_gb=None if have else _free_gb(mathlib), memory_gb=_memory_gb())
+        for p in problems:
+            print(f"setup: {p}")
+        if not problems:
+            print(f"setup: this computer has what a basic install needs ({platform.system()}"
+                  f"{', WSL' if 'microsoft' in (_read('/proc/version') or '').lower() else ''})")
+        return 1 if problems else 0
+    if cmd == "mathlib-dir":
+        print(mathlib)
+        return 0
+    if cmd == "config":
+        upstream = _arg(argv, "--model-service", "openrouter")
+        key = _arg(argv, "--key-file")
+        dest = None
+        if key:
+            dest = f"~/.apikeys/{'openrouter_ai' if upstream == 'openrouter' else upstream}"
+        print(write_config(upstream, mathlib, key_file=None, force="--force" in argv, dry="--dry-run" in argv))
+        if key and "--dry-run" not in argv:
+            print(install_key(key, dest))
+        return 0
+    if cmd == "indexes":
+        return indexes(dry="--dry-run" in argv)
+    if cmd == "stamp-release" and len(argv) == 3:
+        spec = tomllib.loads(INDEXES.read_text())
+        digests = {f["name"]: sha256(f["dest"]) for f in index_plan(spec) if f["release"]}
+        INDEXES.write_text(stamp_release(INDEXES.read_text(), argv[1], argv[2], digests))
+        print(f"config/indexes.toml: {argv[1]} {argv[2]}, " + ", ".join(f"{n} {d[:12]}…" for n, d in digests.items()))
+        return 0
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

@@ -1,0 +1,39 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/preamble.js, the preamble indicator in a row's detail (margin.js) and in the plan's panel (reply.js), run
+     in headless Chrome by tests/test_preamble_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { preambleIndicator, preambleState } from '../preamble.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+
+const GAM = 'noncomputable def gam (t : ℝ) : ℝ × ℝ :=\n  (t, 2 * t ^ 2)';
+await check('no_declaration_is_a_tick', () => {
+  const d = preambleIndicator({ preambleDecls: 0 });
+  ok(d.className === 'ind ok' && d.textContent.startsWith('✓ Preamble: 0 declarations'), d.className + ' ' + d.textContent);
+});
+await check('listed_declarations_are_neutral_and_shown_whole_calculus_page_1', () => {
+  const st = { preambleDecls: 2, preambleList: ['noncomputable def gam (t : ℝ) : ℝ × ℝ :=', 'def om (x : ℝ) : ℝ := x'],
+               preambleLean: [GAM, 'def om (x : ℝ) : ℝ := x'] };
+  ok(preambleState(st) === 'listed', preambleState(st));
+  const d = preambleIndicator(st);
+  ok(d.className === 'ind listed' && d.textContent.startsWith('ⓘ Preamble: 2 declarations beyond Mathlib, listed'), d.textContent);
+  ok(!d.textContent.includes('✗'), 'no cross for a listed preamble');
+  ok(d.querySelector('pre').textContent.includes('(t, 2 * t ^ 2)'), 'the whole declaration, not only its first line');
+});
+await check('an_axiom_is_refused', () => {
+  const d = preambleIndicator({ preambleDecls: 1, preambleLean: ['axiom cheat : False'] });
+  ok(d.className === 'ind no' && d.textContent.startsWith('✗'), d.textContent);
+});
+await check('a_statement_logged_before_2026_10_14_shows_its_first_lines', () => {
+  const d = preambleIndicator({ preambleDecls: 1, preambleList: ['def om (x : ℝ) : ℝ := x'] });
+  ok(d.className === 'ind listed' && d.querySelector('pre').textContent === 'def om (x : ℝ) : ℝ := x', d.textContent);
+});
+await check('the_card_and_the_panel_load_with_it', async () => {
+  await import('../margin.js');
+  await import('../reply.js');
+});
+document.title = JSON.stringify(out);
+</script>

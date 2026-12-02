@@ -1,0 +1,30 @@
+# The index files a basic install needs besides Mathlib (server/install.py, `./stevinctl setup`): where each goes, the
+# release it is downloaded from with its sha256, and the command that builds it here when it cannot be downloaded. The
+# files depend on the pinned Mathlib alone, so every release of one Mathlib revision carries the same ones.
+#
+# `repo` and `tag` name the code release whose assets they are (scripts/release.sh writes both and the sha256s). Empty
+# until the first release candidate is published: setup then builds them here. `repo` always names the public
+# repository the release is downloaded from.
+repo = "ThinkFlowLab/stevin"
+tag = "2026.12-rc1"
+
+# Lean's own list of every constant of the pinned Mathlib with its signature (kernel/tools/constants.sh, about 8 minutes
+# with 16 Lean side by side; longer on a laptop). The Mathlib index is incomplete without it (server/indexes.py).
+[files."constants.jsonl.gz"]
+dest = "search/data/constants.jsonl.gz"
+sha256 = "db051f9ec56d3dec38f2aa21483c4f51ccca7ea69359e310c8b64b07ca92d018"
+build = "bash kernel/tools/constants.sh"
+
+# The index of named theorems (corpus/names.py): ProofWiki through NaturalProofs (Zenodo record 4902044, CC BY-SA) and
+# Mathlib's name maps. The Librarian finds no theorem by its name without it.
+[files."names.sqlite"]
+dest = "corpus/names/names.sqlite"
+sha256 = "bd321c1b16030b0f2a106b2245c7c418963b1aba93eb77b08374168d10b797cd"
+build = "mkdir -p corpus/names && f=corpus/names/naturalproofs_proofwiki.json && { [ -s \"$f\" ] || curl -fsSL -o \"$f\" 'https://zenodo.org/records/4902044/files/naturalproofs_proofwiki.json?download=1'; } && uv run python -m corpus.names build --from \"$f\""
+
+# The Lemma retriever's index of the pinned Mathlib (kernel/mathlib_index.py), from Mathlib's own files and the list
+# above: always built here, in about 30 s.
+[files."mathlib.sqlite"]
+dest = "kernel/mathlib.sqlite"
+release = false
+build = "uv run python -m kernel.mathlib_index build"

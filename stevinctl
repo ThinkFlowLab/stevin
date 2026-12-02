@@ -1,0 +1,511 @@
+#!/usr/bin/env bash
+# stevinctl: start, stop and inspect a Stevin installation.
+#
+#   ./stevinctl setup          install Python deps (uv) and the certificate toolchain (kernel/tools/setup.sh)
+#   ./stevinctl setup --tier N the same, then the consent of Tier N (1 hosted, 2 basic: models and searches online, 3 advanced: nothing consented)
+#   ./stevinctl consent [show | tier N | <component> on|off]   what may leave this computer (invariant 6; also the gear's panel)
+#   ./stevinctl models [--agents ID --prover ID --critic ID]   the three models pages run on without a choice of their own
+#   ./stevinctl spending [show | daily <dollars> | hold <percent>|on|off]   the daily limit and the hold (also the gear's panel)
+#   ./stevinctl storage [show | budget <GB> | hold <percent>|on|off]       the storage budget and its hold (also the gear's panel)
+#   ./stevinctl lessons [list [all] | show <id> | strike|unstrike <id> | retire <id> <commit> | feed on|off]   lessons kept from the Chair
+#   ./stevinctl records [status | migrate [--dry-run] | restore]   the pages' format: migrate older logs offline (start does it), or put the last run back
+#   ./stevinctl start          start the workspace server (:8765) and the kernel service (:8600) in the background
+#   ./stevinctl stop           stop both
+#   ./stevinctl restart        stop, then start
+#   ./stevinctl status         what is running, kernel /info, page state
+#   ./stevinctl open           open the workspace in Chrome on Windows (WSL) or the default browser
+#   ./stevinctl tablet up|down|status|qr [--board B --page P] [--no-restart] [--dry-run]
+#                       the tablet's route: the laptop's own hotspot, the port forward into WSL (one UAC prompt),
+#                       the SSID, password and URL, and QR codes to scan on the tablet; again after every WSL boot (scripts/tablet.sh)
+#   ./stevinctl wt new <branch> [--boards A,B] | ls | rm <k> | refresh <k> | link <k>
+#                       worktree slots: more installations of this account, each ~/stevin-wt/wt<k> on a branch of its
+#                       own, its ports at the account's offset + 100·k (scripts/wt.sh; the registry's `worktrees`)
+#   ./stevinctl corpus search <words> | status | remove <id> | prune   the Librarian's own shelf (a paper you want read: a page's Papers panel)
+#   ./stevinctl corpus names build [--from <file>] | find <name or words> | status   the index of named theorems (ProofWiki + Mathlib's name maps)
+#   ./stevinctl retriever build | status | search <words or a theorem's name>   the Lemma retriever's index of the pinned Mathlib (no Lean run, no network)
+#   ./stevinctl providers scan [--dry-run] [--report-only] [--model M] [--from-page B/P --tag T] | ls
+#                       | probe M P text|image | use-again M P text|image
+#                       which providers serve a model badly, for which kind of call; the scan asks each one alone
+#                       (spends money, under --max-usd) and writes who is left out (agents/provider_scan.py)
+#   ./stevinctl setup sage     pull the container image for Sage, GAP, PARI/GP, Maxima, Singular (several GB, once)
+#   ./stevinctl shot [board] [page] [prefix]   screenshot of a page with its margin (headless Chrome)
+#   ./stevinctl report --board B --page P [--date YYYY-MM-DD]   the session's numbers from the record, the day's driver reports added up
+#   ./stevinctl artifact --board B --page P [--out file.zip] [--last]   the page as a report: PDF, LaTeX, programs, Lean; --last the Chair's newest
+#   ./stevinctl setup tex      say whether TeX Live has what the report's compile needs
+#   ./stevinctl recheck <archive.zip>   re-check an exported page's proofs with the full certificate check (R-20)
+#   ./stevinctl bench recog --board B --page P [--route current --route deepseek-flash --repeat 3]
+#                       the same ink through each configured recogniser route, timed (recog/bench.py)
+#   ./stevinctl logs [name]    tail the logs (server, kernel)
+#   ./stevinctl test [slow|gpu] fast test suite, the slow one through the real checker, or the GPU one
+#   ./stevinctl proxy <cmd>    metering proxy for the agents (proxy/broker.py): start | stop | status
+#   ./stevinctl mcp <cmd>      stevin-mcp, Stevin as an MCP server for another system's agent (mcpserver/README.md):
+#                       start | stop | status | token | url. Off unless started here, or `[mcp] autostart = true`;
+#                       starting it turns consent to MCP on (the gear's Services tab, which chooses its boards)
+#   ./stevinctl agents start --board B --page P [--idle 1800]   a driver by hand (the server starts one itself at a page's first lasso or tap)
+#   ./stevinctl agents stop [--board B --page P] | status | log [--board B --page P]
+#   ./stevinctl agents run ...  the driver in the foreground; with --answers file.json it runs headless from a script
+#
+# Logs go to logs/, pid files to .run/; both are gitignored. Ports come from config/endpoints.toml.
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$ROOT"
+mkdir -p logs .run
+
+# ports from the merged configuration (endpoints.local.toml included), moved by `[instance] port_offset` on a machine
+# that runs one installation per account (the hosted trial)
+cfgval() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)"; }
+port() { cfgval "['$1']['port']"; }
+SERVER_PORT="$(port server)"
+KERNEL_PORT="$(port kernel)"
+SANDBOX_PORT="$(port sandbox)"
+EGRESS_PORT="$(python3 -c "import sys, tomllib; sys.path.insert(0, '.'); from server.config import egress_port; print(egress_port(tomllib.load(open('config/egress.toml','rb'))))")"
+
+MCP_PORT="$(port mcp)"
+PROXY_PORT="$(port proxy)"
+PROXY_ADMIN="$(cfgval "['proxy']['admin_port']")"
+declare -A CMD=( [server]="uv run python -m server.app" [kernel]="uv run python -m kernel.service" [sandbox]="uv run python -m sandbox.service" [proxy]="python3 proxy/broker.py" [egress]="python3 proxy/egress.py" [mcp]="uv run python -m mcpserver.service" )
+declare -A PORT=( [server]="$SERVER_PORT" [kernel]="$KERNEL_PORT" [sandbox]="$SANDBOX_PORT" [proxy]="$PROXY_PORT" [egress]="$EGRESS_PORT" [mcp]="$MCP_PORT" )
+
+# the model endpoint the proxy forwards to, its key file, and 1 when it is OpenRouter (server/config.upstream; a
+# restricted zone names its own vLLM in config/endpoints.local.toml)
+upstream_info() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, upstream; u = upstream(load_config()); print(u['url'], u['key_file'] or '-', int(u['openrouter']), int(u['controlled']))"; }
+# every upstream, written for the proxy (server/config.upstreams): the key files' paths, never the keys
+write_upstreams() { (umask 077; python3 -c "import sys, json; sys.path.insert(0, '.'); from server.config import load_config, upstreams; print(json.dumps(upstreams(load_config()), indent=1))" > "$ROOT/.run/upstreams.json"); }
+# this account's share of a part of a shared key's week, `[proxy] part_share` (the worker's registry writes it); empty: none
+part_share() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print((load_config().get('proxy') or {}).get('part_share') or '')"; }
+
+proxy_env() {   # environment for proxy/broker.py: key from the key file, tokens under proxy/, state under .run/
+  local url keyfile openrouter controlled key
+  read -r url keyfile openrouter controlled < <(upstream_info 2>/dev/null) || { echo "proxy: [proxy] upstream names no [upstream.<name>] url"; return 1; }
+  if [ "$keyfile" != - ]; then [ -r "$keyfile" ] || { echo "proxy: no key at $keyfile"; return 1; }; fi
+  mkdir -p "$ROOT/.run" && write_upstreams || { echo "proxy: the [upstream.*] tables could not be read"; return 1; }
+  [ -f proxy/.admin-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(18))" > proxy/.admin-token)
+  # PART_SHARE: at most this share of a part of the key's week for this account's own calls (proxy/broker.py)
+  export PART_SHARE="$(part_share 2>/dev/null)"
+  # UPSTREAMS_FILE: every upstream, the proxy reading each key file itself (proxy/upstreams.py); KEY_BUDGET=0: a default
+  # upstream other than OpenRouter has no weekly key limit to read (proxy/broker.py)
+  export UPSTREAMS_FILE="$ROOT/.run/upstreams.json" KEY_BUDGET="$openrouter" PROXY_PORT="$PROXY_PORT" ADMIN_PORT="$PROXY_ADMIN" \
+         STATE_PATH="$ROOT/.run/broker-state.json" ADMIN_TOKEN="$(cat proxy/.admin-token)" APPS="agents" BIND="127.0.0.1"
+}
+
+# Only the egress gateway goes out through a web proxy: the one `[egress] proxy` names, else whatever the environment
+# has. Every other process starts with no proxy in its environment, so that
+# nothing but the gateway can reach the outside through one, whatever the shell that ran ./stevinctl had set.
+EGRESS_PROXY="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, egress_proxy; print(egress_proxy(load_config()))" 2>/dev/null)"
+NO_PROXY_ENV=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u ftp_proxy -u FTP_PROXY)
+svc_env() {
+  if [ "$1" != egress ]; then echo "${NO_PROXY_ENV[*]}"
+  elif [ -n "$EGRESS_PROXY" ]; then echo "env https_proxy=$EGRESS_PROXY http_proxy=$EGRESS_PROXY HTTPS_PROXY=$EGRESS_PROXY HTTP_PROXY=$EGRESS_PROXY no_proxy=127.0.0.1,localhost NO_PROXY=127.0.0.1,localhost"
+  fi
+}
+proxy_admin() { curl -s --max-time 5 -H "Authorization: Bearer $(cat proxy/.admin-token)" "$@"; }
+proxy_configure() {   # after start: app token to proxy/.app-token, the daily limit from config/spending.toml (else budgets.toml)
+  local usd; usd="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.spending import load; print(load()['daily_usd'])")"
+  proxy_admin -X POST "http://127.0.0.1:$PROXY_ADMIN/api/apps/agents/budget_usd" -H 'content-type: application/json' -d "{\"budget_usd\": $usd}" >/dev/null
+  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp && (umask 077; mv proxy/.app-token.tmp proxy/.app-token)
+  echo "proxy: application agents, budget \$$usd today, token in proxy/.app-token"
+}
+proxy_status() {
+  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "
+import json,sys,time
+a=json.load(sys.stdin)['apps'].get('agents')
+if not a: print('  no application agents'); sys.exit()
+u=a['used']; print(f\"  agents: \${u.get('cost',0):.4f} of \${a.get('budget_usd',0):.2f} today · {u['requests']} calls · {u['input']} in / {u['output']} out tokens · blocked {u['blocked']} · since {time.strftime('%H:%M', time.localtime(a.get('period_start',0)))}\")"
+}
+
+search_services() {   # Loogle, the zbMATH mirror and LeanSearch where endpoints(.local).toml puts them (search/vm/DEPLOY.md).
+  # A port with no answer means no Lemma retriever beyond this machine's own index and no mirror for the Librarian. The first /info after a boot loads an index and can take a while.
+  python3 - "$(uv run python -c "from kernel import mathlib_index as mi; print(mi.mathlib_rev(mi.project_of()) or '')" 2>/dev/null)" <<'PYEOF'
+import json, sys, urllib.request
+sys.path.insert(0, ".")
+from server.config import load_config                              # with endpoints.local.toml, as the clients read it
+here = (sys.argv[1] or "").strip()
+cfg = load_config().get("search") or {}
+for name, say in (("loogle", "Loogle"), ("zbmath", "zbMATH mirror"), ("leansearch", "LeanSearch")):
+    url = (cfg.get(name) or {}).get("url")
+    if not url:
+        print(f"  {say}: not configured"); continue
+    if (cfg.get(name) or {}).get("via") == "egress":              # the public service, through the egress gateway
+        print(f"  {say}: {url}, through the egress gateway (consent: Mathlib search)"); continue
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/info", timeout=30) as r:
+            d = json.load(r)
+    except Exception as e:                                          # noqa: BLE001
+        print(f"  {say}: not answering on {url} ({type(e).__name__}) \u00b7 search/vm/DEPLOY.md"); continue
+    rev = d.get("mathlibRev")
+    what = {"loogle": lambda: f"ready, {d.get('queries', 0)} queries" if d.get("ready") else "index not ready",
+            "zbmath": lambda: f"{int(d.get('publications', 0)):,} publications, {int(d.get('reviews', 0)):,} with a review",
+            "leansearch": lambda: f"{int(d.get('declarations', 0)):,} declarations"}[name]()
+    # another Mathlib than the kernel's is refused by search/client.py, so it is not a detail: say it here
+    mism = f" \u00b7 Mathlib {str(rev)[:7]}, the kernel here has {here[:7]}: deploy search/vm again" if rev and here and rev != here else ""
+    print(f"  {say}: {what}{mism}")
+PYEOF
+}
+
+alive() {   # a positive pid only: `kill -0 0` (and `kill 0` after it) is the caller's own process group
+  local pid; pid="$(cat ".run/$1.pid" 2>/dev/null)"; [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; }
+listening() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/info"; }
+egress_token() {
+  [ -f proxy/.egress-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > proxy/.egress-token)
+  # the server's own, for /fetch (a page's paper by its URL): no driver is given it
+  [ -f proxy/.egress-server-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > proxy/.egress-server-token)
+}
+link_mathlib() {   # kernel/lean requires Mathlib's packages through kernel/lean/mathlib-project, a link to [kernel] mathlib_project
+  local project
+  project="$(cfgval "['kernel']['mathlib_project']")"; project="${project/#\~/$HOME}"
+  [ -f "$project/lake-manifest.json" ] || { echo "kernel: no Mathlib project at $project ([kernel] mathlib_project)"; return 1; }
+  [ "$(readlink kernel/lean/mathlib-project 2>/dev/null)" = "$project" ] || ln -sfn "$project" kernel/lean/mathlib-project
+}
+service_tokens() {   # the kernel's and the sandbox's own tokens where the config names a file for them (server/bearer.py)
+  local f
+  for f in $(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; from server.bearer import token_path
+c = load_config(); print(' '.join(str(p) for p in (token_path(c.get(n, {})) for n in ('kernel', 'sandbox')) if p))"); do
+    [ -f "$f" ] || (umask 077; mkdir -p "$(dirname "$f")"; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > "$f")
+  done
+}
+
+code_newer() {   # the first source file of a running service changed since it started (its pid file's mtime), if any
+  local src
+  case "$1" in
+    server) src="server recog agents corpus config pyproject.toml uv.lock" ;;
+    kernel) src="kernel/service.py kernel/certificate.py kernel/env.py kernel/confine.py kernel/pool.py kernel/__init__.py sandbox/chain.py sandbox/runner.py sandbox/supervise.py config pyproject.toml uv.lock" ;;
+    sandbox) src="sandbox/service.py sandbox/chain.py sandbox/runner.py sandbox/supervise.py sandbox/docker.py sandbox/pyproject.toml config pyproject.toml uv.lock" ;;
+    proxy)  src="proxy/broker.py" ;;
+    egress) src="proxy/egress.py config/egress.toml config/endpoints.toml server/consent.py server/filelock.py" ;;
+    mcp)    src="mcpserver server/config.py server/bearer.py server/origin.py server/consent.py agents/kernel_client.py config pyproject.toml uv.lock" ;;
+  esac
+  find $src -newer ".run/$1.pid" \( -name '*.py' -o -name '*.toml' -o -name uv.lock \) -not -path '*/lean/*' -print -quit 2>/dev/null
+}
+
+start_one() {
+  local name="$1" changed
+  if alive "$name"; then
+    # A session left running from before must not serve older code than the checkout: restart it.
+    changed="$(code_newer "$name")"
+    # nor pages in another format, copied in while it ran: it is restarted through the migration below
+    if [ -z "$changed" ] && [ "$name" = server ] && ! uv run python -m server.migrate status >/dev/null 2>&1; then changed="a page's format"; fi
+    if [ -z "$changed" ]; then echo "$name: already running (pid $(cat ".run/$name.pid"))"; return; fi
+    echo "$name: running since $(date -r ".run/$name.pid" '+%a %H:%M') but $changed changed since; restarting"
+    stop_one "$name"
+  fi
+  if listening "${PORT[$name]}"; then echo "$name: port ${PORT[$name]} already in use by another process"; return 1; fi
+  # the pages in this release's format, before the server holds them (server/migrate.py, R-240 to R-244)
+  if [ "$name" = server ] && ! uv run python -m server.migrate migrate --port "${PORT[server]}"; then
+    echo "server: not started: a page could not be migrated (above); ./stevinctl records restore puts the last run back"; return 1
+  fi
+  # shellcheck disable=SC2046
+  nohup $(svc_env "$name") ${CMD[$name]} >> "logs/$name.log" 2>&1 &
+  local pid=$!
+  echo $pid > ".run/$name.pid"
+  # Up to a minute while the process lives, the kernel up to five: its self-test runs the certificate check on its probes
+  # before it answers, 8 s with everything cached, a minute or more on a fresh install. A kernel still coming up is not
+  # a failure; a process that died is a failure at once.
+  local waits=240; [ "$name" = kernel ] && { waits=1200; echo "kernel: starting, its self-test first (up to five minutes on a fresh install)"; }
+  for _ in $(seq 1 "$waits"); do listening "${PORT[$name]}" && break; kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+  if listening "${PORT[$name]}"; then echo "$name: up on http://127.0.0.1:${PORT[$name]}/ (pid $pid, logs/$name.log)"
+  else echo "$name: FAILED to start; see logs/$name.log"; tail -5 "logs/$name.log"; return 1; fi
+}
+
+stop_one() {
+  local name="$1"
+  if alive "$name"; then
+    local pid; pid="$(cat ".run/$name.pid")"
+    kill "$pid" 2>/dev/null; for _ in $(seq 1 20); do kill -0 "$pid" 2>/dev/null || break; sleep 0.25; done
+    kill -9 "$pid" 2>/dev/null; echo "$name: stopped"
+  else echo "$name: not running"; fi
+  rm -f ".run/$name.pid"
+}
+
+# stevin-mcp (mcpserver/README.md, R-263): off unless started by hand or `[mcp] autostart = true`
+mcp_wanted() { [ "$(cfgval "['mcp'].get('autostart')")" = True ]; }
+mcp_token_file() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; from server.bearer import token_path
+print(token_path({'token_file': '.run/mcp.token', **load_config().get('mcp', {})}))"; }
+mcp_consent() { uv run python -m server.consent mcp-started "$1"; }   # starting it is consent to MCP: the component on (server/consent.py)
+mcp_line() {
+  if alive mcp; then echo "mcp: running, pid $(cat .run/mcp.pid), http://127.0.0.1:$MCP_PORT/mcp (the token: $(mcp_token_file))"
+  else echo "mcp: not running (./stevinctl mcp start)"; fi
+}
+
+case "${1:-}" in
+  --version|version)   # the release (pyproject.toml) and the commit this checkout is at
+    echo "stevin $(sed -n 's/^version = "\([^"]*\)".*/\1/p' pyproject.toml | head -1) ($(git rev-parse --short=12 HEAD 2>/dev/null || echo 'no git'))" ;;
+  setup)
+    if [ "${2:-}" = tex ]; then    # what the report's compile needs (artifact mode): TeX Live base, recommended, fonts-recommended
+      missing=""
+      for t in pdflatex bibtex kpsewhich; do command -v "$t" >/dev/null || missing="$missing $t"; done
+      if [ -z "$missing" ]; then
+        for f in amsmath.sty amssymb.sty amsthm.sty graphicx.sty booktabs.sty xcolor.sty array.sty longtable.sty geometry.sty \
+                 microtype.sty hyperref.sty lmodern.sty t1lmr.fd plain.bst; do kpsewhich "$f" >/dev/null || missing="$missing $f"; done
+      fi
+      if [ -z "$missing" ]; then echo "tex: ready ($(pdflatex --version | head -1))"
+      else echo "tex: missing$missing; on Debian or Ubuntu: sudo apt install texlive-latex-base texlive-latex-recommended texlive-fonts-recommended lmodern"; exit 1; fi
+    elif [ "${2:-}" = sage ]; then   # the container backend's image: SageMath with GAP, PARI/GP, Maxima, Singular; several GB, once
+      img="$(python3 -c "import tomllib; print(tomllib.load(open('config/endpoints.toml','rb'))['sandbox']['docker_image'])")"
+      docker build -t "$img" -f sandbox/Dockerfile sandbox/ && echo "sandbox image: $img (base pinned by digest in sandbox/Dockerfile); ./stevinctl start picks it up"
+    else
+      # The basic install (R-96, doc/spec/7-platform/tiers-and-install.md), from a fresh clone or again over an existing
+      # installation, which it leaves as it is where it is complete:
+      #   ./stevinctl setup [--tier 2] [--model-service openrouter|openai|anthropic] [--key-file FILE] [--mathlib DIR]
+      #                     [--force-config] [--no-start] [--models agents=ID,prover=ID,critic=ID]
+      # Each step says what it does; what needs an administrator is printed, never run.
+      shift; tier=""; upstream=""; keyfile=""; mdir_arg=(); force=""; start=1; models=""; fresh=0
+      while [ $# -gt 0 ]; do case "$1" in
+        --tier) tier="${2:?--tier needs 1, 2 or 3}"; shift 2 ;;
+        --model-service) upstream="${2:?--model-service needs a name}"; shift 2 ;;
+        --key-file) keyfile="${2:?--key-file needs a file}"; shift 2 ;;
+        --mathlib) mdir_arg=(--mathlib "${2:?--mathlib needs a directory}"); shift 2 ;;
+        --force-config) force=--force; shift ;;
+        --no-start) start=0; shift ;;
+        --models) models="${2:?--models needs agents=ID,prover=ID,critic=ID}"; shift 2 ;;
+        *) echo "setup: unknown argument $1"; exit 2 ;;
+      esac; done
+      step() { echo; echo "== setup: $*"; }
+      step "1/8 what this computer needs"
+      # ./stevinctl itself reads the configuration with Python's tomllib (3.11 and later)
+      python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
+        || { echo "setup: python3 is $(python3 --version 2>&1 || echo missing); 3.11 or later is needed (Ubuntu 24.04 has 3.12)"; exit 1; }
+      python3 -m server.install check "${mdir_arg[@]}" || exit 1
+      step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
+      uv sync && uv sync --project sandbox || exit 1
+      # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)
+      [ -d .git ] || [ -f .git ] && { python3 -I scripts/attribution.py install-hook || true; }
+      step "3/8 the configuration (config/endpoints.local.toml)"
+      if [ ! -f config/endpoints.local.toml ] || [ -n "$force" ]; then
+        fresh=1
+        if [ -z "$upstream" ] && [ -t 0 ]; then
+          read -r -p "Which model service will you use: openrouter, openai or anthropic? [openrouter] " upstream
+        fi
+        upstream="${upstream:-openrouter}"
+      fi
+      mdir="$(python3 -m server.install mathlib-dir "${mdir_arg[@]}")"
+      python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+      read -r _ kf _ _ < <(upstream_info)
+      if [ "$kf" != - ] && [ ! -s "$kf" ]; then
+        if [ -t 0 ]; then
+          read -r -s -p "Paste your key for the model service (it goes to $kf, readable by you alone; input hidden): " key; echo
+          [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && echo "key: $kf (mode 600)"
+          unset key
+        else echo "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
+      fi
+      # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the
+      # service's list in a terminal when the configuration was just written; never asked of a script or over a kept file
+      if [ -n "$models" ]; then
+        margs=(); IFS=, read -r -a parts <<< "$models"
+        for part in "${parts[@]}"; do case "$part" in
+          agents=*|prover=*|critic=*) margs+=(--"${part%%=*}" "${part#*=}") ;;
+          *) echo "setup: --models takes agents=ID,prover=ID,critic=ID, not $part"; exit 2 ;;
+        esac; done
+        uv run python -m server.model_picker "${margs[@]}" || exit 1
+      elif [ "$fresh" = 1 ] && [ -t 0 ] && [ -t 1 ]; then
+        uv run python -m server.model_picker || echo "setup: the models stay as configured; ./stevinctl models chooses them later"
+      fi
+      step "4/8 Lean and Mathlib at $mdir"
+      bash kernel/tools/mathlib.sh "$mdir" || exit 1
+      step "5/8 the certificate check's tools and the kernel's library"
+      link_mathlib && bash kernel/tools/setup.sh || exit 1
+      step "6/8 the index files (config/indexes.toml)"
+      uv run python -m server.install indexes || echo "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
+      step "7/8 what may leave this computer (invariant 6)"
+      # --tier N writes that tier's defaults; without it an existing consent stays; with none, the person is shown every
+      # destination and what goes there before anything is sent, and chooses (R-96: setup writes no consent unchosen)
+      if [ -n "$tier" ]; then uv run python -m server.consent tier "$tier" | head -1
+      elif [ -f config/consent.toml ]; then echo "consent: kept as it is (./stevinctl consent, or the gear's panel)"
+      else
+        uv run python -m server.consent preview 2
+        if [ -t 0 ]; then read -r -p "Turn these on (a basic install's defaults; change any later in the gear)? [y/N] " yes; fi
+        if [ "${yes:-}" = y ] || [ "${yes:-}" = Y ]; then uv run python -m server.consent tier 2 | head -1
+        else echo "no consent yet: nothing leaves this computer, so the agents have no model. ./stevinctl consent tier 2, or the gear's panel"; fi
+      fi
+      if [ "$start" = 1 ]; then
+        step "8/8 starting"
+        "$0" start || exit 1
+        echo; echo "Stevin is running: open http://localhost:$SERVER_PORT/ in a browser on this computer (./stevinctl open)."
+      fi
+    fi ;;
+  models)   # the three models pages run on without a choice of their own, from the model service's list (server/model_picker.py)
+    shift; uv run python -m server.model_picker "$@" ;;
+  consent)
+    if [ "${2:-}" = confirm ] || [ "${2:-}" = refuse ]; then   # a consent a paired device asked for (server/door.py), on this computer
+      body='{}'; [ "$2" = refuse ] && body='{"refuse": true}'
+      curl -s -X POST -H 'Content-Type: application/json' -d "$body" "http://127.0.0.1:$SERVER_PORT/api/consent/confirm" | head -c 300; echo
+    else shift; uv run python -m server.consent "$@"; fi ;;
+  door)   # the basic install's door for a tablet (server/door.py): status | on | off | pair | devices | revoke <id> | names add|remove <n>
+    shift; uv run python -m server.door "$@" ;;
+  spending)
+    shift; uv run python -m server.spending "$@"
+    if [ "${1:-show}" = daily ] && alive proxy; then proxy_configure; fi ;;
+  storage)
+    shift; uv run python -m server.storage "$@" ;;
+  capture)
+    shift; uv run python -m server.capture "$@" ;;   # what a page's film needs beyond its log (server/capture.py)
+  lessons)
+    shift; uv run python -m server.lessons "$@" ;;
+  records)    # the pages' format: status | migrate [--dry-run] | restore (server/migrate.py)
+    shift; uv run python -m server.migrate "$@" --port "${PORT[server]}" ;;
+  start)
+    # The exit says whether every service is up, so that a user unit's Restart=on-failure tries again when one is not.
+    failed=0
+    if proxy_env; then start_one proxy && proxy_configure || failed=1; else failed=1; fi
+    egress_token; start_one egress || failed=1        # the Librarian's one door to the outside (config/egress.toml)
+    service_tokens; link_mathlib || failed=1
+    for n in server kernel sandbox; do start_one "$n" || failed=1; done
+    # one that runs is brought up to the checkout's code; one autostart starts afresh turns consent to MCP on (R-263)
+    if mcp_wanted && ! alive mcp; then start_one mcp && mcp_consent "./stevinctl start ([mcp] autostart)" || failed=1
+    elif mcp_wanted || alive mcp; then start_one mcp || failed=1; fi
+    search_services             # Loogle, the zbMATH mirror and LeanSearch: one word on each
+    [ "$failed" = 0 ] || { echo "start: not every service is up (exit 1)"; exit 1; } ;;
+  stop)
+    "$0" agents stop; alive mcp && stop_one mcp; stop_one egress; stop_one sandbox; stop_one kernel; stop_one server; stop_one proxy ;;
+  restart)
+    "$0" stop; "$0" start ;;
+  providers)   # the providers a model's calls leave out: scan (measures and writes them) | ls
+    shift; uv run python -m agents.provider_scan "$@" ;;
+  retriever)   # the Lemma retriever's index of the pinned Mathlib: build | status | search <words>
+    shift 1; uv run python -m kernel.mathlib_index "$@" ;;
+  corpus)   # the Librarian's own shelf: search <words> | status | remove <id> | prune (a paper you want read goes on a page)
+    case "${2:-status}" in
+      names)  shift 2; uv run python -m corpus.names "$@" ;;      # build: one file from Zenodo through the gateway, by hand (invariant 6)
+      remove|prune) shift 1; uv run python corpus/fetch.py "$@" ;;      # remove <id>; prune: drop what the Librarian fetched that nobody cited
+      search) shift 2; uv run python -c "
+import sys; from corpus.index import search, load
+for h in search(' '.join(sys.argv[1:]), k=6):
+    m = load(h['paperId']) or {}
+    print(f\"{h['score']:6.2f}  {h['paperId']} p.{h['page']} ¶{h['paragraph']}  {m.get('authors')} {m.get('year')}\n        {' '.join(h['text'].split())[:200]}\")" "$@" ;;
+      status) uv run python -c "
+from corpus.index import available, load
+from corpus.index import shelf
+ids = available(); mine = [i for i in ids if shelf(i).get('by') != 'librarian']
+print(f'{len(ids)} papers in corpus/index: {len(ids) - len(mine)} fetched by the Librarian, {len(mine)} from the retired shelf of yours (./stevinctl corpus remove <id> | prune)')
+for i in sorted(ids, key=lambda i: (shelf(i).get('by') == 'librarian', i)):
+    s = shelf(i); tag = ('  [Librarian ' + str(s.get('at'))[:10] + ', query: ' + str(s.get('query')) + ']') if s.get('by') == 'librarian' else ''
+    m = load(i); print(f\"  {i:12} {m.get('year')}  {str(m.get('authors'))[:40]:40}  {str(m.get('title'))[:70]}  ({sum(len(p['paragraphs']) for p in m['pages'])} paragraphs){tag}\")"
+              if listening "$EGRESS_PORT"; then echo "-- lookups today"; curl -s -H "Authorization: Bearer $(cat proxy/.egress-token)" "http://127.0.0.1:$EGRESS_PORT/stats"; echo; fi ;;
+      *) echo "usage: ./stevinctl corpus search <words> | status | remove <id> | prune   (a paper to be read: a page's Papers panel)" ;;
+    esac ;;
+  status)
+    for n in server kernel sandbox proxy egress; do
+      if alive "$n"; then echo "$n: running, pid $(cat ".run/$n.pid"), port ${PORT[$n]}"; else echo "$n: not running"; fi
+    done
+    mcp_line
+    alive proxy && { echo "-- proxy"; proxy_status; }
+    "$0" agents status
+    if listening "$KERNEL_PORT"; then
+      echo "-- kernel /info"; curl -s "http://127.0.0.1:$KERNEL_PORT/info" | python3 -c "
+import json,sys; d=json.load(sys.stdin)
+print(f\"  {d['kernel']} {d['toolchain']} · Mathlib {(d['mathlib_rev'] or '?')[:10]} · {d['where']} ({d['machine']})\")
+print(f\"  comparator {d['comparator']['tag']} · landrun {'real' if d['landrun']['real'] else 'FAKE'} · nanoda {'on' if d['nanoda']['enabled'] else 'off'} · systemd-run {d['systemd_run']}\")
+s=d.get('sandbox') or {}; print('  walls: ' + ('OFF in the config' if not s.get('on') else 'self-test passed, %d escapes refused' % len(s.get('checks') or {}) if s.get('ok') else 'UNSAFE, the service answers 503: %s' % (s.get('error') or s.get('checks'))))"
+    fi
+    if listening "$SANDBOX_PORT"; then
+      echo "-- sandbox /info"; curl -s "http://127.0.0.1:$SANDBOX_PORT/info" | python3 -c "
+import json,sys; d=json.load(sys.stdin); s=d['selfTest']; l=d['limits']
+print('  ' + ('self-test passed, %d checks' % len(s['checks']) if s.get('ok') else 'UNSAFE, the service answers 503: %s' % (s.get('error') or [k for k,v in s.get('checks',{}).items() if v is not True])))
+print(f\"  python {d['python']} · {d['cores']} cores at {l['cpuQuotaPercent']}% · {l['concurrent']} runs x {l['memoryMbPerRun']} MB, swap {l['swap']}, network {l['network']} · {len(d['tools'])} packages · languages: {', '.join(d['languages'])}\")"
+    fi
+    echo "-- search services"; search_services
+    echo "-- indexes the agents read (server/indexes.py)"; uv run python -m server.indexes
+    if listening "$SERVER_PORT"; then
+      echo "-- status strip (/api/status)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/status" | python3 -c "
+import json,sys; d=json.load(sys.stdin); k=d['kernel']
+print('  kernel: ' + (f\"{k['kernel']} {k['toolchain'].split(':')[-1]} · Mathlib {(k['mathlib_rev'] or '?')[:7]} · {k['where']} ({k['machine']})\" if k.get('available') else 'unreachable'))
+by={}
+for m in d['models']: by.setdefault(m['machine'], []).append(m['model'].split('/')[-1])
+for mach, ms in by.items(): print(f\"  models: {', '.join(dict.fromkeys(ms))} on {mach}\")
+b=d['budget']; print('  budget: ' + (f\"\${b['spent_usd']:.2f} of \${b['budget_usd']:.0f} today · {b['calls']} cloud calls · {b['blocked']} blocked\" if b.get('available') else b.get('reason','?')))"
+      echo "-- boards (the welcome page's list)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/boards" | python3 -c "
+import json,sys,time; b=json.load(sys.stdin)['boards']
+print(f'  {len(b)} boards, {sum(x[\"pages\"] for x in b)} pages' + (f', the newest {b[0][\"board\"]} (page {b[0][\"latest\"]}, {time.strftime(\"%Y-%m-%d %H:%M\", time.localtime(b[0][\"modified\"] / 1000))})' if b else ''))"
+    fi ;;
+  open)
+    url="http://localhost:$SERVER_PORT/"
+    chrome="/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"
+    if [ -x "$chrome" ]; then ("$chrome" "$url" >/dev/null 2>&1 &); else xdg-open "$url" 2>/dev/null || echo "$url"; fi
+    echo "opened $url" ;;
+  wt)        # worktree slots: more installations of this account, one per branch (scripts/wt.sh)
+    shift; exec bash scripts/wt.sh "$@" ;;
+  tablet)
+    shift; exec scripts/tablet.sh "$@" ;;
+  shot)
+    # Headless Chrome on Windows renders the page from WSL's server (localhost is forwarded) and writes the PNG
+    # over the \\wsl.localhost share; ?fit=1 fits all ink into view.
+    board="${2:?usage: ./stevinctl shot <board> [page] [prefix]}"; page="${3:-1}"; prefix="${4:-shot}"
+    # Elsewhere (the worker) a Chrome on the PATH writes the PNG directly.
+    chrome="/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"; out_of() { wslpath -w "$1"; }
+    if [ ! -x "$chrome" ]; then
+      chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || true)"; out_of() { echo "$1"; }
+    fi
+    [ -n "$chrome" ] && [ -x "$chrome" ] || { echo "no Chrome: neither the Windows one nor google-chrome or chromium on the PATH"; exit 1; }
+    mkdir -p logs/shots; png="logs/shots/${prefix}-${board}-${page}.png"     # a shot to keep is copied where it is cited
+    "$chrome" --headless=new --disable-gpu --hide-scrollbars --window-size=1600,1000 --virtual-time-budget=8000 \
+      --screenshot="$(out_of "$ROOT/$png")" "http://localhost:$SERVER_PORT/?board=$board&page=$page&fit=1" >/dev/null 2>&1
+    [ -s "$png" ] && echo "wrote $png" || echo "screenshot failed (Chrome's headless flags)" ;;
+  logs)
+    tail -n 30 -f logs/${2:-*}.log ;;
+  test)
+    case "${2:-}" in slow) uv run pytest -m slow -v ;; gpu) uv run pytest -m gpu -v -s ;; net) uv run pytest -m net -v -s ;; *) uv run pytest ;; esac ;;
+  proxy)
+    case "${2:-}" in
+      start) proxy_env && start_one proxy && proxy_configure ;;
+      stop) stop_one proxy ;;
+      status) proxy_status ;;
+      *) echo "usage: ./stevinctl proxy start|stop|status" ;;
+    esac ;;
+  mcp)   # stevin-mcp: Stevin as an MCP server on the loopback address, with a token of its own
+    case "${2:-status}" in
+      start)
+        start_one mcp || exit 1
+        mcp_consent "./stevinctl mcp start"
+        echo "A client sends the token as a header:  Authorization: Bearer \$(cat $(mcp_token_file))"
+        echo "A program that holds this token may start work on those boards that costs money, under your daily limit and"
+        echo "hold. What that program sends on to a model service of its own is not Stevin's to stop." ;;
+      stop)   stop_one mcp ;;
+      status) mcp_line ;;
+      token)  cat "$(mcp_token_file)" ;;
+      url)    echo "http://127.0.0.1:$MCP_PORT/mcp" ;;
+      *) echo "usage: ./stevinctl mcp start | stop | status | token | url"; exit 2 ;;
+    esac ;;
+  agents)
+    # One driver per page of one board; pid and log named after them, like the services.
+    sub="${2:-status}"; shift 2 2>/dev/null || shift $#
+    board=sum-free; page=1; prev=""
+    for a in "$@"; do case "$prev" in --board) board="$a" ;; --page) page="$a" ;; esac; prev="$a"; done
+    name="agents-$board-$page"
+    case "$sub" in
+      start)
+        if alive "$name"; then echo "agents on $board/$page: already running (pid $(cat ".run/$name.pid"))"; exit 0; fi
+        nohup "${NO_PROXY_ENV[@]}" uv run python -m agents.driver "$@" >> "logs/$name.log" 2>&1 &
+        echo $! > ".run/$name.pid"
+        echo "agents on $board/$page: started (pid $!, logs/$name.log); the strip shows them within a few seconds" ;;
+      stop)
+        # A stale pid file stays: it is how the server, at its next start, finds a page whose driver went with
+        # a power cut or a crash and closes what it left open (server/app.py close_orphans), and removes the file then.
+        if [ $# -gt 0 ]; then if alive "$name"; then stop_one "$name"; else echo "$name: not running"; fi; else
+          for f in .run/agents-*.pid; do [ -f "$f" ] || continue; n="$(basename "$f" .pid)"; if alive "$n"; then stop_one "$n"; fi; done; fi ;;
+      status)
+        found=0
+        for f in .run/agents-*.pid; do
+          [ -f "$f" ] || continue; n="$(basename "$f" .pid)"; found=1
+          if alive "$n"; then echo "$n: running, pid $(cat "$f")"; else echo "$n: not running (stale pid file, for the server's next start)"; fi
+        done
+        [ "$found" = 1 ] || echo "agents: no driver running" ;;
+      log)
+        if [ $# -gt 0 ]; then tail -n 30 -f "logs/$name.log"; else tail -n 30 -f $(ls -t logs/agents-*.log | head -1); fi ;;
+      run)
+        uv run python -m agents.driver "$@" ;;
+      *) echo "usage: ./stevinctl agents start|stop|status|log|run [--board B --page P ...]" ;;
+    esac ;;
+  report)
+    shift; uv run python -m agents.report "$@" ;;
+  artifact)
+    shift; uv run python -m server.report_build "$@" ;;
+  recheck)
+    shift; uv run python -m kernel.recheck "$@" ;;
+  bench)
+    shift
+    case "${1:-recog}" in
+      recog) shift; uv run python -m recog.bench "$@" ;;
+      *) echo "usage: ./stevinctl bench recog [--board B --page P --route NAME --repeat N]" ;;
+    esac ;;
+  *)
+    awk 'NR > 1 && !/^#/ { exit } NR > 1 { print }' "$0" ;;
+esac

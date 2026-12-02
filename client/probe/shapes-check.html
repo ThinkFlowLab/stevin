@@ -1,0 +1,148 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/shapes.js, run in headless Chrome by tests/test_shapes.py (the laptop has no Node). The result is
+     the page's title: a JSON object {check: null | "why it failed"}. ?hand=<url of a JSON of handwritten strokes>. -->
+<script type="module">
+import { fitShape, joinShape, anchorsOf, adjustShape, shapePoints, roundShape, dragShape } from '../shapes.js';
+import { scribble, scratched } from '../scratch.js';
+
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+const jitter = (pts, j) => pts.map(([x, y]) => [x + j * rnd(), y + j * rnd(), 0.4]);
+const along = (f, n = 80) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
+const seg = (a, b) => (t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const chain = (...v) => v.slice(1).flatMap((q, i) => along(seg(v[i], q), 30).slice(i ? 1 : 0));
+const circle = (cx, cy, rx, ry, a0 = -Math.PI / 2, sweep = 2 * Math.PI) => along((t) => [cx + rx * Math.cos(a0 + sweep * t), cy + ry * Math.sin(a0 + sweep * t)], 120);
+
+const out = {};
+function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const eq = (a, b, msg) => { if (a !== b) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const near = (a, b, tol, msg) => { if (Math.abs(a - b) > tol) throw new Error(`${msg}: ${a} not within ${tol} of ${b}`); };
+
+check('a_shaky_line_is_a_line_and_near_horizontal_becomes_horizontal', () => {
+  const s = fitShape(jitter(along(seg([0, 0], [300, 12])), 3));
+  eq(s && s.kind, 'line', 'kind'); eq(s.b[1], s.a[1], 'horizontal');
+});
+check('a_slanted_line_keeps_its_slope', () => {
+  const s = fitShape(jitter(along(seg([0, 0], [200, 120])), 3));
+  eq(s && s.kind, 'line', 'kind'); if (s.b[1] === s.a[1] || s.b[0] === s.a[0]) throw new Error('snapped to an axis');
+});
+check('a_line_with_a_hook_at_its_end_is_an_arrow', () => {
+  const s = fitShape(jitter(chain([0, 0], [250, 0], [225, -18], [250, 0], [226, 17]), 1.5));
+  eq(s && s.kind, 'arrow', 'kind'); near(s.b[0], 250, 6, 'tip');
+});
+check('a_round_loop_is_a_circle_and_a_long_one_an_ellipse', () => {
+  const c = fitShape(jitter(circle(100, 100, 60, 60), 3));
+  eq(c && c.kind, 'circle', 'circle'); near(c.r, 60, 5, 'radius');
+  const e = fitShape(jitter(circle(100, 100, 110, 50), 3));
+  eq(e && e.kind, 'ellipse', 'ellipse');
+});
+check('a_sloppy_box_is_a_rectangle_and_a_triangle_a_polygon', () => {
+  const r = fitShape(jitter(chain([0, 0], [200, 4], [197, 120], [-3, 117], [2, 3]), 2.5));
+  eq(r && r.kind, 'polygon', 'box'); eq(!!r.rect, true, 'rectangle'); eq(r.v.length, 4, 'corners');
+  eq(r.v[0][1], r.v[1][1], 'a horizontal side');
+  const t = fitShape(jitter(chain([0, 0], [160, 10], [70, 130], [1, 2]), 2.5));
+  eq(t && t.kind, 'polygon', 'triangle'); eq(t.v.length, 3, 'three corners');
+});
+check('axes_drawn_as_an_L_are_a_polyline', () => {
+  const s = fitShape(jitter(chain([0, 0], [2, 200], [250, 198]), 2));
+  eq(s && s.kind, 'polyline', 'kind'); eq(s.v.length, 3, 'corners'); eq(s.v[1][0], s.v[0][0], 'vertical axis');
+});
+check('an_angle_mark_is_an_arc', () => {
+  const s = fitShape(jitter(circle(0, 0, 80, 80, 0, Math.PI / 3), 1.2));
+  eq(s && s.kind, 'arc', 'kind'); near(s.r, 80, 6, 'radius');
+});
+check('a_short_stroke_is_nothing', () => { eq(fitShape(along(seg([0, 0], [20, 0]), 10)), null, 'a dash of 20 px'); });
+check('an_end_joins_a_corner_nearby_and_not_one_far_away', () => {
+  const tri = { kind: 'polygon', v: [[0, 0], [100, 0], [50, 80]] };
+  const s = joinShape({ kind: 'line', a: [104, 5], b: [300, 5] }, anchorsOf(tri));
+  eq(JSON.stringify(s.a), JSON.stringify([100, 0]), 'joined');
+  const f = joinShape({ kind: 'line', a: [130, 5], b: [300, 5] }, anchorsOf(tri));
+  eq(f.a[0], 130, 'not joined'); eq(joinShape({ kind: 'line', a: [104, 5], b: [300, 5] }, anchorsOf(tri), { join: false }).a[0], 104, 'switched off');
+});
+check('after_the_snap_the_pen_moves_the_end_and_the_radius', () => {
+  eq(adjustShape({ kind: 'line', a: [0, 0], b: [100, 0] }, [150, 3]).b[0], 150, 'end');
+  near(adjustShape({ kind: 'circle', c: [0, 0], r: 10 }, [30, 40]).r, 50, 1e-9, 'radius');
+});
+// the shape tools: a drag makes the shape outright
+check('a_box_drag_is_a_rectangle_either_way_and_shift_makes_a_square', () => {
+  const b = dragShape('box', [100, 100], [20, 160]);
+  eq(b.kind, 'polygon', 'kind'); eq(b.rect, true, 'rect');
+  eq(JSON.stringify(b.v), JSON.stringify([[20, 100], [100, 100], [100, 160], [20, 160]]), 'corners');
+  const q = dragShape('box', [0, 0], [50, -80], { square: true });
+  near(q.v[1][0] - q.v[0][0], 80, 1e-9, 'width'); near(q.v[2][1] - q.v[1][1], 80, 1e-9, 'height');
+});
+check('a_line_drag_snaps_to_the_axis_and_shift_turns_in_15_degree_steps', () => {
+  const l = dragShape('line', [0, 0], [200, 7]);
+  eq(l.kind, 'line', 'kind'); eq(l.b[1], 0, 'horizontal');
+  const s = dragShape('line', [0, 0], [100, 52], { square: true });   // 27.5° goes to 30°
+  near(Math.atan2(s.b[1], s.b[0]) * 180 / Math.PI, 30, 1e-6, 'angle'); near(Math.hypot(...s.b), Math.hypot(100, 52), 1e-6, 'length');
+});
+check('an_arrow_drag_has_a_head_of_a_fifth_within_6_and_30', () => {
+  near(dragShape('arrow', [0, 0], [100, 40]).head, 0.2 * Math.hypot(100, 40), 1e-9, 'a fifth');
+  eq(dragShape('arrow', [0, 0], [10, 0]).head, 6, 'at least 6');
+  eq(dragShape('arrow', [0, 0], [600, 0]).head, 30, 'at most 30');
+  if (!shapePoints(dragShape('arrow', [0, 0], [100, 40]))) throw new Error('no ink');
+});
+check('an_ellipse_drag_fills_its_box_and_a_squarish_one_or_shift_is_a_circle', () => {
+  const e = dragShape('ellipse', [0, 0], [200, 100]);
+  eq(e.kind, 'ellipse', 'kind'); eq(e.rx, 100, 'rx'); eq(e.ry, 50, 'ry'); eq(JSON.stringify(e.c), '[100,50]', 'centre');
+  eq(dragShape('ellipse', [0, 0], [100, 95]).kind, 'circle', 'nearly square');
+  const c = dragShape('ellipse', [0, 0], [200, 100], { square: true });
+  eq(c.kind, 'circle', 'shift'); eq(c.r, 100, 'radius');
+});
+check('a_drag_joins_its_ends_to_another_shape_and_a_joined_end_is_not_turned', () => {
+  const anchors = anchorsOf(dragShape('box', [0, 0], [100, 100]));
+  const l = dragShape('line', [104, 103], [300, 190], { anchors });
+  eq(JSON.stringify(l.a), '[100,100]', 'start joined');
+  const m = dragShape('line', [300, 300], [97, 3], { anchors, square: true });
+  eq(JSON.stringify(m.b), '[100,0]', 'end joined, not stepped');
+  const off = dragShape('line', [104, 103], [300, 190], { anchors, join: false });
+  eq(JSON.stringify(off.a), '[104,103]', 'joining off');
+});
+check('a_shape_becomes_even_ink_and_rounds_for_the_record', () => {
+  const pts = shapePoints({ kind: 'circle', c: [0, 0], r: 50 }, 0.33);
+  if (pts.length < 24 || pts.some(p => p.length !== 6 || p[2] !== 0.33)) throw new Error('points');
+  eq(JSON.stringify(roundShape({ kind: 'arc', c: [1.234, 5.678], r: 9.87, a0: 0.123456, sweep: 1 })), '{"kind":"arc","c":[1.2,5.7],"r":9.9,"a0":0.1235,"sweep":1}', 'rounded');
+});
+
+check('a_zigzag_over_a_word_erases_the_word_and_not_a_line_it_crosses', () => {
+  const word = [jitter(along(seg([100, 100], [130, 80]), 20), 1), jitter(along(seg([135, 100], [170, 85]), 20), 1)];
+  const line = along(seg([0, 95], [400, 95]), 80);
+  const zig = jitter(chain([95, 75], [110, 108], [125, 75], [140, 108], [155, 75], [170, 108], [178, 80]), 1.5);
+  const out = scribble(zig);
+  if (!out) throw new Error('not a scribble');
+  eq(JSON.stringify(scratched(out, [['w1', word[0]], ['w2', word[1]], ['line', line], ['dot', [[150, 60], [151, 60]]]], zig)), '["w1","w2"]', 'erased');
+});
+check('back_and_forth_passes_are_a_scribble_and_a_zigzag_over_nothing_erases_nothing', () => {
+  const passes = jitter(chain([0, 0], [80, 3], [2, 8], [82, 12], [1, 16], [80, 20]), 1.5);
+  if (!scribble(passes)) throw new Error('passes not a scribble');
+  eq(scratched(scribble(passes), [], passes).length, 0, 'nothing to erase');
+});
+check('a_line_a_circle_and_a_square_are_no_scribble', () => {
+  eq(scribble(jitter(along(seg([0, 0], [200, 5])), 2)), null, 'line');
+  eq(scribble(jitter(circle(100, 100, 50, 50), 2)), null, 'circle');
+  eq(scribble(jitter(chain([0, 0], [100, 0], [100, 100], [0, 100], [0, 0]), 2)), null, 'square');
+});
+const squares = new URLSearchParams(location.search).get('squares');
+if (squares) {                                      // squares drawn on the tablet: each a four-cornered polygon
+  const d = await (await fetch(squares)).json();
+  check('squares_drawn_on_the_tablet_are_polygons', () => {
+    d.strokes.forEach((s, i) => { const f = fitShape(s, { px: 1 }); eq(f && f.kind, 'polygon', d.ids[i]); eq(f.v.length, 4, `${d.ids[i]} corners`); });
+  });
+}
+const hand = new URLSearchParams(location.search).get('hand');
+if (hand) {
+  const d = await (await fetch(hand)).json();
+  for (const px of [1, 0.77]) {                   // written at zoom 1 and at 1.3, the most a recorded page uses (median 0.7)
+    const fits = d.strokes.map((s) => fitShape(s, { px })).filter(Boolean);
+    const kinds = fits.reduce((m, f) => ({ ...m, [f.kind]: (m[f.kind] || 0) + 1 }), {});
+    // scratch-out: a handwritten stroke that is scribble-like AND lies over most of a neighbour would erase it
+    const erasing = d.strokes.map((s, i) => { const o = scribble(s, { px }); return o ? scratched(o, d.strokes.map((t, j) => [j, t]).filter(([j]) => j !== i), s, { px }) : []; })
+      .map((ids, i) => [i, ids]).filter(([, ids]) => ids.length);
+    out[`scratch_at_px_${px}`] = { scribbles: d.strokes.filter(s => scribble(s, { px })).length, erasing: erasing.length, which: erasing.slice(0, 12) };
+    out[`handwriting_at_px_${px}`] = { strokes: d.strokes.length, fits: fits.length, kinds,
+      which: d.strokes.map((s, i) => [i, fitShape(s, { px })]).filter(([, f]) => f).map(([i, f]) => [i, f.kind]) };
+  }
+}
+document.title = JSON.stringify(out);
+</script>

@@ -1,0 +1,42 @@
+# Dependabot proposes the updates of what the lock files and the workflows pin, once a week, as one pull request per
+# entry below: every update of that entry in one group, so that the suites run once on the whole of it. A security
+# update comes on the day its advisory is published, apart from the weekly one.
+#
+# A pull request of Dependabot's needs no issue and is merged as it is, under Dependabot's own name, which the check
+# `attribution` lets pass (scripts/attribution.py): the package manager wrote the change, no model did. The person who
+# merges it answers for it: CI runs the fast suite, the browser suite and the lint, and whoever merges runs the suite
+# that covers what moved (the slow suite for the sandbox's packages and for aiohttp) and adds its verdict line as a
+# comment. An update that breaks something is closed, and the fix is a person's pull request with an issue.
+#
+# Not here: the container images (sandbox/Dockerfile names Sage's by digest, speech/vm/Dockerfile vLLM's by release;
+# a new one is a rebuild and a measurement, chosen by hand) and the Lean projects' lake-manifest.json, which
+# Dependabot does not read (Mathlib and the toolchain move together, and every certificate names them).
+version: 2
+updates:
+  - package-ecosystem: uv            # the workspace: pyproject.toml and uv.lock
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      workspace:
+        patterns: ["*"]
+  - package-ecosystem: uv            # what the Experimenter's programs may import: sandbox/pyproject.toml and its lock
+    directory: /sandbox
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      sandbox:
+        patterns: ["*"]
+  - package-ecosystem: github-actions   # the actions the workflows use
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]

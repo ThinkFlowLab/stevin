@@ -1,0 +1,179 @@
+"""The basic install (server/install.py, `./stevinctl setup`, R-96): what a computer lacks said one sentence each, the
+configuration a basic install gets and how the loader reads it back, the key kept private, the index files downloaded,
+else fetched through gh, else built, and the consent shown before it is asked."""
+import os
+import shutil
+import stat
+import tomllib
+from pathlib import Path
+
+import pytest
+
+from server import install
+from server.config import load_config, upstreams
+
+ROOT = Path(__file__).resolve().parent.parent
+ALL_TOOLS = {"PATH": "/fake"}
+
+
+def which_all(monkeypatch, missing=()):
+    monkeypatch.setattr(install, "_which", lambda tool, env: tool not in missing)
+    monkeypatch.setattr(install, "_user_units_work", lambda env: True)
+
+
+def test_a_computer_with_everything_passes(monkeypatch):
+    which_all(monkeypatch)
+    assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=100, memory_gb=32) == []
+
+
+def test_another_system_is_refused_in_one_sentence():
+    out = install.check(system="Darwin", env=ALL_TOOLS)
+    assert len(out) == 1 and "Linux or on Windows under WSL2, not on Darwin" in out[0]
+
+
+def test_each_missing_tool_says_how_to_get_it(monkeypatch):
+    which_all(monkeypatch, missing=("uv", "bwrap", "go"))
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None)
+    assert [o.split(":")[0] for o in out] == ["no uv", "no go", "no bwrap"]
+    assert "astral.sh/uv/install.sh" in out[0] and "apt install bubblewrap" in out[2]
+
+
+def test_user_namespaces_off_or_held_by_apparmor_are_said_with_their_sysctl(monkeypatch):
+    which_all(monkeypatch)
+    files = {"/proc/sys/kernel/unprivileged_userns_clone": "0", "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, bwrap_ok=lambda: False)
+    assert len(out) == 2 and "unprivileged_userns_clone=1" in out[0] and "apparmor_restrict_unprivileged_userns=0" in out[1]
+    # AppArmor's restriction with a bwrap that works anyway (an AppArmor profile for it): nothing to say
+    assert install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}.get,
+                         bwrap_ok=lambda: True) == []
+
+
+def test_too_little_disk_or_memory_is_said(monkeypatch):
+    which_all(monkeypatch)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=10, memory_gb=4)
+    assert "10 GB free" in out[0] and "--mathlib DIR" in out[0] and "4 GB of memory" in out[1]
+
+
+def test_mathlib_goes_where_the_config_names_an_existing_project_else_under_the_home(tmp_path):
+    proj = tmp_path / "ml"
+    proj.mkdir()
+    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path).name == f"mathlib-{install.toolchain_tag()}"
+    (proj / "lake-manifest.json").write_text("{}")
+    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path) == proj
+    assert install.mathlib_dir({}, home=tmp_path) == tmp_path / ".local" / "share" / "stevin" / f"mathlib-{install.toolchain_tag()}"
+
+
+def a_root(tmp_path, local: str | None) -> Path:
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "endpoints.toml", tmp_path / "config" / "endpoints.toml")
+    if local is not None:
+        (tmp_path / "config" / "endpoints.local.toml").write_text(local)
+    return tmp_path
+
+
+@pytest.mark.parametrize("name", ["openrouter", "openai", "anthropic"])
+def test_a_basic_install_s_configuration_as_the_loader_reads_it(tmp_path, name):
+    cfg = load_config(a_root(tmp_path, install.basic_config(name, Path("/data/ml"))))
+    assert cfg["proxy"]["upstream"] == name and cfg["kernel"]["mathlib_project"] == "/data/ml"
+    ups = upstreams(cfg)
+    assert ups["default"] == name and ups["upstreams"][name]["kind"] == install.UPSTREAMS[name]["kind"]
+    assert ups["upstreams"][name]["key_file"].endswith("openrouter_ai" if name == "openrouter" else name)
+    # no Loogle and no zbMATH mirror: the public LeanSearch through the gateway, zbMATH's API through it too
+    assert cfg["search"]["loogle"]["url"] == "" and cfg["search"]["zbmath"]["url"] == ""
+    ls = cfg["search"]["leansearch"]
+    assert ls["url"] == "https://leansearch.net" and ls["via"] == "egress" and ls["controlled"] is False
+
+
+def test_a_model_service_setup_does_not_offer_is_refused():
+    with pytest.raises(ValueError, match="no model service 'mystery'"):
+        install.basic_config("mystery", Path("/x"))
+
+
+def test_an_existing_configuration_is_kept_unless_forced(tmp_path):
+    path = tmp_path / "endpoints.local.toml"
+    path.write_text("# mine\n")
+    assert "kept as it is" in install.write_config("openrouter", Path("/m"), path=path)
+    assert path.read_text() == "# mine\n"
+    install.write_config("openai", Path("/m"), path=path, force=True)
+    assert tomllib.loads(path.read_text())["proxy"]["upstream"] == "openai"
+
+
+def test_the_key_is_copied_readable_by_this_account_alone(tmp_path):
+    src = tmp_path / "pasted"
+    src.write_text("sk-test-not-a-key\n")
+    os.chmod(src, 0o644)
+    dest = tmp_path / "apikeys" / "openai"
+    install.install_key(str(src), str(dest))
+    assert dest.read_text() == "sk-test-not-a-key\n" and stat.S_IMODE(dest.stat().st_mode) == 0o600
+    src.write_text("")
+    with pytest.raises(ValueError, match="empty"):
+        install.install_key(str(src), str(tmp_path / "other"))
+
+
+def test_the_committed_index_list_names_a_place_and_a_build_for_each_file_and_never_the_private_repository():
+    spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
+    assert "stevin-ops" not in str(spec.get("repo"))
+    plan = install.index_plan(spec)
+    assert [f["name"] for f in plan] == ["constants.jsonl.gz", "names.sqlite", "mathlib.sqlite"]
+    assert all(f["build"] and str(f["dest"]).startswith(str(ROOT)) for f in plan)
+    released = install.index_plan({**spec, "repo": "o/r", "tag": "2026.12-rc1"})
+    assert released[0]["url"] == "https://github.com/o/r/releases/download/2026.12-rc1/constants.jsonl.gz"
+    assert released[2]["url"] is None                     # the Mathlib index is always built here
+
+
+def test_an_index_is_kept_downloaded_through_gh_or_built_in_that_order(tmp_path, monkeypatch):
+    spec = tmp_path / "indexes.toml"
+    spec.write_text('repo = "o/r"\ntag = "t"\n'
+                    '[files."a"]\ndest = "x/a"\nsha256 = ""\nbuild = "b-a"\n'
+                    '[files."b"]\ndest = "x/b"\nsha256 = ""\nbuild = "b-b"\n'
+                    '[files."c"]\ndest = "x/c"\nbuild = "b-c"\nrelease = false\n')
+    monkeypatch.setattr(install, "INDEXES", spec)
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "a").write_text("there")                               # a: in place
+    asked = []
+    monkeypatch.setattr(install, "_download", lambda url, dest, want: asked.append(("url", url)) or "HTTP Error 404")
+    monkeypatch.setattr(install, "_gh_download", lambda repo, tag, name, dest, want: asked.append(("gh", name)) or "not signed in")
+    built = []
+
+    def build(f):
+        built.append(f["build"])
+        Path(f["dest"]).write_text("built")
+        return 0
+    lines = []
+    assert install.indexes(log=lines.append, build=build) == 0
+    assert asked == [("url", "https://github.com/o/r/releases/download/t/b"), ("gh", "b")] and built == ["b-b", "b-c"]
+    assert lines[0] == "a: in place" and "always built here" in lines[-1]
+
+
+def test_a_download_whose_sha256_differs_is_not_kept(tmp_path, monkeypatch):
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"what came")
+    dest = tmp_path / "out" / "f.bin"
+    why = install._download(src.as_uri(), dest, "0" * 64)
+    assert "not the 000000000000" in why and not dest.exists()
+    assert install._download(src.as_uri(), dest, install.sha256(src)) is None and dest.read_bytes() == b"what came"
+
+
+def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    from server import consent
+    monkeypatch.setattr(consent, "consent_path", lambda: tmp_path / "consent.toml")
+    assert consent.main(["preview", "2"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("\n  on ") == 5 and out.count("\n  off ") == 3 and "outside:" in out
+    assert not (tmp_path / "consent.toml").exists()
+
+
+def test_a_release_is_stamped_into_the_index_list_with_its_comments_kept():
+    text = (ROOT / "config" / "indexes.toml").read_text()
+    out = install.stamp_release(text, "ThinkFlowLab/stevin", "2026.12-rc1", {"constants.jsonl.gz": "a" * 64, "names.sqlite": "b" * 64})
+    spec = tomllib.loads(out)
+    assert spec["repo"] == "ThinkFlowLab/stevin" and spec["tag"] == "2026.12-rc1"
+    assert spec["files"]["constants.jsonl.gz"]["sha256"] == "a" * 64 and spec["files"]["names.sqlite"]["sha256"] == "b" * 64
+    assert "release = false" in out and out.count("\n#") == text.count("\n#")
+
+
+def test_a_user_manager_out_of_reach_is_said_with_lingering(monkeypatch):
+    which_all(monkeypatch)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False)
+    assert len(out) == 1 and "loginctl enable-linger" in out[0]

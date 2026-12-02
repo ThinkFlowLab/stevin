@@ -1,0 +1,172 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1870 1133" width="1870" height="1133" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">A row&#x27;s proof: from the steps&#x27; Parts to the certified file</title>
+<desc id="d">The Parts of the steps a row&#x27;s proof rests on, the toolkit and the row&#x27;s own proof are written as one file with a namespace per part, read by Lean, checked, and certified by lake comparator; the file is the record and the archive&#x27;s proof. The running example: c1&#x27;s file and its certificate.</desc>
+<defs>
+<marker id="m-text" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#1f5fbf"/></marker>
+<marker id="m-struct" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#2e7d32"/></marker>
+<marker id="m-module" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#b35300"/></marker>
+<marker id="m-lean" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#6a3fb5"/></marker>
+<marker id="m-record" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#455a64"/></marker>
+<marker id="m-code" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto"><path d="M0,0.8 L10,5 L0,9.2 z" fill="#a0321a"/></marker>
+</defs>
+<rect width="1870" height="1133" fill="#ffffff"/>
+<text x="40" y="34" font-size="18" font-weight="bold" fill="#1d1d1f">A row&#x27;s proof: from the steps&#x27; Parts to the certified file</text>
+<rect x="40" y="48" width="14" height="14" rx="3" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="60" y="60" font-size="11.5" fill="#5f6368">Lean text</text>
+<rect x="125.80000000000001" y="48" width="14" height="14" rx="3" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="145.8" y="60" font-size="11.5" fill="#5f6368">what Lean read, held as data</text>
+<rect x="329.4" y="48" width="14" height="14" rx="3" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="349.4" y="60" font-size="11.5" fill="#5f6368">the kernel, and what Lean answers</text>
+<rect x="564.0" y="48" width="14" height="14" rx="3" fill="#eceff1" stroke="#455a64" stroke-width="1.5"/>
+<text x="584.0" y="60" font-size="11.5" fill="#5f6368">the page&#x27;s record</text>
+<rect x="699.4" y="48" width="14" height="14" rx="3" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="719.4" y="60" font-size="11.5" fill="#5f6368">code that decides</text>
+<text x="834.8" y="60" font-size="11.5" fill="#5f6368" font-style="italic">an arrow has the colour of what flows along it; a dashed panel is the running example</text>
+<rect x="40" y="90" width="320" height="150" rx="8" fill="#e8f5e9" stroke="#2e7d32" stroke-width="1.5"/>
+<text x="52" y="112" font-size="13.5" font-weight="bold" fill="#2e7d32" text-anchor="start" xml:space="preserve">The Parts it rests on</text>
+<text x="52" y="132" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">each step&#x27;s accepted Part (a step planned into</text>
+<text x="52" y="148" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">lemmas: its lemmas&#x27; Parts and its plan&#x27;s proof, up</text>
+<text x="52" y="163" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">to three levels down), the plan&#x27;s toolkit, the</text>
+<text x="52" y="178" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">proved rows it uses, the row&#x27;s own proof from its</text>
+<text x="52" y="194" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">steps</text>
+<text x="52" y="210" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Public names: the steps&#x27; theorems, the definitions</text>
+<text x="52" y="225" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">their statements declare, the row&#x27;s theorem</text>
+<rect x="530" y="90" width="320" height="194" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="542" y="112" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">Write one file</text>
+<text x="542" y="128" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">well_formed.put_together,</text>
+<text x="542" y="142" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">leanfile.render_namespaced</text>
+<text x="542" y="160" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Lean reads each declaration&#x27;s outline; each part</text>
+<text x="542" y="176" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">with a theorem goes inside a namespace of its own,</text>
+<text x="542" y="191" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Page.&lt;its theorem&gt;_&lt;8 hex of its declarations&gt;; its</text>
+<text x="542" y="206" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">public names are declared at Page (_root_.Page.</text>
+<text x="542" y="222" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">written where the outline puts the name); a toolkit</text>
+<text x="542" y="238" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">at Page; a declaration two parts carry with the</text>
+<text x="542" y="253" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">same text, once at Page. No text inside a</text>
+<text x="542" y="268" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">declaration is changed</text>
+<rect x="530" y="440" width="320" height="134" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="542" y="462" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">If it cannot be written so</text>
+<text x="542" y="478" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">leanfile.join</text>
+<text x="542" y="496" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">a text recorded without its Part, or one name at</text>
+<text x="542" y="512" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Page with two texts: the texts joined into one file</text>
+<text x="542" y="527" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">as R-256 says, each name once (a clashing theorem</text>
+<text x="542" y="542" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">renamed in its own part), and that file read and</text>
+<text x="542" y="558" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">certified</text>
+<rect x="1020" y="90" width="320" height="88" rx="8" fill="#e7effb" stroke="#1f5fbf" stroke-width="1.5"/>
+<text x="1032" y="112" font-size="13.5" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">The proof: one Lean file</text>
+<text x="1032" y="132" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">self-contained: what the certificate check grades,</text>
+<text x="1032" y="148" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the archive gives, and the mathematician can open</text>
+<text x="1032" y="163" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">in their own Lean</text>
+<rect x="1020" y="260" width="320" height="102" rx="8" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="1032" y="282" font-size="13.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">Read by Lean first</text>
+<text x="1032" y="298" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">/compile with inspect</text>
+<text x="1032" y="316" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">it compiles; every step is at Page.&lt;its name&gt; with</text>
+<text x="1032" y="332" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the type hash it was accepted with; no part&#x27;s</text>
+<text x="1032" y="347" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">helper is at Page</text>
+<rect x="1020" y="440" width="320" height="73" rx="8" fill="#fbeae6" stroke="#a0321a" stroke-width="1.5"/>
+<text x="1032" y="462" font-size="13.5" font-weight="bold" fill="#a0321a" text-anchor="start" xml:space="preserve">Refused: the row&#x27;s warning sign</text>
+<text x="1032" y="482" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">says which check failed; the certificate check is</text>
+<text x="1032" y="498" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">not asked, and no mark changes</text>
+<rect x="1510" y="90" width="320" height="149" rx="8" fill="#f1eafa" stroke="#6a3fb5" stroke-width="1.5"/>
+<text x="1522" y="112" font-size="13.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">The certificate check</text>
+<text x="1522" y="128" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">/certify: lake comparator --paranoid</text>
+<text x="1522" y="146" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">in a project of its own, everything built from</text>
+<text x="1522" y="162" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">source: the frozen signed statement against this</text>
+<text x="1522" y="177" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">file, compared as elaborated terms; the axioms</text>
+<text x="1522" y="192" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">checked; replayed by Lean&#x27;s kernel and five</text>
+<text x="1522" y="208" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">independent ones (3-statements/certificate-and-</text>
+<text x="1522" y="224" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">kernel.md)</text>
+<rect x="1510" y="290" width="320" height="104" rx="8" fill="#eceff1" stroke="#455a64" stroke-width="1.5"/>
+<text x="1522" y="312" font-size="13.5" font-weight="bold" fill="#455a64" text-anchor="start" xml:space="preserve">The certificate event</text>
+<text x="1522" y="332" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">accepted, or refused with its class; the file and</text>
+<text x="1522" y="348" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">its hash; the Parts it holds, in order, and that</text>
+<text x="1522" y="363" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">they were written with a namespace each; the rows</text>
+<text x="1522" y="378" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">it assumes; the environment that graded it</text>
+<rect x="1510" y="450" width="320" height="104" rx="8" fill="#eceff1" stroke="#455a64" stroke-width="1.5"/>
+<text x="1522" y="472" font-size="13.5" font-weight="bold" fill="#455a64" text-anchor="start" xml:space="preserve">The mark, the archive, the re-check</text>
+<text x="1522" y="492" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the row&#x27;s mark is computed from the certificate;</text>
+<text x="1522" y="508" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">the archive&#x27;s lean/Solutions/&lt;name&gt;.lean is this</text>
+<text x="1522" y="523" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">file; the re-check certifies it again on another</text>
+<text x="1522" y="538" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">machine</text>
+<path d="M360,165 L445,165 L445,187 L530,187" fill="none" stroke="#2e7d32" stroke-width="1.7" marker-end="url(#m-struct)"/>
+<path d="M850,187 L935,187 L935,134 L1020,134" fill="none" stroke="#1f5fbf" stroke-width="1.7" marker-end="url(#m-text)"/>
+<text x="941" y="157" font-size="11" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">one</text>
+<text x="941" y="172" font-size="11" font-weight="normal" fill="#1f5fbf" text-anchor="start" xml:space="preserve">file</text>
+<path d="M690,284 L690,440" fill="none" stroke="#a0321a" stroke-width="1.7" marker-end="url(#m-code)" stroke-dasharray="6 4"/>
+<rect x="622" y="343" width="136" height="19" rx="3" fill="#ffffff" fill-opacity="0.94"/>
+<text x="690" y="356" font-size="11" font-weight="bold" fill="#a0321a" text-anchor="middle" xml:space="preserve">cannot be written so</text>
+<path d="M850,483 L935,483 L935,325 L1020,325" fill="none" stroke="#1f5fbf" stroke-width="1.7" marker-end="url(#m-text)" stroke-dasharray="6 4"/>
+<path d="M1180,178 L1180,260" fill="none" stroke="#6a3fb5" stroke-width="1.7" marker-end="url(#m-lean)"/>
+<path d="M1340,311 L1425,311 L1425,164 L1510,164" fill="none" stroke="#6a3fb5" stroke-width="1.7" marker-end="url(#m-lean)"/>
+<text x="1431" y="234" font-size="11" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">well</text>
+<text x="1431" y="249" font-size="11" font-weight="normal" fill="#6a3fb5" text-anchor="start" xml:space="preserve">formed</text>
+<path d="M1180,362 L1180,440" fill="none" stroke="#a0321a" stroke-width="1.7" marker-end="url(#m-code)"/>
+<rect x="1166" y="382" width="29" height="19" rx="3" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1180" y="395" font-size="11" font-weight="bold" fill="#a0321a" text-anchor="middle" xml:space="preserve">not</text>
+<path d="M1670,239 L1670,290" fill="none" stroke="#455a64" stroke-width="1.7" marker-end="url(#m-record)"/>
+<rect x="1630" y="246" width="79" height="19" rx="3" fill="#ffffff" fill-opacity="0.94"/>
+<text x="1670" y="258" font-size="11" font-weight="bold" fill="#455a64" text-anchor="middle" xml:space="preserve">its verdict</text>
+<path d="M1670,394 L1670,450" fill="none" stroke="#455a64" stroke-width="1.7" marker-end="url(#m-record)"/>
+<line x1="40" y1="614" x2="1830" y2="614" stroke="#5f6368" stroke-width="1" stroke-dasharray="2 3"/>
+<text x="40" y="638" font-size="12.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">Running example. The claim c1, “n² + n is even for every natural number n”, is planned as two steps, c1_s1: n² + n = n(n + 1), and c1_s2: n(n + 1) is even; each step&#x27;s prover names a helper aux. Here: c1&#x27;s file, its two helpers aux in their parts&#x27; namespaces, the</text>
+<text x="40" y="654" font-size="12.5" font-weight="normal" fill="#1d1d1f" text-anchor="start" xml:space="preserve">row&#x27;s own proof naming the steps by their names at Page (one comment and some blank lines left out).</text>
+<rect x="40" y="673.5" width="320" height="137" rx="6" fill="#ffffff" stroke="#2e7d32" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="41" y="674.5" width="318" height="23" rx="5" fill="#e8f5e9"/>
+<text x="50" y="690" font-size="11.5" font-weight="bold" fill="#2e7d32" text-anchor="start" xml:space="preserve">c1&#x27;s Parts</text>
+<text x="50" y="714" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">part    its declarations</text>
+<text x="50" y="728" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">c1_s1   aux, c1_s1</text>
+<text x="50" y="742" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">c1_s2   aux, c1_s2</text>
+<text x="50" y="756" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">c1      c1    (the row&#x27;s own proof)</text>
+<text x="50" y="770" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">public  c1_s1, c1_s2, c1</text>
+<text x="50" y="785" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· two helpers named aux: each part</text>
+<text x="50" y="799" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">· keeps the name its prover gave it</text>
+<rect x="530" y="673.5" width="810" height="365" rx="6" fill="#ffffff" stroke="#1f5fbf" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="531" y="674.5" width="808" height="23" rx="5" fill="#e7effb"/>
+<text x="540" y="690" font-size="11.5" font-weight="bold" fill="#1f5fbf" text-anchor="start" xml:space="preserve">c1&#x27;s proof: the file certified</text>
+<text x="540" y="714" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">import Mathlib</text>
+<text x="540" y="728" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace Page</text>
+<text x="540" y="742" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">noncomputable section</text>
+<text x="540" y="756" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"></text>
+<text x="540" y="770" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace c1_s1_2177393d</text>
+<text x="697" y="770" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">-- c1_s1&#x27;s part</text>
+<text x="540" y="785" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem aux (n : ℕ) : n ^ 2 = n * n := by ring</text>
+<text x="540" y="799" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem _root_.Page.c1_s1 (n : ℕ) : n ^ 2 + n = n * (n + 1) := by</text>
+<text x="540" y="813" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  rw [aux]; ring</text>
+<text x="648" y="813" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">-- this part&#x27;s own aux</text>
+<text x="540" y="827" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end c1_s1_2177393d</text>
+<text x="540" y="841" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"></text>
+<text x="540" y="856" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace c1_s2_ab027592</text>
+<text x="697" y="856" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">-- c1_s2&#x27;s part</text>
+<text x="540" y="870" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem aux (n : ℕ) : Even (n * (n + 1)) :=</text>
+<text x="540" y="884" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  Nat.even_mul_succ_self n</text>
+<text x="540" y="898" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem _root_.Page.c1_s2 (n : ℕ) : Even (n * (n + 1)) := aux n</text>
+<text x="540" y="912" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end c1_s2_ab027592</text>
+<text x="540" y="927" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"></text>
+<text x="540" y="941" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">namespace c1_134f663f</text>
+<text x="678" y="941" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">-- the row&#x27;s own proof</text>
+<text x="540" y="955" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">theorem _root_.Page.c1 (n : ℕ) : Even (n ^ 2 + n) := by</text>
+<text x="540" y="969" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  rw [c1_s1]; exact c1_s2 n</text>
+<text x="715" y="969" font-size="10" font-weight="normal" fill="#5f6368" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">-- the steps, by their names at Page</text>
+<text x="540" y="983" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end c1_134f663f</text>
+<text x="540" y="998" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"></text>
+<text x="540" y="1012" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end</text>
+<text x="540" y="1026" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">end Page</text>
+<rect x="1510" y="673.5" width="320" height="123" rx="6" fill="#ffffff" stroke="#6a3fb5" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="1511" y="674.5" width="318" height="23" rx="5" fill="#f1eafa"/>
+<text x="1520" y="690" font-size="11.5" font-weight="bold" fill="#6a3fb5" text-anchor="start" xml:space="preserve">What Lean reports first</text>
+<text x="1520" y="714" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">no errors</text>
+<text x="1520" y="728" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">Page.c1_s1  type hash as accepted</text>
+<text x="1520" y="742" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">Page.c1_s2  type hash as accepted</text>
+<text x="1520" y="756" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">Page.c1     uses c1_s1, c1_s2</text>
+<text x="1520" y="770" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">the two aux: Page.c1_s1_2177393d.aux</text>
+<text x="1520" y="785" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">  and Page.c1_s2_ab027592.aux; none at Page</text>
+<rect x="1510" y="812.7" width="320" height="109" rx="6" fill="#ffffff" stroke="#455a64" stroke-width="1.3" stroke-dasharray="4 3"/>
+<rect x="1511" y="813.7" width="318" height="23" rx="5" fill="#eceff1"/>
+<text x="1520" y="829" font-size="11.5" font-weight="bold" fill="#455a64" text-anchor="start" xml:space="preserve">c1&#x27;s certificate event</text>
+<text x="1520" y="853" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">{&quot;type&quot;: &quot;certificate&quot;, &quot;accepted&quot;: true,</text>
+<text x="1520" y="867" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"> &quot;solution&quot;: &quot;import Mathlib …&quot;,</text>
+<text x="1520" y="881" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"> &quot;parts&quot;: [&lt;c1_s1&#x27;s Part&gt;,</text>
+<text x="1520" y="895" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve">           &lt;c1_s2&#x27;s Part&gt;, &lt;c1&#x27;s Part&gt;],</text>
+<text x="1520" y="910" font-size="10" font-weight="normal" fill="#1d1d1f" text-anchor="start" font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace" xml:space="preserve"> &quot;namespaced&quot;: true, …}</text>
+<text x="40" y="1072" font-size="11.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">Only this check leads to proved (invariant 1, R-5); a bad link costs work (a refusal on the row&#x27;s warning sign), never a mark. The steps&#x27; helpers, the names Lean generates for them and their anonymous instances live in their part&#x27;s namespace, so two steps&#x27; helpers of one name never meet, and</text>
+<text x="40" y="1088" font-size="11.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic" xml:space="preserve">no body is renamed (R-252).</text>
+</svg>

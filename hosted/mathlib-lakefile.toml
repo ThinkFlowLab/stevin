@@ -1,0 +1,9 @@
+# Mathlib at the kernel's revision, prebuilt from Mathlib's cache, shared read-only by every account on the worker
+# (hosted/provision-worker.sh puts it in /srv/stevin/mathlib). kernel/lean requires its packages through a link to it.
+name = "stevin-mathlib"
+defaultTargets = []
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.34.1"
