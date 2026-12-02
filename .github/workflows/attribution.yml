@@ -1,7 +1,8 @@
 # No machine attribution in the repository's record (AGENTS.md, Attribution; scripts/attribution.py says what counts).
-# A pull request: its commits (message, author, committer), title and body are checked, and the job `attribution`
-# fails on any; the ruleset on main requires it, so the squash commit made from them is clean. A push to main: its new
-# commits are checked. An issue, an issue's or a pull request's comment: the line is removed from the text, the rest
+# A pull request: its commits (message, author, committer), title and body are checked, and every commit must be
+# signed off by its author (CONTRIBUTING.md, the DCO); the job `attribution` fails on any, and the ruleset on main
+# requires it, so the squash commit made from them is clean and carries their sign-offs. A push to main: its new
+# commits are checked for attribution; a commit without a parent, alone. An issue, an issue's or a pull request's comment: the line is removed from the text, the rest
 # kept as written. The text of an event reaches the script through the environment and a file, never the shell's code.
 name: attribution
 on:
@@ -37,8 +38,17 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ]; then range="$BASE..$HEAD"
           elif [ "$EVENT" = push ] && [ -n "$BEFORE" ] && [ "$BEFORE" != 0000000000000000000000000000000000000000 ]; then range="$BEFORE..$AFTER"
-          else range="HEAD~1..HEAD"; fi
+          elif git rev-parse -q --verify HEAD~1 >/dev/null; then range="HEAD~1..HEAD"
+          else range="HEAD"; fi
           python3 -I scripts/attribution.py commits "$range"
+      - name: sign-off
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 -I scripts/attribution.py signoff "$BASE..$HEAD" \
+            || { echo "::error::a commit is not signed off by its author (CONTRIBUTING.md, Sign your commits off)"; exit 1; }
       - name: title and body
         if: github.event_name == 'pull_request'
         env:
