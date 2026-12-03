@@ -171,9 +171,9 @@ egress_token() {
   # the server's own, for /fetch (a page's paper by its URL): no driver is given it
   [ -f proxy/.egress-server-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > proxy/.egress-server-token)
 }
-link_mathlib() {   # kernel/lean requires Mathlib's packages through kernel/lean/mathlib-project, a link to [kernel] mathlib_project
-  local project
-  project="$(cfgval "['kernel']['mathlib_project']")"; project="${project/#\~/$HOME}"
+link_mathlib() {   # kernel/lean requires Mathlib's packages through kernel/lean/mathlib-project, a link to [kernel] mathlib_project (or to $1)
+  local project="${1:-}"
+  [ -n "$project" ] || project="$(cfgval "['kernel']['mathlib_project']")"; project="${project/#\~/$HOME}"
   [ -f "$project/lake-manifest.json" ] || { echo "kernel: no Mathlib project at $project ([kernel] mathlib_project)"; return 1; }
   [ "$(readlink kernel/lean/mathlib-project 2>/dev/null)" = "$project" ] || ln -sfn "$project" kernel/lean/mathlib-project
 }
@@ -268,8 +268,12 @@ case "${1:-}" in
       # installation, which it leaves as it is where it is complete:
       #   ./stevinctl setup [--tier 2] [--model-service openrouter|openai|anthropic] [--key-file FILE] [--mathlib DIR]
       #                     [--force-config] [--no-start] [--models agents=ID,prover=ID,critic=ID]
+      #   ./stevinctl setup --prefetch [--mathlib DIR]
+      #       the downloads and builds alone (steps 2, 4, 5 and 6), for an image another computer runs: no configuration,
+      #       key, models, consent or start, and of the check only the tools and the disk; a later `./stevinctl setup`
+      #       where Stevin runs asks the rest and finds the rest in place
       # Each step says what it does; what needs an administrator is printed, never run.
-      shift; tier=""; upstream=""; keyfile=""; mdir_arg=(); force=""; start=1; models=""; fresh=0
+      shift; tier=""; upstream=""; keyfile=""; mdir_arg=(); force=""; start=1; models=""; fresh=0; prefetch=""
       while [ $# -gt 0 ]; do case "$1" in
         --tier) tier="${2:?--tier needs 1, 2 or 3}"; shift 2 ;;
         --model-service) upstream="${2:?--model-service needs a name}"; shift 2 ;;
@@ -278,54 +282,68 @@ case "${1:-}" in
         --force-config) force=--force; shift ;;
         --no-start) start=0; shift ;;
         --models) models="${2:?--models needs agents=ID,prover=ID,critic=ID}"; shift 2 ;;
+        --prefetch) prefetch=--prefetch; start=0; shift ;;
         *) echo "setup: unknown argument $1"; exit 2 ;;
       esac; done
+      if [ -n "$prefetch" ] && [ -n "$tier$upstream$keyfile$force$models" ]; then
+        echo "setup: --prefetch writes no configuration, key, models or consent; --tier, --model-service, --key-file, --force-config and --models belong to the setup that runs where Stevin runs"
+        exit 2
+      fi
       step() { echo; echo "== setup: $*"; }
       step "1/8 what this computer needs"
       # nothing is downloaded before this check passes (a Python through uv, above, aside): what the kernel must offer
       # (Landlock, user namespaces, the systemd user manager) is asked first, so a computer that cannot confine Lean
       # is told so at once and not after half an hour of downloads
-      python3 -m server.install check "${mdir_arg[@]}" || exit 1
+      python3 -m server.install check "${mdir_arg[@]}" $prefetch || exit 1
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
       uv sync && uv sync --project sandbox || exit 1
       # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)
       [ -d .git ] || [ -f .git ] && { python3 -I scripts/attribution.py install-hook || true; }
       step "3/8 the configuration (config/endpoints.local.toml)"
-      if [ ! -f config/endpoints.local.toml ] || [ -n "$force" ]; then
-        fresh=1
-        if [ -z "$upstream" ] && [ -t 0 ]; then
-          read -r -p "Which model service will you use: openrouter, openai or anthropic? [openrouter] " upstream
-        fi
-        upstream="${upstream:-openrouter}"
-      fi
       mdir="$(python3 -m server.install mathlib-dir "${mdir_arg[@]}")"
-      python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
-      read -r _ kf _ _ < <(upstream_info)
-      if [ "$kf" != - ] && [ ! -s "$kf" ]; then
-        if [ -t 0 ]; then
-          read -r -s -p "Paste your key for the model service (it goes to $kf, readable by you alone; input hidden): " key; echo
-          [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && echo "key: $kf (mode 600)"
-          unset key
-        else echo "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
-      fi
-      # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the
-      # service's list in a terminal when the configuration was just written; never asked of a script or over a kept file
-      if [ -n "$models" ]; then
-        margs=(); IFS=, read -r -a parts <<< "$models"
-        for part in "${parts[@]}"; do case "$part" in
-          agents=*|prover=*|critic=*) margs+=(--"${part%%=*}" "${part#*=}") ;;
-          *) echo "setup: --models takes agents=ID,prover=ID,critic=ID, not $part"; exit 2 ;;
-        esac; done
-        uv run python -m server.model_picker "${margs[@]}" || exit 1
-      elif [ "$fresh" = 1 ] && [ -t 0 ] && [ -t 1 ]; then
-        uv run python -m server.model_picker || echo "setup: the models stay as configured; ./stevinctl models chooses them later"
+      if [ -n "$prefetch" ]; then
+        echo "setup: none with --prefetch; the setup that runs where Stevin runs writes it, with the key and the models"
+      else
+        if [ ! -f config/endpoints.local.toml ] || [ -n "$force" ]; then
+          fresh=1
+          if [ -z "$upstream" ] && [ -t 0 ]; then
+            read -r -p "Which model service will you use: openrouter, openai or anthropic? [openrouter] " upstream
+          fi
+          upstream="${upstream:-openrouter}"
+        fi
+        python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+        read -r _ kf _ _ < <(upstream_info)
+        if [ "$kf" != - ] && [ ! -s "$kf" ]; then
+          if [ -t 0 ]; then
+            read -r -s -p "Paste your key for the model service (it goes to $kf, readable by you alone; input hidden): " key; echo
+            [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && echo "key: $kf (mode 600)"
+            unset key
+          else echo "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
+        fi
+        # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the
+        # service's list in a terminal when the configuration was just written; never asked of a script or over a kept file
+        if [ -n "$models" ]; then
+          margs=(); IFS=, read -r -a parts <<< "$models"
+          for part in "${parts[@]}"; do case "$part" in
+            agents=*|prover=*|critic=*) margs+=(--"${part%%=*}" "${part#*=}") ;;
+            *) echo "setup: --models takes agents=ID,prover=ID,critic=ID, not $part"; exit 2 ;;
+          esac; done
+          uv run python -m server.model_picker "${margs[@]}" || exit 1
+        elif [ "$fresh" = 1 ] && [ -t 0 ] && [ -t 1 ]; then
+          uv run python -m server.model_picker || echo "setup: the models stay as configured; ./stevinctl models chooses them later"
+        fi
       fi
       step "4/8 Lean and Mathlib at $mdir"
       bash kernel/tools/mathlib.sh "$mdir" || exit 1
       step "5/8 the certificate check's tools and the kernel's library"
-      link_mathlib && bash kernel/tools/setup.sh || exit 1
+      link_mathlib "$mdir" && bash kernel/tools/setup.sh || exit 1
       step "6/8 the index files (config/indexes.toml)"
       uv run python -m server.install indexes || echo "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
+      if [ -n "$prefetch" ]; then
+        echo; echo "Prefetched: Lean, Mathlib, the environments and the index files are in place. Where Stevin runs,"
+        echo "./stevinctl setup checks that computer, asks for the model service, its key, the models and the consent, and starts."
+        exit 0
+      fi
       step "7/8 what may leave this computer (invariant 6)"
       # --tier N writes that tier's defaults; without it an existing consent stays; with none, the person is shown every
       # destination and what goes there before anything is sent, and chooses (R-96: setup writes no consent unchosen)

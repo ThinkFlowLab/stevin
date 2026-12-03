@@ -241,3 +241,34 @@ def test_no_systemd_at_all_is_said(monkeypatch):
     which_all(monkeypatch, missing=("systemd-run",))
     out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None)
     assert len(out) == 1 and "no systemd-run" in out[0]
+
+
+def test_a_prefetch_asks_only_for_the_tools_and_the_disk_of_the_build(monkeypatch):
+    # the computer that prefetches may build an image for another: its kernel, systemd and memory are not asked
+    which_all(monkeypatch, missing=("bwrap", "systemd-run"))
+    files = {"/proc/sys/kernel/unprivileged_userns_clone": "0"}
+    assert install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent", memory_gb=2,
+                         free_gb=100, prefetch=True) == []
+    which_all(monkeypatch, missing=("go",))
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=10, prefetch=True)
+    assert [o.split(":")[0] for o in out] == ["no go", "10 GB free where Mathlib goes, 25 GB needed"]
+    # the same computer without --prefetch is asked everything
+    which_all(monkeypatch, missing=("bwrap", "systemd-run"))
+    assert len(install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent", memory_gb=2)) == 5
+
+
+@pytest.mark.parametrize("extra", [["--tier", "2"], ["--key-file", "/dev/null"], ["--model-service", "openai"],
+                                   ["--force-config"], ["--models", "agents=a,prover=b,critic=c"]])
+def test_a_prefetch_refuses_what_belongs_to_the_setup_where_stevin_runs(extra):
+    import subprocess
+    r = subprocess.run([str(ROOT / "stevinctl"), "setup", "--prefetch", *extra], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 2 and "--prefetch writes no configuration" in r.stdout
+
+
+def test_a_prefetch_skips_the_configuration_the_consent_and_the_start():
+    text = (ROOT / "stevinctl").read_text()
+    setup = text[text.index('step "1/8'):text.index("  models)")]
+    pre = setup.index('if [ -n "$prefetch" ]; then\n        echo; echo "Prefetched')
+    assert setup.index('step "6/8') < pre < setup.index('step "7/8') < setup.index("server.consent")
+    assert '--prefetch) prefetch=--prefetch; start=0' in text
+    assert 'link_mathlib "$mdir"' in setup        # no configuration to read the Mathlib project from
