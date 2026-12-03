@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# The Stevin WSL distribution's first launch (`[oobe] command` in /etc/wsl-distribution.conf), run by WSL as root in
+# the terminal the person opened, again at every launch until it exits 0. Everything large is already in the image
+# (vm/recipe.sh); this asks what belongs to the person and starts Stevin:
+#   1. a password for the user `stevin` (for sudo; the image has none);
+#   2. `./stevinctl setup` as that user: the check on this computer (WSL's kernel, systemd, memory), the model service and
+#      its key, the models, the consent; everything prefetched is found in place;
+#   3. the user unit stevin.service enabled and started, so that Stevin starts whenever WSL starts the distribution;
+#   4. the page's address, opened in the Windows browser.
+set -uo pipefail
+U=stevin; H=/home/$U; UID_=1000
+say() { echo; echo "== Stevin: $*"; }
+as_user() { runuser -u "$U" -- env HOME="$H" USER="$U" LOGNAME="$U" LANG=C.UTF-8 TERM="${TERM:-xterm}" \
+  XDG_RUNTIME_DIR="/run/user/$UID_" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_/bus" \
+  PATH="$H/.elan/bin:$H/go/bin:$H/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
+
+echo "Stevin: a research partner for mathematicians, machine-checked by Lean. Lean and Mathlib are installed;"
+echo "this first launch asks for a password, your model service and its key, and what may leave this computer."
+
+if [ "$(passwd -S "$U" | awk '{print $2}')" = L ]; then
+  say "a password for the user $U (for sudo)"
+  until passwd "$U"; do echo "Try again."; done
+fi
+
+# the user manager the kernel confines Lean in (the account lingers, so it is up from boot; started here if not yet)
+systemctl start "user@$UID_.service" || { echo "Stevin: systemd's user manager for $U does not start"; exit 1; }
+
+say "setup"
+as_user bash -c 'cd ~/stevin && ./stevinctl setup --no-start' || { echo; echo "Stevin: setup did not finish; it runs again at the next launch."; exit 1; }
+
+say "starting (the kernel's first self-test takes a few minutes)"
+as_user systemctl --user daemon-reload
+as_user systemctl --user enable --now stevin.service || { echo "Stevin: did not start; ./stevinctl status says why"; exit 1; }
+
+port="$(as_user bash -c "cd ~/stevin && python3 -c \"import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['server']['port'])\"")"
+url="http://localhost:$port/"
+echo
+echo "Stevin is running: open $url in your browser. It starts again whenever this distribution starts."
+command -v wslview >/dev/null && wslview "$url" 2>/dev/null \
+  || { [ -x /mnt/c/Windows/explorer.exe ] && /mnt/c/Windows/explorer.exe "$url" 2>/dev/null; } || true
+exit 0
