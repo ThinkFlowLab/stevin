@@ -301,6 +301,8 @@ case "${1:-}" in
       [ -d .git ] || [ -f .git ] && { python3 -I scripts/attribution.py install-hook || true; }
       step "3/8 the configuration (config/endpoints.local.toml)"
       mdir="$(python3 -m server.install mathlib-dir "${mdir_arg[@]}")"
+      # what the later steps build reads this Mathlib, with or without a configuration (server/config.load_config)
+      export STEVIN_MATHLIB_PROJECT="$mdir"
       if [ -n "$prefetch" ]; then
         echo "setup: none with --prefetch; the setup that runs where Stevin runs writes it, with the key and the models"
       else
@@ -338,7 +340,11 @@ case "${1:-}" in
       step "5/8 the certificate check's tools and the kernel's library"
       link_mathlib "$mdir" && bash kernel/tools/setup.sh || exit 1
       step "6/8 the index files (config/indexes.toml)"
-      uv run python -m server.install indexes || echo "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
+      if ! uv run python -m server.install indexes; then
+        # an image without an index would be without it everywhere it is installed; here the agents say so and go on
+        [ -n "$prefetch" ] && { echo "setup: an index file was not built, and --prefetch stops here"; exit 1; }
+        echo "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
+      fi
       if [ -n "$prefetch" ]; then
         echo; echo "Prefetched: Lean, Mathlib, the environments and the index files are in place. Where Stevin runs,"
         echo "./stevinctl setup checks that computer, asks for the model service, its key, the models and the consent, and starts."

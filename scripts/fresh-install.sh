@@ -39,11 +39,15 @@ run mkdir -p "$H/.apikeys"
 if [ ! -d "$C/.git" ]; then run git clone --quiet --branch "$BRANCH" "$SOURCE" "$C"
 else run git -C "$C" fetch --quiet origin "$BRANCH" && run git -C "$C" checkout --quiet -B "$BRANCH" FETCH_HEAD; fi
 run install -m 600 "$KEY" "$H/key"
-# the ports, moved off every other installation of this machine; the one line a stranger would not need
-if [ "$DRY_RUN" = 0 ] && ! grep -q '^\[instance\]' "$C/config/endpoints.local.toml" 2>/dev/null; then
-  in_fresh python3 -m server.install config --model-service openrouter >/dev/null
-  printf '\n[instance]\nport_offset = %s\n' "$OFFSET" >> "$C/config/endpoints.local.toml"
-fi
+# the ports, moved off every other installation of this machine; the one line a stranger would not need. With
+# --prefetch it is written after the prefetch, which, as in an image's build, runs with no configuration at all.
+ports() {
+  if [ "$DRY_RUN" = 0 ] && ! grep -q '^\[instance\]' "$C/config/endpoints.local.toml" 2>/dev/null; then
+    in_fresh python3 -m server.install config --model-service openrouter >/dev/null
+    printf '\n[instance]\nport_offset = %s\n' "$OFFSET" >> "$C/config/endpoints.local.toml"
+  fi
+}
+[ "$PREFETCH" = 1 ] || ports
 lap
 
 start=$(t)
@@ -54,7 +58,8 @@ if [ "$PREFETCH" = 1 ]; then
   lap
   # what --prefetch must not have written: the configuration beyond the ports' line, a key, a consent
   [ "$DRY_RUN" = 1 ] || { [ ! -f "$C/config/consent.toml" ] && [ ! -e "$H/.apikeys/openrouter_ai" ] \
-    || die "--prefetch wrote a consent or a key"; }
+    && [ ! -f "$C/config/endpoints.local.toml" ] || die "--prefetch wrote a configuration, a consent or a key"; }
+  ports
 fi
 section "./stevinctl setup --tier 2 --key-file … --no-start"
 run in_fresh ./stevinctl setup --tier 2 --model-service openrouter --key-file "$H/key" --no-start
