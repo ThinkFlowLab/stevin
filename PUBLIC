@@ -22,6 +22,7 @@ search/
 server/
 speech/
 tests/
+vm/
 stevinctl
 pyproject.toml
 uv.lock

@@ -71,9 +71,11 @@ install -m 0644 '$HERE/wsl/wsl.conf' "\$R/etc/wsl.conf"
 install -m 0644 '$HERE/wsl/wsl-distribution.conf' "\$R/etc/wsl-distribution.conf"
 install -d "\$R/usr/lib/stevin" && install -m 0755 '$HERE/wsl/first-launch' "\$R/usr/lib/stevin/first-launch"
 echo "== 5. packed (the device nodes follow)"
-umount -R "\$R/dev" "\$R/proc" "\$R/sys"
-du -sh "\$R" | sed 's/^/   root filesystem: /'
-tar --numeric-owner --xattrs --xattrs-include='*' --exclude='./dev/*' -C "\$R" -cf '$WORK/stevin.tar' .
+# the mounts stay until the namespace ends (a user namespace cannot unmount what it was given); what is under them is
+# left out of the image, as WSL mounts its own
+du -sh --one-file-system "\$R" | sed 's/^/   root filesystem: /'
+tar --numeric-owner --xattrs --xattrs-include='*' --exclude='./dev/*' --exclude='./proc/*' --exclude='./sys/*' \
+  -C "\$R" -cf '$WORK/stevin.tar' .
 NSEOF
 if [ "$DRY_RUN" = 1 ]; then printf '+ in a user namespace:\n'; sed 's/^/    /' "$NS"
 else in_ns bash "$NS"; fi

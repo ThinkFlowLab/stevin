@@ -55,6 +55,11 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
       distribution that is not Debian's (Fedora), with that distribution's command.
 - [ ] **An old Python:** on Ubuntu 22.04 (Python 3.10), setup gets a Python through uv and goes on.
 
+- [ ] **The WSL distribution:** `vm/build-wsl.sh` on the release's commit; on a Windows 11 computer that has no Stevin,
+      `wsl --install --from-file` it, and the first launch asks for a password, the model service, its key, the models
+      and the consent, and opens the page in the Windows browser. Closing every terminal and opening the page again
+      later still reaches Stevin; after `wsl --shutdown`, opening the distribution starts it again.
+
 ### 3. Basic use, in the computer's own browser
 
 - [ ] A new board and page. Write with the mouse or a pen, type text, and lasso it: a reading and a row appear in

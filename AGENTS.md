@@ -123,6 +123,7 @@ Each directory's README says what belongs there and how its pieces fit; read it 
 - `config/` `endpoints.toml` (every model and service as one URL, each saying `controlled = true|false`; secrets in files named there, never committed), `budgets.toml`, `egress.toml`; `consent.toml`, the installation's consent per component (`./stevinctl consent`, the gear's panel); `*.local.toml` overrides and `consent.toml` are ignored by git.
 - `hosted/` a hosted installation: the front's door (`front.py`, Caddy, a link that becomes a cookie), the worker's registry of one account per person (`instance.py`), provisioning, adding a person, updating; its README is the procedure.
 - `scripts/` the errands between `./stevinctl` commands: watch a run, wait, check, resources, restart. Idempotent, `--dry-run`, `--help`.
+- `vm/` Stevin as a virtual machine: the one recipe (`recipe.sh`: Ubuntu 24.04, the user `stevin`, `./stevinctl setup --prefetch`) and the WSL distribution `stevin.wsl` built from it on Linux without root (`build-wsl.sh`, the first launch in `wsl/`).
 - `tests/` fast by default; markers `slow`, `net`, `gpu`, `docker`; `fixtures/lean/` holds every known exploit route (add one whenever a new exploit is found), `fixtures/ink/` recorded pages.
 
 ## Run and test
