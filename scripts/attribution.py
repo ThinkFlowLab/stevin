@@ -10,9 +10,14 @@ Dependabot is not a coding assistant and is named as what it is: its commits cha
 pins by running the package manager, no model writes any of it, and the person who merges its pull request answers
 for it. Its identity, and no other GitHub App's, passes as an author and in its own `Signed-off-by:`.
 
+Every commit of a pull request is signed off (CONTRIBUTING.md): a `Signed-off-by:` line whose address is its
+author's, compared without regard to case. Dependabot's commits pass with the sign-off GitHub writes for it, under its
+own name and GitHub's support address.
+
     attribution.py check [--markdown] FILE|-      the machine lines of a text; exit 1 when there is one
     attribution.py strip [--markdown] FILE|-      the text without them, on stdout
     attribution.py commits RANGE                  every commit of a git range: message, author and committer
+    attribution.py signoff RANGE                  every commit of a git range is signed off by its author
     attribution.py hook MSGFILE                   git's commit-msg hook: strips the lines, refuses a tool's identity
     attribution.py install-hook                   writes the commit-msg hook into this checkout's hooks directory
 
@@ -138,6 +143,26 @@ def commit_problems(rev_range: str) -> list[str]:
     return problems
 
 
+_SIGNOFF = re.compile(r"^\s*signed-off-by\s*:\s*(?P<name>.*?)\s*<(?P<mail>[^>]+)>\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def signoff_problems(rev_range: str) -> list[str]:
+    """Every commit of a range that is not signed off by its author; merge commits are not counted."""
+    problems = []
+    log = _git("log", "--no-merges", "--format=%H%x1f%an%x1f%ae%x1f%B%x1e", rev_range)
+    for rec in filter(str.strip, log.split("\x1e")):
+        sha, name, mail, body = rec.strip("\n").split("\x1f", 3)
+        signoffs = [(m["name"].strip(), m["mail"].strip().lower()) for m in _SIGNOFF.finditer(body)]
+        if name == _DEPENDABOT[0] and mail in _DEPENDABOT[1]:
+            ok = any(n == _DEPENDABOT[0] and m in _DEPENDABOT[1] for n, m in signoffs)
+        else:
+            ok = any(m == mail.strip().lower() for _, m in signoffs)
+        if not ok:
+            problems.append(f"{sha[:12]}: no Signed-off-by: with its author's address <{mail}>"
+                            + (f" (signed off as {', '.join(f'<{m}>' for _, m in signoffs)})" if signoffs else ""))
+    return problems
+
+
 def _read(arg: str) -> str:
     return sys.stdin.read() if arg == "-" else Path(arg).read_text(encoding="utf-8")
 
@@ -202,6 +227,14 @@ def main(argv: list[str]) -> int:
     if cmd == "commits" and len(rest) == 1:
         problems = commit_problems(rest[0])
         print("\n".join(problems) if problems else f"attribution: no machine attribution in {rest[0]}")
+        return 1 if problems else 0
+    if cmd == "signoff" and len(rest) == 1:
+        problems = signoff_problems(rest[0])
+        if problems:
+            print("\n".join(problems))
+            print("Sign the commits off (CONTRIBUTING.md): git rebase --signoff origin/main, then push again")
+        else:
+            print(f"attribution: every commit in {rest[0]} is signed off by its author")
         return 1 if problems else 0
     if cmd == "hook" and len(rest) == 1:
         return hook(rest[0])

@@ -157,3 +157,53 @@ def test_the_cli_exit_codes(tmp_path):
     assert run("strip", "--markdown", str(f)).stdout == "Plan.\n"
     f.write_text("Plan.\n")
     assert run("check", str(f)).returncode == 0
+
+
+def test_signoff_wants_every_commit_signed_off_with_its_author_s_address(tmp_path, monkeypatch):
+    git = _repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("commit", "-q", "--allow-empty", "-s", "-m", "signed off by git -s")
+    git("commit", "-q", "--allow-empty", "-m", "upper case\n\nSigned-off-by: Someone <JANE@EXAMPLE.ORG>")
+    monkeypatch.chdir(tmp_path)
+    assert attribution.signoff_problems("HEAD~2..HEAD") == []
+    git("commit", "-q", "--allow-empty", "-m", "not signed off")
+    git("commit", "-q", "--allow-empty", "-m", "another's\n\nSigned-off-by: Bob <bob@example.org>")
+    problems = attribution.signoff_problems("HEAD~2..HEAD")
+    assert len(problems) == 2
+    assert "no Signed-off-by: with its author's address <jane@example.org>" in problems[1]
+    assert "(signed off as <bob@example.org>)" in problems[0]
+
+
+def test_dependabot_s_commit_is_signed_off_by_github_s_own_line(tmp_path, monkeypatch):
+    git = _repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-m", "base")
+    git("commit", "-q", "--allow-empty", "--author",
+        "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>",
+        "-m", "Bump the workspace group\n\nSigned-off-by: dependabot[bot] <support@github.com>")
+    monkeypatch.chdir(tmp_path)
+    assert attribution.signoff_problems("HEAD~1..HEAD") == []
+    git("commit", "-q", "--allow-empty", "--author",
+        "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>", "-m", "Bump without a sign-off")
+    assert len(attribution.signoff_problems("HEAD~1..HEAD")) == 1
+
+
+def test_a_first_commit_alone_is_a_range(tmp_path, monkeypatch):
+    """The workflow checks a commit without a parent by itself: HEAD, not HEAD~1..HEAD."""
+    git = _repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-s", "-m", "first")
+    monkeypatch.chdir(tmp_path)
+    assert attribution.commit_problems("HEAD") == [] and attribution.signoff_problems("HEAD") == []
+    wf = (ROOT / ".github" / "workflows" / "attribution.yml").read_text()
+    assert 'elif git rev-parse -q --verify HEAD~1 >/dev/null; then range="HEAD~1..HEAD"' in wf
+    assert 'else range="HEAD"; fi' in wf
+    assert 'scripts/attribution.py signoff "$BASE..$HEAD"' in wf
+
+
+def test_the_cli_says_how_to_sign_off(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    for k, v in (("user.name", "Jane Doe"), ("user.email", "jane@example.org"), ("commit.gpgsign", "false")):
+        subprocess.run(["git", "-C", str(tmp_path), "config", k, v], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-q", "--allow-empty", "-m", "unsigned"], check=True)
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "attribution.py"), "signoff", "HEAD"], cwd=tmp_path,
+                       capture_output=True, text=True)
+    assert r.returncode == 1 and "git rebase --signoff origin/main" in r.stdout

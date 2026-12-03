@@ -48,3 +48,6 @@ git commit -s -m "What the commit does"
 
 which adds a last line `Signed-off-by: Your Name <your.address@example.org>` with the name and address of your git
 configuration. To sign off commits already made on your branch: `git rebase --signoff origin/main`, then push again.
+
+The check `attribution` refuses a pull request with a commit whose `Signed-off-by:` line does not carry the address of
+the commit's author (`scripts/attribution.py signoff`). A commit made in GitHub's web interface is signed off for you.
