@@ -11,7 +11,8 @@ means proved.
 ## Trying it
 
 Stevin is a locally run web-service that you connect to with your web-browser. Because of Lean's toolchain, it requires
-a Linux kernel >= 5.13 and 25 GB of free disk and 8 GB of RAM. For AI, it needs a key for one model service:
+a Linux kernel >= 5.13 with Landlock turned on, systemd, and 25 GB of free disk and 8 GB of RAM. To begin, it needs
+only git, curl and [uv](https://docs.astral.sh/uv/), which gets a Python 3.11 or later when the computer's is older. For AI, it needs a key for one model service:
 [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
 [Anthropic](https://console.anthropic.com/).
 
@@ -21,8 +22,8 @@ cd stevin
 ./stevinctl setup
 ```
 
-Setup will guide you through the installation process which requires installation of a number of third party tools; it
-never runs `sudo` itself. Then it asks two things: which model service to run, with the API key, and your consent for
+Setup first checks what the computer lacks, before downloading anything, and gives the command that supplies each
+missing piece for your distribution (apt, dnf, pacman or zypper); it never runs `sudo` itself. Then it asks two things: which model service to run, with the API key, and your consent for
 what other services Stevin may reach oustide. After that, it installs Lean and Mathlib, which takes about half an hour
 the first time. When successful, it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser,
 create a new page, and you're ready to go.

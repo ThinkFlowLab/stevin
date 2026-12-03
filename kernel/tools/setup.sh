@@ -74,8 +74,8 @@ if [ -x "$LANDRUN" ]; then
   if "$LANDRUN" --best-effort --ldd --add-exec --rox /usr -- /bin/true >/dev/null 2>&1 \
      && ! "$LANDRUN" --best-effort --ldd --add-exec --rox /usr -- /usr/bin/cat /etc/hostname >/dev/null 2>&1; then
     note "landrun: $LANDRUN, Landlock file rules hold under this kernel ($(uname -r)); the kernel service's own self-test (GET /info, sandbox) is the authority"
-  else note "landrun: $LANDRUN present but FAILED smoke test; the kernel service will answer 503 until its self-test passes"; fi
-else note "landrun: MISSING (go install failed)"; fi
+  else note "landrun: $LANDRUN present but FAILED smoke test: Landlock's rules do not hold under this kernel ($(uname -r)), so no Lean run can be confined and nothing can become proved"; LANDRUN_FAILED=1; fi
+else note "landrun: MISSING (go install failed)"; LANDRUN_FAILED=1; fi
 
 if [ "$LAKE" != 1 ]; then
 # ---- nanoda -------------------------------------------------------------------------------
@@ -105,3 +105,5 @@ else note "kernel/lean: Mathlib NOT up to date under path requires; STOP and swi
 t0=$(t); lake build Challenges 2>&1 | tail -3; note "kernel/lean lake build Challenges: $(elapsed "$t0" "$(t)") s, exit ${PIPESTATUS[0]}"
 
 echo; echo "---- summary ----"; printf '%s\n' "${summary[@]}"
+# a kernel that cannot confine Lean answers 503 forever; setup stops here instead of seeming to finish
+[ "${LANDRUN_FAILED:-0}" = 0 ] || exit 1
