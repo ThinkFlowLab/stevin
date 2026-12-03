@@ -51,6 +51,27 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 mkdir -p logs .run
 
+# A python3 of 3.11 or later (tomllib) before anything reads the configuration: the computer's own, else one uv has or
+# installs (`uv python install`, at setup only), put first on PATH as .run/bin/python3 for this script and every
+# service it starts. So a computer needs only uv, curl and git to begin (Ubuntu 22.04 ships 3.10, Debian 11 3.9).
+py_ok() { "$1" -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null; }
+if ! py_ok python3; then
+  if [ -x .run/bin/python3 ] && py_ok .run/bin/python3; then PATH="$ROOT/.run/bin:$PATH"
+  elif command -v uv >/dev/null; then
+    py="$(uv python find '>=3.11' 2>/dev/null)"
+    if [ -z "$py" ] && [ "${1:-}" = setup ]; then
+      echo "setup: python3 is $(python3 --version 2>&1 || echo missing); uv installs a Python 3.12 for Stevin (uv python install)"
+      uv python install --no-bin 3.12 && py="$(uv python find '>=3.11' 2>/dev/null)"
+    fi
+    [ -n "$py" ] || { echo "stevinctl: python3 is $(python3 --version 2>&1 || echo missing), and 3.11 or later is needed: ./stevinctl setup gets one through uv"; exit 1; }
+    mkdir -p .run/bin && ln -sfn "$py" .run/bin/python3 && PATH="$ROOT/.run/bin:$PATH"
+  else
+    echo "stevinctl: python3 is $(python3 --version 2>&1 || echo missing), and 3.11 or later is needed; install uv (curl -LsSf https://astral.sh/uv/install.sh | sh, then open a new shell) and run ./stevinctl setup, which gets one through it"
+    exit 1
+  fi
+  export PATH
+fi
+
 # ports from the merged configuration (endpoints.local.toml included), moved by `[instance] port_offset` on a machine
 # that runs one installation per account (the hosted trial)
 cfgval() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)"; }
@@ -261,9 +282,9 @@ case "${1:-}" in
       esac; done
       step() { echo; echo "== setup: $*"; }
       step "1/8 what this computer needs"
-      # ./stevinctl itself reads the configuration with Python's tomllib (3.11 and later)
-      python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' 2>/dev/null \
-        || { echo "setup: python3 is $(python3 --version 2>&1 || echo missing); 3.11 or later is needed (Ubuntu 24.04 has 3.12)"; exit 1; }
+      # nothing is downloaded before this check passes (a Python through uv, above, aside): what the kernel must offer
+      # (Landlock, user namespaces, the systemd user manager) is asked first, so a computer that cannot confine Lean
+      # is told so at once and not after half an hour of downloads
       python3 -m server.install check "${mdir_arg[@]}" || exit 1
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
       uv sync && uv sync --project sandbox || exit 1

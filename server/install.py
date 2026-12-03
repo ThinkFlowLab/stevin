@@ -59,8 +59,73 @@ def _read(path: str) -> str | None:
         return None
 
 
+# The package that supplies each tool, per package manager; a distribution is placed by /etc/os-release's ID and
+# ID_LIKE. A distribution none of them fits is told the tool's name and to use its own package manager.
+FAMILIES = {
+    "apt": ("sudo apt install", {"debian", "ubuntu"}),
+    "dnf": ("sudo dnf install", {"fedora", "rhel", "centos"}),
+    "pacman": ("sudo pacman -S", {"arch"}),
+    "zypper": ("sudo zypper install", {"suse", "opensuse"}),
+}
+PACKAGES = {
+    "git": {"apt": "git", "dnf": "git", "pacman": "git", "zypper": "git"},
+    "curl": {"apt": "curl", "dnf": "curl", "pacman": "curl", "zypper": "curl"},
+    "go": {"apt": "golang-go", "dnf": "golang", "pacman": "go", "zypper": "go"},
+    "bwrap": {"apt": "bubblewrap", "dnf": "bubblewrap", "pacman": "bubblewrap", "zypper": "bubblewrap"},
+}
+WHY = {"go": "landrun, the confinement of Lean's builds, is built with it",
+       "bwrap": "the certificate check runs Lean inside it"}
+LANDLOCK_SYSCALL = 444    # landlock_create_ruleset, the same number on every architecture (Linux's generic table)
+LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the ABI version, create nothing
+
+
+def family(os_release: str | None) -> str | None:
+    """The package manager of the distribution /etc/os-release describes, or None."""
+    fields = {}
+    for line in (os_release or "").splitlines():
+        k, _, v = line.partition("=")
+        fields[k.strip()] = v.strip().strip('"').lower()
+    ids = {fields.get("ID", "")} | set(fields.get("ID_LIKE", "").split())
+    ids |= {i.split("-")[0] for i in ids}                 # opensuse-tumbleweed, opensuse-leap
+    return next((f for f, (_, names) in FAMILIES.items() if ids & names), None)
+
+
+def install_line(tool: str, fam: str | None) -> str:
+    if fam is None:
+        return f"install {PACKAGES[tool]['apt']} (the package's name on Debian; yours may differ) with your distribution's package manager"
+    return f"{FAMILIES[fam][0]} {PACKAGES[tool][fam]}"
+
+
+def landlock_abi() -> int | str:
+    """The kernel's Landlock ABI version (1 or more), or why there is none: 'absent' (a kernel before 5.13, or built
+    without it) or 'disabled' (built in, not among the boot's security modules). Asked of the kernel directly, before
+    anything is downloaded; landrun's own smoke test in kernel/tools/setup.sh comes later and checks that rules bite."""
+    import ctypes
+    import errno
+    libc = ctypes.CDLL(None, use_errno=True)
+    libc.syscall.restype = ctypes.c_long
+    n = libc.syscall(ctypes.c_long(LANDLOCK_SYSCALL), None, ctypes.c_size_t(0), ctypes.c_uint32(LANDLOCK_VERSION))
+    if n >= 1:
+        return int(n)
+    return "disabled" if ctypes.get_errno() == errno.EOPNOTSUPP else "absent"
+
+
+def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | None:
+    if isinstance(abi, int):
+        return None
+    what = ("Landlock, which confines every Lean run (landrun), "
+            + ("is not in this kernel" if abi == "absent" else "is in this kernel but not turned on"))
+    if wsl:
+        return f"{what} ({kernel}): `wsl --update` in Windows gives a WSL kernel that has it"
+    if abi == "absent":
+        return f"{what} ({kernel}): Linux 5.13 or later built with Landlock is needed; install a newer kernel and restart"
+    now = f" (now {lsm})" if lsm else ""
+    return (f"{what} ({kernel}): set the boot parameter lsm= to landlock followed by the list in "
+            f"/sys/kernel/security/lsm{now}, then restart")
+
+
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
-          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None) -> list[str]:
+          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, landlock=None) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
     test; by default they are this computer's."""
     env = dict(os.environ) if env is None else env
@@ -69,12 +134,19 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
         return [f"a basic install runs on Linux or on Windows under WSL2, not on {system}: the kernel and the sandbox are "
                 "confined by Linux's own means (bubblewrap, Landlock)"]
     out = []
-    for tool, how in (("git", "sudo apt install git"), ("curl", "sudo apt install curl"),
-                      ("uv", "curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)"),
-                      ("go", "sudo apt install golang-go  (landrun, the confinement of Lean's builds, is built with it)"),
-                      ("bwrap", "sudo apt install bubblewrap  (the certificate check runs Lean inside it)")):
-        if not _which(tool, env):
-            out.append(f"no {tool}: {how}")
+    fam = family(read("/etc/os-release"))
+    wsl = "microsoft" in (read("/proc/version") or "").lower()
+    for tool in ("git", "curl", "uv", "go", "bwrap"):
+        if _which(tool, env):
+            continue
+        how = ("curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)" if tool == "uv"
+               else install_line(tool, fam) + (f"  ({WHY[tool]})" if tool in WHY else ""))
+        out.append(f"no {tool}: {how}")
+    abi = landlock() if landlock else landlock_abi()
+    said = _landlock_problem(abi, wsl, (read("/proc/sys/kernel/osrelease") or "Linux ?"),
+                             read("/sys/kernel/security/lsm"))
+    if said:
+        out.append(said)
     if read("/proc/sys/kernel/unprivileged_userns_clone") == "0":
         out.append("unprivileged user namespaces are off, and bubblewrap needs them: "
                    "sudo sysctl -w kernel.unprivileged_userns_clone=1")
@@ -84,10 +156,16 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
             out.append("AppArmor keeps bubblewrap from making a user namespace (Ubuntu 24.04 and later): "
                        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, and the same line in "
                        "/etc/sysctl.d/60-stevin.conf to keep it after a restart")
-    if _which("systemd-run", env) and not (user_units_ok() if user_units_ok else _user_units_work(env)):
+    if not _which("systemd-run", env):
+        out.append("no systemd-run, and the kernel confines every Lean run in a unit of your systemd user manager: "
+                   + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open WSL again" if wsl
+                      else "a basic install needs a distribution that runs systemd"))
+    elif not (user_units_ok() if user_units_ok else _user_units_work(env)):
         out.append("systemd-run --user does not reach your user manager, and the kernel confines every Lean run in a unit "
-                   "of it: on a server reached over SSH, `loginctl enable-linger` (or `sudo loginctl enable-linger "
-                   "$USER`), then log in again")
+                   "of it: " + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open "
+                                "WSL again" if wsl else
+                                "on a server reached over SSH, `loginctl enable-linger` (or `sudo loginctl enable-linger "
+                                "$USER`), then log in again"))
     if free_gb is not None and free_gb < MIN_FREE_GB:
         out.append(f"{free_gb:.0f} GB free where Mathlib goes, {MIN_FREE_GB} GB needed: free some space, or name another "
                    "place with --mathlib DIR")

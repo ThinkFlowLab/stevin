@@ -50,8 +50,10 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 - [ ] **Setup a second time** over the first: it finishes in seconds and changes nothing.
 - [ ] **The index files** are downloaded from the release and checked against their sha256, not built. Done after
       `--publish`, on a fresh clone of the tag, for every release except the very first.
-- [ ] **What is missing is said:** with Go removed, or without user namespaces, setup says what is missing and how to
-      add it.
+- [ ] **What is missing is said:** with Go removed, without user namespaces, or with Landlock refused (a seccomp filter
+      on `landlock_create_ruleset`), setup says at step 1, before any download, what is missing and how to add it; on a
+      distribution that is not Debian's (Fedora), with that distribution's command.
+- [ ] **An old Python:** on Ubuntu 22.04 (Python 3.10), setup gets a Python through uv and goes on.
 
 ### 3. Basic use, in the computer's own browser
 

@@ -19,6 +19,7 @@ ALL_TOOLS = {"PATH": "/fake"}
 def which_all(monkeypatch, missing=()):
     monkeypatch.setattr(install, "_which", lambda tool, env: tool not in missing)
     monkeypatch.setattr(install, "_user_units_work", lambda env: True)
+    monkeypatch.setattr(install, "landlock_abi", lambda: 4)
 
 
 def test_a_computer_with_everything_passes(monkeypatch):
@@ -33,9 +34,59 @@ def test_another_system_is_refused_in_one_sentence():
 
 def test_each_missing_tool_says_how_to_get_it(monkeypatch):
     which_all(monkeypatch, missing=("uv", "bwrap", "go"))
-    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None)
+    ubuntu = {"/etc/os-release": 'NAME="Ubuntu"\nID=ubuntu\nID_LIKE=debian'}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=ubuntu)
     assert [o.split(":")[0] for o in out] == ["no uv", "no go", "no bwrap"]
-    assert "astral.sh/uv/install.sh" in out[0] and "apt install bubblewrap" in out[2]
+    assert "astral.sh/uv/install.sh" in out[0] and "sudo apt install golang-go" in out[1] and "sudo apt install bubblewrap" in out[2]
+
+
+@pytest.mark.parametrize("os_release,line", [
+    ('ID=fedora', "sudo dnf install golang"),
+    ('ID="rocky"\nID_LIKE="rhel centos fedora"', "sudo dnf install golang"),
+    ('ID=arch', "sudo pacman -S go"),
+    ('ID=manjaro\nID_LIKE=arch', "sudo pacman -S go"),
+    ('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"', "sudo zypper install go"),
+    ('ID=linuxmint\nID_LIKE="ubuntu debian"', "sudo apt install golang-go"),
+])
+def test_the_command_that_supplies_a_tool_follows_the_distribution(monkeypatch, os_release, line):
+    which_all(monkeypatch, missing=("go",))
+    out = install.check(system="Linux", env=ALL_TOOLS, read={"/etc/os-release": os_release}.get)
+    assert len(out) == 1 and line in out[0]
+
+
+def test_an_unknown_distribution_is_told_the_package_in_a_plain_sentence(monkeypatch):
+    which_all(monkeypatch, missing=("bwrap",))
+    for os_release in ("ID=alpine", None):
+        out = install.check(system="Linux", env=ALL_TOOLS, read={"/etc/os-release": os_release}.get)
+        assert len(out) == 1 and "bubblewrap" in out[0] and "your distribution's package manager" in out[0]
+        assert "sudo" not in out[0]
+
+
+def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeypatch):
+    which_all(monkeypatch)
+    files = {"/proc/sys/kernel/osrelease": "5.10.0-28-amd64"}
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
+    assert len(out) == 1 and "Landlock" in out[0] and "5.13 or later" in out[0] and "5.10.0-28-amd64" in out[0]
+    files["/sys/kernel/security/lsm"] = "lockdown,capability,yama,apparmor"
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "disabled")
+    assert len(out) == 1 and "not turned on" in out[0] and "lsm=" in out[0] and "lockdown,capability,yama,apparmor" in out[0]
+    wsl = {"/proc/version": "Linux version 5.15.90.1-microsoft-standard-WSL2"}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=wsl, landlock=lambda: "absent")
+    assert len(out) == 1 and "wsl --update" in out[0]
+    assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, landlock=lambda: 1) == []
+
+
+def test_the_landlock_probe_answers_on_this_computer():
+    got = install.landlock_abi()
+    assert (isinstance(got, int) and got >= 1) or got in ("absent", "disabled")
+
+
+def test_the_setup_check_runs_before_any_download_and_needs_no_python_of_its_own():
+    text = (ROOT / "stevinctl").read_text()
+    setup = text[text.index('step "1/8'):]
+    assert setup.index("server.install check") < setup.index("uv sync") < setup.index("kernel/tools/mathlib.sh")
+    # the Python check is before the first python3 that reads the configuration, and gets one through uv
+    assert text.index("uv python install") < text.index("cfgval()")
 
 
 def test_user_namespaces_off_or_held_by_apparmor_are_said_with_their_sysctl(monkeypatch):
@@ -177,3 +228,16 @@ def test_a_user_manager_out_of_reach_is_said_with_lingering(monkeypatch):
     which_all(monkeypatch)
     out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False)
     assert len(out) == 1 and "loginctl enable-linger" in out[0]
+
+
+def test_systemd_off_under_wsl_is_said_with_wsl_conf(monkeypatch):
+    which_all(monkeypatch)
+    wsl = {"/proc/version": "Linux version 6.6.36.6-microsoft-standard-WSL2"}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=wsl, user_units_ok=lambda: False)
+    assert len(out) == 1 and "systemd=true" in out[0] and "/etc/wsl.conf" in out[0] and "linger" not in out[0]
+
+
+def test_no_systemd_at_all_is_said(monkeypatch):
+    which_all(monkeypatch, missing=("systemd-run",))
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None)
+    assert len(out) == 1 and "no systemd-run" in out[0]
