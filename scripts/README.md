@@ -27,6 +27,7 @@ Every script here:
 |---|---|
 | A release (`YYYY.MM-rcN`): what it would carry; `--write` the index files' sha256 and the version, by pull request; `--publish` the tag and the GitHub release with the files, when the maintainer says so, after `RELEASING.md`'s checklist | `scripts/release.sh <tag> [--write\|--publish]` |
 | A basic install from a clean clone, as a stranger gets it, under a HOME of its own, with a certificate checked at the end | `scripts/fresh-install.sh [--branch B] [--keep]` (everything under `~/stevin-fresh`, ports + 1300) |
+| The same as a virtual machine's image gets it: the downloads and builds first, then the setup with the key over them, each timed | `scripts/fresh-install.sh --prefetch [--dir D]` |
 | A private installation for a branch, beside the account's main one | `./stevinctl wt new <branch> [--boards A,B]` (`scripts/wt.sh`; slot k is `~/stevin-wt/wt<k>`, ports + 100·k) |
 | Which slots there are, on which branches, up or down | `./stevinctl wt ls` |
 | Free a slot after its pull request is merged (pages archived to `~/stevin-wt/.archive/`) | `./stevinctl wt rm <k>` |

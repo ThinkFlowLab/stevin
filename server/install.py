@@ -2,9 +2,11 @@
 any virtual environment exists (the standard library only) and so that each part can be tested without a machine to
 install on.
 
-    python3 -m server.install check [--mathlib DIR]
+    python3 -m server.install check [--mathlib DIR] [--prefetch]
         what this computer lacks for a basic install, one sentence each with what to do; exit 1 when anything does.
-        It changes nothing and runs no sudo: what needs an administrator is printed for the person to run.
+        It changes nothing and runs no sudo: what needs an administrator is printed for the person to run. With
+        --prefetch, only what the downloads and builds need (the tools and the disk): the computer that prefetches
+        builds an image for another, whose kernel, systemd and memory are asked by the setup that runs there.
     python3 -m server.install config --model-service NAME [--key-file FILE] [--mathlib DIR] [--force] [--dry-run]
         config/endpoints.local.toml for a basic install: the model service and its key, the Mathlib project, the public
         LeanSearch and zbMATH through the egress gateway, no Loogle. An existing file is left as it is unless --force.
@@ -125,9 +127,12 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
 
 
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
-          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, landlock=None) -> list[str]:
+          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, landlock=None,
+          prefetch: bool = False) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
-    test; by default they are this computer's."""
+    test; by default they are this computer's. With `prefetch`, only the tools and the disk: what the kernel offers
+    (Landlock, user namespaces, the systemd user manager) and the memory belong to the computer that runs Stevin, which
+    may be another (a virtual machine's image built here), and are asked by the setup that runs there."""
     env = dict(os.environ) if env is None else env
     system = system or platform.system()
     if system != "Linux":
@@ -136,12 +141,14 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
     out = []
     fam = family(read("/etc/os-release"))
     wsl = "microsoft" in (read("/proc/version") or "").lower()
-    for tool in ("git", "curl", "uv", "go", "bwrap"):
+    for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap",)):    # bwrap runs Lean, not the build
         if _which(tool, env):
             continue
         how = ("curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)" if tool == "uv"
                else install_line(tool, fam) + (f"  ({WHY[tool]})" if tool in WHY else ""))
         out.append(f"no {tool}: {how}")
+    if prefetch:
+        return out + _disk(free_gb)
     abi = landlock() if landlock else landlock_abi()
     said = _landlock_problem(abi, wsl, (read("/proc/sys/kernel/osrelease") or "Linux ?"),
                              read("/sys/kernel/security/lsm"))
@@ -166,12 +173,17 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
                                 "WSL again" if wsl else
                                 "on a server reached over SSH, `loginctl enable-linger` (or `sudo loginctl enable-linger "
                                 "$USER`), then log in again"))
-    if free_gb is not None and free_gb < MIN_FREE_GB:
-        out.append(f"{free_gb:.0f} GB free where Mathlib goes, {MIN_FREE_GB} GB needed: free some space, or name another "
-                   "place with --mathlib DIR")
+    out += _disk(free_gb)
     if memory_gb is not None and memory_gb < MIN_MEMORY_GB:
         out.append(f"{memory_gb:.0f} GB of memory, {MIN_MEMORY_GB} GB needed: one Lean with Mathlib loaded holds about 5 GB")
     return out
+
+
+def _disk(free_gb: float | None) -> list[str]:
+    if free_gb is not None and free_gb < MIN_FREE_GB:
+        return [f"{free_gb:.0f} GB free where Mathlib goes, {MIN_FREE_GB} GB needed: free some space, or name another "
+                "place with --mathlib DIR"]
+    return []
 
 
 def _bwrap_works(env: dict) -> bool:
@@ -485,11 +497,13 @@ def main(argv: list[str]) -> int:
     mathlib = Path(_arg(argv, "--mathlib") or mathlib_dir(cfg)).expanduser()
     if cmd == "check":
         have = (mathlib / "lake-manifest.json").exists()
-        problems = check(free_gb=None if have else _free_gb(mathlib), memory_gb=_memory_gb())
+        prefetch = "--prefetch" in argv
+        problems = check(free_gb=None if have else _free_gb(mathlib), memory_gb=None if prefetch else _memory_gb(),
+                         prefetch=prefetch)
         for p in problems:
             print(f"setup: {p}")
         if not problems:
-            print(f"setup: this computer has what a basic install needs ({platform.system()}"
+            print(f"setup: this computer has what {'a prefetch' if prefetch else 'a basic install'} needs ({platform.system()}"
                   f"{', WSL' if 'microsoft' in (_read('/proc/version') or '').lower() else ''})")
         return 1 if problems else 0
     if cmd == "mathlib-dir":

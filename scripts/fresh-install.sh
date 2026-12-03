@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scripts/fresh-install.sh [--branch B] [--source REPO] [--dir D] [--port-offset N] [--key-file F] [--keep] [--dry-run]
+# scripts/fresh-install.sh [--branch B] [--source REPO] [--dir D] [--port-offset N] [--key-file F] [--prefetch] [--keep] [--dry-run]
 #
 # The basic install as a stranger gets it (R-96): a clean clone of a branch, `./stevinctl setup --tier 2` under a HOME of
 # its own (so that no elan, Mathlib, uv cache, Go module or key of this account is reused), then the whole of c1 through
@@ -10,14 +10,18 @@
 # at the ports moved by --port-offset (default 1300) so that it meets no other installation on this machine. The key
 # file is copied in. --keep leaves it running; else it is stopped at the end (the directory stays, for a second run,
 # which then measures an install over an existing one). Downloads about 7 GB the first time.
+#
+# --prefetch: as a virtual machine's image is built, `./stevinctl setup --prefetch` first (the downloads and builds,
+# before any configuration), then the setup with the key over it, each timed: the second is what a person waits for
+# at the image's first launch.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"; SOURCE="$(git rev-parse --show-toplevel)"; DIR="$HOME/stevin-fresh"
-OFFSET=1300; KEY="$HOME/.apikeys/openrouter_ai"; KEEP=0
+OFFSET=1300; KEY="$HOME/.apikeys/openrouter_ai"; KEEP=0; PREFETCH=0
 while [ $# -gt 0 ]; do case "$1" in
   --branch) BRANCH="$2"; shift 2 ;; --source) SOURCE="$2"; shift 2 ;; --dir) DIR="$2"; shift 2 ;;
-  --port-offset) OFFSET="$2"; shift 2 ;; --key-file) KEY="$2"; shift 2 ;; --keep) KEEP=1; shift ;;
-  --dry-run) DRY_RUN=1; shift ;; --help|-h) sed -n 2,12p "$0"; exit 0 ;; *) die "unknown argument $1" ;;
+  --port-offset) OFFSET="$2"; shift 2 ;; --key-file) KEY="$2"; shift 2 ;; --keep) KEEP=1; shift ;; --prefetch) PREFETCH=1; shift ;;
+  --dry-run) DRY_RUN=1; shift ;; --help|-h) sed -n 2,16p "$0"; exit 0 ;; *) die "unknown argument $1" ;;
 esac; done
 [ -r "$KEY" ] || die "no key at $KEY (--key-file)"
 H="$DIR/home"; C="$H/stevin"
@@ -42,8 +46,17 @@ if [ "$DRY_RUN" = 0 ] && ! grep -q '^\[instance\]' "$C/config/endpoints.local.to
 fi
 lap
 
-section "./stevinctl setup --tier 2 --key-file … --no-start"
 start=$(t)
+if [ "$PREFETCH" = 1 ]; then
+  section "./stevinctl setup --prefetch"
+  run in_fresh ./stevinctl setup --prefetch
+  prefetched=$(( $(t) - start ))
+  lap
+  # what --prefetch must not have written: the configuration beyond the ports' line, a key, a consent
+  [ "$DRY_RUN" = 1 ] || { [ ! -f "$C/config/consent.toml" ] && [ ! -e "$H/.apikeys/openrouter_ai" ] \
+    || die "--prefetch wrote a consent or a key"; }
+fi
+section "./stevinctl setup --tier 2 --key-file … --no-start"
 run in_fresh ./stevinctl setup --tier 2 --model-service openrouter --key-file "$H/key" --no-start
 lap
 section "./stevinctl start"
@@ -60,6 +73,7 @@ lap
 
 section "what it took"
 if [ "$DRY_RUN" = 0 ]; then
+  [ "$PREFETCH" = 1 ] && say "prefetch: ${prefetched} s; then setup and start: $(( total - prefetched )) s"
   say "setup and start: ${total} s"
   du -sh "$H/.elan" "$H/.local/share/stevin" "$H/.cache" "$H/go" "$C" 2>/dev/null || true
   in_fresh ./stevinctl --version
