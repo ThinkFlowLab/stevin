@@ -5,7 +5,8 @@
 #   1. a password for the user `stevin` (for sudo; the image has none);
 #   2. `./stevinctl setup` as that user: the check on this computer (WSL's kernel, systemd, memory), the model service and
 #      its key, the models, the consent; everything prefetched is found in place;
-#   3. the user unit stevin.service enabled and started, so that Stevin starts whenever WSL starts the distribution;
+#   3. the user unit stevin.service enabled and started, so that Stevin starts whenever WSL starts the distribution (and
+#      stops with it: WSL shuts the distribution down once its last window is closed, vm/README.md);
 #      its lines and a bar of the time shown while it starts;
 #   4. the page's address, opened in the Windows browser.
 set -uo pipefail
@@ -65,7 +66,8 @@ started || { echo; echo "Stevin: did not start (its unit tries again); as $U, ./
 port="$(as_user bash -c "cd ~/stevin && python3 -c \"import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['server']['port'])\"")"
 url="http://localhost:$port/"
 echo
-echo "Stevin is running: open $url in your browser. It starts again whenever this distribution starts."
+echo "Stevin is running: open $url in your browser. It runs while a window of this distribution is open:"
+echo "closing the last one stops it, and opening Stevin again starts it."
 command -v wslview >/dev/null && wslview "$url" 2>/dev/null \
   || { [ -x /mnt/c/Windows/explorer.exe ] && /mnt/c/Windows/explorer.exe "$url" 2>/dev/null; } || true
 exit 0

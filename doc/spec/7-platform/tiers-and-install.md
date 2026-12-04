@@ -82,7 +82,9 @@ makes the image, which holds Lean, Mathlib's prebuilt files, the environments an
 person's: no key, model choice, consent or password. For Windows it is a WSL distribution in one file (`stevin.wsl`,
 `wsl --install --from-file`), built on Linux without root (`vm/build-wsl.sh`); its first launch asks for a password,
 runs the setup above on that computer, which finds everything prefetched in place, and starts Stevin as a user unit that
-starts again whenever WSL starts the distribution. The page is at `http://localhost:<port>/` in the Windows browser.
+starts whenever WSL starts the distribution. It runs while a window of the distribution is open, and closing the last
+one stops it, since WSL then shuts the distribution down: that is how a person stops it; `instanceIdleTimeout=-1` in
+`.wslconfig` keeps it in the background instead. The page is at `http://localhost:<port>/` in the Windows browser.
 
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME

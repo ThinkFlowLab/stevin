@@ -57,8 +57,8 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 - [ ] **The WSL distribution:** `vm/build-wsl.sh` on the release's commit; on a Windows 11 computer that has no Stevin,
       `wsl --install --from-file` it, and the first launch asks for a password, the model service, its key, the models
-      and the consent, and opens the page in the Windows browser. Closing every terminal and opening the page again
-      later still reaches Stevin; after `wsl --shutdown`, opening the distribution starts it again.
+      and the consent, and opens the page in the Windows browser. Closing its last window stops Stevin (the page
+      no longer answers); opening `Stevin` again starts it, and so does opening it after `wsl --shutdown`.
 
 ### 3. Basic use, in the computer's own browser
 

@@ -34,8 +34,12 @@ On Windows 11 (WSL 2.4.4 or later), in PowerShell:
 wsl --install --from-file stevin-<version>-<commit>.wsl
 ```
 
-The distribution `Stevin` opens with its first launch. Stevin then starts whenever WSL starts the distribution, and the
-page is at `http://localhost:<port>/` in the Windows browser (WSL forwards localhost). WSL gives all distributions of
+The distribution `Stevin` opens with its first launch. Stevin then runs while a window of the distribution is open:
+opening `Stevin` (the Start menu, Windows Terminal, or `wsl -d Stevin`) starts it, and closing its last window stops
+it, since WSL shuts a distribution down once nothing started from Windows runs in it (`instanceIdleTimeout`, 15 s by
+default), services included. To keep it running in the background, `instanceIdleTimeout=-1` under `[general]` in
+`%UserProfile%\.wslconfig`, which holds for every distribution of the Windows user. The page is at
+`http://localhost:<port>/` in the Windows browser (WSL forwards localhost). WSL gives all distributions of
 a Windows user at most half the computer's memory by default; Stevin needs 8 GB (`memory=` in `%UserProfile%\.wslconfig`
 raises it, and setup's check says when it is too little).
 
