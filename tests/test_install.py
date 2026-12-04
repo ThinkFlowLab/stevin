@@ -103,7 +103,17 @@ def test_user_namespaces_off_or_held_by_apparmor_are_said_with_their_sysctl(monk
 def test_too_little_disk_or_memory_is_said(monkeypatch):
     which_all(monkeypatch)
     out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=10, memory_gb=4)
-    assert "10 GB free" in out[0] and "--mathlib DIR" in out[0] and "4 GB of memory" in out[1]
+    assert "10 GB free" in out[0] and "--mathlib DIR" in out[0] and "4.0 GiB of memory" in out[1]
+
+
+def test_a_vm_or_computer_of_8_gb_passes_though_the_kernel_counts_less(monkeypatch):
+    which_all(monkeypatch)
+    wsl_8gb = 8132832 / 2**20                       # MemTotal in a WSL VM given memory=8GB: 7.76 GiB
+    assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=100, memory_gb=wsl_8gb,
+                         bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4) == []
+    out = install.check(system="Linux", env=ALL_TOOLS, read={"/proc/version": "Linux 6.6 microsoft-standard-WSL2"}.get,
+                        free_gb=100, memory_gb=5.8, bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4)
+    assert len(out) == 1 and "5.8 GiB" in out[0] and "memory=8GB" in out[0] and ".wslconfig" in out[0]
 
 
 def test_mathlib_goes_where_the_config_names_an_existing_project_else_under_the_home(tmp_path):

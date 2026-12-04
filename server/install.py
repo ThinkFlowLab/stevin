@@ -38,6 +38,10 @@ LOCAL = ROOT / "config" / "endpoints.local.toml"
 INDEXES = ROOT / "config" / "indexes.toml"
 MIN_FREE_GB = 25          # Mathlib's cache and build (about 6 GB), the toolchain (about 1 GB), the indexes, and room to work
 MIN_MEMORY_GB = 8         # one Lean with Mathlib's environment loaded holds about 5 GB
+# What the kernel counts (MemTotal, GiB) on a computer or a VM of MIN_MEMORY_GB: less than its 8 GiB, since the memory
+# the kernel reserves at boot is left out, and on a laptop the graphics' share too; a WSL VM given memory=8GB counts
+# 7.76 GiB. The check refuses below this, not below MIN_MEMORY_GB.
+MIN_MEMTOTAL_GIB = 7.0
 
 # The model services a basic install offers at setup (config/endpoints.toml says what each kind takes, proxy/upstreams.py);
 # any other is written by hand in config/endpoints.local.toml.
@@ -174,8 +178,11 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
                                 "on a server reached over SSH, `loginctl enable-linger` (or `sudo loginctl enable-linger "
                                 "$USER`), then log in again"))
     out += _disk(free_gb)
-    if memory_gb is not None and memory_gb < MIN_MEMORY_GB:
-        out.append(f"{memory_gb:.0f} GB of memory, {MIN_MEMORY_GB} GB needed: one Lean with Mathlib loaded holds about 5 GB")
+    if memory_gb is not None and memory_gb < MIN_MEMTOTAL_GIB:
+        out.append(f"{memory_gb:.1f} GiB of memory as the kernel counts it, {MIN_MEMORY_GB} GB needed: one Lean with "
+                   "Mathlib loaded holds about 5 GB" + (f"; WSL gives all distributions at most half the computer's memory "
+                   f"unless `memory={MIN_MEMORY_GB}GB` is under `[wsl2]` in %UserProfile%\\.wslconfig, then `wsl "
+                   "--shutdown` in Windows" if wsl else ""))
     return out
 
 
