@@ -84,7 +84,9 @@ person's: no key, model choice, consent or password. For Windows it is a WSL dis
 runs the setup above on that computer, which finds everything prefetched in place, and starts Stevin as a user unit that
 starts whenever WSL starts the distribution. It runs while a window of the distribution is open, and closing the last
 one stops it, since WSL then shuts the distribution down: that is how a person stops it; `instanceIdleTimeout=-1` in
-`.wslconfig` keeps it in the background instead. The page is at `http://localhost:<port>/` in the Windows browser.
+`.wslconfig` keeps it in the background instead. A window opened from Windows (the Start menu's entry, with Stevin's
+icon) starts it if WSL has not, shows its start as it goes and opens the page, which is at `http://localhost:<port>/`
+in the Windows browser.
 
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME

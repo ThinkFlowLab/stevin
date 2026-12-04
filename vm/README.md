@@ -16,8 +16,11 @@ no model choice, no consent, no password. Its first launch asks for those, as `.
 | `pins.env` | Canonical's Ubuntu 24.04 WSL image (its URL and the sha256 `releases.ubuntu.com` publishes) and the uv version. |
 | `build-wsl.sh` | `stevin.wsl`, built on Linux without root: the base image checked, unpacked in a user namespace with this account's subordinate ids, `recipe.sh` in a chroot, the WSL files, packed with numeric owners and the base image's device nodes, gzipped, its sha256 beside it. `--dry-run` prints the steps. |
 | `wsl/wsl.conf` | `/etc/wsl.conf`: systemd on, the user `stevin`. |
-| `wsl/wsl-distribution.conf` | `/etc/wsl-distribution.conf`: the name `Stevin`, uid 1000, the first launch. |
-| `wsl/first-launch` | WSL's out-of-box command, run as root in the terminal until it exits 0: a password for `stevin`, `./stevinctl setup --no-start` as that user (the check on this computer, the model service and its key, the models, the consent; everything prefetched is in place), `stevin.service` enabled and started, the page's address opened in the Windows browser. |
+| `wsl/wsl-distribution.conf` | `/etc/wsl-distribution.conf`: the name `Stevin`, uid 1000, the first launch, the Start menu's entry and Windows Terminal's profile with the icon. |
+| `wsl/launch` | `/usr/lib/stevin/launch`, as `stevin`: the unit started if WSL has not started it yet, its lines and a bar of the seconds against the last start's while it starts, the page's address; with `--open`, the page opened in the Windows browser when this window saw Stevin start. |
+| `wsl/profile.sh` | `/etc/profile.d/stevin.sh`: every window of the distribution opened from Windows runs `launch --open` once. |
+| `wsl/stevin.ico`, `wsl/icon.py` | The icon: an integral, the limit of a sum and the green check of `proved`, on the page's paper; `icon.py` draws it (TeX Live's Latin Modern fonts) when it changes. |
+| `wsl/first-launch` | WSL's out-of-box command, run as root in the terminal until it exits 0: a password for `stevin`, `./stevinctl setup --no-start` as that user (the check on this computer, the model service and its key, the models, the consent; everything prefetched is in place), `stevin.service` enabled, then `launch --open`. |
 
 ## Build and install
 
@@ -35,7 +38,7 @@ wsl --install --from-file stevin-<version>-<commit>.wsl
 ```
 
 The distribution `Stevin` opens with its first launch. Stevin then runs while a window of the distribution is open:
-opening `Stevin` (the Start menu, Windows Terminal, or `wsl -d Stevin`) starts it, and closing its last window stops
+opening `Stevin` (the Start menu, Windows Terminal, or `wsl -d Stevin`) starts it, shows its start and opens the page, and closing its last window stops
 it, since WSL shuts a distribution down once nothing started from Windows runs in it (`instanceIdleTimeout`, 15 s by
 default), services included. To keep it running in the background, `instanceIdleTimeout=-1` under `[general]` in
 `%UserProfile%\.wslconfig`, which holds for every distribution of the Windows user. The page is at

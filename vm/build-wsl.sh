@@ -7,7 +7,8 @@
 #      its owner; device nodes are left out (a user namespace cannot make them) and copied into the image at 5;
 #   3. inside it, a chroot with /proc, /dev and /sys and this computer's resolver: vm/recipe.sh with this checkout's REF
 #      as a git bundle, which ends with `./stevinctl setup --prefetch`;
-#   4. the WSL files: /etc/wsl.conf, /etc/wsl-distribution.conf, /usr/lib/stevin/first-launch (vm/wsl/);
+#   4. the WSL files: /etc/wsl.conf, /etc/wsl-distribution.conf, /usr/lib/stevin/ (first-launch, launch, the icon),
+#      /etc/profile.d/stevin.sh (vm/wsl/);
 #   5. packed with numeric owners, the base image's device nodes added, gzipped: FILE, with its sha256 beside it.
 # Every step's seconds and the sizes are printed. The root filesystem is removed at the end (inside the namespace, since
 # its files belong to subordinate ids) unless --keep. Needs uidmap (newuidmap) and a range in /etc/subuid and /etc/subgid.
@@ -69,7 +70,9 @@ if [ -n "\$resolv" ]; then ln -sfn "\$resolv" "\$R/etc/resolv.conf"; else rm -f 
 echo "== 4. the WSL files"
 install -m 0644 '$HERE/wsl/wsl.conf' "\$R/etc/wsl.conf"
 install -m 0644 '$HERE/wsl/wsl-distribution.conf' "\$R/etc/wsl-distribution.conf"
-install -d "\$R/usr/lib/stevin" && install -m 0755 '$HERE/wsl/first-launch' "\$R/usr/lib/stevin/first-launch"
+install -d "\$R/usr/lib/stevin" && install -m 0755 '$HERE/wsl/first-launch' '$HERE/wsl/launch' "\$R/usr/lib/stevin/"
+install -m 0644 '$HERE/wsl/stevin.ico' "\$R/usr/lib/stevin/stevin.ico"
+install -m 0644 '$HERE/wsl/profile.sh' "\$R/etc/profile.d/stevin.sh"
 NSEOF
 # Packed in a namespace of its own: the mounts above end with theirs (a user namespace cannot unmount what it was
 # given), so nothing is mounted while tar reads; /dev, /proc and /sys are left empty, as WSL mounts its own.

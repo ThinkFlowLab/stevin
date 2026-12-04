@@ -35,7 +35,8 @@ def test_the_distribution_s_first_launch_is_the_file_the_build_installs_for_the_
     c = ini(VM / "wsl" / "wsl-distribution.conf")
     assert c["oobe"]["defaultName"] == "Stevin"
     build = (VM / "build-wsl.sh").read_text()
-    assert f'"\\$R{c["oobe"]["command"]}"' in build                          # /usr/lib/stevin/first-launch
+    path = Path(c["oobe"]["command"])                                     # /usr/lib/stevin/first-launch
+    assert f"'$HERE/wsl/{path.name}'" in build and f'"\\$R{path.parent}/"' in build
     recipe = (VM / "recipe.sh").read_text()
     assert f'-u {c["oobe"]["defaultUid"]} ' in recipe and 'U=stevin' in recipe
     assert "UID_=1000" in (VM / "wsl" / "first-launch").read_text()
@@ -57,8 +58,10 @@ def test_the_image_holds_nothing_of_the_person_s_and_the_first_launch_asks_for_i
     assert 'passwd -l "$U"' in code                                    # locked until the first launch
     first = (VM / "wsl" / "first-launch").read_text()
     assert "./stevinctl setup --no-start" in first and 'passwd "$U"' in first
-    assert "UNIT=stevin.service" in first                                # enabled, then started without waiting:
-    assert all(c in first for c in ('enable "$UNIT"', 'start --no-block "$UNIT"', '--user-unit="$UNIT"'))
+    assert "systemctl --user enable stevin.service" in first and "/usr/lib/stevin/launch --open" in first
+    launch = (VM / "wsl" / "launch").read_text()                       # started without waiting, its lines shown
+    assert "UNIT=stevin.service" in launch
+    assert all(c in launch for c in ('start --no-block "$UNIT"', '--user-unit="$UNIT"', "is-enabled"))
     assert first.rstrip().endswith("exit 0")                           # WSL runs it again until it exits 0
 
 
@@ -68,7 +71,21 @@ def test_stevin_starts_at_boot_by_the_hosted_unit_with_the_account_lingering():
     assert "stevin/hosted/stevin.service" in recipe and (ROOT / "hosted" / "stevin.service").exists()
 
 
-@pytest.mark.parametrize("script", ["recipe.sh", "build-wsl.sh", "wsl/first-launch"])
+def test_every_window_opened_from_windows_runs_the_launch_and_the_start_menu_shows_the_icon():
+    profile = (VM / "wsl" / "profile.sh").read_text()
+    assert "/usr/lib/stevin/launch --open" in profile and "WSL_DISTRO_NAME" in profile and "STEVIN_LAUNCHED" in profile
+    assert subprocess.run(["sh", "-n", str(VM / "wsl" / "profile.sh")]).returncode == 0      # dash reads profile.d too
+    build = (VM / "build-wsl.sh").read_text()
+    assert '/etc/profile.d/stevin.sh"' in build and "'$HERE/wsl/launch'" in build
+    c = ini(VM / "wsl" / "wsl-distribution.conf")
+    assert c["shortcut"]["enabled"] == "true" and c["shortcut"]["icon"] == "/usr/lib/stevin/stevin.ico"
+    assert '/usr/lib/stevin/stevin.ico"' in build
+    from PIL import Image
+    with Image.open(VM / "wsl" / "stevin.ico") as im:
+        assert {(16, 16), (32, 32), (256, 256)} <= set(im.info["sizes"])
+
+
+@pytest.mark.parametrize("script", ["recipe.sh", "build-wsl.sh", "wsl/first-launch", "wsl/launch"])
 def test_the_scripts_parse_and_are_executable(script):
     path = VM / script
     assert os.access(path, os.X_OK)
