@@ -3,6 +3,7 @@ configuration a basic install gets and how the loader reads it back, the key kep
 else fetched through gh, else built, and the consent shown before it is asked."""
 import os
 import shutil
+import subprocess
 import stat
 import tomllib
 from pathlib import Path
@@ -272,3 +273,29 @@ def test_a_prefetch_skips_the_configuration_the_consent_and_the_start():
     assert setup.index('step "6/8') < pre < setup.index('step "7/8') < setup.index("server.consent")
     assert '--prefetch) prefetch=--prefetch; start=0' in text
     assert 'link_mathlib "$mdir"' in setup        # no configuration to read the Mathlib project from
+
+
+def test_what_setup_builds_reads_the_mathlib_it_installed_without_a_configuration(monkeypatch, tmp_path):
+    # --prefetch writes no configuration, so the committed [kernel] mathlib_project would name a project that is not
+    # there: the index files were built without Mathlib (no constants, no index, names without Mathlib's names)
+    from kernel import mathlib_index
+    proj = tmp_path / "mathlib-v4.35.0"
+    monkeypatch.delenv("STEVIN_MATHLIB_PROJECT", raising=False)
+    assert load_config()["kernel"]["mathlib_project"] != str(proj)
+    monkeypatch.setenv("STEVIN_MATHLIB_PROJECT", str(proj))
+    assert load_config()["kernel"]["mathlib_project"] == str(proj)
+    assert mathlib_index.project_of() == proj
+    # constants.sh asks the same loader in a process of its own
+    out = subprocess.run(["python3", "-c", "import sys; sys.path.insert(0, '.'); from server.config import load_config; "
+                          "print(load_config()['kernel']['mathlib_project'])"], cwd=ROOT, capture_output=True, text=True)
+    assert out.stdout.strip() == str(proj)
+    text = (ROOT / "stevinctl").read_text()
+    setup = text[text.index('step "1/8'):text.index("  models)")]
+    assert setup.index('export STEVIN_MATHLIB_PROJECT="$mdir"') < setup.index('step "4/8')
+
+
+def test_a_prefetch_stops_when_an_index_file_is_not_built():
+    text = (ROOT / "stevinctl").read_text()
+    step6 = text[text.index('step "6/8'):text.index('echo; echo "Prefetched')]
+    assert 'if ! uv run python -m server.install indexes; then' in step6
+    assert '[ -n "$prefetch" ] && {' in step6 and "exit 1" in step6

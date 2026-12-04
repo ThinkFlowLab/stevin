@@ -69,7 +69,9 @@ Telemetry exists because a cost per session that a new mathematician can rely on
 
 `./stevinctl setup --prefetch` does steps 2, 4, 5 and 6 alone, for an image that another computer runs (a virtual
 machine's): of step 1 only the tools and the disk, since the kernel, systemd and memory asked would be the building
-computer's; no configuration, key, models or consent, and no start. It refuses the options that belong to them. The
+computer's; no configuration, key, models or consent, and no start. It refuses the options that belong to them. What it builds
+reads the Mathlib it installed, with no configuration to name it (`STEVIN_MATHLIB_PROJECT`), and an index file it
+cannot build stops it, since an image without one would be without it wherever it is installed. The
 setup that runs afterwards where Stevin runs does every step and finds the prefetched ones in place.
 
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl

@@ -6,6 +6,7 @@ alike. The local file is ignored by git; on a machine that runs the kernel for a
 from __future__ import annotations
 
 import re
+import os
 import tomllib
 from pathlib import Path
 
@@ -23,13 +24,17 @@ def merge_config(base: dict, override: dict) -> dict:
 
 def load_config(root: Path = ROOT) -> dict:
     """config/endpoints.toml, and config/endpoints.local.toml merged over it when the file exists, with the instance's
-    port offset applied (`with_port_offset`)."""
+    port offset applied (`with_port_offset`). `STEVIN_MATHLIB_PROJECT`, when set, is `[kernel] mathlib_project`:
+    setup sets it for the steps it runs, so that what they build reads the Mathlib it installed, with or without a
+    configuration (`./stevinctl setup --prefetch` writes none)."""
     with (root / "config" / "endpoints.toml").open("rb") as f:
         cfg = tomllib.load(f)
     local = root / "config" / "endpoints.local.toml"
     if local.exists():
         with local.open("rb") as f:
             cfg = merge_config(cfg, tomllib.load(f))
+    if os.environ.get("STEVIN_MATHLIB_PROJECT"):
+        cfg = merge_config(cfg, {"kernel": {"mathlib_project": os.environ["STEVIN_MATHLIB_PROJECT"]}})
     return with_port_offset(cfg)
 
 
