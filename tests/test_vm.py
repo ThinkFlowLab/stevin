@@ -57,7 +57,8 @@ def test_the_image_holds_nothing_of_the_person_s_and_the_first_launch_asks_for_i
     assert 'passwd -l "$U"' in code                                    # locked until the first launch
     first = (VM / "wsl" / "first-launch").read_text()
     assert "./stevinctl setup --no-start" in first and 'passwd "$U"' in first
-    assert "systemctl --user enable --now stevin.service" in first
+    assert "UNIT=stevin.service" in first                                # enabled, then started without waiting:
+    assert all(c in first for c in ('enable "$UNIT"', 'start --no-block "$UNIT"', '--user-unit="$UNIT"'))
     assert first.rstrip().endswith("exit 0")                           # WSL runs it again until it exits 0
 
 

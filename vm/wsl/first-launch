@@ -6,6 +6,7 @@
 #   2. `./stevinctl setup` as that user: the check on this computer (WSL's kernel, systemd, memory), the model service and
 #      its key, the models, the consent; everything prefetched is found in place;
 #   3. the user unit stevin.service enabled and started, so that Stevin starts whenever WSL starts the distribution;
+#      its lines and a bar of the time shown while it starts;
 #   4. the page's address, opened in the Windows browser.
 set -uo pipefail
 U=stevin; H=/home/$U; UID_=1000
@@ -28,9 +29,38 @@ systemctl start "user@$UID_.service" || { echo "Stevin: systemd's user manager f
 say "setup"
 as_user bash -c 'cd ~/stevin && ./stevinctl setup --no-start' || { echo; echo "Stevin: setup did not finish; it runs again at the next launch."; exit 1; }
 
+# Stevin's start, shown as it goes: the unit is started without waiting for it, its lines come from the journal, and a
+# bar fills against the few minutes the kernel's first self-test takes. The self-test says nothing until it is done, so
+# the bar is a clock, not a measure of the work; it stops short of the end until the unit is active.
+UNIT=stevin.service
+EST=240     # seconds: the first start, about 200 s on a 64-core server, longer on a laptop
+started() {
+  local cur lines state sub el fill width=30
+  cur="$(mktemp)"; journalctl -q -n 0 --cursor-file="$cur" >/dev/null 2>&1
+  as_user systemctl --user start --no-block "$UNIT" || return 1
+  while :; do
+    read -r state sub < <(as_user systemctl --user show -P ActiveState -P SubState "$UNIT" | paste -sd' ')
+    lines="$(journalctl -q --user-unit="$UNIT" -o cat --no-pager --cursor-file="$cur" 2>/dev/null)"
+    [ -t 1 ] && printf '\r\033[K'
+    [ -n "$lines" ] && printf '%s\n' "$lines"
+    el=$(( SECONDS - T0 ))
+    if [ "$state" = active ]; then [ -t 1 ] && printf '  [%s] %d:%02d\n' "$(printf '%*s' $width '' | tr ' ' '#')" $((el / 60)) $((el % 60)); return 0; fi
+    # a failed start is tried again by the unit (Restart=on-failure); this launch says so and ends here
+    if [ "$state" = failed ] || [ "$sub" = auto-restart ] || [ "$el" -gt 900 ]; then return 1; fi
+    if [ -t 1 ]; then
+      fill=$(( el * width / EST )); [ "$fill" -lt "$width" ] || fill=$(( width - 1 ))
+      printf '  [%s%s] %d:%02d  (a few minutes the first time)' "$(printf '%*s' $fill '' | tr ' ' '#')" \
+        "$(printf '%*s' $(( width - fill )) '')" $((el / 60)) $((el % 60))
+    fi
+    sleep 1
+  done
+}
+
 say "starting (the kernel's first self-test takes a few minutes)"
 as_user systemctl --user daemon-reload
-as_user systemctl --user enable --now stevin.service || { echo "Stevin: did not start; ./stevinctl status says why"; exit 1; }
+as_user systemctl --user enable "$UNIT"
+T0=$SECONDS
+started || { echo; echo "Stevin: did not start (its unit tries again); as $U, ./stevinctl status and logs/ say why."; exit 1; }
 
 port="$(as_user bash -c "cd ~/stevin && python3 -c \"import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['server']['port'])\"")"
 url="http://localhost:$port/"
