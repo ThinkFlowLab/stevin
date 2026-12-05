@@ -37,6 +37,7 @@ minute). `parse(messages)` reads what it printed. Pure: no subprocess here."""
 
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import re
@@ -210,7 +211,9 @@ def stevinOutline (src : String) (keep : Bool := true) : CommandElabM Json := do
 '''
 
 
+@functools.lru_cache(maxsize=4096)
 def _lit(s: str) -> str:
+    # kept: a toolkit is the prelude of every text of an assembly, and is written once per command that reads it
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "") + '"'
 
 
@@ -219,8 +222,13 @@ def _lit(s: str) -> str:
 BATCH_BYTES = 3 * 1024 * 1024
 
 
+@functools.lru_cache(maxsize=4096)
 def _weight(s: str) -> int:
     return len(json.dumps(s)) + 64
+
+
+def _weights(pre: list[str]) -> int:
+    return sum(_weight(p) for p in pre)
 
 
 def batches(texts: list[str], preludes: dict[int, list[str]] | None = None, *, most: int = 60,
@@ -233,14 +241,15 @@ def batches(texts: list[str], preludes: dict[int, list[str]] | None = None, *, m
     out: list[list[int]] = []
     size = base
     for i, t in enumerate(texts):
-        joins = bool(out) and len(out[-1]) < most and list(pre.get(i, [])) == list(pre.get(out[-1][-1], []))
-        cost = _weight(t) + (0 if joins else 256 + sum(_weight(p) for p in pre.get(i, [])))
+        same = bool(out) and list(pre.get(i, [])) == list(pre.get(out[-1][-1], []))
+        group = 256 + _weights(pre.get(i, []))         # a command of its own: its preludes written once
+        cost = _weight(t) + (0 if same else group)
         if out and len(out[-1]) < most and size + cost <= limit:
             out[-1].append(i)
             size += cost
         else:
             out.append([i])
-            size = base + _weight(t) + 256 + sum(_weight(p) for p in pre.get(i, []))
+            size = base + _weight(t) + group
     return out
 
 
@@ -259,15 +268,15 @@ def program(texts: list[str], preludes: dict[int, list[str]] | None = None) -> s
             groups[-1].append(i)
         else:
             groups.append([i])
-    body = _PROGRAM
+    out = [_PROGRAM]
     for g in groups:
-        head = "".join(f"  let _ ← stevinOutline {_lit(p)} false\n" for p in pre.get(g[0], []))
-        reads = "".join(f"  let j{i} ← (try (some <$> stevinOutline {_lit(texts[i])}) catch _ => pure none)\n  set base\n"
-                        for i in g)
-        says = "".join(f"  if let some j := j{i} then logInfo m!\"{MARK} {i} {{j.compress}}\"\n" for i in g)
-        body += ("\nopen Lean Elab Command in\n#eval show CommandElabM Unit from do\n  let saved ← get\n" + head
-                 + "  let base ← get\n" + reads + "  set saved\n" + says)
-    return body
+        out.append("\nopen Lean Elab Command in\n#eval show CommandElabM Unit from do\n  let saved ← get\n")
+        out += [f"  let _ ← stevinOutline {_lit(p)} false\n" for p in pre.get(g[0], [])]
+        out.append("  let base ← get\n")
+        out += [f"  let j{i} ← (try (some <$> stevinOutline {_lit(texts[i])}) catch _ => pure none)\n  set base\n" for i in g]
+        out.append("  set saved\n")
+        out += [f"  if let some j := j{i} then logInfo m!\"{MARK} {i} {{j.compress}}\"\n" for i in g]
+    return "".join(out)
 
 
 _LINE = re.compile(rf"^{MARK} (\d+) (.*)$", re.S)
