@@ -274,7 +274,10 @@ class Kernel:
 
     async def self_test_certify(self) -> None:
         """The certify shape's own self-test: the probes sent through `lake comparator` as a challenge and
-        as a solution, so that both builds run them inside bwrap inside these walls. Every secret REFUSED, at the home
+        as a solution, so that both builds run them inside bwrap inside these walls. One run, with no Mathlib: the
+        probes are plain IO, the walls and bwrap are the same whatever the files import and whichever kernel replays
+        afterwards, and an `import Mathlib` in each build and the five runs of --paranoid at once made the self-test
+        take minutes on an 8 GB computer (each build reads Mathlib's 6 GB of .olean files). Every secret REFUSED, at the home
         directory and at every other mount of its disk; the writes bwrap lets into its own tmpfs must not exist outside
         afterwards. Fails closed: `self.sandbox["ok"]` becomes False and every route refuses."""
         home, aliases = Path.home(), confine.mount_aliases(Path.home())
@@ -286,9 +289,9 @@ class Kernel:
         outside = tuple(o for o in confine.OUTSIDE if Path(o).exists())
         probe = lambda tag: confine.probe_source(home, ROOT, aliases=aliases, outside=outside, tag=tag)       # noqa: E731
         ch = self.lean / "Challenges" / f"{name}.lean"
-        ch.write_text(f"import Mathlib\n\n{probe('c-')}\ntheorem t : True := by\n  sorry\n", encoding="utf-8")
+        ch.write_text(f"{probe('c-')}\ntheorem t : True := by\n  sorry\n", encoding="utf-8")
         try:
-            d = await self._certify(name, f"import Mathlib\n\n{probe('')}\ntheorem t : True := trivial\n", ["t"], timeout=300)
+            d = await self._certify(name, f"{probe('')}\ntheorem t : True := trivial\n", ["t"], timeout=300, paranoid=False)
             out = d.get("log") or ""
         except Exception as e:  # noqa: BLE001
             d, out = {"accepted": False}, f"{type(e).__name__}: {e}"
@@ -553,10 +556,11 @@ class Kernel:
         return run
 
     async def _certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
-                       parts: dict[str, str] | None = None) -> dict:
+                       parts: dict[str, str] | None = None, paranoid: bool | None = None) -> dict:
         """`timeout`: the wall clock of each run, the service's `timeout_s` by default. An assembled proof (a plan's
         steps put together) builds for minutes: one of 157 000 characters takes 280 s to compile, and comparator (build, export,
-        replays) would be cut at the default 300 s."""
+        replays) would be cut at the default 300 s. `paranoid`: the configuration's unless given (the self-test's
+        one run, `self_test_certify`)."""
         if not (self.lean / "Challenges" / f"{name}.lean").exists():
             raise web.HTTPNotFound(text=f"no challenge {name}")
         (self.lean / "Solutions" / f"{name}.lean").write_text(solution.rstrip() + "\n", encoding="utf-8")   # the record
@@ -573,16 +577,17 @@ class Kernel:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(text.rstrip() + "\n", encoding="utf-8")
         try:
-            return await self._certify_in(run, name, solution, cfg, env, timeout)
+            return await self._certify_in(run, name, solution, cfg, env, timeout, paranoid)
         finally:
             await asyncio.to_thread(_remove_tree, run)
 
-    async def _certify_in(self, run: Path, name: str, solution: str, cfg: dict, env: dict, timeout: float | None) -> dict:
+    async def _certify_in(self, run: Path, name: str, solution: str, cfg: dict, env: dict, timeout: float | None,
+                          paranoid: bool | None = None) -> dict:
         (run / "Solutions" / f"{name}.lean").write_text(solution.rstrip() + "\n", encoding="utf-8")
         cpath = run / "comparator.json"
         cpath.write_text(json.dumps(cfg))
         if self.checker == "lake":
-            return await self._certify_lake(run, name, env, timeout)
+            return await self._certify_lake(run, name, env, timeout, paranoid)
         inner = ["lake", "env", str(self.comparator), str(cpath)]
         if self.sandbox_on:
             argv = []
@@ -624,21 +629,22 @@ class Kernel:
                 "log": log_text[-20000:]}
 
 
-    async def _certify_lake(self, run: Path, name: str, env: dict, timeout: float | None) -> dict:
+    async def _certify_lake(self, run: Path, name: str, env: dict, timeout: float | None, paranoid: bool | None = None) -> dict:
         """Lean's own `lake comparator` (v4.35.0), behind the walls in the certify shape (kernel/confine.py): its bwrap
         confines the code it builds. With `--paranoid` the five kernels --paranoid would run one after another run at once, one `lake comparator` each
         in a project of its own, named in its configuration as --paranoid names them (`Lake.Check.bundledKernels`); each
         run builds, exports, compares the statement and checks the axioms itself and replays with the Lean kernel too,
         and every run must accept. The first, with nanoda, gives the steps up to `replay_kernel`; the other four stand
         for `replay_leanchecker`. Without --paranoid, nanoda in the one run and leanchecker afterwards, as before."""
+        paranoid = self.paranoid if paranoid is None else paranoid
         if self.lenv is None:
             self.lenv = await asyncio.to_thread(confine.lean_env, self.lean)
         lake = str(self.lenv.sysroot / "bin" / "lake")
         # a caller's clock is sized for one nanoda and one Lean kernel replay (assemble.wall_s); the five runs at once
         # share the machine's disk and memory and take about 1.4 times as long as one, and a proof cut by the clock is redone
-        timeout = (timeout or self.timeout) * (PARANOID_CLOCK if self.paranoid else 1.0)
+        timeout = (timeout or self.timeout) * (PARANOID_CLOCK if paranoid else 1.0)
         base = json.loads((run / "comparator.json").read_text())
-        kernels = paranoid_kernels(self.lenv.sysroot) if self.paranoid else [("nanoda", [str(self.lenv.sysroot / "bin" / "nanoda_bin")])]
+        kernels = paranoid_kernels(self.lenv.sysroot) if paranoid else [("nanoda", [str(self.lenv.sysroot / "bin" / "nanoda_bin")])]
         runs = [run] + [await asyncio.to_thread(self._copy_run, run, name) for _ in kernels[1:]]
         for r, (kname, cmd) in zip(runs, kernels):
             cfg = {k: v for k, v in base.items() if k != "enable_nanoda"}
@@ -661,7 +667,7 @@ class Kernel:
         failure = classify_failure(out, rc) or ({"kind": "runtime", "site": None, "message": out[-300:]}
                                                 if rc in (124, 125, 137) else None)
         log_text = f"--- lake comparator with {kernels[0][0]} ---\n" + out
-        if self.paranoid:
+        if paranoid:
             bad = []
             for (kname, _), (rc_k, out_k, sec_k) in zip(kernels[1:], results[1:]):
                 times[kname] = round(sec_k, 3)
@@ -686,7 +692,7 @@ class Kernel:
         log.info("certify %s: %s in %s", name, "ACCEPTED" if accepted else "refused at " +
                  next((s.name for s in steps if s.ok is False), "?"), times)
         return {"name": name, "accepted": accepted, "steps": [s.as_dict() for s in steps], "seconds": times,
-                "sandbox": "walls + bwrap" if self.sandbox_on else "bwrap", "nanoda": True, "paranoid": self.paranoid,
+                "sandbox": "walls + bwrap" if self.sandbox_on else "bwrap", "nanoda": True, "paranoid": paranoid,
                 "checker": "lake comparator", "machine": self.machine, "env": env, "failure": failure,
                 "log": log_text[-40000:]}
 
