@@ -48,7 +48,7 @@ from agents import report_writer
 from kernel import leanid
 from agents.kernel_client import KernelClient
 from search import client as services
-from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers
+from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render
 from agents.views import limit as view_limit, marked
 from server.papers import live as page_papers_live, named_results
 from agents.ledger import Ledger
@@ -147,6 +147,7 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
     for key, comp in (("kernel", "kernel"), ("sandbox", "experiments")):
         if ctx.get(key) is not None and comp in dest:
             out[key] = Via(ctx[key], told, comp, *dest[comp])
+    set_page_render(out.get("sandbox"))       # paper.look renders a paper's page there (agents/tools.paper_tools)
     if ctx.get("online") is not None and "literature" in dest:
         import dataclasses
         out["online"] = dataclasses.replace(ctx["online"], egress=Via(ctx["online"].egress, told, "literature", *dest["literature"]))
@@ -3721,6 +3722,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
 
     async def chair_job(says: list[dict]) -> None:
         task = chair_task[0] = chair.Task()
+        set_page_render(ctx.get("records_sandbox"))     # paper.look: the Chair's own sandbox, on a machine the author controls
         try:
             out = await chair.turn(bus, chair_llm("chair"), says, log=log, task=task, sandbox=ctx.get("records_sandbox"),
                                    kernel=ctx.get("kernel"), search=services, **(await chair_kw()))
@@ -3744,6 +3746,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         """The work a Chair reply started has ended: the Chair checks the outcome, and may start the next step."""
         try:
             task = chair_task[0] = chair.Task()
+            set_page_render(ctx.get("records_sandbox"))
             out = await chair.follow_up(bus, chair_llm("chair"), reply, log=log, task=task, **(await chair_kw()))
             watch(out)
             leftovers(task)

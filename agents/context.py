@@ -25,6 +25,9 @@ LINE = 160          # of a row's prose in the index
 # and the page tools, so that no agent's signature needs them. {"papers": [...], "named": {note id: [...]}}.
 PAGE_PAPERS: ContextVar[dict] = ContextVar("page_papers", default={})
 PAPERS_BLOCK = 3000          # characters of the papers block, past which it says it was cut
+# The sandbox that renders a paper's page as an image for `paper.look` (agents/tools.paper_tools): the job's own, set by
+# the driver with the job (agents/driver.begin_told), so that its calls are named in the job's record (invariant 6).
+PAGE_RENDER: ContextVar[object | None] = ContextVar("page_render", default=None)
 
 
 # The register of work (race-conditions W2, invariant 9: every job can see what is running): the driver's one record per
@@ -84,6 +87,14 @@ def row_busy(ids: set[str], lane: str | None = None) -> str | None:
 
 def page_papers() -> list[dict]:
     return list(PAGE_PAPERS.get().get("papers") or [])
+
+
+def page_render():
+    return PAGE_RENDER.get()
+
+
+def set_page_render(sandbox) -> None:
+    PAGE_RENDER.set(sandbox)
 
 
 def set_page_papers(papers: list[dict], named: dict | None = None) -> None:
@@ -303,7 +314,8 @@ def page_context(claim: dict, claims: list[dict], *, limit: int = 6000, tools: b
     if tools:
         parts.append("For the full record of a row (its Lean statement and read-back, its evidence, the steps of an answer, the cited "
                      "passages) call page.get with its identifier; page.search finds rows on every page of this board."
-                     + (" For the page's papers, paper.search and paper.get." if pb else ""))
+                     + (" For the page's papers, paper.search and paper.get" + (", and paper.look for the image of a page (a figure, a "
+                        "map, a table: paper.get has a figure's caption only)" if page_render() is not None else "") + "." if pb else ""))
     if told is not None:
         told.papers = [p.get("ref") for p in page_papers() if p.get("ref")]
         told.index = [ref(c) for c in rows]

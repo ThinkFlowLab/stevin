@@ -26,6 +26,7 @@ A model that needs more pulls it with the **page tools**:
 | `page.proof` | The proof the kernel accepted for a row. |
 | `more`, `grep` | Reads on in a kept output from a position, by the handle a cut named; or its matching lines. |
 | `paper.search`, `paper.get` | The page's attached papers: a search, or a result by its label, a section, a page (`5-agents/papers.md`). |
+| `paper.look` | The image of one page of a page's paper, for a model that reads images: a figure, a map, a table that the text reading has as a caption (`5-agents/papers.md`, R-267). |
 | `page.at_work` | What is running on the page as it stands (`6-runtime/concurrency.md`). Offered wherever the page tools go: the Critic, the Experimenter, the Chair, the Genius, the report's writer, the Formaliser's own calls, Sage's stages and the planner; not the prover's briefing. |
 
 Lean and Mathlib as tools (`lean.try`, `mathlib.search`, `mathlib.get`, `mathlib.uses`) are specified in

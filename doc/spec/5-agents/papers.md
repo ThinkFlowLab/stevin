@@ -23,7 +23,8 @@ paper is read in the background, page by page, and is usable as its pages come i
 | unidentified | Otherwise. |
 
 Every job is told one line per paper and pulls the text with `paper.search` (the paragraphs of the page's papers that
-match some words) and `paper.get` (R-125). An identified paper may back `known`; an unidentified one backs none and is
+match some words) and `paper.get` (R-125); a model that reads images may also look at a page itself with `paper.look`,
+for what a text reading loses, a figure, a map, a table (R-267). An identified paper may back `known`; an unidentified one backs none and is
 still read, told and pulled like any other (R-126; `5-agents/librarian.md`).
 
 ## How it works
@@ -45,6 +46,7 @@ still read, told and pulled like any other (R-126; `5-agents/librarian.md`).
 | Driver → reader | One page's image, rendered in the sandbox, and the transcription rules. | The page, the rows, the other pages of the paper. |
 | Driver → outline call | The first pages of a paper as read (a bounded length) and the results code already found in it. | The page and its rows; a label it gives that is not on its page is dropped by code. |
 | Every job's index → the page's papers | One line per readable paper: its identifier, title, authors, standing and numbered results; `paper.search` and `paper.get` in a pool of their own; a result a note names, in full. | The papers' text, unless pulled; an unreadable or forgotten paper. |
+| A job's model → `paper.look` | The image of the one page it asked for, rendered in the job's sandbox as the reader's is, in the message after the call's result. | Any other page; offered to no model that reads text only. |
 | Librarian → the page's papers | On a Literature tap: the paragraphs of the page's identified papers that the server's search finds for the row, before its own shelf; then the works those papers cite. | An unidentified paper. |
 
 ## Requirements
@@ -109,3 +111,11 @@ that matches only a model's reading of the page MUST say so in the small print. 
 the page's identified papers after the index of named theorems and before its own shelf, and MAY then fetch the works
 they cite by arXiv identifier to its own shelf, before the zbMATH mirror and the outside lookups (`5-agents/librarian.md`).
 
+### R-267 · A model that reads images may look at a paper's page
+
+The reader's transcription keeps a figure as its caption, so a job MUST be able to see a page of a page's paper as an
+image: `paper.look` (a page, or a result or section whose page it is) MUST render that one page in the job's sandbox,
+as the reader's pages are rendered, and give the image to the model in the conversation, after the call's result. It
+counts in the paper tools' pool (R-125), is offered only when the page has a paper with page images (PDF, PostScript,
+a photograph) and the job has a sandbox (the Chair's: the one its Python over the page's records runs in), and is never offered to a model that reads text only. What the model says of
+an image is a reading like any other: it carries no mark.
