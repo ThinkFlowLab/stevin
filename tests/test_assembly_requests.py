@@ -25,7 +25,7 @@ def test_texts_that_share_their_preludes_carry_them_once():
 
 
 def test_a_batch_stays_under_what_the_kernel_takes():
-    """test2/6 as recorded: 166 texts, each with the plan's toolkit before it, read in batches of 60 were requests of
+    """An assembly of a plan of a hundred steps: 166 texts, each with the plan's toolkit before it, read in batches of 60 were requests of
     177 MiB, refused 413 by a kernel that reads 4 MiB."""
     assert outline.BATCH_BYTES < service.REQUEST_MAX_BYTES
     texts = [f"theorem claim_{i} : True := by claim_tk\n" + "-- ℝ\n" * 3000 for i in range(166)]
@@ -97,7 +97,7 @@ def test_a_compile_may_ask_for_more_than_the_default_up_to_the_ceiling():
     k.timeout, k.max_timeout = 300.0, 7200.0
     assert k.clock(None) is None
     assert k.clock(1) == 5.0 and k.clock(120) == 120.0
-    assert k.clock(6418.64) == 6418.64                           # test2/6's assembled proof, cut at 300 s before
+    assert k.clock(6418.64) == 6418.64                           # a 640 000-character assembled proof, cut at 300 s before
     assert k.clock(10 ** 6) == 7200.0
 
 
@@ -116,7 +116,7 @@ def test_a_precheck_the_kernel_s_ceiling_cut_says_so():
 
 
 def test_the_driver_reads_an_event_larger_than_aiohttp_s_default(monkeypatch):
-    """test2/6: the accepted certificate of a plan of a hundred steps was 4.9 MB with its parts; the driver's socket read
+    """The accepted certificate of a plan of a hundred steps was 4.9 MB with its parts; the driver's socket read
     4 MiB at most, closed, and the driver ended before the Critic's breakdown."""
     from aiohttp import web
     from aiohttp.test_utils import TestServer
