@@ -42,7 +42,7 @@ if not _ready():
     pytest.skip("Lean project or comparator not built; run kernel/tools/setup.sh", allow_module_level=True)
 
 
-# The certify shape's self-test is a whole `lake comparator --paranoid` certification (about 40 s); every service a test
+# The certify shape's self-test is one `lake comparator` certification with no Mathlib (about 10 s); every service a test
 # starts would run it again. Run once per process, its verdict reused by the services the later tests start;
 # a service in production starts once and always tests itself.
 _CERTIFY_SELF_TEST: dict = {}
