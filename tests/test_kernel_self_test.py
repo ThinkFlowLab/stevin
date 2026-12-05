@@ -5,7 +5,7 @@ run. Whether the walls refuse every probe is the slow suite's (tests/test_kernel
 from kernel.service import Kernel
 
 CFG = {"comparator": "kernel/tools/none/a/b/c/comparator", "lean4export": "x", "landrun": "/nonexistent/landrun",
-       "nanoda": "/nonexistent/nanoda", "mathlib_project": "/nonexistent", "sandbox": True, "paranoid": True}
+       "nanoda": "/nonexistent/nanoda", "mathlib_project": "/nonexistent", "sandbox": False, "paranoid": True}   # no Lean asked at construction
 
 
 async def test_the_certify_self_test_is_one_run_of_files_that_import_nothing(tmp_path):
