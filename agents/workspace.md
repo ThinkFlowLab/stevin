@@ -42,8 +42,7 @@ models consent). Then its numbered results are listed (an outline, every label c
 is identified by code from arXiv's and Crossref's records: published, a preprint, or unidentified (a draft, notes). The
 panel shows the state, the pages read, what it is, the outline, a ⚠ with Retry when the reading failed, and forget.
 Every job but the Conjecturer's and the prover's compile turns is told of the page's papers and reads them with
-paper.search and paper.get; a note such as "use Lemma 4.1 of r1 for c3" hands that result in full to the jobs on c3. A
-paper is a source, never a row and never a fact: only an identified paper's verbatim passage, found on a Literature tap,
+paper.search, paper.get and paper.look (a page's image, figures too); a note such as "use Lemma 4.1 of r1 for c3" hands that result in full to the jobs on c3. A paper is a source, never a row and never a fact: only an identified paper's verbatim passage, found on a Literature tap,
 can make a row known. The archive names the papers and their hashes, not their files.
 
 ## The page as a report

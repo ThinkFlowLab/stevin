@@ -51,10 +51,13 @@ class Section:
 
 @dataclass
 class Out:
-    """A tool's reply: the whole text, and its sections when it has some (a row's record), and its kind."""
+    """A tool's reply: the whole text, and its sections when it has some (a row's record), and its kind. `image`: a
+    picture that goes to the model with the text (`paper.look`), as a JPEG or PNG of `image_mime`."""
     text: str
     kind: str = "other"
     sections: list[Section] = field(default_factory=list)
+    image: bytes | None = None
+    image_mime: str = "image/jpeg"
 
 
 def handle_of(text: str) -> str:

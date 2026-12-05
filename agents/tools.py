@@ -41,6 +41,8 @@ def cut_args(tool: str, args: dict) -> dict:
 # A reply is kept whole in the page's log and the
 # model reads its view (agents/views.py), cut by its kind, with the handle that `more` and `grep` read.
 KEEP_INLINE = 500           # a reply this short is kept in the job's told record itself; a longer one as an `output` event
+LOOKABLE = ("pdf", "ps", "jpg", "png")          # the formats with page images (corpus/parse.render)
+IMAGE_TOOLS = ("paper.look",)                   # tools whose reply carries an image: never offered to a text-only model
 PAGE_TOOLS = ("page.get", "page.search", "more", "grep", "page.proof", "page.at_work", "page.closed_facts")
 # one sentence per pool of calls (`run_with_tools`): a pool that is spent leaves the others as they are
 NO_CALLS_LEFT = "No calls of that tool's kind are left. Go on without it, and give the final answer when you can."
@@ -267,7 +269,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
     limit here (R-50): a call is sized by what is left before the hold (agents/llm.money_left). `between`,
     when given, is asked before every call but the first for text that came meanwhile (the mathematician's messages during
     a Chair task, agents/chair.py); it goes in with the last result."""
-    from agents.llm import EDIT_TOOLS, may_edit
+    from agents.llm import EDIT_TOOLS, may_edit, sees_images
     if hasattr(llm, "caps"):
         try:
             await llm.caps()                    # the catalogue's prices, for whether this model may edit
@@ -275,6 +277,8 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
             pass
     if not may_edit(llm):                       # a cheap model writes whole texts (the gear)
         tools = [t for t in tools if t.name not in EDIT_TOOLS]
+    if not sees_images(llm):                    # an image would be refused by the endpoint (agents/llm.NO_VISION)
+        tools = [t for t in tools if t.name not in IMAGE_TOOLS]
     by_name = {t.name: t for t in tools}
     bad = 0
     caps = {"tool": tool_calls, "page": page_calls, "lean": lean_calls, "paper": paper_calls}
@@ -311,7 +315,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
     while True:
         news = between() if between is not None and not first else None
         if news:
-            if messages[-1]["role"] == "user":
+            if messages[-1]["role"] == "user" and isinstance(messages[-1]["content"], str):
                 messages[-1] = {**messages[-1], "content": f"{messages[-1]['content']}\n\n{news}"}
             else:
                 messages.append({"role": "user", "content": news})
@@ -327,6 +331,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
         if r.get("tool_calls"):
             messages.append(r.get("message") or {"role": "assistant", "content": r.get("content")})
             spent_only = True
+            seen: list[Out] = []                    # the images the calls returned, after the calls' results
             for c in r["tool_calls"]:
                 name = of_native.get(c["name"], c["name"])
                 tool = by_name.get(name)
@@ -348,7 +353,10 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
                         spent_only = False
                         made[pool(tool)] += 1
                         out = await deliver(tool, name, args, raw, keep=keep, uncut=not readable, told=told, used=used, log=log)
+                        seen += [raw] if isinstance(raw, Out) and raw.image else []
                 messages.append({"role": "tool", "tool_call_id": c["id"], "content": out})
+            if seen:                                # a tool message carries text only: the images come as the next user message
+                messages.append({"role": "user", "content": with_images("The images the calls above returned.", seen)})
             refused = refused + 1 if spent_only else 0
             if why := given_up():
                 return None, why
@@ -359,6 +367,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
         if many:                                    # several calls in one reply: each is run, in order, within the caps
             messages.append({"role": "assistant", "content": r["content"]})
             results = []
+            seen = []
             spent_only = True                       # no call of the reply ran (`given_up`)
             for call in many:
                 tool = by_name[call["tool"]]
@@ -373,8 +382,9 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
                 spent_only = False
                 made[pool(tool)] += 1
                 out = await deliver(tool, call["tool"], call["args"], raw, keep=keep, uncut=not readable, told=told, used=used, log=log)
+                seen += [raw] if isinstance(raw, Out) and raw.image else []
                 results.append(f"Result of {call['tool']} {json.dumps(call['args'], ensure_ascii=False)}:\n{out}")
-            messages.append({"role": "user", "content": "\n\n".join(results) + "\n\nContinue: another tool call, or the final reply."})
+            messages.append({"role": "user", "content": with_images("\n\n".join(results) + "\n\nContinue: another tool call, or the final reply.", seen)})
             refused = refused + 1 if spent_only else 0
             if why := given_up():
                 return None, why
@@ -422,7 +432,18 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
             continue
         made[pool(tool)] += 1
         out = await deliver(tool, call["tool"], call["args"], raw, keep=keep, uncut=not readable, told=told, used=used, log=log)
-        messages.append({"role": "user", "content": f"Result of {call['tool']}:\n{out}\n\nContinue: another tool call, or the final reply."})
+        messages.append({"role": "user", "content": with_images(f"Result of {call['tool']}:\n{out}\n\nContinue: another tool call, or the final reply.",
+                                                                [raw] if isinstance(raw, Out) and raw.image else [])})
+
+
+def with_images(text: str, outs: list[Out]) -> str | list[dict]:
+    """A user message's content: the text alone, or the text and the images the tools returned, in OpenAI's parts (the
+    Responses API's edge translates them, agents/responses_api._parts)."""
+    if not outs:
+        return text
+    import base64
+    return [{"type": "text", "text": text}] + [
+        {"type": "image_url", "image_url": {"url": f"data:{o.image_mime};base64," + base64.b64encode(o.image).decode()}} for o in outs]
 
 
 def one_arg(args: dict, key: str) -> str:
@@ -551,10 +572,14 @@ def page_tools(bus, *, page: str | None = None) -> list[Tool]:
 def paper_tools(bus, *, keep=None) -> list[Tool]:
     """`paper.search {query, paper?}` and `paper.get {paper, at}` over the papers attached to the page,
     through the server, which keeps their index; offered only when the page has
-    papers, counted in a pool of their own (`paper_calls`), so reading a paper never uses up the calls for reading rows."""
-    from agents.context import page_papers
+    papers, counted in a pool of their own (`paper_calls`), so reading a paper never uses up the calls for reading rows.
+    `paper.look {paper, at}`: the page's image, rendered in the job's sandbox as the vision reader's is (corpus/parse.render),
+    for what a text reading loses (a figure is read as its caption); offered when the page has a paper with page images
+    and the job has a sandbox, and kept from a model that reads text only (`run_with_tools`)."""
+    from agents.context import page_papers, page_render
     if not page_papers() or not hasattr(bus, "session"):
         return []
+    render = page_render()
     base = f"{bus.http}/api/pages/{bus.board}/{bus.page}/papers"
 
     async def asked(path: str, query: dict) -> tuple[int, dict]:
@@ -585,12 +610,45 @@ def paper_tools(bus, *, keep=None) -> list[Tool]:
         head = f"{d.get('ref')}, {d.get('at')} (p. {d.get('page')}" + (", as read from the page's image" if d.get("source") == "reading" else "") + "):"
         return Out(head + "\n" + d.get("text", ""), "paper")
 
-    return [Tool("paper.search", search, pool="paper", kind="search", keep=keep,
+    async def look(args: dict):
+        paper, at = one_arg(args, "paper"), one_arg(args, "at")
+        found = next((p for p in page_papers() if p.get("ref") == paper or p.get("id") == paper), None)
+        if found is None:
+            return f"There is no paper {paper} on this page."
+        fmt = found.get("format")
+        if fmt not in LOOKABLE:
+            return f"{paper} is a {fmt} file, which has no page images; read it with paper.get."
+        status, d = await asked(f"/{paper}/at", {"at": at})
+        if status != 200:
+            return d.get("error") or f"{paper} could not be read ({status})."
+        n = int(d.get("page") or 1)
+        try:
+            async with bus.session.get(f"{base}/{paper}/file") as r:
+                if r.status != 200:
+                    return f"{paper}'s file could not be fetched ({r.status})."
+                data = await r.read()
+        except Exception as e:  # noqa: BLE001
+            return f"{paper}'s file could not be fetched: {type(e).__name__}: {e}"
+        from corpus import parse as cparse
+        images, _, why = await cparse.render(render, fmt, data, n, n)
+        if why or n not in images:
+            return f"p. {n} of {paper} could not be rendered: {why or 'no image came back'}."
+        return Out(f"{d.get('ref') or paper}, p. {n}: the page's image is in the next message, as the paper shows it "
+                   "(paper.get gives the text as read, which keeps a figure's caption only).", "paper", image=images[n])
+
+    tools = [Tool("paper.search", search, pool="paper", kind="search", keep=keep,
                  description="Paragraphs of the papers attached to this page that mention the words.",
                  parameters=params(("query",), query="Words to look for.", paper="Optional: one paper, such as r1.")),
             Tool("paper.get", get, pool="paper", kind="paper", keep=keep,
                  description="A part of a paper attached to this page, in full: a result by its label (Lemma 4.1), a section (§2) or a page (p. 7).",
                  parameters=params(("paper", "at"), paper="The paper, such as r1.", at="Lemma 4.1, §2, or p. 7."))]
+    if render is not None and any(p.get("format") in LOOKABLE for p in page_papers()):
+        tools.append(Tool("paper.look", look, pool="paper", kind="paper", keep=keep,
+                          description="The image of a page of a paper attached to this page (a photograph's only page is p. 1): "
+                                      "what the page shows, figures, maps, diagrams and tables included, where the text reading "
+                                      "has only a caption or [illegible].",
+                          parameters=params(("paper", "at"), paper="The paper, such as r1.", at="p. 7, or the result or section whose page it is.")))
+    return tools
 
 
 async def at_work(args: dict) -> str:

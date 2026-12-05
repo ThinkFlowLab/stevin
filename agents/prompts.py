@@ -325,11 +325,17 @@ line each, such as: [n] denotes {{1, …, n}}>", …], "results": [{{"label": "<
 List under results only numbered results you see in the text below and that are not in the list already found; give \
 an empty list if there are none. Never invent a label or a page."""
 
-# The page's papers as tools: shown with the page tools when the page has papers.
+# The page's papers as tools: shown with the page tools when the page has papers; paper.look with them when a paper has
+# page images and the job can render them (agents/tools.paper_tools).
+TOOLS_PAPER_LOOK = """
+  {{"tool": "paper.look", "args": {{"paper": "<r1>", "at": "<p. 7, or a result or section on that page>"}}}}   the page's image: \
+what it shows, figures, maps and tables included (paper.get has a figure's caption only)"""
+TOOLS_PAPER_LOOK_NATIVE = (", and paper_look for the image of a page, what it shows, figures, maps and tables included "
+                           "(paper_get has a figure's caption only)")
 TOOLS_PAPERS = """⟦text⟧The papers attached to this page, read the same way:
   {{"tool": "paper.search", "args": {{"query": "<words>", "paper": "<optional: r1>"}}}}   paragraphs of the page's papers that mention the words
-  {{"tool": "paper.get", "args": {{"paper": "<r1>", "at": "<a result such as Lemma 4.1, a section such as §2, or a page such as p. 7>"}}}}   that part in full
-at most {paper_calls} such calls in all.⟦/text⟧⟦native⟧The papers attached to this page: paper_search and paper_get, at most \
+  {{"tool": "paper.get", "args": {{"paper": "<r1>", "at": "<a result such as Lemma 4.1, a section such as §2, or a page such as p. 7>"}}}}   that part in full{look_text}
+at most {paper_calls} such calls in all.⟦/text⟧⟦native⟧The papers attached to this page: paper_search and paper_get{look_native}, at most \
 {paper_calls} calls.⟦/native⟧ A paper is a source to read, not a fact: say "r1, Lemma 4.1" when you rely on one, quote it as it \
 stands, and never take a paper's statement for a row of the page."""
 
@@ -802,7 +808,13 @@ def page_tools_block(page_calls: int | None) -> str:
         return ""
     from agents.context import page_papers           # the page's papers as tools too, when it has some
     papers = page_papers()
-    return TOOLS_PAGE.format(page_calls=page_calls) + ("\n" + TOOLS_PAPERS.format(paper_calls=PAPER_CALLS) if papers else "")
+    if not papers:
+        return TOOLS_PAGE.format(page_calls=page_calls)
+    from agents.context import page_render
+    from agents.tools import LOOKABLE
+    look = page_render() is not None and any(p.get("format") in LOOKABLE for p in papers)
+    return TOOLS_PAGE.format(page_calls=page_calls) + "\n" + TOOLS_PAPERS.format(
+        paper_calls=PAPER_CALLS, look_text=TOOLS_PAPER_LOOK.format() if look else "", look_native=TOOLS_PAPER_LOOK_NATIVE if look else "")
 
 
 PAPER_CALLS = 8                 # [tools] paper_calls; the default run_with_tools uses (agents/tools.py)
