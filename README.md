@@ -23,8 +23,9 @@ cd stevin
 ```
 
 Setup first checks what the computer lacks, before downloading anything, and gives the command that supplies each
-missing piece for your distribution (apt, dnf, pacman or zypper); it never runs `sudo` itself. Then it asks two things: which model service to run, with the API key, and your consent for
-what other services Stevin may reach oustide. After that, it installs Lean and Mathlib, which takes about half an hour
+missing piece for your distribution (apt, dnf, pacman or zypper); it never runs `sudo` itself. Then it asks which model service to run, with the API key; whether to pick the models
+Stevin's agents use from the service's list; and your consent for what other services Stevin may reach outside. Enter
+answers each question with the basic install's choice, so a password and the key are all you type. After that, it installs Lean and Mathlib, which takes about half an hour
 the first time. When successful, it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser,
 create a new page, and you're ready to go.
 

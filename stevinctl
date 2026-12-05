@@ -357,9 +357,14 @@ case "${1:-}" in
       elif [ -f config/consent.toml ]; then echo "consent: kept as it is (./stevinctl consent, or the gear's panel)"
       else
         uv run python -m server.consent preview 2
-        if [ -t 0 ]; then read -r -p "Turn these on (a basic install's defaults; change any later in the gear)? [y/N] " yes; fi
-        if [ "${yes:-}" = y ] || [ "${yes:-}" = Y ]; then uv run python -m server.consent tier 2 | head -1
-        else echo "no consent yet: nothing leaves this computer, so the agents have no model. ./stevinctl consent tier 2, or the gear's panel"; fi
+        # Enter is the yes, at a terminal only (R-96): without one no consent is written, as none was chosen
+        yes=n
+        if [ -t 0 ]; then read -r -p "Turn these on (a basic install's defaults; change any later in the gear)? [Y/n] " yes; yes="${yes:-y}"; fi
+        case "$yes" in
+          y|Y|yes|Yes) uv run python -m server.consent tier 2 | head -1 ;;
+          *) echo "no consent yet: nothing leaves this computer, so the agents have no model and Stevin cannot work."
+             echo "To turn these on: ./stevinctl consent tier 2, or the gear's panel on the page." ;;
+        esac
       fi
       if [ "$start" = 1 ]; then
         step "8/8 starting"
