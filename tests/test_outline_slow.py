@@ -128,3 +128,27 @@ async def test_a_panic_ends_the_read_and_the_kernel_says_which(client):
     assert c.get("infra") == "exit"
     err = next(m["text"] for m in c["messages"] if m["severity"] == "error")
     assert "before it said what was wrong" in err and "index out of bounds" in err
+
+
+async def test_texts_with_the_same_preludes_share_one_read_of_them_and_read_as_each_alone(client):
+    """The plan's toolkit, a prelude of every text of an assembly, is read once for the texts next to each other that
+    have it: each text still parses with its macro, reads as it does in a command of its own, and sees nothing of the
+    texts before it; a text whose preludes differ sees only its own."""
+    kit = 'macro "claim_tk_trivial" : tactic => `(tactic| trivial)\n'
+    texts = [
+        f"theorem {T}_a : True := by claim_tk_trivial\n",
+        'macro "claim_own_only" : tactic => `(tactic| trivial)\nnamespace Q\ntheorem b : True := by claim_own_only\n',
+        f"theorem {T}_c : True := by claim_own_only\n",          # text 1's macro and namespace do not reach here
+        f"theorem {T}_d : True := by claim_tk_trivial\n",        # no prelude: the toolkit's macro is unknown
+    ]
+    pre = {0: [kit], 1: [kit], 2: [kit]}
+    shared = outline.program(texts, pre)
+    assert shared.count(outline._lit(kit)) == 1
+    got = outline.parse((await _compile(client, shared))["messages"])
+    alone = {}
+    for i, t in enumerate(texts):
+        alone[i] = outline.parse((await _compile(client, outline.program([t], {0: pre.get(i, [])})))["messages"])[0]
+    assert got == alone
+    assert [d["error"] for d in got[0]] == [False]
+    assert got[1][-1]["name"] == "b" and not got[1][-1]["error"]
+    assert got[2][0]["error"] and got[3][0]["error"]

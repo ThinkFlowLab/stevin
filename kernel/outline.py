@@ -214,13 +214,59 @@ def _lit(s: str) -> str:
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\t", "\\t").replace("\r", "") + '"'
 
 
-def program(texts: list[str], preludes: dict[int, list[str]] | None = None) -> str:
-    """One Lean file that prints the outline of each text (`MARK <i> <json>`), after reading its preludes."""
-    body = _PROGRAM
+# what one `program` may weigh as the request that carries it (JSON, every non-ASCII character escaped): under the
+# kernel's limit on a request's body (`service.REQUEST_MAX_BYTES`, 4 MiB), with room for the request's other fields
+BATCH_BYTES = 3 * 1024 * 1024
+
+
+def _weight(s: str) -> int:
+    return len(json.dumps(s)) + 64
+
+
+def batches(texts: list[str], preludes: dict[int, list[str]] | None = None, *, most: int = 60,
+            limit: int = BATCH_BYTES) -> list[list[int]]:
+    """The indices of `texts` in runs read by one `program` each: at most `most` texts, and a program under `limit`
+    bytes as the request sends it (texts next to each other with the same preludes share them, as `program` writes
+    them). A text that is over the limit by itself is a run of its own, which the kernel refuses and the caller says."""
+    pre = preludes or {}
+    base = _weight(_PROGRAM)
+    out: list[list[int]] = []
+    size = base
     for i, t in enumerate(texts):
-        pre = "".join(f"  let _ ← stevinOutline {_lit(p)} false\n" for p in (preludes or {}).get(i, []))
-        body += ("\nopen Lean Elab Command in\n#eval show CommandElabM Unit from do\n  let saved ← get\n" + pre
-                 + f"  let j ← stevinOutline {_lit(t)}\n  set saved\n  logInfo m!\"{MARK} {i} {{j.compress}}\"\n")
+        joins = bool(out) and len(out[-1]) < most and list(pre.get(i, [])) == list(pre.get(out[-1][-1], []))
+        cost = _weight(t) + (0 if joins else 256 + sum(_weight(p) for p in pre.get(i, [])))
+        if out and len(out[-1]) < most and size + cost <= limit:
+            out[-1].append(i)
+            size += cost
+        else:
+            out.append([i])
+            size = base + _weight(t) + 256 + sum(_weight(p) for p in pre.get(i, []))
+    return out
+
+
+def program(texts: list[str], preludes: dict[int, list[str]] | None = None) -> str:
+    """One Lean file that prints the outline of each text (`MARK <i> <json>`), after reading its preludes.
+
+    Texts next to each other with the same preludes share one command: the preludes are read once, and each text is
+    read from the state they leave, as if it had read them itself. Written once per text, the plan's toolkit (of
+    100 KB and more, in as many versions as the plan was extended) made one batch hundreds of MB, far over what the
+    kernel accepts in a request. A text whose read throws is left without an outline, as a command of its own would
+    be, and the others in its command are still read."""
+    pre = preludes or {}
+    groups: list[list[int]] = []
+    for i in range(len(texts)):
+        if groups and list(pre.get(i, [])) == list(pre.get(groups[-1][0], [])):
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    body = _PROGRAM
+    for g in groups:
+        head = "".join(f"  let _ ← stevinOutline {_lit(p)} false\n" for p in pre.get(g[0], []))
+        reads = "".join(f"  let j{i} ← (try (some <$> stevinOutline {_lit(texts[i])}) catch _ => pure none)\n  set base\n"
+                        for i in g)
+        says = "".join(f"  if let some j := j{i} then logInfo m!\"{MARK} {i} {{j.compress}}\"\n" for i in g)
+        body += ("\nopen Lean Elab Command in\n#eval show CommandElabM Unit from do\n  let saved ← get\n" + head
+                 + "  let base ← get\n" + reads + "  set saved\n" + says)
     return body
 
 

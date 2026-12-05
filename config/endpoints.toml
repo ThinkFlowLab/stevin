@@ -313,6 +313,9 @@ lean4export = "kernel/tools/comparator/.lake/packages/lean4export/.lake/build/bi
 landrun = "~/go/bin/landrun"
 nanoda = "kernel/tools/nanoda_lib/target/release/nanoda_bin"
 timeout_s = 300
+# The longest wall clock a caller may ask of one compile: an assembled proof's check before its certificate asks for one
+# sized by the file (about 1 s per 100 characters; a plan of a hundred steps assembles to over 600 000).
+max_timeout_s = 7200
 # Every Lean run goes behind the walls of sandbox/chain.py (no network, no sockets, home unreadable); the service runs
 # nothing unless its self-test shows the escapes refused. No tight memory cap: a cold compile maps ~6 GiB of oleans.
 sandbox = true
