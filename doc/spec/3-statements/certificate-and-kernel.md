@@ -16,7 +16,7 @@ Lean's kernel is the only component of Stevin that may say a statement is proved
 
 **The kernel service** is one process behind one configurable URL (R-92). It offers
 
-- **compile**: a file compiled with its messages, for the short turns of a proof search, the gates of the statement stage, `lean.try`, and the questions code asks of Lean. Never a certificate;
+- **compile**: a file compiled with its messages, for the short turns of a proof search, the gates of the statement stage, `lean.try`, and the questions code asks of Lean. Never a certificate. A caller MAY ask for its own wall clock, shorter than the service's default for a turn that must not hold a slot long, or longer, up to a ceiling of the configuration, for a file whose size needs it (an assembled proof's check before its certificate); the answer says the clock the run had;
 - **challenges**: freeze a signed statement (R-14 in `3-statements/sign-off.md`);
 - **certify**: the certificate check of a solution against a challenge, answered with each part's verdict and the environment that graded it;
 - **info**: the environment it would grade under.
