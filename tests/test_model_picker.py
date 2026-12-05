@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from server import catalogue, install, model_picker
-from server.config import load_config, quick_models, role_config
+from server.config import load_config, model_defaults, quick_models, role_config
 from server.model_picker import Picker, matches
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -246,13 +246,30 @@ def test_main_with_the_three_given_fetches_nothing_and_writes_them(tmp_path, mon
     assert model_picker.main(["--agents", "not an id"], root=root, say=said.append) == 2
 
 
-def test_main_asks_before_fetching_and_a_no_changes_nothing(tmp_path):
+def test_main_asks_before_fetching_and_a_no_keeps_the_defaults_and_says_them(tmp_path):
     root = install_root(tmp_path)
     before = (root / "config" / "endpoints.local.toml").read_text()
-    said = []
-    got = model_picker.main([], root=root, ask=lambda _q: "", say=said.append, fetch=lambda *a: pytest.fail("asked first"))
+    said, asked = [], []
+    got = model_picker.main([], root=root, ask=lambda q: asked.append(q) or "n", say=said.append,
+                            fetch=lambda *a: pytest.fail("asked first"))
     assert got == 0 and (root / "config" / "endpoints.local.toml").read_text() == before
-    assert "openrouter.ai/api/v1/models" in said[0] and "Your key" not in said[0] and said[0].startswith("The list of models will be retrieved from")
+    assert said[0].startswith("The list of models is retrieved from") and "openrouter.ai/api/v1/models" in said[0]
+    assert "nothing is sent" in said[0] and "key" not in said[0]                 # R-96: what goes with it, before the yes
+    assert asked == ["Select the models to use for Stevin's agents? [Y/n] "]
+    now = model_defaults(load_config(root)["agents"])
+    assert all(now[k] in said[-1] for k in ("model", "prover_model", "critic_model"))
+    assert "changed later" in said[-1] and "./stevinctl models" in said[-1]
+
+
+def test_enter_is_a_yes_and_opens_the_picker_with_what_each_model_is_for(tmp_path):
+    """A setup that takes every default asks nothing of the models but Enter."""
+    root = install_root(tmp_path)
+    seen = []
+    assert model_picker.main([], root=root, ask=lambda _q: "", say=lambda *_: None, fetch=lambda *a: RAW,
+                             picker=lambda p: seen.append((p.title, p.what)) or None) == 0
+    assert [t for t, _w in seen] == ["Agents", "Prover", "Critic"]
+    assert "mathematical insight" in seen[0][1] and "Lean and Python without reasoning" in seen[1][1]
+    assert "another family" in seen[2][1]
 
 
 def test_main_with_a_yes_runs_a_picker_per_model_and_the_prover_follows_the_agents(tmp_path):

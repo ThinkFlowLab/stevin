@@ -22,9 +22,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-ROLES = (("agents", "Agents", "every agent but the Prover and the Critic"),
-         ("prover", "Prover", "the proof search's compile turns, the Experimenter's programs"),
-         ("critic", "Critic", "its breakdowns and its check of the Genius; best of another maker"))
+# What each choice asks for, said to someone who has not used Stevin yet: the role's need, then what it runs.
+ROLES = (("agents", "Agents", "pick a model with good mathematical insight; it runs every agent but the Prover and the Critic"),
+         ("prover", "Prover", "pick a model that writes good Lean and Python without reasoning; it runs the proof search's "
+                              "compile turns and the Experimenter's programs"),
+         ("critic", "Critic", "pick a model of another family than the Agents' model, for a critical reading; it writes "
+                              "the Critic's breakdowns and checks the Genius"))
 SORTS = ("name", "price", "context")
 LIST_MAX = 20                     # the line-by-line choice shows at most this many matches at once
 
@@ -276,14 +279,19 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
             say("There is no terminal to select the models in. Give them with --agents, --prover and --critic.")
             return 2
         name, url, kind, key = service(cfg)
-        say(f"The list of models will be retrieved from {url.rstrip('/')}/models."
-            + (" Your key for this service will be sent with the request." if catalogue.sends_key(kind) else ""))
+        defaults = ", ".join(f"{t} {now[k]}" for k, t in (("model", "Agents"), ("prover_model", "Prover"), ("critic_model", "Critic")))
+        later = ("They can be changed later: on a page, with the Agents, Prover and Critic buttons on the toolbar and the "
+                 "gear's Models tab; as the defaults, with ./stevinctl models.")
         if catalogue.sends_key(kind) and not key:
-            say(f"There is no key for {name} yet, so the list cannot be retrieved. The models are unchanged.")
+            say(f"There is no key for {name} yet, so its list of models cannot be retrieved. Stevin's agents use the "
+                f"models as they are: {defaults}. {later}")
             return 0
-        if not a.yes and ask("Continue? [y/N] ").strip().lower() not in ("y", "yes"):
-            say("The models are unchanged: " + ", ".join(f"{t} {now[k]}" for k, t in
-                                                    (("model", "Agents"), ("prover_model", "Prover"), ("critic_model", "Critic"))))
+        # R-96: the address, and what goes with the request, before the yes; Enter is the yes, so that a setup asks
+        # nothing but the password and the key of a person who takes every default
+        say(f"The list of models is retrieved from {url.rstrip('/')}/models"
+            + (", with your key for this service." if catalogue.sends_key(kind) else "; nothing is sent with the request."))
+        if not a.yes and ask("Select the models to use for Stevin's agents? [Y/n] ").strip().lower() not in ("", "y", "yes"):
+            say(f"Stevin's agents use the default models: {defaults}. {later}")
             return 0
         try:
             rows = catalogue.trim((fetch or catalogue.fetch)(url, kind, key))

@@ -309,3 +309,14 @@ def test_a_prefetch_stops_when_an_index_file_is_not_built():
     step6 = text[text.index('step "6/8'):text.index('echo; echo "Prefetched')]
     assert 'if ! uv run python -m server.install indexes; then' in step6
     assert '[ -n "$prefetch" ] && {' in step6 and "exit 1" in step6
+
+
+def test_setup_turns_the_basic_consent_on_at_enter_and_writes_none_without_a_terminal():
+    """Enter takes the shown defaults (R-96), so that a setup asks nothing but the password and the key of a person who
+    takes them; without a terminal nobody chose, and no consent is written."""
+    text = (ROOT / "stevinctl").read_text()
+    block = text[text.index("uv run python -m server.consent preview 2"):]
+    block = block[:block.index("esac")]
+    assert block.index("yes=n") < block.index("if [ -t 0 ]")
+    assert "[Y/n] \" yes; yes=\"${yes:-y}\"; fi" in block
+    assert "y|Y|yes|Yes) uv run python -m server.consent tier 2" in block
