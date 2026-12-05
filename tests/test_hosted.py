@@ -63,6 +63,16 @@ async def test_the_notice_names_the_configured_operator(aiohttp_client, tmp_path
     assert "the operator of this installation" in welcome      # the page's own words until the name comes
 
 
+async def test_the_notice_is_shown_by_a_hosted_installation_and_not_by_a_person_s_own(aiohttp_client, tmp_path):
+    """R-117: the notice is the hosted service's; a person's own computer has no operator but them."""
+    hosted = await aiohttp_client(app_at(tmp_path, author="user2", public_origin="https://front.example"))
+    assert (await (await hosted.get("/api/boards")).json())["hosted"] is True
+    own = await aiohttp_client(app_at(tmp_path / "own", author="me"))
+    assert (await (await own.get("/api/boards")).json())["hosted"] is False
+    welcome = await (await own.get("/")).text()
+    assert '<div id="notice" role="note" hidden>' in welcome    # hidden until the server says it is hosted
+
+
 async def test_the_about_page_shows_the_acknowledgements_as_the_repository_has_them(aiohttp_client, tmp_path):
     app = app_at(tmp_path)
     app["commit"] = "0123456789ab"

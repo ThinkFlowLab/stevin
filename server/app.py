@@ -337,13 +337,17 @@ def board_list(root: Path) -> list[dict]:
 
 
 async def boards_route(request: web.Request) -> web.Response:
-    """Every board, for the welcome page (`board_list`). With ?archived=1, the archived boards instead."""
+    """Every board, for the welcome page (`board_list`). With ?archived=1, the archived boards instead. `hosted`: this
+    installation serves someone through a hosted front (`[instance] public_origin`, set for every account a worker or a
+    zone runs), so the page shows the notice that the operator reads everything (R-117); a person's own installation
+    has no front and no notice."""
     root: Path = request.app["pages"].root
     if request.query.get("archived"):
         return web.json_response({"archived": archived_boards(root)})
     out = board_list(root)
     inst = request.app["instance"]
-    return web.json_response({"boards": out, "author": inst.get("author"), "operator": inst.get("operator")})
+    return web.json_response({"boards": out, "author": inst.get("author"), "operator": inst.get("operator"),
+                              "hosted": bool(inst.get("public_origin"))})
 
 
 async def archive_board(request: web.Request) -> web.Response:

@@ -40,6 +40,7 @@ async function load() {
     archived = (await (await fetch('api/boards?archived=1')).json()).archived || [];
   } catch (err) { say('The server does not answer.'); }
   if (data.author) $('who').textContent = `Your boards, ${data.author}`;
+  $('notice').hidden = !data.hosted;      // R-117: an installation that serves someone else says the operator reads it all
   if (data.operator) $('operator').textContent = data.operator;         // who runs this installation, from its configuration
   const list = $('boards');
   list.replaceChildren();
