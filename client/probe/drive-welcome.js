@@ -1,4 +1,4 @@
-// The welcome page (hosted trial): the notice on everyone's data is there and plain to see; with many
+// The welcome page of a hosted installation (the test server has a front, tests/test_page_browser.py): the notice on everyone's data is there and plain to see; with many
 // boards the list scrolls inside the page while the notice, the new board's field and the About link stay in view; a new
 // board is made and opened, a name that is not one is refused; a board is archived out of the list and restored.
 import { waitFor, run, eq } from './drive.js';
