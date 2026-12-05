@@ -1893,6 +1893,21 @@ async def consent_domains_route(request: web.Request) -> web.Response:
     return web.json_response(consent_panel(request.app))
 
 
+def local_kernel_starting(run_dir: Path, url: str) -> bool:
+    """Whether the kernel this installation started itself is alive but not answering yet: it sends the escapes through
+    its walls before it listens (R-63), a minute or more on a fresh install, so the strip says it is starting rather
+    than unreachable. Only a kernel on this computer (loopback) with a live process in .run/kernel.pid."""
+    if urllib_parse.urlsplit(url or "").hostname not in ("127.0.0.1", "localhost", "::1"):
+        return False
+    try:
+        pid = int((run_dir / "kernel.pid").read_text().strip())
+        import os
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 async def status_route(request: web.Request) -> web.Response:
     """What the status strip shows at all times (R-4): the kernel and its Mathlib, the machine each model
     runs on, and the agents' spend and cloud-call count (R-19)."""
@@ -1907,6 +1922,8 @@ async def status_route(request: web.Request) -> web.Response:
     elif not kernel_url:
         kernel = {"available": False, "off": True, "reason": str(consent.Off("kernel", "not allowed outside, and nothing on a machine you "
                                                                               "control is configured"))}
+    elif local_kernel_starting(request.app["run_dir"], kernel_url):
+        kernel = {"available": False, "starting": True, "reason": "starting: it tests its own walls first", "url": kernel_url}
     else:
         kernel = {"available": False, "reason": "kernel service not answering", "url": kernel_url}
     cfg = request.app["recogniser"]

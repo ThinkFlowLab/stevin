@@ -8,7 +8,7 @@
 #   3. inside it, a chroot with /proc, /dev and /sys and this computer's resolver: vm/recipe.sh with this checkout's REF
 #      as a git bundle, which ends with `./stevinctl setup --prefetch`;
 #   4. the WSL files: /etc/wsl.conf, /etc/wsl-distribution.conf, /usr/lib/stevin/ (first-launch, launch, the icon),
-#      /etc/profile.d/stevin.sh (vm/wsl/);
+#      /etc/profile.d/stevin.sh, stevin-windows.service enabled (vm/wsl/);
 #   5. packed with numeric owners, the base image's device nodes added, gzipped: FILE, with its sha256 beside it.
 # Every step's seconds and the sizes are printed. The root filesystem is removed at the end (inside the namespace, since
 # its files belong to subordinate ids) unless --keep. Needs uidmap (newuidmap) and a range in /etc/subuid and /etc/subgid.
@@ -73,6 +73,8 @@ install -m 0644 '$HERE/wsl/wsl-distribution.conf' "\$R/etc/wsl-distribution.conf
 install -d "\$R/usr/lib/stevin" && install -m 0755 '$HERE/wsl/first-launch' '$HERE/wsl/launch' "\$R/usr/lib/stevin/"
 install -m 0644 '$HERE/wsl/stevin.ico' "\$R/usr/lib/stevin/stevin.ico"
 install -m 0644 '$HERE/wsl/profile.sh' "\$R/etc/profile.d/stevin.sh"
+install -m 0644 '$HERE/wsl/stevin-windows.service' "\$R/etc/systemd/system/stevin-windows.service"
+ln -sfn /etc/systemd/system/stevin-windows.service "\$R/etc/systemd/system/multi-user.target.wants/stevin-windows.service"
 NSEOF
 # Packed in a namespace of its own: the mounts above end with theirs (a user namespace cannot unmount what it was
 # given), so nothing is mounted while tar reads; /dev, /proc and /sys are left empty, as WSL mounts its own.

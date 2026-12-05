@@ -1,0 +1,14 @@
+# C:\Windows, read-only, at its usual path in WSL, and no other Windows drive (vm/wsl/wsl.conf turns automount off):
+# for explorer.exe, by which /usr/lib/stevin/launch opens the page in the Windows browser.
+[Unit]
+Description=C:\Windows read-only at /mnt/c/Windows, for opening Stevin's page in the Windows browser
+ConditionPathExists=!/mnt/c/Windows/explorer.exe
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/mkdir -p /mnt/c/Windows
+ExecStart=/bin/mount -t drvfs -o ro,noatime C:\\Windows /mnt/c/Windows
+
+[Install]
+WantedBy=multi-user.target

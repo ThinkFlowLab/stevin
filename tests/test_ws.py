@@ -397,6 +397,25 @@ async def test_the_benchs_reading_waits_for_a_recogniser_that_is_not_answering_y
     await ws.close()
 
 
+async def test_the_status_says_a_kernel_testing_its_walls_is_starting_not_unreachable(aiohttp_client, app, monkeypatch, tmp_path):
+    """The installation's own kernel answers only after its self-test (R-63): its live process makes it starting."""
+    import os
+    import server.app as sa
+
+    async def none(url):
+        return None
+    monkeypatch.setattr(sa, "kernel_info", none)
+    app["kernel_urls"] = ["http://127.0.0.1:8600"]
+    app["run_dir"] = tmp_path / "run"                                  # not the checkout's own .run
+    client = await aiohttp_client(app)
+    assert not (await (await client.get("/api/status")).json())["kernel"].get("starting")      # no process: unreachable
+    app["run_dir"].mkdir(parents=True)
+    (app["run_dir"] / "kernel.pid").write_text(str(os.getpid()))
+    d = (await (await client.get("/api/status")).json())["kernel"]
+    assert d["starting"] is True and d["available"] is False and "walls" in d["reason"]
+    assert not sa.local_kernel_starting(app["run_dir"], "http://10.0.0.5:8600")                # another machine's kernel
+
+
 async def test_status_says_when_the_recogniser_is_not_answering(aiohttp_client, app, monkeypatch):
     import server.app as sa
 

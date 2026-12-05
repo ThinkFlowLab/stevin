@@ -80,6 +80,17 @@ def test_every_window_opened_from_windows_runs_the_launch_and_the_start_menu_sho
     c = ini(VM / "wsl" / "wsl-distribution.conf")
     assert c["shortcut"]["enabled"] == "true" and c["shortcut"]["icon"] == "/usr/lib/stevin/stevin.ico"
     assert '/usr/lib/stevin/stevin.ico"' in build
+    launch = (VM / "wsl" / "launch").read_text()                       # the page once the server answers, not the kernel
+    assert "up; then page; fi" in launch
+
+
+def test_no_windows_drive_but_c_windows_read_only_for_the_browser():
+    c = ini(VM / "wsl" / "wsl.conf")
+    assert c["automount"]["enabled"] == "false" and c["interop"]["appendWindowsPath"] == "false"
+    unit = (VM / "wsl" / "stevin-windows.service").read_text()
+    assert "-o ro," in unit and "C:\\\\Windows /mnt/c/Windows" in unit
+    assert "/mnt/c/Windows/explorer.exe" in (VM / "wsl" / "launch").read_text()
+    assert "multi-user.target.wants/stevin-windows.service" in (VM / "build-wsl.sh").read_text()
     from PIL import Image
     with Image.open(VM / "wsl" / "stevin.ico") as im:
         assert {(16, 16), (32, 32), (256, 256)} <= set(im.info["sizes"])

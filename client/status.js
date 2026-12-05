@@ -21,8 +21,12 @@ function seg(textEl, dotEl, text, state) {
   if (dotEl) dotEl.className = `dot ${state === 'down' ? 'down' : state === 'warn' ? 'warn' : 'ok'}`;
 }
 
-function kernelOf(k) {
+export function kernelOf(k) {
   if (k && k.off) return { text: 'kernel checks off', state: 'warn', detail: k.reason };     // invariant 6: no kernel consent allows
+  if (k && k.starting) {    // its own process is up and testing its walls (R-63): amber, not red
+    return { text: 'kernel starting: its self-test first', state: 'warn',
+      detail: 'The kernel sends the known escapes through its own walls before it runs anything; proving waits until that has passed (a few minutes on a fresh install).' };
+  }
   if (!k || !k.available) {
     return { text: `kernel unreachable${k && k.reason ? `: ${k.reason}` : ''}`, state: 'down',
       detail: k && k.url ? `no answer from ${k.url}/info` : 'no answer' };
