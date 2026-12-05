@@ -113,3 +113,32 @@ def test_a_precheck_the_kernel_s_ceiling_cut_says_so():
     assert k.asked > 6000
     msg = got["failure"]["message"]
     assert got["failure"]["kind"] == "runtime" and "at most 300 s" in msg and "max_timeout_s" in msg
+
+
+def test_the_driver_reads_an_event_larger_than_aiohttp_s_default(monkeypatch):
+    """test2/6: the accepted certificate of a plan of a hundred steps was 4.9 MB with its parts; the driver's socket read
+    4 MiB at most, closed, and the driver ended before the Critic's breakdown."""
+    from aiohttp import web
+    from aiohttp.test_utils import TestServer
+    from agents.bus import PageBus
+
+    big = {"type": "certificate", "id": "ce-1", "seq": 2, "parts": ["ℝ" * 1000] * 5000}
+
+    async def ws(request):
+        sock = web.WebSocketResponse()
+        await sock.prepare(request)
+        await sock.send_json({"type": "hello", "seq": 1})
+        await sock.send_json(big)
+        await sock.receive()
+        return sock
+
+    async def run():
+        app = web.Application()
+        app.router.add_get("/ws", ws)
+        async with TestServer(app) as srv:
+            monkeypatch.setattr("server.bearer.agents_headers", lambda: {})
+            async with PageBus(str(srv.make_url("/")), "b", "p") as bus:
+                got = await bus.wait_for(lambda m: m.get("id") == "ce-1", 10)
+                return got, bus.closed
+    got, closed = asyncio.run(run())
+    assert len(json.dumps(big)) > 4 * 2**20 and got["id"] == "ce-1" and closed is None
