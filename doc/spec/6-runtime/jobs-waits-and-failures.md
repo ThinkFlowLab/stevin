@@ -72,7 +72,7 @@ A failure anywhere in a job's chain (a call to a model, the kernel, the sandbox,
 
 The sign MUST NOT be a mark and MUST NOT change one; the marks earned stand beside it. A lasso whose reading failed MUST leave a row with the sign, the reading and the reason.
 
-The row's small print MUST name the step that failed and how the job ended. It MUST say how to recover (the tap that runs the work again, Continue in the hold, the component to turn on in the gear) or, when a tap cannot help, why not: the workspace's own code failing the same way twice on the same work is a bug in the workspace, that work is skipped, and the note says so.
+The row's small print MUST name the step that failed and how the job ended. A model call refused MUST be said with the refusal's reason, the provider's own where the model service relays one, and not only the model service's word that a provider refused. It MUST say how to recover (the tap that runs the work again, Continue in the hold, the component to turn on in the gear) or, when a tap cannot help, why not: the workspace's own code failing the same way twice on the same work is a bug in the workspace, that work is skipped, and the note says so.
 
 A driver that ended with the workspace server has ended other than on purpose: when the server next starts, before or while the page is opened again, it MUST end every lane and every region being read that the driver left at work, each lane on an error note ("stopped: the workspace restarted"), so that no wait counts for ever.
 

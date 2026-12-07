@@ -24,22 +24,47 @@ async def _chat_with_page(llm, system: str, user: str, *, tools, page_calls: int
     return r if r is not None else {"content": None, "error": why, "usage": {}, "cost": 0.0, "seconds": 0.0, "model": None}
 
 
-def by_parts(certificate: dict) -> tuple[str, list[str]] | None:
-    """The accepted proof as the parts it was written from (R-252: one file, a namespace per part), each with what it
-    proves and its declarations as Lean's parser read them, the row's own proof last. Its helpers are the declarations
-    the parts hold besides their theorems. None for a certificate that records no parts."""
+def by_parts(certificate: dict, subgoals: list[dict] = ()) -> tuple[str, list[str]] | None:
+    """The accepted proof put together from parts (R-252: one file, a namespace per part), given as the file the
+    certificate check accepted, once, after the steps of the tree it proves as the page states them (`subgoals`, the
+    page's events: each step's item, title and read-back, by its theorem). Never each part's own text: a plan's toolkit
+    is recorded at every extension, each copy holding the one before, so the parts of a long plan come to many times
+    the file. Its helpers are the declarations the parts hold besides their theorems, each declaration once by its
+    text (`Decl.key`, as the file takes it), so two steps' own `aux` are two helpers and a toolkit's copies are one.
+    None for a certificate that records no parts."""
     from agents import leanfile
     parts = [leanfile.Part.from_dict(d) for d in certificate.get("parts") or []]
     if not parts:
         return None
-    lines = [f"The proof is one file put together from {len(parts)} parts; each part's helpers are its own (a namespace "
-             "of its own), and a part uses the theorems of the parts before it."]
-    helpers: list[str] = []
-    for n, p in enumerate(parts, 1):
-        what = f"proves `{p.theorem}`" if p.theorem else "a toolkit (tactics and lemmas for the others)"
-        helpers += [d.name for d in p.decls if d.name and d.name != p.theorem]
-        lines += ["", f"Part {n}: {what}.", f"```lean\n{leanfile.render_part(p).strip()}\n```"]
-    return "\n".join(lines), helpers
+    theorems = list(dict.fromkeys(p.theorem for p in parts if p.theorem))
+    helpers: dict[str, str] = {}
+    for p in parts:
+        for d in p.decls:
+            if d.name and d.name != p.theorem and d.name not in theorems:
+                helpers.setdefault(d.key(), d.name)
+    nodes: dict[str, dict] = {}
+    for e in subgoals:
+        if e.get("type") == "subgoal" and e.get("claimId") == certificate.get("claimId") and e.get("node"):
+            nodes.setdefault(e["node"], {}).update({k: v for k, v in e.items() if v is not None})
+    of: dict[str, dict] = {}                # a theorem's step: the closed one where a dropped step had its name too
+    for n in nodes.values():
+        if n.get("theorem") in theorems and (n.get("state") == "closed" or n["theorem"] not in of):
+            of[n["theorem"]] = n
+
+    def label(n: dict) -> str:
+        return " ".join(x for x in (n.get("item"), n.get("title")) if x) or n["theorem"]
+    steps = []
+    for t in theorems:
+        if (n := of.get(t)) is not None:
+            up = nodes.get(n.get("parentNode") or "")
+            steps.append(f"- {label(n)} (`{t}`" + (f", a step of {label(up)}" if up else "") + f"): "
+                         + (n.get("readback") or n.get("title") or ""))
+    lines = ["The proof is one file put together from the steps of its plan, each in a namespace of its own; a step "
+             "uses the theorems of the steps before it."]
+    if steps:
+        lines += ["", "Its steps, in the order the file proves them, as the page states them:", *steps]
+    lines += ["", f"The accepted proof file:\n```lean\n{(certificate.get('solution') or '').strip()}\n```"]
+    return "\n".join(lines), list(helpers.values())
 
 
 def helpers_of(solution: str, theorem: str) -> list[str]:
@@ -69,8 +94,18 @@ def structured(certificate: dict) -> tuple[str, list[str]] | None:
 
 
 async def breakdown(bus: PageBus, llm, claim: dict, statement: dict, certificate: dict, *, log=print) -> dict | None:
-    whole = by_parts(certificate) or structured(certificate)
-    if whole is not None:
+    subgoals: list[dict] = []
+    if certificate.get("parts"):            # the tree's steps, for what each part proves in the page's words
+        try:
+            subgoals = [e for e in await bus.events() if e.get("type") == "subgoal"]
+        except Exception as e:  # noqa: BLE001  (the breakdown is still written, from the file alone)
+            log(f"critic: the page's steps not read ({e!r}); the breakdown reads the file alone"[:200])
+    if (whole := by_parts(certificate, subgoals)) is not None:
+        body, helpers = whole
+        user = (f"Claim: {claim['prose']}\n\n{body}\n\n"
+                f"Helper lemmas: {', '.join(helpers) or 'none'}. Axioms: {axioms_said(certificate)}.\n"
+                "Explain the proof in the order of its steps: what each step proves and which steps it rests on.")
+    elif (whole := structured(certificate)) is not None:
         body, helpers = whole
         user = (f"Claim: {claim['prose']}\n\nAccepted proof, part by part:\n{body}\n\n"
                 f"Helper lemmas: {', '.join(helpers) or 'none'}. Axioms: {axioms_said(certificate)}.\n"

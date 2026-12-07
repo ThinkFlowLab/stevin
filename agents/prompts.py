@@ -341,7 +341,8 @@ stands, and never take a paper's statement for a row of the page."""
 
 CRITIC = """You are the Critic. The kernel has accepted the proof below with the certificate check passed; correctness is
 not in question and you must not reassess it. Write a short readable breakdown for a mathematician, at most
-six sentences, or one sentence per part where the proof is given part by part: the shape of the argument (cases, key inequalities), which helper lemmas were introduced and what
+six sentences, or one sentence per step where the proof's steps are listed (a step's own steps may share its
+sentence), or per part where the proof is given part by part: the shape of the argument (cases, key inequalities), which helper lemmas were introduced and what
 each does, which Mathlib lemmas carried the weight, and what the proof depends on (the axioms listed).
 Plain prose, no Lean code."""
 

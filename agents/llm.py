@@ -70,11 +70,24 @@ _HOLD: dict[str, tuple[float, dict | None]] = {}
 
 
 def upstream_message(text: str) -> str:
-    """The reason in an error reply: OpenRouter's `error.message` when the body is its JSON, else the body cut short."""
+    """The reason in an error reply: OpenRouter's `error.message`, and, when that only says the provider refused
+    ("Provider returned error"), the provider's own reason from `error.metadata` (its name and its raw reply, whose
+    own `error.message` when it is JSON), else the body cut short."""
     try:
         d = json.loads(text)
-        m = (d.get("error") or {}).get("message") if isinstance(d, dict) and isinstance(d.get("error"), dict) else None
+        e = d.get("error") if isinstance(d, dict) else None
+        m = e.get("message") if isinstance(e, dict) else None
         if isinstance(m, str) and m.strip():
+            meta = e.get("metadata") if isinstance(e.get("metadata"), dict) else {}
+            raw, who = meta.get("raw"), meta.get("provider_name")
+            if isinstance(raw, str) and raw.strip():
+                try:
+                    r = json.loads(raw)
+                    inner = (r.get("error") or {}).get("message") if isinstance(r, dict) and isinstance(r.get("error"), dict) else None
+                    raw = inner if isinstance(inner, str) and inner.strip() else raw
+                except ValueError:
+                    pass
+                return f"{m.strip()[:200]} ({who or 'the provider'}: {raw.strip()[:400]})"
             return m.strip()[:300]
     except ValueError:
         pass
