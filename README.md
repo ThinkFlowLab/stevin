@@ -29,6 +29,18 @@ answers each question with the basic install's choice, so a password and the key
 the first time. When successful, it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser,
 create a new page, and you're ready to go.
 
+| Distribution | |
+|---|---|
+| Ubuntu 26.04 LTS | supported; setup names the `sysctl` that lets the sandbox make its user namespaces under AppArmor |
+| Debian 13 | supported; setup names `dbus-user-session`, which its cloud image lacks |
+| Fedora 45 | supported |
+| openSUSE Leap 16.1 | supported |
+| openEuler 26.09 | not supported: its kernel is built without Landlock |
+
+Each supported one was taken from its official cloud image to a `proved` claim, with only what setup's check named
+installed (`vm/test-distros.sh`); other recent distributions with systemd and Landlock should work the
+same way.
+
 Optional extras:
 
 - `./stevinctl setup tex` checks for the TeX Live packages a report's PDF needs and names the missing ones.
