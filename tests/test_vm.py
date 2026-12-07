@@ -121,3 +121,54 @@ def test_the_build_s_dry_run_downloads_and_writes_nothing(tmp_path):
     assert "vm/recipe.sh" in r.stdout or "recipe.sh" in r.stdout
     assert "wsl --install --from-file stevin-" in r.stdout
     assert not work.exists()
+
+
+def distros() -> list[list[str]]:
+    return [line.split("|") for line in (VM / "distros.env").read_text().splitlines() if line and not line.startswith("#")]
+
+
+def test_every_distribution_is_an_image_pinned_by_its_publishers_checksum():
+    rows = distros()
+    assert {r[0] for r in rows} >= {"ubuntu", "debian", "fedora", "opensuse", "openeuler"}
+    for r in rows:
+        assert r[1].startswith("https://") and r[2] in ("sha256", "sha512"), r[0]
+        assert re.fullmatch(r"[0-9a-f]{%d}" % (64 if r[2] == "sha256" else 128), r[3]), r[0]
+        assert len(r) == 4 or re.fullmatch(r"console:[a-z]+:\S+", r[4]), r[0]          # an image without cloud-init
+
+
+@pytest.mark.parametrize("script", ["test-distros.sh", "distro/guest.sh"])
+def test_the_distribution_tests_parse_and_are_executable(script):
+    path = VM / script
+    assert os.access(path, os.X_OK) and subprocess.run(["bash", "-n", str(path)]).returncode == 0
+    compile((VM / "distro" / "console-setup.py").read_text(), "console-setup.py", "exec")
+
+
+def test_the_guest_follows_the_readme_and_runs_what_setup_names():
+    guest = (VM / "distro" / "guest.sh").read_text()
+    assert "./stevinctl setup --tier 2" in guest and "astral.sh/uv/install.sh" in guest
+    assert "sudo (apt|dnf|zypper|pacman)" in guest and "systemctl --user start" in guest
+    assert "tests/test_c1_replay.py" in guest and "--answers" in guest and "/api/external/" in guest
+
+
+def test_the_dry_run_names_every_distribution_and_starts_nothing(tmp_path):
+    if not shutil.which("qemu-system-x86_64") or not os.access("/dev/kvm", os.W_OK):
+        pytest.skip("no QEMU or no /dev/kvm here")
+    key = tmp_path / "key"; key.write_text("k")
+    r = subprocess.run([str(VM / "test-distros.sh"), "--dry-run", "--work", str(tmp_path / "w"), "--key-file", str(key)],
+                       capture_output=True, text=True, timeout=30, cwd=ROOT)
+    assert r.returncode == 0, r.stderr
+    assert all(n in r.stdout for n in ("ubuntu", "debian", "fedora", "opensuse", "openeuler"))
+    assert not (tmp_path / "w").exists()
+
+
+def test_stevinctl_puts_elan_on_its_path_once_setup_installed_it(tmp_path):
+    # the shell that ran setup has not read the profile line elan's installer wrote: lake is found anyway
+    stevinctl = (ROOT / "stevinctl").read_text()
+    assert stevinctl.index("elan_bin\n") < stevinctl.index('bash kernel/tools/mathlib.sh')
+    after = stevinctl[stevinctl.index('bash kernel/tools/mathlib.sh'):]
+    assert after.index("elan_bin") < after.index("bash kernel/tools/setup.sh")
+    fn = re.search(r"^elan_bin\(\) \{.*\}$", stevinctl, re.M).group(0)
+    (tmp_path / ".elan" / "bin").mkdir(parents=True)
+    out = subprocess.run(["bash", "-c", f"{fn}; elan_bin; elan_bin; echo \"$PATH\""], capture_output=True, text=True,
+                         env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}).stdout.strip()
+    assert out == f"{tmp_path}/.elan/bin:/usr/bin:/bin"

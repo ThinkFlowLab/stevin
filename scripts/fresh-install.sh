@@ -28,11 +28,12 @@ H="$DIR/home"; C="$H/stevin"
 t() { date +%s; }
 step_t=$(t)
 lap() { local now; now=$(t); say "   … $(( now - step_t )) s"; step_t=$now; }
-# the fresh HOME: this account's PATH for git, curl, uv and go, nothing of its HOME's tools or caches
+# the fresh HOME: this account's PATH for git, curl, uv and go, nothing of its HOME's tools or caches; not elan's
+# ~/.elan/bin, which a stranger's shell has not read yet either (stevinctl adds it)
 # the session's user bus stays: the kernel and the sandbox confine every run in a transient unit of the user's systemd
 in_fresh() { (cd "$C" && env -i HOME="$H" USER="$USER" LOGNAME="$USER" TERM=dumb LANG=C.UTF-8 \
   XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}" \
-  PATH="$H/.elan/bin:$H/go/bin:$(dirname "$(command -v uv)"):$(dirname "$(command -v go)"):/usr/local/bin:/usr/bin:/bin" "$@"); }
+  PATH="$H/go/bin:$(dirname "$(command -v uv)"):$(dirname "$(command -v go)"):/usr/local/bin:/usr/bin:/bin" "$@"); }
 
 section "a clean clone of $BRANCH from $SOURCE into $C"
 run mkdir -p "$H/.apikeys"

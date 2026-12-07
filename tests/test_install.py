@@ -44,6 +44,7 @@ def test_each_missing_tool_says_how_to_get_it(monkeypatch):
 @pytest.mark.parametrize("os_release,line", [
     ('ID=fedora', "sudo dnf install golang"),
     ('ID="rocky"\nID_LIKE="rhel centos fedora"', "sudo dnf install golang"),
+    ('ID="openEuler"', "sudo dnf install golang"),
     ('ID=arch', "sudo pacman -S go"),
     ('ID=manjaro\nID_LIKE=arch', "sudo pacman -S go"),
     ('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"', "sudo zypper install go"),
@@ -68,6 +69,10 @@ def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeyp
     files = {"/proc/sys/kernel/osrelease": "5.10.0-28-amd64"}
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
     assert len(out) == 1 and "Landlock" in out[0] and "5.13 or later" in out[0] and "5.10.0-28-amd64" in out[0]
+    files["/proc/sys/kernel/osrelease"] = "6.6.0-175.0.0.5.oe2609.x86_64"    # new enough, built without it
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
+    assert len(out) == 1 and "built without it" in out[0] and "newer kernel" not in out[0]
+    del files["/proc/sys/kernel/osrelease"]
     files["/sys/kernel/security/lsm"] = "lockdown,capability,yama,apparmor"
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "disabled")
     assert len(out) == 1 and "not turned on" in out[0] and "lsm=" in out[0] and "lockdown,capability,yama,apparmor" in out[0]
@@ -237,8 +242,26 @@ def test_a_release_is_stamped_into_the_index_list_with_its_comments_kept():
 
 def test_a_user_manager_out_of_reach_is_said_with_lingering(monkeypatch):
     which_all(monkeypatch)
-    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False,
+                        user_bus=lambda: "no manager")
     assert len(out) == 1 and "loginctl enable-linger" in out[0]
+
+
+def test_a_user_manager_without_its_bus_is_said_with_the_package_that_gives_it(monkeypatch):
+    # Debian's cloud image: the user manager runs (lingering) but dbus-user-session is not installed
+    which_all(monkeypatch)
+    debian = {"/etc/os-release": 'ID=debian\nVERSION_ID="13"'}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=debian, user_units_ok=lambda: False, user_bus=lambda: "no bus")
+    assert len(out) == 1 and "sudo apt install dbus-user-session" in out[0] and "systemctl --user start dbus.socket" in out[0]
+    assert "linger" not in out[0]
+
+
+def test_the_user_bus_is_told_apart_from_a_missing_user_manager(tmp_path):
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no manager"
+    (tmp_path / "systemd").mkdir()
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no bus"
+    (tmp_path / "bus").touch()
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "ok"
 
 
 def test_systemd_off_under_wsl_is_said_with_wsl_conf(monkeypatch):

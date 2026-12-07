@@ -100,6 +100,7 @@ fi
 
 # ---- kernel project: must find Mathlib prebuilt, never rebuild it ---------------------------
 cd "$LEAN_PROJ"
+command -v lake >/dev/null || { note "kernel/lean: no lake on PATH (elan's ~/.elan/bin)"; exit 1; }
 if lake build Mathlib --no-build >/dev/null 2>&1; then note "kernel/lean: Mathlib found prebuilt via path requires"
 else note "kernel/lean: Mathlib NOT up to date under path requires; STOP and switch layout (plan: manifest + symlink)"; exit 1; fi
 t0=$(t); lake build Challenges 2>&1 | tail -3; note "kernel/lean lake build Challenges: $(elapsed "$t0" "$(t)") s, exit ${PIPESTATUS[0]}"

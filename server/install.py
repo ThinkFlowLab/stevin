@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -69,7 +70,7 @@ def _read(path: str) -> str | None:
 # ID_LIKE. A distribution none of them fits is told the tool's name and to use its own package manager.
 FAMILIES = {
     "apt": ("sudo apt install", {"debian", "ubuntu"}),
-    "dnf": ("sudo dnf install", {"fedora", "rhel", "centos"}),
+    "dnf": ("sudo dnf install", {"fedora", "rhel", "centos", "openeuler"}),
     "pacman": ("sudo pacman -S", {"arch"}),
     "zypper": ("sudo zypper install", {"suse", "opensuse"}),
 }
@@ -78,6 +79,7 @@ PACKAGES = {
     "curl": {"apt": "curl", "dnf": "curl", "pacman": "curl", "zypper": "curl"},
     "go": {"apt": "golang-go", "dnf": "golang", "pacman": "go", "zypper": "go"},
     "bwrap": {"apt": "bubblewrap", "dnf": "bubblewrap", "pacman": "bubblewrap", "zypper": "bubblewrap"},
+    "dbus-user-session": {"apt": "dbus-user-session", "dnf": "dbus-broker", "pacman": "dbus", "zypper": "dbus-1"},
 }
 WHY = {"go": "landrun, the confinement of Lean's builds, is built with it",
        "bwrap": "the certificate check runs Lean inside it"}
@@ -124,6 +126,10 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
     if wsl:
         return f"{what} ({kernel}): `wsl --update` in Windows gives a WSL kernel that has it"
     if abi == "absent":
+        nums = re.match(r"(\d+)\.(\d+)", kernel)
+        if nums and (int(nums[1]), int(nums[2])) >= (5, 13):      # new enough, built without it (openEuler's kernels)
+            return (f"{what} ({kernel}): this kernel was built without it (CONFIG_SECURITY_LANDLOCK); a kernel of "
+                    "this distribution or another built with Landlock is needed")
         return f"{what} ({kernel}): Linux 5.13 or later built with Landlock is needed; install a newer kernel and restart"
     now = f" (now {lsm})" if lsm else ""
     return (f"{what} ({kernel}): set the boot parameter lsm= to landlock followed by the list in "
@@ -131,7 +137,7 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
 
 
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
-          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, landlock=None,
+          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, user_bus=None, landlock=None,
           prefetch: bool = False) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
     test; by default they are this computer's. With `prefetch`, only the tools and the disk: what the kernel offers
@@ -171,6 +177,11 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
         out.append("no systemd-run, and the kernel confines every Lean run in a unit of your systemd user manager: "
                    + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open WSL again" if wsl
                       else "a basic install needs a distribution that runs systemd"))
+    elif not (user_units_ok() if user_units_ok else _user_units_work(env)) and not wsl \
+            and (user_bus() if user_bus else _user_bus(env)) == "no bus":
+        out.append("your systemd user manager runs but has no D-Bus socket, which systemd-run --user needs (the kernel "
+                   "confines every Lean run in a unit of it): " + install_line("dbus-user-session", fam)
+                   + ", then systemctl --user start dbus.socket")
     elif not (user_units_ok() if user_units_ok else _user_units_work(env)):
         out.append("systemd-run --user does not reach your user manager, and the kernel confines every Lean run in a unit "
                    "of it: " + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open "
@@ -208,6 +219,15 @@ def _user_units_work(env: dict) -> bool:
                               capture_output=True, timeout=30).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def _user_bus(env: dict) -> str:
+    """The user's D-Bus socket, which systemd-run --user talks through: 'ok'; 'no bus' when the user manager runs
+    without one (Debian's cloud images: dbus-user-session is not installed); 'no manager' when no user manager runs."""
+    run = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    if (run / "bus").exists():
+        return "ok"
+    return "no bus" if (run / "systemd").is_dir() else "no manager"
 
 
 def _free_gb(path: Path) -> float:
