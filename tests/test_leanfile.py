@@ -38,17 +38,21 @@ def test_a_part_survives_the_record_as_data():
 
 
 def test_the_assembly_joins_parts_by_name_once_lean_has_read_every_text():
-    """`assemble.assemble` keeps its signature: the texts' Parts joined and rendered once every text is known, the old
-    glue otherwise (counted in OLD_GLUE)."""
+    """`assemble.assemble` joins the texts' Parts once Lean has read every text, and never a text Lean has not read:
+    that ends on `NotRead`, which says how many and why (there is no join by text)."""
+    from agents import well_formed
     leanfile.CACHE.clear()
-    before = len(assemble.OLD_GLUE)
-    assemble.assemble([S4], C2)
-    assert len(assemble.OLD_GLUE) == before + 1
+    with pytest.raises(assemble.NotRead, match=r"2 of the 2 files of this proof were not read by Lean as parts") as e:
+        assemble.assemble([S4], C2)
+    assert e.value.texts == [S4, C2]
+    well_formed.UNREAD[leanfile.sha(S4)] = "`variable (x : ℝ)`: binders"
+    with pytest.raises(assemble.NotRead, match=r"binders"):
+        assemble.assemble([S4], C2)
+    del well_formed.UNREAD[leanfile.sha(S4)]
     leanfile.remember(S4, leanfile.normalise(S4, OUT[leanfile.sha(S4)], theorem="claim_partition_of_unity_s4", statement=C2))
     leanfile.remember(C2, leanfile.normalise(C2, OUT[leanfile.sha(C2)], theorem="claim_partition_of_unity", statement=C2,
                                              stubs={"claim_partition_of_unity_s4"}))
     whole = assemble.assemble([S4], C2)
-    assert len(assemble.OLD_GLUE) == before + 1
     assert whole.count("namespace Page") == 1 and whole.index("theorem claim_partition_of_unity_s4 ") < whole.index("theorem claim_partition_of_unity ")
     assert leanfile.known(whole).theorem == "claim_partition_of_unity", "an assembly is a Part too: a node's file joins again"
     leanfile.CACHE.clear()

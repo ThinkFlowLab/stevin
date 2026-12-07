@@ -305,94 +305,6 @@ def order(rows: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda r: pos[r["key"]])
 
 
-def merge(parts: list[str], last: str) -> str:
-    """Files put together into one: `last` (a namespaced statement or proof file) and above it the parts (other rows'
-    statements or accepted proofs). Old files (no namespace) go first, as they stand; then one `namespace Page` with every
-    definition section once (the first of a text), each part's statement part in order, and `last`'s; `end Page`.
-    A part's definition section that names what an earlier one names in other words is left out here: the caller's
-    `compatible` guard keeps such parts out of a search in the first place. A rule on text (R-237), for old records
-    only: a text with no Part Lean read (`assemble.assemble`, which counts each such assembly in `OLD_GLUE`); the file
-    is compiled and its `postcondition` checked by Lean before it is certified. Tests: tests/test_page_lean.py,
-    tests/test_hidden_subgoals.py."""
-    old, sections, bodies, options = [], [], [], []
-    seen_text: set[str] = set()
-    seen_names: set[str] = set()
-    seen_decl: dict[str, str] = {}
-    for src in list(parts) + [last]:
-        p = parse(src)
-        if not p["namespaced"]:
-            old.append("\n".join(l for l in src.splitlines() if not l.startswith("import ")).strip())
-            continue
-        # what a file sets before its namespace (`set_option maxHeartbeats …`, `open …`) holds for the whole of it, so it
-        # stays above the merged namespace (else a part's heartbeats are lost and its proof times out)
-        for l in src.splitlines():
-            if l.strip() == "namespace Page":
-                break
-            if l.startswith(("set_option ", "open ")) and l not in options:
-                options.append(l)
-        # one value per option: two parts' `set_option maxHeartbeats` both kept let the later win, and a large budget
-        # undone by a smaller one below it times out; the largest budget holds for the whole file
-        options = _one_value(options)
-        for s in p["sections"]:
-            key = normal(s["decl"])
-            if key in seen_text or set(s["names"]) & seen_names:
-                continue
-            seen_text.add(key)
-            seen_names |= set(s["names"])
-            sections.append(s)
-        if p["body"].strip():
-            # a declaration two parts both make (a notion the steps of a tree share, word for word) is taken once; a
-            # theorem a part declares under a name another part already declared otherwise is the part's own helper,
-            # renamed in that part (dropped for the tree's node of that name, the part's proof would call the wrong
-            # lemma)
-            body = p["body"].strip()
-            for n, kw, text in chunks(body):
-                if n and n in seen_names and kw in ("theorem", "lemma") and normal(text) != seen_decl.get(n):
-                    new = _fresh(n, seen_names)
-                    body = re.sub(rf"(?<![\w.'»]){re.escape(n)}(?![\w'])", new, body)
-            kept = []
-            for n, _kw, text in chunks(body):
-                if n and n in seen_names:
-                    continue
-                if n:
-                    seen_names.add(n)
-                    seen_decl[n] = normal(text)
-                kept.append(text)
-            if kept:
-                bodies.append("\n\n".join(kept))
-    out = [HEAD, ""] + [o + "\n" for o in options] + [o + "\n" for o in old if o] + ["namespace Page", ""]
-    for s in sections:
-        out += [section(s["names"], s["decl"]), ""]
-    for b in bodies:
-        out += [b, ""]
-    out += ["end Page", ""]
-    return "\n".join(out)
-
-
-_OPTION = re.compile(r"^set_option\s+(\S+)\s+(\S+)\s*$")
-
-
-
-def _one_value(options: list[str]) -> list[str]:
-    """`open`s and `set_option`s with each option once: the largest number for a numeric one (heartbeats), else the first.
-    It reads `set_option` lines code keeps for an old record's merge (R-237, old records only)."""
-    out: list[str] = []
-    at: dict[str, int] = {}
-    for l in options:
-        m = _OPTION.match(l)
-        if not m:
-            out.append(l)
-            continue
-        k, v = m.group(1), m.group(2)
-        if k not in at:
-            at[k] = len(out)
-            out.append(l)
-        elif v.isdigit() and (old := _OPTION.match(out[at[k]]).group(2)).isdigit() and int(v) > int(old):
-            out[at[k]] = l
-    return out
-
-
-
 def notion_versions(parts: list[str]) -> dict[str, list[tuple[str, str]]]:
     """{name: [(a file up to and including its declaration, inside the namespace), …]} of each notion that parts of a tree state
     in different words, so the kernel compares them (`driver.notions_agree`). Seen: `tau` with a type ascription, `O`
@@ -409,13 +321,6 @@ def notion_versions(parts: list[str]) -> dict[str, list[tuple[str, str]]]:
                 seen.setdefault(n, {}).setdefault(normal(text), page_file([{"names": s["names"], "decl": s["decl"]} for s in p["sections"]],
                                                                           "\n\n".join(before)))
     return {n: list(v.items()) for n, v in seen.items() if len(v) > 1}
-
-
-def _fresh(name: str, taken: set[str]) -> str:
-    k = 2
-    while f"{name}_{k}" in taken:
-        k += 1
-    return f"{name}_{k}"
 
 
 def marker_lines(text: str) -> list[str]:

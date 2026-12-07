@@ -5,7 +5,9 @@
 
 Reads this account's pages and every account's nightly copy in place (agents/glue_corpus.py) and reports, by shape:
   - every accepted part and every assembled file as stored then (what the glue made at the time);
-  - every assembly done again now from the parts it was made of, with today's glue (`assemble.assemble`);
+  - every assembly done again now from the parts it was made of, with today's glue (`assemble.assemble`), from the
+    Parts the records carry: one with a text no record gives a Part of is counted, not joined (the glue suite has Lean
+    read it, scripts/glue-replay.py);
 each through `glue_corpus.structure`: one `namespace Page`, one final `end Page`, the theorem once by its plain name, no
 `Page.…` theorem, the signed definitions word for word, no part's theorem lost. Counts and short excerpts only
 (page, seq, what); nothing of a file is printed. --dry-run is the default and only mode: it writes nothing."""
@@ -29,10 +31,11 @@ def shape(problem: str) -> str:
 
 
 def run(paths: dict[str, str] | None = None, excerpts: int = 5) -> dict:
+    glue_corpus.learn(paths)
     cases = glue_corpus.corpus(paths)
     seen: set[tuple[str, str]] = set()
     report: dict = {"pages": len(paths or glue_corpus.pages()), "parts": 0, "partsDistinct": 0, "assemblies": 0,
-                    "stored": Counter(), "again": Counter(), "examples": {}, "changed": 0, "oldFiles": 0}
+                    "stored": Counter(), "again": Counter(), "examples": {}, "changed": 0, "oldFiles": 0, "notRead": 0}
     for c in cases:
         if c.kind == "part":
             report["parts"] += 1
@@ -51,6 +54,9 @@ def run(paths: dict[str, str] | None = None, excerpts: int = 5) -> dict:
             report["examples"].setdefault(shape(p), []).append(f"{c.page} seq {c.seq} ({c.what}, as stored)")
         try:
             again = assemble.assemble(c.parts, c.last)
+        except assemble.NotRead:
+            report["notRead"] += 1
+            continue
         except ValueError as e:
             report["again"][f"refused: {e}"[:80]] += 1
             continue
@@ -74,7 +80,8 @@ def main() -> int:
         print(json.dumps(r, indent=1))
         return 0
     print(f"{r['pages']} pages: {r['parts']} accepted parts ({r['partsDistinct']} distinct, {r['oldFiles']} outside the namespace), "
-          f"{r['assemblies']} assemblies ({r['changed']} come out differently with today's glue)")
+          f"{r['assemblies']} assemblies ({r['changed']} come out differently with today's glue, {r['notRead']} with a text no "
+          "record gives a Part of, not joined)")
     for title, counts in (("as stored", r["stored"]), ("assembled again with today's glue", r["again"])):
         print(f"  {title}: " + (", ".join(f"{n} {k}" for k, n in sorted(counts.items(), key=lambda kv: -kv[1])) or "nothing found"))
     for k, xs in r["examples"].items():

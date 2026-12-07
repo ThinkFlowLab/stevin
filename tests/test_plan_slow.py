@@ -101,7 +101,9 @@ async def test_a_plan_is_formalised_signed_proved_at_once_and_put_together(tmp_p
         assert certs["c-rp-s2"]["assembled"] and certs["c-rp-s2"]["assumes"] == ["c-rp-s1"]
         assert certs["cc"]["assembled"] and certs["cc"]["assumes"] == ["c-rp-s1", "c-rp-s2"]
         whole = certs["cc"]["solution"]
-        assert "sorry" not in whole and whole.count("theorem claim_amgm_s1 ") == 1 and whole.index("claim_amgm_s2 (x y") < whole.index(P)
+        # one file with a namespace per part, each step's theorem at Page (R-252)
+        assert "sorry" not in whole and whole.count("theorem _root_.Page.claim_amgm_s1 ") == 1
+        assert whole.index("claim_amgm_s2 (x y") < whole.index("theorem _root_.Page.claim_amgm ")
         conditional = [e for e in events if e["type"] == "search" and e.get("status") == "conditional"]
         assert {e["claimId"] for e in conditional} == {"c-rp-s2", "cc"}
         assert all(e["type"] != "breakdown" or e.get("text") for e in events)

@@ -11,10 +11,11 @@ PROOF = STATEMENT.replace("sorry", "positivity")
 
 
 def _decls(source: str) -> dict[str, str]:
-    """theorem name -> its text, up to the next top-level theorem or lemma."""
+    """theorem name -> its text, up to the next top-level theorem or lemma; a part's theorem written
+    `_root_.Page.<name>` inside its own namespace (R-252) by the name Lean declares it under in `Page`."""
     import re
     parts = re.split(r"(?m)^(?=(?:theorem|lemma)\s)", source)
-    return {m.group(1): p for p in parts if (m := re.match(r"(?:theorem|lemma)\s+([^\s:(\[{]+)", p))}
+    return {m.group(1).removeprefix("_root_.Page."): p for p in parts if (m := re.match(r"(?:theorem|lemma)\s+([^\s:(\[{]+)", p))}
 
 
 def uses_sorry(source: str, name: str) -> bool:
@@ -30,7 +31,8 @@ def uses_sorry(source: str, name: str) -> bool:
 def fake_inspect(source: str) -> dict[str, dict]:
     """What kernel/decls.py reads of a file, read from its words: every top-level declaration inside the
     page's namespace, its kind, a hash of its text up to layout (the real one hashes the elaborated term), the page names
-    it mentions, and its line."""
+    it mentions, and its line. Named relative to `Page` as Lean names it: a part's helper inside the part's namespace
+    (`namespace c_s1_1a2b3c4d` within `Page`) qualified by it, `_root_.Page.<name>` at `Page` (R-252)."""
     import hashlib
     from agents import page_lean as pl
     from kernel import leanid
@@ -42,12 +44,23 @@ def fake_inspect(source: str) -> dict[str, dict]:
     text = "\n".join(lines[start + 1:])
     offset = start + 1
     pos = 0
+
+    def page_name(name: str, at: int) -> str:
+        if name.startswith("_root_.Page."):
+            return name[len("_root_.Page."):]
+        inside = []
+        for ln in text[:at].splitlines():
+            if ln.startswith("namespace ") and ln.split()[1] != "Page":      # a part's own namespace, not the page's again
+                inside.append(ln.split()[1])
+            elif ln.startswith("end ") and inside and ln.split()[1] == inside[-1]:
+                inside.pop()
+        return ".".join([*inside, *leanid.components(name)])
     for name, kw, piece in pl.chunks(text):
         at = text.find(piece, pos)
         pos = at + len(piece)
         line = offset + text[:at].count("\n") + 1
         if name and kw not in ("notation", "infix", "infixl", "infixr", "prefix", "postfix", "macro", "syntax"):
-            pieces.append((".".join(leanid.components(name)), kw, piece, line))
+            pieces.append((page_name(name, at), kw, piece, line))
     names = [n for n, _, _, _ in pieces]
     kinds = {"def": "def", "abbrev": "abbrev", "instance": "instance", "structure": "structure", "inductive": "inductive",
              "class": "class", "theorem": "theorem", "lemma": "theorem", "opaque": "opaque", "axiom": "axiom"}
@@ -56,8 +69,9 @@ def fake_inspect(source: str) -> dict[str, dict]:
         body = piece.split(":=", 1)[-1] if kw in ("theorem", "lemma") else piece
         head = piece if kw not in ("theorem", "lemma") else piece.split(":=", 1)[0]
         # its type and its value, as Lean's `uses` (a proof's steps are what is read)
-        mention = sorted(m for m in names if m != n and pl.mentions(head + " " + body, m))
-        anon = pl.normal(piece).replace(n, "_", 1)
+        bare = lambda x: x.rsplit(".", 1)[-1]
+        mention = sorted(m for m in names if m != n and pl.mentions(head + " " + body, bare(m)))
+        anon = pl.normal(piece).replace(bare(n), "_", 1)
         out[n] = {"kind": kinds.get(kw, "def"), "hash": "fake:" + hashlib.sha256(anon.encode()).hexdigest()[:12],
                   "uses": mention, "line": line, "shadows": n in ("Prime", "dist"), "token": n == "π"}
     return out
@@ -103,8 +117,10 @@ def fake_kernel_app() -> web.Application:
         ch = challenges[b["name"]]
         names = b.get("theorem_names") or []
         # the named theorem's line in both files, as comparator compares the named theorems (a file may hold other steps' proofs)
-        header = lambda s: next((l for l in s.splitlines() if l.startswith(f"theorem {names[0]} ")), "") if names else \
-            next((l for l in s.splitlines() if l.startswith("theorem")), "")
+        # (a part's theorem written `_root_.Page.<name>` inside its own namespace is `Page.<name>`, R-252)
+        plain = lambda s: s.replace("theorem _root_.Page.", "theorem ")
+        header = lambda s: next((l for l in plain(s).splitlines() if l.startswith(f"theorem {names[0]} ")), "") if names else \
+            next((l for l in plain(s).splitlines() if l.startswith("theorem")), "")
         match = header(ch) == header(b["solution_source"])
         has_sorry = bool(names) and uses_sorry(b["solution_source"], names[0]) or not names and "sorry" in b["solution_source"]
         steps = [{"name": "build_solution", "ok": True}, {"name": "statement_match", "ok": match, "detail": "" if match else "do not match"}]

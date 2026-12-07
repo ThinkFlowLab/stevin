@@ -169,6 +169,17 @@ OUTLINES = __import__("pathlib").Path(__file__).parent / "fixtures" / "outlines"
 
 
 @pytest.fixture(autouse=True)
+def parts_of_the_test(tmp_path, monkeypatch):
+    """Every test starts with no Part read and none set aside (agents/leanfile.py, agents/well_formed.py), and keeps what
+    it reads in a store of its own: never the checkout's logs/leanfile-cache.jsonl, nor what an earlier test read."""
+    from agents import leanfile, well_formed
+    monkeypatch.setattr(leanfile, "CACHE", {})
+    monkeypatch.setattr(well_formed, "UNREAD", {})
+    monkeypatch.setattr(well_formed, "_STORE", tmp_path / "leanfile-cache.jsonl")
+    monkeypatch.setattr(well_formed, "_loaded", True)
+
+
+@pytest.fixture(autouse=True)
 def outlines_recorded_by_lean(request, tmp_path, monkeypatch):
     """What Lean's parser reads in a test's Lean text (agents/lean_read.py), without Lean: Lean's own answers, recorded
     once in tests/fixtures/outlines/recorded.jsonl. A text not recorded yet fails the test, and is written to

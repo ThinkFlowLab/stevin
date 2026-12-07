@@ -94,7 +94,12 @@ def test_a_repeated_open_for_the_next_command_stays_above_each_command():
             "open Lean Meta in\npartial def b (e : Expr) : MetaM Nat := pure 1\n\nopen Nat\n\nopen Nat\n")
     block = assemble.stub_block([{"lean": lean, "proved": True, "toolkit": True}])
     assert block.count("open Lean Meta in") == 2 and block.count("open Nat") == 1
-    assert assemble.assemble([lean], "theorem c : True := trivial").count("open Lean Meta in") == 2
+    # joined from its Part, each command keeps the `open` that was above it, in a section of its own (`leanfile.render`)
+    from agents import page_lean, well_formed
+    part, top = page_lean.page_file([], lean), page_lean.page_file([], "theorem c : True := trivial")
+    asyncio.run(well_formed.read_parts(None, [well_formed.item(part, ""), well_formed.item(top, "c")], log=lambda *a: None))
+    whole = assemble.assemble([part], top)
+    assert whole.count("open Lean Meta\npartial def a") == 1 and whole.count("open Lean Meta\npartial def b") == 1
 
 
 STMT = {"id": "st", "name": "CP", "theorem": "claim_p", "lean": "import Mathlib\n\ntheorem claim_p (x : ℝ) : 0 < x ^ 2 + 1 := by\n  sorry\n"}

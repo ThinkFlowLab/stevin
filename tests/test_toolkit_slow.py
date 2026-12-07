@@ -39,7 +39,12 @@ async def test_a_phi_toolkit_compiles_and_a_step_closes_with_it(kernel):
     composed, extra, _ = await assemble.with_stubs(kernel, macro_step, [toolkit.stub(tk)], macro_step, "c_s2")
     c = await kernel.compile(composed, ["c_s2"], **extra)
     assert not [m for m in c["messages"] if m["severity"] == "error"], c["messages"]
-    whole = assemble.assemble([tk["file"], step], pl.page_file([], "theorem c : (1 : ℕ) = 1 := by\n  rfl"))
+    top = pl.page_file([], "theorem c : (1 : ℕ) = 1 := by\n  rfl")
+    # each read by Lean as a Part before it is joined, the step's file after the toolkit whose macro it may use
+    from agents import well_formed
+    await well_formed.read_parts(kernel, [well_formed.item(tk["file"], ""), well_formed.item(step, "c_s1", preludes=[tk["file"]]),
+                                          well_formed.item(top, "c")], log=print)
+    whole = assemble.assemble([tk["file"], step], top)
     c = await kernel.compile(whole, ["c", "c_s1"])
     assert not [m for m in c["messages"] if m["severity"] == "error"], c["messages"]
 

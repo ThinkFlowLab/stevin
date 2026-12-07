@@ -86,9 +86,9 @@ What is text and what is a module, as built:
   page, the agents, the report and the archive keep and show: one self-contained Lean file.
 - **A module**: within a turn, the page's definitions and the other steps' statements the file imports
   (`Parts.<X>.Defs`, `Parts.<X>.Stubs`, statements only, never another step's proof), built by the kernel in a project
-  per set of modules. A proof the namespaced writer cannot write (a text without its Part, one name at `Page` with two
-  texts) is joined into one file as R-256 says and certified as that file; a certificate on record graded as modules
-  stays checkable from the archive.
+  per set of modules. A proof the namespaced writer cannot write (one name at `Page` with two texts) is joined into one
+  file as R-256 says and certified as that file; a text Lean has not read as a Part is never joined (R-256); a
+  certificate on record graded as modules stays checkable from the archive.
 - **What Lean read, held as data**: a Part per accepted file (its declarations with their exact text), the outline of
   every text code reads, the type hashes and uses `inspect` reports. Code decides from these, never from the text.
 
@@ -217,8 +217,7 @@ file holds, in order, beside it. A proof that a row's assembly reuses (a step's 
 row it rests on) MUST enter as the files it is made of, each a part with its namespace, never as a file joined before.
 
 ### R-256 · A proof that cannot be written with a namespace per part is joined
-A proof that cannot be written as R-252 says (a text recorded without its Part, or one name at `Page` with two texts)
-MUST be joined: its parts' declarations in order inside `Page`, each name once: the same text one declaration; a
+A proof that cannot be written as R-252 says (one name at `Page` with two texts) MUST be joined from its Parts: its parts' declarations in order inside `Page`, each name once: the same text one declaration; a
 theorem named as an earlier, different one, or a helper named as a part's theorem, renamed in its own part; a
 definition named as an earlier one taken once, the first, the type hashes telling the two apart before the check. The
 joined proof is certified as one file. A proof taken whole outside a row's assembly (re-proving, a copy, a review, the
@@ -226,6 +225,13 @@ check on a new toolchain) is the Part kept beside its file, its parts joined so.
 proof as Lean modules, one per part, MUST stay checkable: the archive carries its modules and the re-check grades them,
 with the same check (the statement compared as an elaborated term, the axioms, and every kernel's replay of all that
 the solution reaches).
+
+Every text MUST be read by Lean as a Part before it is put together, either way: the records' files, and the files
+code writes to join a node, each read with its node's theorem and statement (a bridge from an adopted step or a proved
+fact, a residue leaf's projection from the residue). A text with no Part MUST NOT be joined by its text, by any rule:
+the job that needed it ends on the row's warning sign, naming the part and why Lean did not read it (Lean ran and
+printed no outline for it, or its file is not one a part may be). A text Lean was not asked about (the kernel down, a
+request it refused unread) is not set aside, and is read again at the next assembly.
 
 ### R-219 · A file code puts together is read by Lean before the certificate check
 A file code puts together from accepted parts (a row's proof from its steps, a bridge from a closed node, a plan's

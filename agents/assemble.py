@@ -144,28 +144,44 @@ def wall_s(text: str, base: float = 300.0) -> float:
     return max(base, len(text) / 100)
 
 
-OLD_GLUE: list[int] = []         # each assembly that took the old glue: how many of its texts had no Part
+class NotRead(ValueError):
+    """Texts of a proof that Lean has not read as Parts: nothing joins them (no rule on their text does), so the job
+    that needed them ends on the row's warning sign with this sentence. `texts`: the texts with no Part, in order."""
+
+    def __init__(self, texts: list[str], of: int, why: list[str], names: list[str] = ()):
+        self.texts, self.of, self.why = texts, of, why
+        reasons = "; ".join(dict.fromkeys(why))
+        super().__init__(f"{len(texts)} of the {of} files of this proof {'was' if len(texts) == 1 else 'were'} not read by "
+                         f"Lean as parts, so the proof is not put together" + (f": {', '.join(names)}" if names else "")
+                         + (f" ({reasons[:300]})" if reasons else ""))
+
+    def named(self, labelled: list[tuple[str, str]]) -> "NotRead":
+        """The same, saying which parts they are: `labelled` (label, text) of every file put in."""
+        names = list(dict.fromkeys(label for label, text in labelled if text in self.texts))
+        return NotRead(self.texts, self.of, self.why, names)
 
 
 def assemble(parts: list[str], own: str) -> str:
     """The whole file: each accepted solution of the steps used (in plan order), then the conditional proof, written
-    from their Parts (`leanfile.join_part`, `render`); a text with no Part Lean read takes the old glue
-    (`page_lean.merge`, a rule on text, R-237), whose file `postcondition` checks with Lean and the certificate check
-    grades (`OLD_GLUE` counts them). Every text is in the page's namespace (a statement outside it is archived,
-    the record's format 3 drops the formalisations and proofs of pages signed outside it). Tests: tests/test_hidden_subgoals.py."""
-    from agents import leanfile
+    from their Parts (`leanfile.join_part`, `render`). A text with no Part Lean read is never joined by its text: the
+    caller has Lean read it first (`well_formed.read_parts`), and one Lean could not read ends the job (`NotRead`, with
+    why). Every text is in the page's namespace (a statement outside it is archived, the record's format 3 drops the
+    formalisations and proofs of pages signed outside it). Tests: tests/test_hidden_subgoals.py,
+    tests/test_bridges_and_projections.py."""
+    from agents import leanfile, well_formed
     if not leanid.namespaced(own) and any(leanid.namespaced(p) for p in parts):
         # parts inside the page's namespace under a file outside it would nest the namespaces, and the certificate check
         # would not find the theorem: a bug of ours, said here and not there
         raise ValueError("a proof outside the page's namespace put together with parts inside it")
-    known = [leanfile.known(x) for x in [*parts, own]]
-    if all(known):
-        p = leanfile.join_part(known)
-        whole = leanfile.render_part(p)
-        leanfile.remember(whole, p)
-        return whole
-    OLD_GLUE.append(sum(1 for k in known if k is None))
-    return page_lean.merge(parts, own)
+    texts = [*parts, own]
+    known = [leanfile.known(x) for x in texts]
+    if not all(known):
+        missing = [t for t, k in zip(texts, known) if k is None]
+        raise NotRead(missing, len(texts), [well_formed.UNREAD.get(leanfile.sha(t), "not read yet") for t in missing])
+    p = leanfile.join_part(known)
+    whole = leanfile.render_part(p)
+    leanfile.remember(whole, p)
+    return whole
 
 
 def _toolchain(type_hash: str) -> str | None:

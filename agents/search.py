@@ -897,6 +897,8 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                     elif axioms <= PERMITTED and not certify:
                         last_msg = "compiles, no sorry: closed in the tree"
                         log(f"search: {claim['short']} closed at turn {turn}")
+                        if pulled:              # the facts' proofs read by Lean as Parts before they are joined
+                            await well_formed.read_parts(kernel, [well_formed.item(p["lean"], p["theorem"]) for p in pulled], log=log)
                         whole = assemble.assemble([p["lean"] for p in pulled], sol) if pulled else sol
                         known = leanfile.known(whole)
                         return await progress("closed", turn, last_msg, file=kept["id"], solution=whole,

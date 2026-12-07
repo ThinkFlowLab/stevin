@@ -208,7 +208,8 @@ def test_the_row_s_own_plan_rests_only_on_the_lemmas_its_proof_uses_and_is_certi
     assert searched == ["claim_parent_b"], "c is not used, a and d are kept"
     assert by["claim_parent_c"]["state"] == "unused"
     assert got and got.get("type") == "certificate" and got.get("accepted")
-    assert "theorem claim_parent_d" in kernel.certified[-1] and "claim_parent_c" not in kernel.certified[-1]
+    # the row's proof put together with a namespace per part: each step's theorem at Page (R-252)
+    assert "theorem _root_.Page.claim_parent_d" in kernel.certified[-1] and "claim_parent_c" not in kernel.certified[-1]
 
 
 # ---- the comparison by code ----
@@ -265,10 +266,11 @@ def test_same_as_closed_compiles_the_bridge_and_returns_the_whole_file():
     from agents import driver
     k = BridgeKernel([("s4", "rat_hom")])
     ctx = {"kernel": k, "log": lambda *a: None}
-    pool = [{"key": "nd-m", "kind": "node", "ref": "mono", "theorem": "mono", "lean": MONO, "solution": "theorem mono : True := trivial"},
+    pool = [{"key": "nd-m", "kind": "node", "ref": "mono", "theorem": "mono", "lean": MONO,
+             "solution": page_lean.page_file([], "theorem mono : True := trivial")},
             {"key": "nd-r", "kind": "node", "ref": "rational homogeneity", "theorem": "rat_hom", "lean": RAT,
-             "solution": "theorem rat_hom : True := trivial"}]
-    f, whole = asyncio.run(driver.same_as_closed(ctx, S4, "s4", pool))
+             "solution": page_lean.page_file([], "theorem rat_hom : True := trivial")}]
+    f, whole = asyncio.run(driver.same_as_closed(ctx, page_lean.page_file([], S4), "s4", pool))
     assert f["key"] == "nd-r" and "theorem rat_hom : True := trivial" in whole and "apply rat_hom" in whole
     assert len(k.compiles) == 1, "mono's conclusion is not s4's: never compiled"
 
@@ -332,7 +334,7 @@ def test_prove_compares_the_row_with_the_page_s_closed_nodes_and_certifies_it_fr
     ev = lambda seq, **kw: {"board": "t", "page": "1", "ts": seq, "t0": seq, "seq": seq, "author": "w", **kw}
     evs = signed_parent_page(adopted=False)
     evs += [ev(30, type="subgoal", id="sg-x", claimId="c-other", statementId="st-o", node="nd-r", level=1, state="closed",
-               theorem="rat_hom", title="rational homogeneity", lean=RAT, solution="theorem rat_hom : True := trivial",
+               theorem="rat_hom", title="rational homogeneity", lean=RAT, solution=page_lean.page_file([], "theorem rat_hom : True := trivial"),
                typeHash="H")]
     driver_, ctx, bus, _ = tree_ctx(monkeypatch, evs)
     k = BridgeKernel([("claim_parent", "rat_hom")])
@@ -425,7 +427,7 @@ def test_the_gate_at_closure_never_compares_a_closed_node_with_a_signed_definiti
                **{k_: cbs[k_] for k_ in ("attack", "search", "plan", "restate", "recheck")})
     x = t.new_node(level=1, theorem="p_one", lean="theorem p_one (p : ℕ) : p ∣ p ^ 3 := by\n  sorry", title="one", origin="answer", item="s1")
     x["typeHash"] = "H"
-    t.solutions[x["node"]] = "theorem p_one (p : ℕ) : p ∣ p ^ 3 := by\n  exact dvd_pow_self p (by norm_num)"
+    t.solutions[x["node"]] = page_lean.page_file([], "theorem p_one (p : ℕ) : p ∣ p ^ 3 := by\n  exact dvd_pow_self p (by norm_num)")
     asyncio.run(cbs["cover"](t, x))
     assert "" not in k.names, f"the kernel was sent a definition row's empty theorem name: {k.names}"
     assert "claim_parent" in k.names, "the signed claim row is still compared"

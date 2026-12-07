@@ -6,7 +6,8 @@ import asyncio
 import json
 import re
 
-from agents import driver, kernel_client, well_formed
+from agents import driver, kernel_client, lean_read, well_formed
+from agents.lean_read import _batch as REAL_BATCH         # the real batch, before the outline fixture replaces it
 from kernel import outline, service
 
 KIT = 'macro "claim_tk" : tactic => `(tactic| trivial)\n' + "-- ℝ ℕ\n" * 20000         # a toolkit of about 160 KB
@@ -72,13 +73,15 @@ class Refusing:
 def test_a_refused_request_is_said_and_no_text_is_marked_unreadable(monkeypatch):
     monkeypatch.setattr(well_formed, "UNREAD", {})
     monkeypatch.setattr(well_formed, "_loaded", True)
+    monkeypatch.setattr(lean_read, "CACHE", {})                  # nothing recorded: the kernel is asked
+    monkeypatch.setattr(lean_read, "_batch", REAL_BATCH)
     items = [well_formed.item(f"namespace Page\ntheorem claim_{i} : True := trivial\nend Page\n", f"claim_{i}", preludes=[KIT])
              for i in range(70)]
     said, k = [], Refusing()
     assert asyncio.run(well_formed.read_parts(k, items, log=said.append)) == 0
     assert well_formed.UNREAD == {}                              # read again at the next assembly
-    assert len(k.sizes) == 2 and all(s <= outline.BATCH_BYTES for s in k.sizes)
-    assert sum("the kernel did not read" in s and "413" in s for s in said) == 2
+    assert k.sizes and all(s <= outline.BATCH_BYTES for s in k.sizes)
+    assert sum("the kernel did not read" in s and "413" in s and "read again next time" in s for s in said) == 1
 
 
 def test_the_client_marks_a_compile_the_kernel_refused_as_the_service_s(monkeypatch):

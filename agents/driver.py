@@ -503,11 +503,16 @@ async def reprove_parts(ctx: dict, claim: dict, cur: dict, statement: dict, cert
     files = toolkit_files(tk_events, claim["id"], statement["id"], conditional_plans(cond, nodes))
     names = sorted({x["name"] for e in tk_events if e.get("claimId") == claim["id"] and e.get("file") in files
                     for x in e.get("entries") or [] if x.get("name")})
+    if files:                                   # read by Lean as Parts before they are joined into one stub
+        pre = toolkit_preludes(tk_events, claim["id"], statement["id"], conditional_plans(cond, nodes))
+        await well_formed.read_parts(kernel, [well_formed.item(f, "", statement.get("lean") or "", preludes=[x for x in pre if x != f])
+                                              for f in files], log=log)
     stubs = [{"claimId": "toolkit", "ref": "the plan's toolkit", "theorem": names[0], "names": names, "proved": True, "toolkit": True,
               "lean": assemble.assemble(files[:-1], files[-1])}] if files and names else []
     claims = (await bus.state())["claims"]
     residues = {c["id"]: ((c.get("record") or {}).get("certificate") or {}).get("solution") for c in claims
                 if "proved" in (c.get("marks") or []) and ((c.get("record") or {}).get("certificate") or {}).get("solution")}
+    await read_glue(ctx, claim, statement, cond, nodes, residues)      # each step's files read as Parts before they are joined
     parts = [(a, nodes[a], tree.solution(a, nodes, residues)) for a in cert_ev["assumes"] if a in nodes]
     parts = [(a, n, f) for a, n, f in parts if f]
     await progress("Formaliser", f"compiling the {len(parts)} steps of the proof on {tc}")
@@ -1566,8 +1571,9 @@ def conditional_plan(cond: dict, nodes: dict[str, dict]) -> str | None:
 
 async def read_glue(ctx: dict, claim: dict, statement: dict, last: dict, nodes: dict[str, dict], residues: dict[str, str]) -> None:
     """Every text a row's assembly takes made a Part by Lean before it is put together: the Parts the records carry
-    first, then, in one parse-only Lean run, the rest (older records, the planner's files, the toolkit). A text Lean
-    cannot read keeps the old glue, checked by Lean."""
+    first, then, in one parse-only Lean run, the rest (older records, the planner's files, the toolkit, the bridges and
+    projections code writes to join a node). A text Lean
+    cannot read is never joined: the assembly ends on the row's warning sign (`assemble.NotRead`)."""
     bus = ctx["bus"]
     evs = [e for t in ("search", "subgoal", "certificate") for e in await _events(bus, t)]
     leanfile.learn(evs)
@@ -1577,7 +1583,8 @@ async def read_glue(ctx: dict, claim: dict, statement: dict, last: dict, nodes: 
     preludes = toolkit_preludes(tk_events, claim["id"], statement["id"], conditional_plans(last, nodes))
     items = [well_formed.item(f, "", statement.get("lean") or "", preludes=[x for x in preludes if x != f]) for f in toolkits]
     for n in nodes.values():
-        for t in (n.get("solution"), n.get("main"), n.get("bridge")):
+        # a node's files, and the files code writes to join it (a stored bridge, a residue leaf's projection)
+        for t in (n.get("solution"), n.get("main"), n.get("bridge"), tree.projection_of(n)):
             if t:
                 items.append(well_formed.item(t, n.get("theorem") or "", n.get("lean") or "", preludes=preludes))
     items += [well_formed.item(t, "", "", preludes=preludes) for t in residues.values() if t]
@@ -1672,7 +1679,7 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
     if differ:
         ctx["log"](f"{claim.get('short') or claim['id']}: {differ}")
     # one file, each part with a namespace of its own (doc/spec/4-proof/assembly-and-reuse.md), the steps' theorems and
-    # the definitions their statements declare at Page; joined as before when a text has no Part or Lean refuses
+    # the definitions their statements declare at Page; the Parts joined in one namespace when the writer refuses (R-256)
     public = {nodes[a]["theorem"] for a in last.get("assumes") or [] if a in nodes and nodes[a].get("theorem")} | {
         d for a in last.get("assumes") or [] if a in nodes for d in nodes[a].get("ownDefs") or []} | {statement["theorem"]}
     # the steps as the files they are made of, each with a namespace of its own however deep in the tree it sits
@@ -1681,10 +1688,15 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
     together = await well_formed.put_together(kernel, [*kits, *(x for xs in (leaf or [[p] for p in parts]) for x in xs),
                                                        last.get("solution") or ""], public, log=ctx["log"]) \
         if namespaced_assembly() else None
-    whole = together[0] if together else assemble.assemble(files, last.get("solution") or "")
+    labelled = [("the plan's toolkit", f) for f in files[:len(files) - len(parts)]] + [
+        (part_label(a, by_id, nodes), f) for a, f in zip(last.get("assumes") or [], parts)]
+    try:
+        whole = together[0] if together else assemble.assemble(files, last.get("solution") or "")
+    except assemble.NotRead as e:          # never joined by its text: the row says which part Lean did not read
+        raise e.named(labelled + [("the row's conditional proof", last.get("solution") or "")]) from None
     if together:
         # a namespaced file is never read back as a Part (leanfile.normalise refuses its namespaces): the Part kept
-        # beside it, which a later assembly that reuses this proof takes, is its parts joined as before
+        # beside it, which a later assembly that reuses this proof takes, is its parts joined in one namespace
         leanfile.remember(whole, leanfile.join_part(together[1]))
     sha = hashlib.sha256(whole.encode()).hexdigest()[:16]
     here_tc = portable.version(tc_) if (tc_ := await portable.here(ctx)) else None
@@ -1700,8 +1712,6 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
     if refused is not None:
         ctx["log"](f"{claim.get('short') or claim['id']}: this assembled file was refused before ({refused['id']}): not sent again")
         return "done", refused, whole
-    labelled = [("the plan's toolkit", f) for f in files[:len(files) - len(parts)]] + [
-        (part_label(a, by_id, nodes), f) for a, f in zip(last.get("assumes") or [], parts)]
     expected = {nodes[a]["theorem"]: nodes[a].get("typeHash") for a in last.get("assumes") or [] if a in nodes and nodes[a].get("theorem")}
     c = await well_formed.certify_put_together(kernel, statement, whole, parts=labelled + [("the row's conditional proof", last.get("solution") or "")],
                                    expected=expected, timeout_s=assemble.wall_s(whole),
@@ -2505,7 +2515,15 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
         if not st or not sol:
             return
         await lean_read.outlines(kernel, [st["lean"]], log=log)
-        whole = assemble.assemble([sol], tree.bridge_file(st["lean"], st["theorem"], node["theorem"]))
+        bridge = tree.bridge_file(st["lean"], st["theorem"], node["theorem"])
+        # the node's proof and the bridge code wrote, each read by Lean as a Part before they are joined
+        await well_formed.read_parts(kernel, [well_formed.item(sol, node["theorem"], node.get("lean") or ""),
+                                              well_formed.item(bridge, st["theorem"], st["lean"])], log=log)
+        try:
+            whole = assemble.assemble([sol], bridge)
+        except assemble.NotRead as e:      # the row is not given this proof; the tree goes on, and the row says why
+            faults.fault(f"Formaliser (giving {node['theorem']} to {row.get('ref') or row['id']})", str(e))
+            return
         await give_row(ctx, row, st, whole, source=parent, node=node)
 
     def above(t: "tree.Tree", node: dict) -> set[str]:
@@ -2726,7 +2744,14 @@ async def bridged(kernel, lean: str, theorem: str, fact: dict, defs: list[str]) 
     compiles with nothing but the permitted axioms, else None. Never a model."""
     try:
         await lean_read.outlines(kernel, [lean], log=log)
-        whole = assemble.assemble([fact["solution"]], tree.bridge_file(lean, theorem, fact["theorem"], defs))
+        bridge = tree.bridge_file(lean, theorem, fact["theorem"], defs)
+        # the fact's proof and the bridge code wrote, each read by Lean as a Part before they are joined
+        await well_formed.read_parts(kernel, [well_formed.item(fact["solution"], fact["theorem"], fact.get("lean") or ""),
+                                              well_formed.item(bridge, theorem, lean)], log=log)
+        whole = assemble.assemble([fact["solution"]], bridge)
+    except assemble.NotRead as e:
+        log(f"bridge to {theorem} from {fact['theorem']}: {e}"[:300])
+        return None
     except ValueError:
         return None
     c = await kernel.compile(whole, [theorem], timeout_s=assemble.wall_s(whole, 120.0))
@@ -3933,7 +3958,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 status = await review_job.work(ctx_job, claim, request_id=request_id)
             else:
                 status = await work_claim(ctx_job, claim, verb=verb)
-        except assemble.OutsidePage as e:   # what the row must do, said on it: formalise the statement again
+        except (assemble.OutsidePage, assemble.NotRead) as e:   # what stopped it, said on the row (formalise again; a part Lean did not read)
             status = f"stopped: {e}"
             faults.fault(f"{AGENT_OF_LANE.get(key[1], 'driver')} ({name(claim)}: {verb})", str(e))
         except Exception as e:  # noqa: BLE001

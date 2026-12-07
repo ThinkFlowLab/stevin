@@ -1,7 +1,14 @@
-"""agents/page_lean.py: a page's namespaced files parsed and merged."""
+"""agents/page_lean.py: a page's namespaced files parsed; put together from their Parts (agents/assemble.py)."""
 
 
-def test_a_helper_before_the_statement_marker_and_a_set_option_before_the_namespace_survive_the_merge():
+def _read(*items):
+    """Each (text, theorem) read by Lean as a Part, as the driver has them read before it joins them (recorded outlines)."""
+    import asyncio
+    from agents import well_formed
+    asyncio.run(well_formed.read_parts(None, [well_formed.item(t, th) for t, th in items], log=lambda *a: None))
+
+
+def test_a_helper_before_the_statement_marker_and_a_set_option_before_the_namespace_survive_the_join():
     """A helper between `namespace Page` and "-- the statement" in a file with no definition of its own is kept, and so
     is a `set_option maxHeartbeats` before the namespace, without which the proof times out."""
     from agents import page_lean as pl
@@ -9,7 +16,9 @@ def test_a_helper_before_the_statement_marker_and_a_set_option_before_the_namesp
           "theorem c_s5 : True := c_s5_aux\n\nend Page\n")
     assert "lemma c_s5_aux" in pl.parse(s5)["body"]
     s7 = "import Mathlib\n\nset_option maxHeartbeats 4000000\n\nnamespace Page\n\ntheorem c_s7 : True := trivial\n\nend Page\n"
-    whole = pl.merge([s5], s7)
+    from agents import assemble
+    _read((s5, "c_s5"), (s7, "c_s7"))
+    whole = assemble.assemble([s5], s7)
     assert whole.index("set_option maxHeartbeats 4000000") < whole.index("namespace Page")
     assert whole.index("lemma c_s5_aux") < whole.index("theorem c_s5 ") and whole.count("namespace Page") == 1
 
@@ -45,6 +54,7 @@ def test_the_stored_nested_file_assembles_with_one_namespace():
     from agents import assemble
     s4 = (GLUE / "wavelets1-s4-nested.lean").read_text()
     c2 = (GLUE / "wavelets1-c2-conditional.lean").read_text()
+    _read((s4, "claim_partition_of_unity_s4"), (c2, "claim_partition_of_unity"))
     whole = assemble.assemble([s4], c2)
     assert whole.count("namespace Page") == 1 and whole.count("end Page") == 1
     assert whole.index("theorem claim_partition_of_unity_s4 ") < whole.index("theorem claim_partition_of_unity ")

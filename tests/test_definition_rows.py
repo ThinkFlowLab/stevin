@@ -362,9 +362,16 @@ def test_the_definition_s_statement_event_is_validated():
 
 # ---- stubs and assembly inside the page's namespace ----
 
-def test_a_plan_s_proofs_are_merged_by_their_sections():
+def _read(*items):
+    """Each (text, theorem) read by Lean as a Part, as the driver has them read before it joins them (recorded outlines)."""
+    from agents import well_formed
+    asyncio.run(well_formed.read_parts(None, [well_formed.item(t, th) for t, th in items], log=lambda *a: None))
+
+
+def test_a_plan_s_proofs_are_joined_by_their_sections():
     a = pl.page_file([{"names": ["r"], "decl": R_DECL}], "theorem claim_a : r 4 := by\n  exact ⟨2, rfl⟩")
     b = pl.page_file([{"names": ["r"], "decl": R_DECL}], "theorem claim_b : r 4 ∧ r 4 := by\n  exact ⟨claim_a, claim_a⟩")
+    _read((a, "claim_a"), (b, "claim_b"))
     whole = assemble.assemble([a], b)
     assert whole.count("def r ") == 1 and whole.count("namespace Page") == 1 and whole.index("claim_a :") < whole.index("claim_b :")
     assert whole.rstrip().endswith("end Page")
@@ -680,7 +687,7 @@ def test_g_a_statement_closed_by_simp_all_from_its_hypotheses_is_flagged_and_one
     assert validate(ev(type="statement", id="st", claimId="c", name="CV1", theorem="t", readback="…", lean=lean, trivialBy="omega"))
 
 
-def test_a_helper_after_a_definition_and_a_file_with_no_marker_are_kept_in_the_merge():
+def test_a_helper_after_a_definition_and_a_file_with_no_marker_are_kept_in_the_join():
     # a helper lemma written after its definition's section stays out of the section, whose `end` would close the
     # namespace; a file with no "-- the statement" line keeps its theorem
     s2 = ("import Mathlib\n\nnamespace Page\n\n-- page definition r\nnoncomputable section\n" + R_DECL + "\nend\n\n"
@@ -689,13 +696,15 @@ def test_a_helper_after_a_definition_and_a_file_with_no_marker_are_kept_in_the_m
     p = pl.parse(s2)
     assert p["sections"][0]["decl"] == R_DECL and p["body"].startswith("lemma claim_a_help")
     assert "theorem claim_b" in pl.parse(s3)["body"]
-    whole = assemble.assemble([s2, s3], "import Mathlib\n\nnamespace Page\n\ntheorem claim_c : r 4 := claim_a\n\nend Page\n")
+    top = "import Mathlib\n\nnamespace Page\n\ntheorem claim_c : r 4 := claim_a\n\nend Page\n"
+    _read((s2, "claim_a"), (s3, "claim_b"), (top, "claim_c"))
+    whole = assemble.assemble([s2, s3], top)
     assert [l.split()[1] for l in whole.splitlines() if l.startswith(("theorem", "lemma"))] == ["claim_a_help", "claim_a", "claim_b", "claim_c"]
     lines = [l.strip() for l in whole.splitlines()]
     assert lines.count("end") == lines.count("noncomputable section") and lines.count("end Page") == 1
 
 
-def test_the_merge_keeps_the_largest_heartbeats_and_renames_a_helper_another_part_names_otherwise():
+def test_the_join_keeps_the_largest_heartbeats_and_renames_a_helper_another_part_names_otherwise():
     """A part's `set_option maxHeartbeats 4000000` is not undone by another part's 1000000 below it, and a part's own
     helper `…_s7_transfer` is not dropped for the tree's node of that name, or its proof calls the wrong lemma."""
     node = "import Mathlib\n\nnamespace Page\n\ntheorem claim_a_s7_transfer (n : ℕ) : n = n := rfl\n\nend Page\n"
@@ -703,7 +712,9 @@ def test_the_merge_keeps_the_largest_heartbeats_and_renames_a_helper_another_par
           "theorem claim_a_s7 : True := claim_a_s7_transfer\n\nend Page\n")
     s2 = "import Mathlib\n\nset_option maxHeartbeats 1000000\n\nnamespace Page\n\ntheorem claim_a_s2 : True := trivial\n\nend Page\n"
     same = "import Mathlib\n\nnamespace Page\n\ntheorem claim_a_s7_transfer (n : ℕ) : n = n := rfl\n\nend Page\n"
-    whole = assemble.assemble([node, s7, s2, same], "import Mathlib\n\nnamespace Page\n\ntheorem claim_a : True := claim_a_s7\n\nend Page\n")
+    top = "import Mathlib\n\nnamespace Page\n\ntheorem claim_a : True := claim_a_s7\n\nend Page\n"
+    _read((node, "claim_a_s7_transfer"), (s7, "claim_a_s7"), (s2, "claim_a_s2"), (same, "claim_a_s7_transfer"), (top, "claim_a"))
+    whole = assemble.assemble([node, s7, s2, same], top)
     beats = [l for l in whole.splitlines() if "maxHeartbeats" in l]
     assert beats == ["set_option maxHeartbeats 4000000"]
     assert "theorem claim_a_s7_transfer (n : ℕ)" in whole and "lemma claim_a_s7_transfer_2 : True" in whole

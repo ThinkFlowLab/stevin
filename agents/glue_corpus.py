@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from agents import assemble, page_lean
+from agents import assemble, leanfile, page_lean
 from agents.forecast_rates import BACKUP, ROOT, account, events_of, page_files
 from kernel import leanid
 
@@ -172,19 +172,21 @@ def cases(page: str, evs: list[dict], *, assemblies: bool = True) -> list[Case]:
                 if x.get("type") == "certificate" and x.get("accepted") and x.get("solution"):
                     certs[x["claimId"]] = x["solution"]
                     cert_events[x["claimId"]] = x
+            # the same steps as the files they are made of (`tree.leaves`): what the namespaced writer takes, and,
+            # a hidden step as its files (a planned step's lemmas and plan, a residue leaf's residue and projection), what
+            # the join in one namespace takes once the replay has had Lean read each (a node's join needs its Parts)
+            files_of = {k: driver.proof_files(v) for k, v in cert_events.items()}
             parts = []
             for a in e.get("assumes") or last.get("assumes") or []:
                 if a in certs:
                     parts.append(certs[a])
-                elif a in nodes and (sol := tree.solution(a, nodes, certs)):
-                    parts.append(sol)
+                elif a in nodes and (got := tree.leaves(a, nodes, {k: [v] for k, v in certs.items()})):
+                    parts += got
                 else:
                     parts = None
                     break
             if parts is None:
                 continue
-            # the same steps as the files they are made of (`tree.leaves`): what the namespaced writer takes
-            files_of = {k: driver.proof_files(v) for k, v in cert_events.items()}
             leaves: list[str] | None = []
             for a in e.get("assumes") or last.get("assumes") or []:
                 got = files_of.get(a) or (tree.leaves(a, nodes, files_of) if a in nodes else None)
@@ -278,6 +280,13 @@ def corpus(paths: dict[str, str] | None = None, *, assemblies: bool = True) -> l
     for name, f in paths.items():
         out += cases(name, events_of(f), assemblies=assemblies)
     return out
+
+
+def learn(paths: dict[str, str] | None = None) -> int:
+    """The Parts the records carry, every page's (`leanfile.learn`): what a join without Lean can take. A text with no
+    recorded Part is joined only once Lean has read it (the glue suite, scripts/glue-replay.py)."""
+    paths = pages() if paths is None else paths
+    return sum(leanfile.learn(events_of(f)) for f in paths.values())
 
 
 # ---- the check by code -------------------------------------------------------------------------------------------------
