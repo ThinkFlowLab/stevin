@@ -22,6 +22,9 @@ no model choice, no consent, no password. Its first launch asks for those, as `.
 | `wsl/profile.sh` | `/etc/profile.d/stevin.sh`: every window of the distribution opened from Windows runs `launch --open` once. |
 | `wsl/stevin.ico`, `wsl/icon.py` | The icon: an integral, the limit of a sum and the green check of `proved`, on the page's paper; `icon.py` draws it (TeX Live's Latin Modern fonts) when it changes. |
 | `wsl/first-launch` | WSL's out-of-box command, run as root in the terminal until it exits 0: a password for `stevin`, `./stevinctl setup --no-start` as that user (the check on this computer, the model service and its key, the models, the consent; everything prefetched is in place), `stevin.service` enabled, then `launch --open`. |
+| `test-distros.sh`, `distros.env` | The README's install tried on other Linux distributions, each in a QEMU/KVM VM on this machine, all at once: each distribution's official cloud image pinned by its publisher's checksum, a user with sudo made by cloud-init (or typed on the serial console where the image has none), then `distro/guest.sh` over ssh; one table of what each did. |
+| `distro/guest.sh` | Inside such a VM, as the person the README speaks to: git, curl and uv, the clone, `./stevinctl setup` with Enter's answers, the commands setup's check names run as the person would and setup again, the kernel's self-test, c1 through the certificate check, and one claim live through the agents with the model service. |
+| `distro/console-setup.py` | For an image without cloud-init (openEuler's): the same user, typed on the serial console with the image's documented root password. |
 
 ## Build and install
 
@@ -54,3 +57,14 @@ raises it, and setup's check says when it is too little).
 
 Inside the distribution: `cd ~/stevin && git pull && ./stevinctl setup && systemctl --user restart stevin`. A new
 image is built for each release, for new installs.
+
+## Other distributions
+
+```sh
+vm/test-distros.sh [--only fedora,debian] [--ref REF] [--keep]     # needs qemu-system-x86, qemu-utils and /dev/kvm
+```
+
+Each run downloads what setup downloads in every VM (about 7 GB each) and spends a few cents of model calls per
+distribution on the live claim, under each VM's own daily limit. The logs, each VM's console and its findings
+(`result.env`) are kept under `~/stevin-distro-tests/runs/`; with `--keep` the VMs stay up for a look inside.
+

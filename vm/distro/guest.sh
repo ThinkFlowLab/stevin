@@ -74,7 +74,7 @@ print("pending" if "ok" not in s or ("ok" not in c and s.get("ok")) else "ok" if
       "failed: " + str(s.get("error") or c.get("error") or {k: v for k, v in {**s.get("checks", {}), **c.get("checks", {})}.items() if not v})[:300])' 2>/dev/null; }
 for _ in $(seq 1 120); do w="$(walls)"; case "$w" in ok|failed*) break ;; esac; sleep 5; done
 put start_seconds $(( $(t) - t0 ))
-put self_test "$(grep 'certify shape self-test' logs/kernel.log 2>/dev/null | tail -1 | grep -oE '[0-9]+\.[0-9]+ ?s' | paste -sd' ')"
+put self_test "$(grep 'certify shape self-test' logs/kernel.log 2>/dev/null | tail -1 | grep -oE '"seconds": [0-9.]+' | tail -1 | grep -oE '[0-9.]+$') s"
 put walls "${w:-no answer}"
 [ "$w" = ok ] || fail "the kernel's self-test did not pass" kernel
 
