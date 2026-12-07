@@ -98,11 +98,22 @@ def test_the_setup_check_runs_before_any_download_and_needs_no_python_of_its_own
 def test_user_namespaces_off_or_held_by_apparmor_are_said_with_their_sysctl(monkeypatch):
     which_all(monkeypatch)
     files = {"/proc/sys/kernel/unprivileged_userns_clone": "0", "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}
-    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, bwrap_ok=lambda: False)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, userns_ok=lambda: False)
     assert len(out) == 2 and "unprivileged_userns_clone=1" in out[0] and "apparmor_restrict_unprivileged_userns=0" in out[1]
-    # AppArmor's restriction with a bwrap that works anyway (an AppArmor profile for it): nothing to say
+    # AppArmor's restriction with namespaces that work anyway (a profile for each): nothing to say
     assert install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}.get,
-                         bwrap_ok=lambda: True) == []
+                         userns_ok=lambda: True) == []
+
+
+def test_the_user_namespace_check_tries_unshare_too_which_ubuntus_profile_for_bwrap_does_not_cover(monkeypatch):
+    # Ubuntu 26.04: bwrap makes its namespace under AppArmor's restriction, `unshare --map-root-user` does not
+    which_all(monkeypatch)
+    ran = []
+    def fake(cmd, **kw):
+        ran.append(cmd[0])
+        return subprocess.CompletedProcess(cmd, 0 if cmd[0] == "bwrap" else 1)
+    monkeypatch.setattr(install.subprocess, "run", fake)
+    assert install._userns_work(ALL_TOOLS) is False and ran == ["bwrap", "unshare"]
 
 
 def test_too_little_disk_or_memory_is_said(monkeypatch):
@@ -115,9 +126,9 @@ def test_a_vm_or_computer_of_8_gb_passes_though_the_kernel_counts_less(monkeypat
     which_all(monkeypatch)
     wsl_8gb = 8132832 / 2**20                       # MemTotal in a WSL VM given memory=8GB: 7.76 GiB
     assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=100, memory_gb=wsl_8gb,
-                         bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4) == []
+                         userns_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4) == []
     out = install.check(system="Linux", env=ALL_TOOLS, read={"/proc/version": "Linux 6.6 microsoft-standard-WSL2"}.get,
-                        free_gb=100, memory_gb=5.8, bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4)
+                        free_gb=100, memory_gb=5.8, userns_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4)
     assert len(out) == 1 and "5.8 GiB" in out[0] and "memory=8GB" in out[0] and ".wslconfig" in out[0]
 
 
@@ -260,8 +271,13 @@ def test_the_user_bus_is_told_apart_from_a_missing_user_manager(tmp_path):
     assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no manager"
     (tmp_path / "systemd").mkdir()
     assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no bus"
-    (tmp_path / "bus").touch()
-    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "ok"
+    (tmp_path / "bus").touch()                                  # a file nothing listens on
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no bus"
+    (tmp_path / "bus").unlink()
+    import socket
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(str(tmp_path / "bus")); s.listen()
+        assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "ok"
 
 
 def test_systemd_off_under_wsl_is_said_with_wsl_conf(monkeypatch):

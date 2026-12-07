@@ -146,7 +146,7 @@ def test_the_distribution_tests_parse_and_are_executable(script):
 def test_the_guest_follows_the_readme_and_runs_what_setup_names():
     guest = (VM / "distro" / "guest.sh").read_text()
     assert "./stevinctl setup --tier 2" in guest and "astral.sh/uv/install.sh" in guest
-    assert "sudo (apt|dnf|zypper|pacman)" in guest and "systemctl --user start" in guest
+    assert "sudo (apt|dnf|zypper|pacman)" in guest and "systemctl --user start" in guest and "sudo sysctl -w" in guest
     assert "tests/test_c1_replay.py" in guest and "--answers" in guest and "/api/external/" in guest
 
 

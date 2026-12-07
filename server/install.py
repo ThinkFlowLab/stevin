@@ -137,7 +137,7 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
 
 
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
-          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, user_bus=None, landlock=None,
+          memory_gb: float | None = None, userns_ok=None, user_units_ok=None, user_bus=None, landlock=None,
           prefetch: bool = False) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
     test; by default they are this computer's. With `prefetch`, only the tools and the disk: what the kernel offers
@@ -168,9 +168,9 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
         out.append("unprivileged user namespaces are off, and bubblewrap needs them: "
                    "sudo sysctl -w kernel.unprivileged_userns_clone=1")
     if read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1":
-        ok = bwrap_ok() if bwrap_ok else _bwrap_works(env)
+        ok = userns_ok() if userns_ok else _userns_work(env)
         if not ok:
-            out.append("AppArmor keeps bubblewrap from making a user namespace (Ubuntu 24.04 and later): "
+            out.append("AppArmor keeps bubblewrap or unshare from making a user namespace (Ubuntu 24.04 and later): "
                        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, and the same line in "
                        "/etc/sysctl.d/60-stevin.conf to keep it after a restart")
     if not _which("systemd-run", env):
@@ -204,11 +204,13 @@ def _disk(free_gb: float | None) -> list[str]:
     return []
 
 
-def _bwrap_works(env: dict) -> bool:
-    if not _which("bwrap", env):
-        return True                     # said above already
+def _userns_work(env: dict) -> bool:
+    """Both ways a Lean run or a program makes its user namespace: bubblewrap (the certificate check) and unshare with a
+    root map (the sandbox's chain, sandbox/chain.py). Ubuntu's AppArmor profile lets bwrap through and not unshare."""
+    runs = ([["bwrap", "--ro-bind", "/", "/", "--unshare-user", "true"]] if _which("bwrap", env) else []) \
+        + [["unshare", "--user", "--map-root-user", "true"]]
     try:
-        return subprocess.run(["bwrap", "--ro-bind", "/", "/", "--unshare-user", "true"], capture_output=True, timeout=20).returncode == 0
+        return all(subprocess.run(c, capture_output=True, timeout=20).returncode == 0 for c in runs)
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -224,10 +226,15 @@ def _user_units_work(env: dict) -> bool:
 def _user_bus(env: dict) -> str:
     """The user's D-Bus socket, which systemd-run --user talks through: 'ok'; 'no bus' when the user manager runs
     without one (Debian's cloud images: dbus-user-session is not installed); 'no manager' when no user manager runs."""
+    import socket
     run = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
-    if (run / "bus").exists():
+    try:                                   # a socket file that nothing listens on (its package removed) is no bus either
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(2)
+            s.connect(str(run / "bus"))
         return "ok"
-    return "no bus" if (run / "systemd").is_dir() else "no manager"
+    except OSError:
+        return "no bus" if (run / "systemd").is_dir() else "no manager"
 
 
 def _free_gb(path: Path) -> float:

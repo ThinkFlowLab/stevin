@@ -32,6 +32,7 @@ command -v uv >/dev/null || fail "uv did not install" prerequisites
 [ -d stevin/.git ] || { git init -q stevin && git -C stevin fetch -q "$HOME/stevin.bundle" refs/vm/test \
   && git -C stevin checkout -q -b main FETCH_HEAD; } || fail "the bundle did not clone" clone
 cd stevin
+[ -f .run/server.pid ] && ./stevinctl stop >/dev/null 2>&1        # what an earlier run here left running
 
 # 3. setup, the commands its check names, setup again
 t0=$(t); rounds=0; named=""
@@ -40,7 +41,7 @@ while :; do
   ./stevinctl setup --tier 2 --model-service openrouter --key-file "$HOME/key" --no-start </dev/null >"$LOGS/setup-$rounds.log" 2>&1
   rc=$?
   [ "$rc" = 0 ] && break
-  cmds="$(grep -oE 'sudo (apt|dnf|zypper|pacman) (install|-S) [A-Za-z0-9._+ -]+|systemctl --user start [A-Za-z0-9.@-]+' "$LOGS/setup-$rounds.log" \
+  cmds="$(grep -oE 'sudo (apt|dnf|zypper|pacman) (install|-S) [A-Za-z0-9._+ -]+|systemctl --user start [A-Za-z0-9.@-]+|sudo sysctl -w [a-z._]+=[0-9]+' "$LOGS/setup-$rounds.log" \
           | sed 's/ *$//' | awk '!seen[$0]++')"
   if [ -z "$cmds" ] || [ "$rounds" -ge 3 ]; then
     put setup_rounds "$rounds"; put setup_said "$(grep -E '^setup|lacks|needed|not ' "$LOGS/setup-$rounds.log" | tail -6)"
@@ -64,10 +65,18 @@ t0=$(t)
 ./stevinctl start >"$LOGS/start.log" 2>&1 || { put start_said "$(tail -5 "$LOGS/start.log")"; fail "start failed" start; }
 cfg() { uv run python -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)" 2>/dev/null; }
 kport="$(cfg "['kernel']['port']")"; sport="$(cfg "['server']['port']")"
-for _ in $(seq 1 120); do curl -s --max-time 3 -o /dev/null "http://127.0.0.1:$kport/info" && break; sleep 5; done
+# the kernel's self-test (R-63): its walls' probe and a certification, in /info's `sandbox` once done
+walls() { curl -s --max-time 3 "http://127.0.0.1:$kport/info" | python3 -c '
+import sys, json
+s = json.load(sys.stdin).get("sandbox") or {}
+c = s.get("certify") or {}
+print("pending" if "ok" not in s or ("ok" not in c and s.get("ok")) else "ok" if s["ok"] and c.get("ok") else
+      "failed: " + str(s.get("error") or c.get("error") or {k: v for k, v in {**s.get("checks", {}), **c.get("checks", {})}.items() if not v})[:300])' 2>/dev/null; }
+for _ in $(seq 1 120); do w="$(walls)"; case "$w" in ok|failed*) break ;; esac; sleep 5; done
 put start_seconds $(( $(t) - t0 ))
 put self_test "$(grep 'certify shape self-test' logs/kernel.log 2>/dev/null | tail -1 | grep -oE '[0-9]+\.[0-9]+ ?s' | paste -sd' ')"
-curl -s --max-time 3 -o /dev/null "http://127.0.0.1:$kport/info" || fail "the kernel did not answer (its self-test?)" kernel
+put walls "${w:-no answer}"
+[ "$w" = ok ] || fail "the kernel's self-test did not pass" kernel
 
 # 5. c1 through the certificate check
 t0=$(t)
