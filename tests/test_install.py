@@ -359,3 +359,13 @@ def test_setup_turns_the_basic_consent_on_at_enter_and_writes_none_without_a_ter
     assert block.index("yes=n") < block.index("if [ -t 0 ]")
     assert "[Y/n] \" yes; yes=\"${yes:-y}\"; fi" in block
     assert "y|Y|yes|Yes) uv run python -m server.consent tier 2" in block
+
+
+def test_a_computer_without_which_is_told_to_install_it_since_lakes_comparator_finds_bwrap_with_it(monkeypatch):
+    # openSUSE Leap 16's minimal cloud image: no `which`, and `lake comparator` then says bwrap was not found
+    which_all(monkeypatch, missing=("which",))
+    suse = {"/etc/os-release": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"'}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=suse)
+    assert len(out) == 1 and "sudo zypper install which" in out[0] and "bwrap" in out[0]
+    assert install.check(system="Linux", env=ALL_TOOLS, read=suse, prefetch=True) == []
+

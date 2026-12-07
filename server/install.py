@@ -79,10 +79,12 @@ PACKAGES = {
     "curl": {"apt": "curl", "dnf": "curl", "pacman": "curl", "zypper": "curl"},
     "go": {"apt": "golang-go", "dnf": "golang", "pacman": "go", "zypper": "go"},
     "bwrap": {"apt": "bubblewrap", "dnf": "bubblewrap", "pacman": "bubblewrap", "zypper": "bubblewrap"},
+    "which": {"apt": "debianutils", "dnf": "which", "pacman": "which", "zypper": "which"},
     "dbus-user-session": {"apt": "dbus-user-session", "dnf": "dbus-broker", "pacman": "dbus", "zypper": "dbus-1"},
 }
 WHY = {"go": "landrun, the confinement of Lean's builds, is built with it",
-       "bwrap": "the certificate check runs Lean inside it"}
+       "bwrap": "the certificate check runs Lean inside it",
+       "which": "Lean's lake comparator finds bwrap with it (openSUSE's minimal images lack it)"}
 LANDLOCK_SYSCALL = 444    # landlock_create_ruleset, the same number on every architecture (Linux's generic table)
 LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the ABI version, create nothing
 
@@ -151,7 +153,7 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
     out = []
     fam = family(read("/etc/os-release"))
     wsl = "microsoft" in (read("/proc/version") or "").lower()
-    for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap",)):    # bwrap runs Lean, not the build
+    for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap", "which")):    # they run Lean, not the build
         if _which(tool, env):
             continue
         how = ("curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)" if tool == "uv"
