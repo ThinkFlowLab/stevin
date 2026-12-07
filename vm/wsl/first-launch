@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# The Stevin WSL distribution's first launch (`[oobe] command` in /etc/wsl-distribution.conf), run by WSL as root in
+# the terminal the person opened, again at every launch until it exits 0. Everything large is already in the image
+# (vm/recipe.sh); this asks what belongs to the person and starts Stevin:
+#   1. a password for the user `stevin` (for sudo; the image has none);
+#   2. `./stevinctl setup` as that user: the check on this computer (WSL's kernel, systemd, memory), the model service and
+#      its key, the models, the consent; everything prefetched is found in place;
+#   3. the user unit stevin.service enabled, so that Stevin starts whenever WSL starts the distribution (and stops with
+#      it: WSL shuts the distribution down once its last window is closed, vm/README.md);
+#   4. /usr/lib/stevin/launch --open, as every later window runs it: the unit started, its start shown as it goes, the
+#      page opened in the Windows browser.
+set -uo pipefail
+U=stevin; H=/home/$U; UID_=1000
+say() { echo; echo "== Stevin: $*"; }
+as_user() { runuser -u "$U" -- env HOME="$H" USER="$U" LOGNAME="$U" LANG=C.UTF-8 TERM="${TERM:-xterm}" \
+  XDG_RUNTIME_DIR="/run/user/$UID_" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_/bus" \
+  PATH="$H/.elan/bin:$H/go/bin:$H/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
+
+echo "Stevin: a research partner for mathematicians, machine-checked by Lean. Lean and Mathlib are installed;"
+echo "this first launch asks for a password, your model service and its key, and what may leave this computer."
+
+if [ "$(passwd -S "$U" | awk '{print $2}')" = L ]; then
+  say "a password for the user $U (for sudo)"
+  until passwd "$U"; do echo "Try again."; done
+fi
+
+# the user manager the kernel confines Lean in (the account lingers, so it is up from boot; started here if not yet)
+systemctl start "user@$UID_.service" || { echo "Stevin: systemd's user manager for $U does not start"; exit 1; }
+
+say "setup"
+as_user bash -c 'cd ~/stevin && ./stevinctl setup --no-start' || { echo; echo "Stevin: setup did not finish; it runs again at the next launch."; exit 1; }
+
+say "starting (the kernel's first self-test takes a few minutes)"
+as_user systemctl --user daemon-reload
+as_user systemctl --user enable stevin.service
+# set up and enabled: from here every window starts Stevin, so a failed start does not run this again
+as_user /usr/lib/stevin/launch --open
+exit 0

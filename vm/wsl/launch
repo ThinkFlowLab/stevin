@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Opening the Stevin WSL distribution, as the user `stevin`: from its first launch (vm/wsl/first-launch), and from every
+# later window's login shell (/etc/profile.d/stevin.sh). Stevin's user unit starts when WSL starts the distribution; this
+# starts it if it has not, shows its start as it goes, and says the page's address:
+#   - the unit's lines from the journal, and a bar of the seconds since its start began against the last start's
+#     (the kernel's self-test says nothing until it is done, so the bar is a clock, not a measure of the work; it stops
+#     short of the end until the unit is active);
+#   - the page's address as soon as the workspace server answers, which `./stevinctl start` brings up before the kernel:
+#     the page is usable while the kernel's self-test runs, and shows the kernel as starting (R-63: it runs nothing until
+#     the self-test passes); with --open, the page opened then in the Windows browser, when this window saw Stevin
+#     start (a window opened beside a running Stevin only says the address).
+# Ctrl-C leaves the start running in the background. Nothing happens before the first launch has enabled the unit.
+set -uo pipefail
+UNIT=stevin.service
+EST_FIRST=240   # seconds: the first start, about 200 s on a 64-core server, longer on a laptop; later, the last start's
+LAST="$HOME/.cache/stevin/last-start-seconds"
+OPEN=0; [ "${1:-}" = --open ] && OPEN=1
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+prop() { systemctl --user show -P "$1" "$UNIT"; }
+
+systemctl --user is-enabled -q "$UNIT" 2>/dev/null || exit 0
+port="$(cd ~/stevin && python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['server']['port'])" 2>/dev/null)"
+url="http://localhost:${port:-8765}/"
+open_page() {
+  [ "$OPEN" = 1 ] || return 0
+  command -v wslview >/dev/null && wslview "$url" 2>/dev/null && return 0
+  [ -x /mnt/c/Windows/explorer.exe ] && /mnt/c/Windows/explorer.exe "$url" 2>/dev/null
+  return 0
+}
+if [ "$(prop ActiveState)" = active ]; then
+  echo "Stevin is running: $url (closing this distribution's last window stops it)"
+  exit 0
+fi
+
+echo "Stevin is starting (Ctrl-C leaves it starting in the background; ./stevinctl status says how far it is)"
+cur="$(mktemp)"; trap 'rm -f "$cur"' EXIT
+journalctl -q -n 0 --cursor-file="$cur" >/dev/null 2>&1
+case "$(prop ActiveState)" in activating|reloading) ;; *) systemctl --user start --no-block "$UNIT" || exit 1 ;; esac
+shown=0
+up() { [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 "http://127.0.0.1:${port:-8765}/" 2>/dev/null)" != 000 ]; }
+page() {  # the address, and the page opened, once
+  [ "$shown" = 0 ] || return 0
+  shown=1; echo "The page is ready: $url (proving waits until the kernel's self-test has passed)"; open_page
+}
+est="$(cat "$LAST" 2>/dev/null)"; [ -n "$est" ] && [ "$est" -gt 0 ] 2>/dev/null || est=$EST_FIRST
+width=30
+mono() { local u; read -r u _ < /proc/uptime; echo "${u%.*}"; }
+began() { local t; t="$(prop InactiveExitTimestampMonotonic)"; [ "${t:-0}" -gt 0 ] && echo $(( t / 1000000 )) || mono; }
+t0="$(began)"
+bar() {   # $1 filled cells, $2 seconds
+  printf '  [%s%s] %d:%02d' "$(printf '%*s' "$1" '' | tr ' ' '#')" "$(printf '%*s' $(( width - $1 )) '')" $(( $2 / 60 )) $(( $2 % 60 ))
+}
+while :; do
+  read -r state sub < <(systemctl --user show -P ActiveState -P SubState "$UNIT" | paste -sd' ')
+  lines="$(journalctl -q --user-unit="$UNIT" -o cat --no-pager --cursor-file="$cur" 2>/dev/null)"
+  [ -t 1 ] && printf '\r\033[K'
+  [ -n "$lines" ] && printf '%s\n' "$lines"
+  el=$(( $(mono) - t0 )); [ "$el" -ge 0 ] || el=0
+  if [ "$state" = active ]; then
+    [ -t 1 ] && { bar "$width" "$el"; echo; }
+    mkdir -p "$(dirname "$LAST")" && echo "$el" > "$LAST"
+    echo; echo "Stevin is running: $url (closing this distribution's last window stops it)"
+    [ "$shown" = 1 ] || open_page
+    exit 0
+  fi
+  # a failed start is tried again by the unit (Restart=on-failure); this window says so and leaves it
+  if [ "$state" = failed ] || [ "$sub" = auto-restart ] || [ "$el" -gt 900 ]; then
+    echo; echo "Stevin did not start (its unit tries again): ./stevinctl status and ~/stevin/logs/ say why."; exit 1
+  fi
+  if [ "$shown" = 0 ] && up; then page; fi
+  if [ -t 1 ]; then
+    fill=$(( el * width / est )); [ "$fill" -lt "$width" ] || fill=$(( width - 1 ))
+    bar "$fill" "$el"; printf '  (about %d:%02d %s)' $(( est / 60 )) $(( est % 60 )) "$([ -f "$LAST" ] && echo 'last time' || echo 'the first time')"
+  fi
+  sleep 1
+done

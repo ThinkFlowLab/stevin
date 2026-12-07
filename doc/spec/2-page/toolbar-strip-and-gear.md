@@ -51,7 +51,9 @@ at the right, the zoom (🔍 with a percentage), which only shows: `0` resets th
 into view (R-32 in `2-page/canvas-and-ink.md`). It shows no telemetry (R-97). A
 service the agents are working around is a notice at the dot, not a warning sign on a row (R-130 in
 `6-runtime/jobs-waits-and-failures.md`). The kernel, its Mathlib version and the machine it runs on, and the machine
-each model runs on, MUST be named in the settings panel at all times.
+each model runs on, MUST be named in the settings panel at all times. A kernel of this installation that is still
+testing its own walls (R-63 in `7-platform/confinement.md`) MUST be named in amber as starting, not in red as
+unreachable: the page is usable while it does, and proving waits for it.
 
 ### R-81 · The margin's width and collapse are a view setting of the browser
 

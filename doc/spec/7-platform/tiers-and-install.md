@@ -75,6 +75,19 @@ reads the Mathlib it installed, with no configuration to name it (`STEVIN_MATHLI
 cannot build stops it, since an image without one would be without it wherever it is installed. The
 setup that runs afterwards where Stevin runs does every step and finds the prefetched ones in place.
 
+**The virtual machine** (`vm/`) is the same install inside a Linux VM, for a computer it does not fit natively. Its
+kernel is Stevin's own, so the confinement is as on any Linux, and the VM is a computer the mathematician controls
+(invariants 4 and 6). One recipe (`vm/recipe.sh`: Ubuntu 24.04, the user `stevin`, `./stevinctl setup --prefetch`)
+makes the image, which holds Lean, Mathlib's prebuilt files, the environments and the index files, and nothing of the
+person's: no key, model choice, consent or password. For Windows it is a WSL distribution in one file (`stevin.wsl`,
+`wsl --install --from-file`), built on Linux without root (`vm/build-wsl.sh`); its first launch asks for a password,
+runs the setup above on that computer, which finds everything prefetched in place, and starts Stevin as a user unit that
+starts whenever WSL starts the distribution. It runs while a window of the distribution is open, and closing the last
+one stops it, since WSL then shuts the distribution down: that is how a person stops it; `instanceIdleTimeout=-1` in
+`.wslconfig` keeps it in the background instead. A window opened from Windows (the Start menu's entry, with Stevin's
+icon) starts it if WSL has not, shows its start as it goes and opens the page, which is at `http://localhost:<port>/`
+in the Windows browser.
+
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME
 of its own and checks a certificate against the kernel it set up.
@@ -93,6 +106,6 @@ Telemetry MUST be off until the mathematician turns it on, and turning it off MU
 
 - **The basic install's door** (`7-platform/machines-and-processes.md`): a tablet reaches the computer only as before.
 - **macOS and native Windows.** Setup refuses them in one sentence: the kernel and the sandbox are confined by Linux's
-  own means.
+  own means. Windows has the WSL distribution (*The virtual machine*, above); macOS's VM (Lima) is not built.
 - **A telemetry collector.** Until the project runs one, the payload is only written to its file, for the mathematician to send by hand if they choose.
 - **A public Tier 1**: sign-in by e-mail, a budget the project pays per hour or per day, and with them accounts, an allowance per person, storage of pages and their deletion, abuse handling, a privacy policy and terms of use. Neither invariant 5 (`8-invariants/invariant-5.md`) nor invariant 6 (`8-invariants/invariant-6.md`) stands in its way: a mark means the same wherever the kernel ran, every certificate names the environment that graded it so that a mathematician can export a page and re-check it on a machine of their own, and under consent Tier 1 is a set of defaults.
