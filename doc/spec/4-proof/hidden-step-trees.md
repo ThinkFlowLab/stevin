@@ -167,8 +167,10 @@ Candidates are found by code, in this order:
 1. an equal hash of the elaborated statement's type, of the same toolchain only (R-220);
 2. then at most four by the words of their conclusions, hypotheses and the binder or ∀ form aside.
 
-A node resting on adopted steps is left out before any compile. The bridge introduces
-binders, and unfolds the page's definitions and `one_div` where the plain bridge fails. A row proved so MUST say in
+A node resting on adopted steps is left out before any compile. A closed node's proof is joined after its plan's
+toolkit (R-197), which its proofs may use, as the row's own assembly joins it. The bridge introduces
+binders, and unfolds the page's definitions and `one_div` where the plain bridge fails. A bridge that does not compile
+is said in the central log with Lean's first error. A row proved so MUST say in
 its detail the tree and step its proof came from.
 
 ### R-189 · The call that states hidden steps has `lean.try`
