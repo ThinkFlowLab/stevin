@@ -61,15 +61,15 @@ jobs:
         run: |
           [ "$RESULT" = success ] || { echo "::error::a part of the fast suite did not pass ($RESULT)"; exit 1; }
   browser:
-    # The browser suite (-m browser) in the runner's headless Chrome, in three parts. STEVIN_CHROME names it, so a runner
+    # The browser suite (-m browser) in the runner's headless Chrome, in four parts. STEVIN_CHROME names it, so a runner
     # without one fails the job instead of skipping every test.
-    name: browser part ${{ matrix.part }}/3
+    name: browser part ${{ matrix.part }}/4
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -82,7 +82,7 @@ jobs:
         run: |
           export BROWSER_WORKERS="$(nproc)"
           export STEVIN_CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || echo 'no Chrome on the PATH')"
-          scripts/check.sh browser --part ${{ matrix.part }}/3
+          scripts/check.sh browser --part ${{ matrix.part }}/4
   lint:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
