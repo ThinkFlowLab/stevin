@@ -59,6 +59,9 @@ while :; do
   done <<< "$cmds"
 done
 put setup_rounds "$rounds"; put setup_named "${named:-nothing}"; put setup_seconds $(( $(t) - t0 ))
+# this script's own uv runs below (the configuration, c1) with the installation's uv cache, as ./stevinctl gives its
+# processes: a cache in the home directory would be this test's, not setup's
+[ -d local ] && export XDG_CACHE_HOME="$PWD/local/cache"
 
 # 4. start, and the kernel's self-test
 t0=$(t)
