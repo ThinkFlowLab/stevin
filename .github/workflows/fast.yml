@@ -1,26 +1,41 @@
 # The fast suite and the lint on every pull request and every push to main, on two Pythons: nothing it needs leaves
-# the repository; the browser suite runs beside it in a job of its own; the slow, net and gpu suites stay on machines with the services and the cores, their verdict lines in the pull
-# request's body. 3.12 is what a clean clone may well find (Ubuntu 24.04's); 3.14 is what the installations run. The ruleset on main requires the checks
-# `fast (3.12)`, `fast (3.14)` and `lint` by these names.
+# the repository; the browser suite runs beside it; the slow, net and gpu suites stay on machines with the services and
+# the cores, their verdict lines in the pull request's body. 3.12 is what a clean clone may well find (Ubuntu 24.04's);
+# 3.14 is what the installations run.
+#
+# Every job ends within a minute on GitHub's runners: a suite is split over jobs that run at once
+# (`scripts/check.sh --part K/N`), each with one worker per core. More workers than cores do not help there: each
+# worker collects the whole suite first, about 8 s of CPU on a runner's core.
+# The ruleset on main requires the checks `fast (3.12)`, `fast (3.14)`, `lint` and `public-tree` by these names;
+# `fast (<python>)` passes when every part of the fast suite passed.
+#
 # Every workflow's jobs take the runner the repository's variable CI_RUNNER names (the label of runners of our own,
-# `scripts/ci-runner.sh`) and GitHub's ubuntu-24.04 when there is none; a public repository leaves it unset.
+# `scripts/ci-runner.sh`) and GitHub's ubuntu-24.04 when there is none; a public repository leaves it unset. A run by
+# hand may name the runner (`gh workflow run fast.yml -f runner=ubuntu-24.04 --ref <branch>`), to time GitHub's.
 name: fast
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "the runner's label, instead of CI_RUNNER's"
+        required: false
+        default: ""
 concurrency:
   group: fast-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  fast:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+  part:
+    name: fast ${{ matrix.python }} part ${{ matrix.part }}/3
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
         python: ["3.12", "3.14"]
+        part: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -28,12 +43,33 @@ jobs:
           python-version: ${{ matrix.python }}
           enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
       - run: uv sync --locked
-      - run: scripts/check.sh fast
+      - run: scripts/check.sh fast --part ${{ matrix.part }}/3
+  fast:
+    # The required check per Python: every part passed. A part of the other Python failing fails both.
+    name: fast (${{ matrix.python }})
+    needs: part
+    if: always()
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - env:
+          RESULT: ${{ needs.part.result }}
+        run: |
+          [ "$RESULT" = success ] || { echo "::error::a part of the fast suite did not pass ($RESULT)"; exit 1; }
   browser:
-    # The browser suite (-m browser) in the runner's headless Chrome. STEVIN_CHROME names it, so a runner without one
-    # fails the job instead of skipping every test.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
+    # The browser suite (-m browser) in the runner's headless Chrome, in four parts. STEVIN_CHROME names it, so a runner
+    # without one fails the job instead of skipping every test.
+    name: browser part ${{ matrix.part }}/4
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -44,10 +80,11 @@ jobs:
       - env:
           STEVIN_CHROME_NO_SANDBOX: "1"   # the runner's bwrap leaves Chrome's own sandbox no room (tests/browser_check.py)
         run: |
+          export BROWSER_WORKERS="$(( $(nproc) < 4 ? $(nproc) : 4 ))"   # a Chrome each: one per core, at most 4 (a runner of our own sees 64 cores and a few GB)
           export STEVIN_CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || echo 'no Chrome on the PATH')"
-          scripts/check.sh browser
+          scripts/check.sh browser --part ${{ matrix.part }}/4
   lint:
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -66,22 +103,19 @@ jobs:
           if [ -n "$DENYLIST" ]; then printf '%s\n' "$DENYLIST" > "$RUNNER_TEMP/denylist.txt"; set -- --denylist "$RUNNER_TEMP/denylist.txt"; fi
           python3 scripts/records.py public check "$@"
   public-tree:
-    # The public tree alone, exported as a release is (git archive with PUBLIC's pathspecs), passes its own fast suite:
-    # nothing public may need a file outside it.
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 20
+    # The public tree, exported as a release is (git archive with PUBLIC's pathspecs), is every tracked file: so
+    # nothing public needs a file outside it, and the fast suite above is the public tree's. A tracked file PUBLIC
+    # leaves out fails the job, named.
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.14"
-          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
-      - name: export the public tree
+      - name: every tracked file is in the public tree
         run: |
-          mkdir -p "$RUNNER_TEMP/public"
-          git archive HEAD -- $(grep -v '^\s*#' PUBLIC | grep -v '^\s*$') | tar -x -C "$RUNNER_TEMP/public"
-          cd "$RUNNER_TEMP/public" && git init -q && git add -A && git -c user.name=ci -c user.email=ci@example.org commit -qm public
-      - run: uv sync --locked
-        working-directory: ${{ runner.temp }}/public
-      - run: python3 scripts/records.py check && scripts/check.sh fast
-        working-directory: ${{ runner.temp }}/public
+          git ls-files | sort > "$RUNNER_TEMP/tracked"
+          git archive HEAD -- $(grep -v '^\s*#' PUBLIC | grep -v '^\s*$') | tar -t | grep -v '/$' | sort > "$RUNNER_TEMP/public"
+          left="$(comm -23 "$RUNNER_TEMP/tracked" "$RUNNER_TEMP/public")"
+          if [ -n "$left" ]; then
+            printf '%s\n' "$left" | sed 's/^/::error::tracked but not in PUBLIC: /'; exit 1
+          fi
+      - run: python3 scripts/records.py check

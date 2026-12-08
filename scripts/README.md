@@ -41,7 +41,7 @@ Every script here:
 | Wait for anything else | `scripts/await.sh '<pgrep -f regex>'` |
 | Every error in this installation today, from every process, dated (the central log a row's warning sign opens) | `grep '"level": "error"' logs/stevin.jsonl \| tail` |
 | CI on runners of our own on this machine, confined and under a memory ceiling, when a private repository's Actions minutes are spent; back to GitHub's runners; what a runner takes | `scripts/ci-runner.sh add [N]`, `rm`, `status`, `run K CMD…` |
-| The fast suite under a wall clock, with a verdict line, in parallel (at most `FAST_WORKERS` at once, default 16) | `scripts/check.sh` |
+| The fast suite under a wall clock, with a verdict line, in parallel (at most 16 at once, or exactly `FAST_WORKERS`; `--part K/N` the K-th of every N tests, as CI splits it) | `scripts/check.sh` |
 | Fast, browser, then slow, the sequence before a commit, on a machine with the cores (a hosted installation's worker: 16 copies, ~3 min on 64 cores) | `scripts/check.sh all --here [N]` |
 | The slow suite in one checkout, one Lean at a time (~13 min on a laptop) | `scripts/check.sh slow` |
 | Every recorded proof file and assembly done again with today's glue, judged by Lean, 48 Lean at once, fresh shapes for at most $1 (the worker; in `all --here`) | `scripts/check.sh glue --here`, or `uv run python scripts/glue-replay.py [--no-model]` |

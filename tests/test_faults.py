@@ -320,6 +320,8 @@ async def test_what_a_driver_gone_with_the_last_server_left_open_ends_at_startup
     # after a power cut, a row whose Formaliser was planning lemmas would count up for good
     import subprocess
     import sys
+
+    from conftest import running
     from server.app import make_app
     run = tmp_path / ".run"
     run.mkdir()
@@ -331,7 +333,7 @@ async def test_what_a_driver_gone_with_the_last_server_left_open_ends_at_startup
     (run / "agents-t-1.pid").write_text(str(os.getpid()))          # after a boot the number is someone else's
     (run / "agents-my-board-2.pid").write_text("999999999")       # gone, and it left nothing open
     (run / "agents-gone-9.pid").write_text("999999999")           # no such page any more
-    alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "agents.driver"])
+    alive = running(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "agents.driver"]))
     (run / "agents-my-board-3.pid").write_text(str(alive.pid))   # a driver started by hand, still at work
     try:
         app = make_app(pages_root=tmp_path / "pages", orphans_in=run)

@@ -11,11 +11,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 usage() {
   cat <<'USAGE'
-usage: scripts/check.sh [fast|slow|browser|net|gpu|glue|public|all]… [--here [N]] [-k EXPR] [--file F]… [--dry-run]
+usage: scripts/check.sh [fast|slow|browser|net|gpu|glue|public|all]… [--here [N]] [-k EXPR] [--file F]… [--part K/N] [--dry-run]
 
-  fast   the default suite, across the cores: at most FAST_WORKERS at once, default 16 (timeout 600s)
+  fast   the default suite, across the cores: at most 16 at once, or exactly FAST_WORKERS (timeout 600s)
   slow   -m slow, through the real checker (timeout 1750s)
-  browser -m browser, the client in headless Chrome ($STEVIN_CHROME, or one found; timeout 600s);
+  browser -m browser, the client in headless Chrome ($STEVIN_CHROME, or one found; BROWSER_WORKERS at once,
+         default 1; timeout 600s);
          with no Chrome every test skips and the verdict says skipped, never passed
   net    -m net, through the proxy         (timeout 900s)
   gpu    -m gpu, the search services       (timeout 900s)
@@ -36,6 +37,7 @@ usage: scripts/check.sh [fast|slow|browser|net|gpu|glue|public|all]… [--here [
              with the cores, such as a hosted installation's worker. Not with -k or --file.
   -k EXPR    pass a selector through to pytest
   --file F   run one file (repeatable); implies the suite it belongs to
+  --part K/N only the K-th of every N tests (tests/conftest.py): N jobs run a suite between them, as CI does
   --dry-run  print the commands, run none
 
 exit: 0 every suite passed · 1 one failed · 124 one hit its wall clock
@@ -53,6 +55,8 @@ while [ $# -gt 0 ]; do
     --here) HERE=1; shift; case "${1:-}" in ''|*[!0-9]*) ;; *) COPIES="$1"; shift ;; esac ;;
     -k) KSEL=(-k "${2:?-k needs an expression}"); shift 2 ;;
     --file) FILES+=("${2:?--file needs a path}"); shift 2 ;;
+    --part) [[ "${2:-}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] && [ "${BASH_REMATCH[1]}" -le "${BASH_REMATCH[2]}" ] \
+              || die "check: --part needs K/N with 1 <= K <= N"; export STEVIN_PART="$2"; shift 2 ;;
     *) die "check: unknown argument $1 (try --help)" ;;
   esac
 done
@@ -100,12 +104,17 @@ slow_here() {
 wall_of() { case "$1" in fast|browser) echo 600 ;; slow) echo 1750 ;; net|gpu) echo 900 ;; esac; }
 args_of() {
   case "$1" in
-    # fast: across the cores (pytest-xdist), at most FAST_WORKERS (default 16) at once; worksteal hands a slow test's
-    # neighbours to idle workers. 16 workers take 17 s and 1.9 GiB on the worker, 32 take 15 s and 3.2 GiB, which a
-    # CI runner's 6 GiB holds less comfortably.
-    fast) printf '%s\n' -q -n auto --maxprocesses "${FAST_WORKERS:-16}" --dist worksteal ;;
+    # fast: across the cores (pytest-xdist), at most 16 at once; worksteal hands a slow test's neighbours to idle
+    # workers. 16 workers take 17 s and 1.9 GiB on the worker, 32 take 15 s and 3.2 GiB. FAST_WORKERS is exactly that
+    # many: more than the cores helps on fast cores (on 4 of the worker's, 8 workers take 28 s and 4 take 52 s, since
+    # most of the suite waits on clocks), not on slow ones, where each worker's collection of the suite costs 8 s of CPU.
+    fast) if [ -n "${FAST_WORKERS:-}" ]; then printf '%s\n' -q -n "$FAST_WORKERS" --dist worksteal
+          else printf '%s\n' -q -n auto --maxprocesses 16 --dist worksteal; fi ;;
     slow) printf '%s\n' -m slow -q ;;
-    browser) printf '%s\n' -m browser -q ;;
+    # browser: one at a time unless BROWSER_WORKERS says more (each test its own server and Chrome; 4 on 4 cores take
+    # 34 s where one takes 59 s)
+    browser) if [ "${BROWSER_WORKERS:-1}" -gt 1 ]; then printf '%s\n' -m browser -q -n "$BROWSER_WORKERS" --dist worksteal
+             else printf '%s\n' -m browser -q; fi ;;
     net)  printf '%s\n' -m net -q -s ;;
     gpu)  printf '%s\n' -m gpu -q -s ;;
   esac
