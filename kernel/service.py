@@ -178,7 +178,7 @@ class Kernel:
 
     def env(self) -> dict:
         e = dict(os.environ)
-        e["PATH"] = f"{Path.home() / '.elan' / 'bin'}:{e.get('PATH', '')}"
+        e["PATH"] = f"{confine.elan_home() / 'bin'}:{e.get('PATH', '')}"
         e["COMPARATOR_LANDRUN"] = str(self.landrun if self.landrun_real else self.fake_landrun)
         e["COMPARATOR_LEAN4EXPORT"] = str(self.lean4export)
         e["COMPARATOR_NANODA"] = str(self.nanoda)

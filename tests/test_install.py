@@ -1,6 +1,7 @@
 """The basic install (server/install.py, `./stevinctl setup`, R-96): what a computer lacks said one sentence each, the
 configuration a basic install gets and how the loader reads it back, the key kept private, the index files downloaded,
 else fetched through gh, else built, and the consent shown before it is asked."""
+import json
 import os
 import shutil
 import subprocess
@@ -132,13 +133,87 @@ def test_a_vm_or_computer_of_8_gb_passes_though_the_kernel_counts_less(monkeypat
     assert len(out) == 1 and "5.8 GiB" in out[0] and "memory=8GB" in out[0] and ".wslconfig" in out[0]
 
 
+def a_clone(tmp_path, *, local: bool) -> Path:
+    """A clone's files that the paths depend on: the toolchain, the Mathlib lakefile and manifest kept for it."""
+    root = tmp_path / "clone"
+    (root / "kernel" / "lean").mkdir(parents=True)
+    shutil.copy(ROOT / "kernel" / "lean" / "lean-toolchain", root / "kernel" / "lean")
+    shutil.copytree(ROOT / "hosted", root / "hosted", ignore=lambda d, names: [n for n in names if not n.startswith("mathlib-")])
+    if local:
+        (root / "local").mkdir()
+    return root
+
+
 def test_mathlib_goes_where_the_config_names_an_existing_project_else_under_the_home(tmp_path):
+    root = a_clone(tmp_path, local=False)
     proj = tmp_path / "ml"
     proj.mkdir()
-    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path).name == f"mathlib-{install.toolchain_tag()}"
+    tag = install.toolchain_tag(root)
+    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path, root=root).name == f"mathlib-{tag}"
     (proj / "lake-manifest.json").write_text("{}")
-    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path) == proj
-    assert install.mathlib_dir({}, home=tmp_path) == tmp_path / ".local" / "share" / "stevin" / f"mathlib-{install.toolchain_tag()}"
+    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path, root=root) == proj
+    assert install.mathlib_dir({}, home=tmp_path, root=root) == tmp_path / ".local" / "share" / "stevin" / f"mathlib-{tag}"
+
+
+def test_a_self_contained_installation_keeps_mathlib_the_key_and_landrun_in_its_folder(tmp_path):
+    root = a_clone(tmp_path, local=True)
+    tag = install.toolchain_tag(root)
+    assert install.mathlib_dir({}, home=tmp_path, root=root) == root / "local" / f"mathlib-{tag}"
+    proj = tmp_path / "ml"; proj.mkdir(); (proj / "lake-manifest.json").write_text("{}")
+    assert install.mathlib_dir({"kernel": {"mathlib_project": str(proj)}}, home=tmp_path, root=root) == proj   # a configured one wins
+    assert install.key_path("openrouter", root) == str(root / "local" / "keys" / "openrouter_ai")
+    assert install.key_path("openai", a_clone(tmp_path / "b", local=False)) == "~/.apikeys/openai"
+    cfg = tomllib.loads(install.basic_config("openrouter", root / "local" / f"mathlib-{tag}", root=root))
+    landrun = str(root / "local" / "go" / "bin" / "landrun")
+    assert cfg["upstream"]["openrouter"]["api_key_file"] == str(root / "local" / "keys" / "openrouter_ai")
+    assert cfg["kernel"]["landrun"] == landrun and cfg["sandbox"]["landrun"] == landrun
+    other = tomllib.loads(install.basic_config("openrouter", Path("/data/ml"), root=a_clone(tmp_path / "c", local=False)))
+    assert "landrun" not in other["kernel"] and "sandbox" not in other                # the committed ~/go/bin/landrun
+
+
+def a_project(d: Path, toolchain: str, rev: str | None, input_rev: str, *, built: bool) -> Path:
+    d.mkdir(parents=True)
+    (d / "lean-toolchain").write_text(toolchain + "\n")
+    (d / "lakefile.toml").write_text('name = "theirs"\n')
+    (d / "lake-manifest.json").write_text(json.dumps({"packages": [{"name": "mathlib", "rev": rev, "inputRev": input_rev}]}))
+    if built:
+        olean = d / ".lake" / "packages" / "mathlib" / ".lake" / "build" / "lib" / "lean" / "Mathlib.olean"
+        olean.parent.mkdir(parents=True); olean.write_text("")
+    return d
+
+
+def test_setup_uses_a_mathlib_it_did_not_make_only_at_the_kernels_version_and_never_writes_into_it(tmp_path):
+    root = a_clone(tmp_path, local=True)
+    want = (root / "kernel" / "lean" / "lean-toolchain").read_text().strip()
+    tag = install.toolchain_tag(root)
+    pinned = json.loads((root / "hosted" / f"mathlib-manifest-{tag}.json").read_text())
+    rev = next(p["rev"] for p in pinned["packages"] if p["name"] == "mathlib")
+    # setup's to write into: missing, empty, marked, or holding its own lakefile from before the marker
+    assert install.mathlib_problem(tmp_path / "none", root) is None
+    (tmp_path / "empty").mkdir()
+    assert install.mathlib_problem(tmp_path / "empty", root) is None
+    marked = a_project(tmp_path / "marked", "other", None, "master", built=False); (marked / ".stevin-mathlib").write_text("")
+    assert install.mathlib_problem(marked, root) is None
+    older = a_project(tmp_path / "older", "other", None, "master", built=False)
+    (older / "lakefile.toml").write_text(install._our_lakefile(root) + "\n")
+    assert install.mathlib_problem(older, root) is None
+    # someone's own: used when built at the kernel's toolchain and Mathlib revision, else said, with what it holds
+    assert install.mathlib_problem(a_project(tmp_path / "same", want, rev, tag, built=True), root) is None
+    wrong = install.mathlib_problem(a_project(tmp_path / "wrong", "leanprover/lean4:v4.20.0", "abc", "master", built=True), root)
+    assert wrong and "setup did not make (v4.20.0 with Mathlib master)" in wrong and f"Mathlib {tag} built for {want}" in wrong
+    unbuilt = install.mathlib_problem(a_project(tmp_path / "unbuilt", want, rev, tag, built=False), root)
+    assert unbuilt and "not built" in unbuilt
+    assert install.mathlib_problem(a_project(tmp_path / "other-rev", want, "0" * 40, tag, built=True), root)
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="no bash")
+def test_mathlib_sh_leaves_a_project_it_did_not_make_as_it_is(tmp_path):
+    theirs = a_project(tmp_path / "theirs", "leanprover/lean4:v4.20.0", "abc", "master", built=False)
+    before = {p.name: p.read_text() for p in theirs.iterdir() if p.is_file()}
+    r = subprocess.run(["bash", str(ROOT / "kernel" / "tools" / "mathlib.sh"), str(theirs)], capture_output=True, text=True,
+                       timeout=30, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
+    assert r.returncode == 1 and "setup did not make it: left as it is" in r.stdout
+    assert {p.name: p.read_text() for p in theirs.iterdir() if p.is_file()} == before and not (theirs / ".stevin-mathlib").exists()
 
 
 def a_root(tmp_path, local: str | None) -> Path:

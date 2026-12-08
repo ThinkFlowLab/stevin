@@ -20,7 +20,7 @@ n=$(( $(nproc) / 2 )); m=$(( $(awk '/MemTotal/ { print int($2 / 1048576) }' /pro
 work="$ROOT/.run/constants"
 echo "constants: $n parts side by side in $project, into $work"
 [ "$DRY" = 1 ] && exit 0
-export PATH="$HOME/.elan/bin:$PATH"
+export PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
 mkdir -p "$work" "$(dirname "$OUT")" && rm -f "$work"/*
 cd "$project"
 for p in $(seq 0 $(( n - 1 ))); do

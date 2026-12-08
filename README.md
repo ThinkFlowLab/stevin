@@ -22,16 +22,18 @@ cd stevin
 ./stevinctl setup
 ```
 
-Stevin keeps your pages and settings in the folder you cloned it to, alongside its sources. Setup prepares it in
-roughly these steps:
+Stevin keeps everything in the folder you cloned it to, alongside its sources: your pages and settings, and what setup
+installs, in `local/` there. Deleting the folder removes Stevin. Setup prepares it in roughly these steps:
 
 1. **Prerequisite check**: for each missing dependency, it prints the command that installs it on your distribution
    (apt, dnf, pacman or zypper). It never runs `sudo` itself.
 2. **Model picker**: given the model service (OpenRouter, OpenAI or Anthropic) and an API key, you pick the models to
-   run Stevin's agents with. The key is kept in `~/.apikeys`.
+   run Stevin's agents with. The key is kept in `local/keys`, readable by you alone.
 3. **Consent**: you are asked explicitly for each service that Stevin may contact outside your own machine.
-4. **Installation**: it installs Lean (in `~/.elan`) and Mathlib (in `~/.local/share/stevin`), which takes about half
-   an hour and about 12 GB.
+4. **Installation**: it installs Lean and Mathlib, which takes about half an hour and about 12 GB. If you already use
+   Lean through elan, setup uses your elan (its Lean versions are shared). If you already have Mathlib built at the
+   version Stevin needs, `./stevinctl setup --mathlib DIR` uses it instead of a copy of its own; setup never writes
+   into a Lean project it did not make.
 5. **Done**: it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser, create a new page,
    and you're ready to go.
 

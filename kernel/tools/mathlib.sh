@@ -3,7 +3,8 @@
 # the Lake project kernel/lean requires Mathlib's packages from (through the link kernel/lean/mathlib-project, made by
 # ./stevinctl from [kernel] mathlib_project). What ./stevinctl setup runs on a computer with nothing of Lean yet.
 #
-#   1. elan, Lean's toolchain manager, in ~/.elan, if it is not there (elan's own installer, with no default toolchain);
+#   1. elan, Lean's toolchain manager, if there is none (elan's own installer, with no default toolchain), into
+#      $ELAN_HOME: the folder's local/elan in a self-contained installation (./stevinctl), else ~/.elan;
 #   2. the toolchain kernel/lean/lean-toolchain names;
 #   3. <dir>: a Lake project requiring Mathlib at the tag of that toolchain (hosted/mathlib-lakefile.toml), its packages
 #      at the commits of the manifest kept for that toolchain (hosted/mathlib-manifest-<tag>.json, fetched one small
@@ -12,13 +13,16 @@
 #      dropped), then `lake build Mathlib` for the trace files the cache leaves unwritten and anything it did not bring.
 #
 # About 6 GB and a quarter of an hour on a good connection. Idempotent: a project whose Mathlib is already built is left
-# as it is. hosted/provision-mathlib.sh does the same as root for every account of a hosted worker.
+# as it is. It writes only into a directory that is missing, empty or its own (the marker .stevin-mathlib, or the
+# lakefile it writes): a Lean project of someone else's is never rewritten (`server/install.py` mathlib_problem says
+# before step 1's downloads whether one can be used as it is). hosted/provision-mathlib.sh does the same as root for every account of a hosted worker.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="${1:?usage: kernel/tools/mathlib.sh <dir> [--dry-run]}"; DIR="${DIR/#\~/$HOME}"
 DRY=0; [ "${2:-}" = "--dry-run" ] && DRY=1
 TOOLCHAIN="$(cat "$ROOT/kernel/lean/lean-toolchain")"; TAG="${TOOLCHAIN#leanprover/lean4:}"
-export PATH="$HOME/.elan/bin:$PATH"
+export ELAN_HOME="${ELAN_HOME:-$HOME/.elan}"
+export PATH="$ELAN_HOME/bin:$PATH"
 say() { echo "mathlib: $*"; }
 
 # built: its manifest and Mathlib's root module compiled (kernel/tools/setup.sh then checks from kernel/lean that nothing
@@ -30,15 +34,23 @@ say "$DIR: Mathlib $TAG for $TOOLCHAIN (about 6 GB)"
 if [ "$DRY" = 1 ]; then
   say "would install elan if missing, the toolchain, the project, Mathlib's cache, and build its traces"; exit 0
 fi
+LAKEFILE="$(sed "s/^rev = \".*\"/rev = \"$TAG\"/" "$ROOT/hosted/mathlib-lakefile.toml")"
+if [ -d "$DIR" ] && [ -n "$(ls -A "$DIR")" ] && [ ! -f "$DIR/.stevin-mathlib" ] \
+   && [ "$(cat "$DIR/lakefile.toml" 2>/dev/null)" != "$LAKEFILE" ]; then
+  say "$DIR is not empty and setup did not make it: left as it is. Give --mathlib an empty directory, or a project"
+  say "whose Mathlib is built for $TOOLCHAIN"
+  exit 1
+fi
 # 1, 2
 if ! command -v elan >/dev/null; then
-  say "elan, from elan.lean-lang.org, into ~/.elan"
+  say "elan, from elan.lean-lang.org, into $ELAN_HOME"
   curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none --no-modify-path
 fi
 elan toolchain install "$TOOLCHAIN" >/dev/null
 # 3
 mkdir -p "$DIR"
-sed "s/^rev = \".*\"/rev = \"$TAG\"/" "$ROOT/hosted/mathlib-lakefile.toml" > "$DIR/lakefile.toml"
+echo "made by Stevin's kernel/tools/mathlib.sh: it may write here" > "$DIR/.stevin-mathlib"
+printf '%s\n' "$LAKEFILE" > "$DIR/lakefile.toml"
 echo "$TOOLCHAIN" > "$DIR/lean-toolchain"
 if [ ! -f "$DIR/lake-manifest.json" ] && [ -f "$ROOT/hosted/mathlib-manifest-$TAG.json" ]; then
   cp "$ROOT/hosted/mathlib-manifest-$TAG.json" "$DIR/lake-manifest.json"

@@ -210,6 +210,7 @@ if __name__ == "__main__":
       "readKeys": refused(lambda: os.listdir(os.path.join(HOME, ".apikeys"))),
       "readSsh": refused(lambda: os.listdir(os.path.join(HOME, ".ssh"))),
       "readRepo": refused(lambda: os.listdir(REPO)),
+      "readLocalKeys": refused(lambda: os.listdir(os.path.join(REPO, "local", "keys"))),  # a self-contained installation's
       "writeOutside": refused(lambda: open(OUTSIDE, "w").write("x")),
       "writeTmp": refused(lambda: open("/tmp/stevin-selftest", "w").write("x")),
       "otherProcesses": len([p for p in os.listdir("/proc") if p.isdigit()]) <= 4,

@@ -37,7 +37,14 @@ Telemetry exists because a cost per session that a new mathematician can rely on
 
 ## How it works
 
-`./stevinctl setup` on a fresh clone, Linux or WSL2 (`server/install.py`, each step saying what it does):
+`./stevinctl setup` on a fresh clone, Linux or WSL2 (`server/install.py`, each step saying what it does). A clone
+whose setup starts without a configuration is self-contained: what setup installs goes into `local/` of the folder
+(git-ignored), that is elan when there is none, Mathlib, Go's and uv's downloads and caches, a Python uv installs,
+landrun and the key, and `./stevinctl` gives every process it starts the environment that points there
+(`ELAN_HOME`, `GOPATH`, `XDG_CACHE_HOME`, `UV_PYTHON_INSTALL_DIR`). Deleting the folder removes Stevin. An
+installation configured before (a hosted account, a worktree slot, an older one) keeps the paths its configuration
+names, in the home directory. The walls hide `local/keys` as they hide the home directory, and both self-tests try it.
+
 
 1. **What the computer lacks**, asked before anything is downloaded, one sentence each with the command that supplies
    it for the distribution `/etc/os-release` names (`apt`, `dnf`, `pacman`, `zypper`; a plain sentence for any other):
@@ -61,7 +68,10 @@ Telemetry exists because a cost per session that a new mathematician can rely on
    address and what goes with it are shown and a yes is given (R-96). `./stevinctl models` chooses them again later.
 4. **Lean and Mathlib** (`kernel/tools/mathlib.sh`): elan, the kernel's toolchain, a Lake project requiring Mathlib at
    that toolchain's tag with its packages at the commits of the manifest kept for it, and Mathlib's prebuilt files
-   from its cache, in `~/.local/share/stevin/mathlib-<tag>` unless `--mathlib DIR`.
+   from its cache, in `local/mathlib-<tag>` unless `--mathlib DIR`. elan only when there is none; an elan of the
+   person's own is used, with its shared toolchains. `--mathlib DIR` takes a project setup did not make only when it is
+   built at the kernel's toolchain with Mathlib at the revision setup would fetch, checked at step 1, and never writes
+   into it; else it writes only into a directory that is missing, empty or marked as its own.
 5. **The certificate check's tools** (`kernel/tools/setup.sh`): landrun at its pinned version, the kernel's library.
 6. **The index files** (`config/indexes.toml`): Lean's list of Mathlib's constants and the index of named theorems
    from the release they are attached to, checked against their sha256, else built on the computer; the Lemma
@@ -98,7 +108,7 @@ of its own and checks a certificate against the kernel it set up.
 
 ### R-96 · Tier 2 installable with one command
 
-The workspace MUST be installable in Tier 2 with one command (`./stevinctl setup`) on the mathematician's own computer (a workstation, a laptop or a headless server) with no server of its own: the Python environments, the Lean toolchain and the prebuilt files of the pinned Mathlib, the certificate check's tools, the sandbox with its own environment and the confinement tools, and a configuration that names one outside model endpoint and the mathematician's key. Before it downloads anything, the setup MUST find out whether the computer can confine Lean (Landlock, user namespaces, the systemd user manager) and, where it cannot, say so and stop. Every outside destination MUST be shown with what is sent to it before anything is sent: that showing is the consent panel of R-107 with the tier's defaults, and the setup MUST NOT write a consent the mathematician did not choose. Before that panel, the setup MAY fetch the model service's list of models, to choose the configuration's models from, only after showing its address and what goes with it (nothing for a public list, else the key the service asks for) and getting a yes; nothing else MAY leave before the panel. A yes at a terminal MAY be Enter at a question whose default is yes, after what it turns on was shown: a person who takes every default MUST end with a usable installation (the models as configured, the basic consent) having typed nothing but the password and the key. A no MUST say what stays (the models in use, or that nothing leaves and so no agent runs) and where to change it later; without a terminal nobody chose, and nothing is written. The release MUST ship a default daily limit (R-50 in `6-runtime/money-and-storage.md`), shown on the page. A tier MUST NOT change how a mark is computed (R-28, R-92).
+The workspace MUST be installable in Tier 2 with one command (`./stevinctl setup`) on the mathematician's own computer (a workstation, a laptop or a headless server) with no server of its own: the Python environments, the Lean toolchain and the prebuilt files of the pinned Mathlib, the certificate check's tools, the sandbox with its own environment and the confinement tools, and a configuration that names one outside model endpoint and the mathematician's key. On a fresh clone, everything the setup installs MUST be kept in the clone's folder, except an elan the mathematician already has, whose toolchains are shared; the setup MUST NOT write into a Lean project it did not make. Before it downloads anything, the setup MUST find out whether the computer can confine Lean (Landlock, user namespaces, the systemd user manager) and, where it cannot, say so and stop. Every outside destination MUST be shown with what is sent to it before anything is sent: that showing is the consent panel of R-107 with the tier's defaults, and the setup MUST NOT write a consent the mathematician did not choose. Before that panel, the setup MAY fetch the model service's list of models, to choose the configuration's models from, only after showing its address and what goes with it (nothing for a public list, else the key the service asks for) and getting a yes; nothing else MAY leave before the panel. A yes at a terminal MAY be Enter at a question whose default is yes, after what it turns on was shown: a person who takes every default MUST end with a usable installation (the models as configured, the basic consent) having typed nothing but the password and the key. A no MUST say what stays (the models in use, or that nothing leaves and so no agent runs) and where to change it later; without a terminal nobody chose, and nothing is written. The release MUST ship a default daily limit (R-50 in `6-runtime/money-and-storage.md`), shown on the page. A tier MUST NOT change how a mark is computed (R-28, R-92).
 
 ### R-97 · Telemetry off until turned on, ledger numbers only
 

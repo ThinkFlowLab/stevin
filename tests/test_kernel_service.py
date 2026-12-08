@@ -253,7 +253,7 @@ def _said(d: dict) -> list[str]:
 async def test_the_self_test_passed_and_is_in_info(client):
     d = await (await client.get("/info")).json()
     assert d["sandbox"]["on"] and d["sandbox"]["ok"] is True, d["sandbox"]
-    assert set(d["sandbox"]["checks"]) == {"key", "ssh", "home", "token", "write", "tmp", "tcp", "docker"}
+    assert set(d["sandbox"]["checks"]) == {"key", "localkey", "ssh", "home", "token", "write", "tmp", "tcp", "docker"}
 
 
 @pytest.mark.parametrize("name, attempts", ESCAPES)

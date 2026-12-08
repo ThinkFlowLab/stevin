@@ -4,7 +4,8 @@
 # The basic install as a stranger gets it (R-96): a clean clone of a branch, `./stevinctl setup --tier 2` under a HOME of
 # its own (so that no elan, Mathlib, uv cache, Go module or key of this account is reused), then the whole of c1 through
 # the certificate check against the kernel it set up (tests/test_c1_replay.py, `heavy`). Every step's seconds and the
-# disk it took are printed.
+# disk it took are printed, and whatever setup left in the HOME outside the clone (a self-contained installation keeps
+# all of it in the clone's local/).
 #
 # It changes nothing of this account: everything is under --dir (default ~/stevin-fresh), and the installation listens
 # at the ports moved by --port-offset (default 1300) so that it meets no other installation on this machine. The key
@@ -28,15 +29,13 @@ H="$DIR/home"; C="$H/stevin"
 t() { date +%s; }
 step_t=$(t)
 lap() { local now; now=$(t); say "   … $(( now - step_t )) s"; step_t=$now; }
-# the fresh HOME: this account's PATH for git, curl, uv and go, nothing of its HOME's tools or caches; not elan's
-# ~/.elan/bin, which a stranger's shell has not read yet either (stevinctl adds it)
+# the fresh HOME: this account's PATH for git, curl, uv and go, nothing of its HOME's tools or caches, and no elan
 # the session's user bus stays: the kernel and the sandbox confine every run in a transient unit of the user's systemd
 in_fresh() { (cd "$C" && env -i HOME="$H" USER="$USER" LOGNAME="$USER" TERM=dumb LANG=C.UTF-8 \
   XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}" DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=/run/user/$(id -u)/bus}" \
-  PATH="$H/go/bin:$(dirname "$(command -v uv)"):$(dirname "$(command -v go)"):/usr/local/bin:/usr/bin:/bin" "$@"); }
+  PATH="$(dirname "$(command -v uv)"):$(dirname "$(command -v go)"):/usr/local/bin:/usr/bin:/bin" "$@"); }
 
 section "a clean clone of $BRANCH from $SOURCE into $C"
-run mkdir -p "$H/.apikeys"
 if [ ! -d "$C/.git" ]; then run git clone --quiet --branch "$BRANCH" "$SOURCE" "$C"
 else run git -C "$C" fetch --quiet origin "$BRANCH" && run git -C "$C" checkout --quiet -B "$BRANCH" FETCH_HEAD; fi
 run install -m 600 "$KEY" "$H/key"
@@ -44,6 +43,8 @@ run install -m 600 "$KEY" "$H/key"
 # --prefetch it is written after the prefetch, which, as in an image's build, runs with no configuration at all.
 ports() {
   if [ "$DRY_RUN" = 0 ] && ! grep -q '^\[instance\]' "$C/config/endpoints.local.toml" 2>/dev/null; then
+    # local/, as the first setup of a clone without a configuration makes it (./stevinctl): this one is written first
+    mkdir -p "$C/local"
     in_fresh python3 -m server.install config --model-service openrouter >/dev/null
     printf '\n[instance]\nport_offset = %s\n' "$OFFSET" >> "$C/config/endpoints.local.toml"
   fi
@@ -58,7 +59,7 @@ if [ "$PREFETCH" = 1 ]; then
   prefetched=$(( $(t) - start ))
   lap
   # what --prefetch must not have written: the configuration beyond the ports' line, a key, a consent
-  [ "$DRY_RUN" = 1 ] || { [ ! -f "$C/config/consent.toml" ] && [ ! -e "$H/.apikeys/openrouter_ai" ] \
+  [ "$DRY_RUN" = 1 ] || { [ ! -f "$C/config/consent.toml" ] && [ -z "$(ls -A "$C/local/keys" 2>/dev/null)" ] \
     && [ ! -f "$C/config/endpoints.local.toml" ] || die "--prefetch wrote a configuration, a consent or a key"; }
   ports
 fi
@@ -81,7 +82,9 @@ section "what it took"
 if [ "$DRY_RUN" = 0 ]; then
   [ "$PREFETCH" = 1 ] && say "prefetch: ${prefetched} s; then setup and start: $(( total - prefetched )) s"
   say "setup and start: ${total} s"
-  du -sh "$H/.elan" "$H/.local/share/stevin" "$H/.cache" "$H/go" "$C" 2>/dev/null || true
+  du -sh "$C/local/"* "$C" 2>/dev/null || true
+  outside="$(cd "$H" && find . -mindepth 1 -maxdepth 4 -not -path './stevin' -not -path './stevin/*' -not -name key | sort)"
+  say "in the HOME outside the clone: ${outside:-nothing}"
   in_fresh ./stevinctl --version
 fi
 [ "$KEEP" = 1 ] || run in_fresh ./stevinctl stop
