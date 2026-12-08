@@ -89,7 +89,7 @@ async def candidates(bus: PageBus, llm, claim: dict, *, statement: dict | None =
     """Declarations of the pinned Mathlib that may state the claim or help to prove it, best first, recorded as a `lemmas`
     event. Empty, and nothing recorded, where the index was never built."""
     if not mi.available():
-        log("retriever: no Mathlib index on this laptop (./stevinctl retriever build)")
+        log("retriever: no Mathlib index on this machine (./stevinctl retriever build)")
         return []
     words = query_text(claim, statement, record)
     if not words:

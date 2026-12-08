@@ -18,7 +18,7 @@ TLS = ROOT / "config" / "tls"
 CA_KEY, CA_CRT = TLS / "ca.key", TLS / "ca.crt"
 KEY, CRT = TLS / "server.key", TLS / "server.crt"
 # an organisation, so that the tablet says whose it is ("from null" without one)
-CA_NAME = "/O=Stevin (this laptop)/CN=Stevin workspace on this laptop (local authority)"
+CA_NAME = "/O=Stevin (this computer)/CN=Stevin workspace on this computer (local authority)"
 
 
 def run(cmd: list[str], dry: bool) -> None:

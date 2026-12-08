@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# resources.sh — what this laptop has left.
+# resources.sh — what this machine has left.
 #
 # WSL has 7 GiB and a cold Lean maps about 6 of them, so "is it slow or is it out of
 # memory" is the first question of every long run. Memory, load, the biggest

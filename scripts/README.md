@@ -145,7 +145,7 @@ until ! pgrep -f "bin/pytest -m slow"; do sleep 20; done    # never ends
 ```
 
 and it does not end. The shell that runs it carries the pattern in its own argv, so
-`pgrep -f` matches the shell itself. Measured on this laptop, that one pattern
+`pgrep -f` matches the shell itself. Measured on a laptop, that one pattern
 answered with five unrelated `/bin/bash -c` shells and no pytest at all.
 
 `stevin_pids` in `lib.sh` reads `/proc` directly and drops three things:
