@@ -1,6 +1,6 @@
 # proxy/
 
-The metering proxy between the agents and OpenRouter: `broker.py` and `dashboard.html`, copied from the Jiuwen sandbox's broker (`sandbox/broker` there) with the edits listed in `DIFF.md` (loopback bind, a dollar meter from OpenRouter's `usage.cost`, a per-day window, `budget_usd`). Stdlib only, on purpose: it is the only process that reads the OpenRouter key (`~/.apikeys/openrouter_ai`, never in the repo).
+The metering proxy between the agents and OpenRouter: `broker.py` and `dashboard.html`. It listens on loopback only and meters dollars from OpenRouter's `usage.cost` over a per-day window, up to `budget_usd`. Stdlib only, on purpose: it is the only process that reads the OpenRouter key (`~/.apikeys/openrouter_ai`, never in the repo).
 
 `./stevinctl proxy start` passes the key as `API_TOKEN`, keeps the admin token in `proxy/.admin-token` and the app token in `proxy/.app-token` (both gitignored, mode 600), the state in `.run/broker-state.json`, and sets the `agents` application's `budget_usd` from `config/budgets.toml`. Requests go to `http://127.0.0.1:8402/agents/v1/chat/completions`; the admin API and dashboard are on 8403. A crossed ceiling answers 402 and nothing retries it. The proxy meters the Responses API too (`/agents/v1/responses`): a stream's usage comes in its last event, `response.completed`, and nothing of Chat Completions (`stream_options`) is asked of it. `./stevinctl proxy status` prints today's spend; the workspace's status strip shows the same through `GET /api/budget`.
 

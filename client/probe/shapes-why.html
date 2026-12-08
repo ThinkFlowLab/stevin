@@ -1,8 +1,0 @@
-<!doctype html><meta charset="utf-8"><title>running</title>
-<script type="module">
-import { fitShape } from '../shapes.js';
-const q = new URLSearchParams(location.search);
-const d = await (await fetch(q.get('strokes'))).json();
-const px = Number(q.get('px') || 1);
-document.title = JSON.stringify(d.strokes.map((s, i) => { const why = []; const f = fitShape(s, { px, why }); return [d.ids[i], f && f.kind, why]; }));
-</script>

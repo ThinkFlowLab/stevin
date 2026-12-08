@@ -53,8 +53,11 @@ proxy/.bench-token
 corpus/papers/
 corpus/index/
 
-# Runtime output swept in by earlier commits: statements the kernel froze during runs, and the drivers' per-run reports.
-kernel/lean/Challenges/C*.lean
+# Runtime output: the statements the kernel freezes during runs (any name; the tests' three are kept), and the drivers' per-run reports.
+kernel/lean/Challenges/*.lean
+!kernel/lean/Challenges/Arc.lean
+!kernel/lean/Challenges/ArcDef.lean
+!kernel/lean/Challenges/Tiny.lean
 doc/measurements/driver-*.json
 corpus/names/
 proxy/cache/
