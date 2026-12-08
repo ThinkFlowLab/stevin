@@ -59,6 +59,9 @@ while :; do
   done <<< "$cmds"
 done
 put setup_rounds "$rounds"; put setup_named "${named:-nothing}"; put setup_seconds $(( $(t) - t0 ))
+# this script's own uv runs below (the configuration, c1) with the installation's uv cache, as ./stevinctl gives its
+# processes: a cache in the home directory would be this test's, not setup's
+[ -d local ] && export XDG_CACHE_HOME="$PWD/local/cache"
 
 # 4. start, and the kernel's self-test
 t0=$(t)
@@ -99,5 +102,8 @@ put live "$(python3 -c 'import sys,json; r=json.load(open(sys.argv[1]))["rows"];
 put live_cost_usd "$(api "http://127.0.0.1:$sport/api/external/status" | python3 -c 'import sys,json; print(json.load(sys.stdin)["money"]["spentTodayUsd"])' 2>/dev/null)"
 put live_seconds $(( $(t) - t0 ))
 du -sh "$HOME" 2>/dev/null | cut -f1 | { read -r d; put disk "$d"; }
+# what setup left in the home directory outside the clone (a self-contained installation keeps it in stevin/local/)
+outside="$(cd "$HOME" && du -sh .elan .local/share/stevin .local/share/uv .cache go .apikeys .config/go 2>/dev/null | tr '\t' ' ' | paste -sd ';')"
+put outside "${outside:-nothing}"
 case "$(grep '^live=' "$OUT")" in *proved*) put verdict ok ;; *) put verdict "the live claim was not proved" ;; esac
 [ "$(grep '^c1=' "$OUT")" = c1=passed ] || { sed -i '/^verdict=/d' "$OUT"; put verdict "c1 failed"; }

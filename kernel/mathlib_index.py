@@ -13,6 +13,7 @@ says when the checkout moved on. `./stevinctl retriever build|status|search`.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import sys
@@ -85,7 +86,7 @@ def toolchain_prefix(cfg_path: Path | None = None) -> Path | None:
     """Where the pinned toolchain lives (its `lib/lean` holds Init's and Std's .ilean files, its `src/lean` their sources)."""
     kernel = kernel_table(cfg_path)
     name = str(kernel.get("toolchain", "")).replace("/", "--").replace(":", "---")
-    p = Path.home() / ".elan" / "toolchains" / name
+    p = Path(os.environ.get("ELAN_HOME") or Path.home() / ".elan") / "toolchains" / name     # as kernel.confine.elan_home
     return p if p.exists() else None
 
 

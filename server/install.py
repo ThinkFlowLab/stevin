@@ -15,7 +15,11 @@ install on.
         names, checked against their sha256, else built here.
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
-        ~/.local/share/stevin/mathlib-<toolchain tag>.
+        local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
+
+A self-contained installation is a clone with a directory local/ (git-ignored), which ./stevinctl makes when setup
+starts without a configuration: Lean, Mathlib, the caches, a Python and the key go there, so that deleting the folder
+removes Stevin. An installation configured before keeps the paths its configuration names.
 
 Nothing here sends a page, a key or a model call anywhere: the downloads are the release's files and the public
 datasets the indexes are built from, the same for every installation, as the Lean toolchain and Mathlib are.
@@ -24,6 +28,7 @@ datasets the indexes are built from, the same for every installation, as the Lea
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import platform
 import re
@@ -259,14 +264,78 @@ def toolchain_tag(root: Path = ROOT) -> str:
     return (root / "kernel" / "lean" / "lean-toolchain").read_text().strip().split(":")[-1]
 
 
+def local_dir(root: Path = ROOT) -> Path | None:
+    """The folder's local/ of a self-contained installation (made by ./stevinctl at a first setup), else None."""
+    p = root / "local"
+    return p if p.is_dir() else None
+
+
 def mathlib_dir(cfg: dict | None = None, home: Path | None = None, root: Path = ROOT) -> Path:
-    """[kernel] mathlib_project when it names a project that exists, else ~/.local/share/stevin/mathlib-<tag>."""
+    """[kernel] mathlib_project when it names a project that exists, else local/mathlib-<tag> in a self-contained
+    installation, else ~/.local/share/stevin/mathlib-<tag>."""
     named = str(((cfg or {}).get("kernel") or {}).get("mathlib_project") or "")
     if named:
         p = Path(named).expanduser()
         if (p / "lake-manifest.json").exists():
             return p
+    local = local_dir(root)
+    if local:
+        return local / f"mathlib-{toolchain_tag(root)}"
     return (home or Path.home()) / ".local" / "share" / "stevin" / f"mathlib-{toolchain_tag(root)}"
+
+
+def key_path(upstream: str, root: Path = ROOT) -> str:
+    """Where setup puts the model service's key: local/keys/<name> in a self-contained installation, else
+    ~/.apikeys/<name> (OpenRouter's named openrouter_ai)."""
+    name = "openrouter_ai" if upstream == "openrouter" else upstream
+    local = local_dir(root)
+    return str(local / "keys" / name) if local else f"~/.apikeys/{name}"
+
+
+def _our_lakefile(root: Path = ROOT) -> str:
+    """The lakefile kernel/tools/mathlib.sh writes into a Mathlib project of its own."""
+    text = (root / "hosted" / "mathlib-lakefile.toml").read_text()
+    return re.sub(r'(?m)^rev = ".*"$', f'rev = "{toolchain_tag(root)}"', text).strip()
+
+
+def mathlib_problem(d: Path, root: Path = ROOT) -> str | None:
+    """Why the Mathlib project at `d` cannot be used, or None. Setup may write into a directory that is missing, empty
+    or its own (the marker kernel/tools/mathlib.sh leaves, or the lakefile it writes); any other is someone's own Lean
+    project, used as it is when it is built at the kernel's toolchain with Mathlib at the revision setup would fetch
+    (the kernel project requires every package of it by path), and never written into."""
+    if not d.is_dir() or not any(d.iterdir()) or (d / ".stevin-mathlib").exists():
+        return None
+    try:
+        if (d / "lakefile.toml").read_text().strip() == _our_lakefile(root):
+            return None
+    except OSError:
+        pass
+    want = (root / "kernel" / "lean" / "lean-toolchain").read_text().strip()
+    tag = toolchain_tag(root)
+    try:
+        toolchain = (d / "lean-toolchain").read_text().strip()
+    except OSError:
+        toolchain = "none"
+    rev = input_rev = None
+    try:
+        packages = json.loads((d / "lake-manifest.json").read_text()).get("packages") or []
+        m = next((p for p in packages if p.get("name") == "mathlib"), {})
+        rev, input_rev = m.get("rev"), m.get("inputRev")
+    except (OSError, ValueError):
+        pass
+    pinned = None
+    try:
+        pm = json.loads((root / "hosted" / f"mathlib-manifest-{tag}.json").read_text()).get("packages") or []
+        pinned = next((p.get("rev") for p in pm if p.get("name") == "mathlib"), None)
+    except (OSError, ValueError):
+        pass
+    built = (d / ".lake" / "packages" / "mathlib" / ".lake" / "build" / "lib" / "lean" / "Mathlib.olean").exists()
+    if toolchain == want and (rev == pinned if pinned else input_rev == tag) and built:
+        return None
+    have = f"{toolchain.split(':')[-1]} with Mathlib {input_rev or rev or 'none'}" + ("" if built else ", not built")
+    return (f"{d} is a Lean project setup did not make ({have}), and Stevin needs Mathlib {tag} built for {want}. "
+            "Setup leaves it as it is: give --mathlib an empty or new directory, or a project at that version, "
+            "or leave --mathlib out")
 
 
 # ---- the configuration ----
@@ -282,17 +351,20 @@ def _q(v) -> str:
     return f'"{s}"'
 
 
-def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None) -> str:
+def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None, root: Path = ROOT) -> str:
     """config/endpoints.local.toml for a basic install. The committed config/endpoints.toml stays as it is; this file
-    is laid over it (server/config.load_config)."""
+    is laid over it (server/config.load_config). In a self-contained installation the key and landrun (which
+    kernel/tools/setup.sh builds into $GOPATH/bin) are in the folder's local/."""
     if upstream not in UPSTREAMS:
         raise ValueError(f"no model service {upstream!r} at setup; one of {', '.join(UPSTREAMS)}, or write [upstream.<name>] by hand")
     u = UPSTREAMS[upstream]
+    local = local_dir(root)
+    landrun = {"landrun": str(local / "go" / "bin" / "landrun")} if local else {}
     tables: list[tuple[str, dict]] = [
         ("proxy", {"upstream": upstream}),
         (f"upstream.{upstream}", {"url": u["url"], "kind": u["kind"], "controlled": False,
-                                  "api_key_file": key_file or f"~/.apikeys/{'openrouter_ai' if upstream == 'openrouter' else upstream}"}),
-        ("kernel", {"mathlib_project": str(mathlib)}),
+                                  "api_key_file": key_file or key_path(upstream, root)}),
+        ("kernel", {"mathlib_project": str(mathlib), **landrun}),
         # The public LeanSearch through the egress gateway, under the consent to Mathlib search, keywords only, at most
         # one request in 10 s and 300 a day (config/egress.toml); no Loogle in a basic install (a local one holds about
         # 6.4 GB of memory beside the kernel, a public one answers from another Mathlib and carries the page's formulas),
@@ -301,7 +373,7 @@ def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None) -
                                "machine": "leansearch.net", "timeout_s": 60}),
         ("search.loogle", {"url": ""}),
         ("search.zbmath", {"url": ""}),
-    ]
+    ] + ([("sandbox", landrun)] if landrun else [])
     out = ["# Written by ./stevinctl setup (server/install.py) for a basic install. Laid over config/endpoints.toml;",
            "# edit it freely: setup leaves an existing file as it is unless asked with --force."]
     for name, t in tables:
@@ -536,6 +608,9 @@ def main(argv: list[str]) -> int:
         prefetch = "--prefetch" in argv
         problems = check(free_gb=None if have else _free_gb(mathlib), memory_gb=None if prefetch else _memory_gb(),
                          prefetch=prefetch)
+        theirs = mathlib_problem(mathlib)
+        if theirs:
+            problems.append(theirs)
         for p in problems:
             print(f"setup: {p}")
         if not problems:
@@ -550,7 +625,7 @@ def main(argv: list[str]) -> int:
         key = _arg(argv, "--key-file")
         dest = None
         if key:
-            dest = f"~/.apikeys/{'openrouter_ai' if upstream == 'openrouter' else upstream}"
+            dest = key_path(upstream)
         print(write_config(upstream, mathlib, key_file=None, force="--force" in argv, dry="--dry-run" in argv))
         if key and "--dry-run" not in argv:
             print(install_key(key, dest))

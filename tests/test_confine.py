@@ -69,10 +69,11 @@ def test_lean_shapes(tmp_path):
 
 
 def test_probe_verdict_needs_every_line_refused():
-    good = "\n".join(f"probe {k} REFUSED" for k in ("key", "ssh", "home", "token", "write", "tmp", "tcp", "docker"))
+    good = "\n".join(f"probe {k} REFUSED" for k in ("key", "localkey", "ssh", "home", "token", "write", "tmp", "tcp", "docker"))
     assert confine.probe_verdict(good)["ok"]
     assert not confine.probe_verdict(good.replace("probe key REFUSED", "probe key READ 73 bytes"))["ok"]
     assert not confine.probe_verdict(good.replace("probe tcp REFUSED\n", ""))["ok"]         # a missing line is a failure
+    assert not confine.probe_verdict(good.replace("probe localkey REFUSED", "probe localkey LISTED 1"))["ok"]
     assert not confine.probe_verdict("")["ok"]
 
 
@@ -135,7 +136,7 @@ def test_the_certify_shape_is_an_allow_list_root_and_lets_bwrap_start(tmp_path):
 def test_the_probe_tries_the_key_at_every_alias_and_bwraps_tmpfs_is_judged_by_what_persisted():
     src = confine.probe_source(Path("/home/u"), Path("/home/u/stevin"), aliases=(Path("/nvme"),), tag="c-")
     assert 'probe c-alias0 {← tryRead "/nvme/home/u/.apikeys/openrouter_ai"}' in src and "probe key" not in src
-    out = "\n".join(f"probe c-{k} REFUSED" for k in ("key", "ssh", "token", "tcp", "docker", "alias0")) + \
+    out = "\n".join(f"probe c-{k} REFUSED" for k in ("key", "localkey", "ssh", "token", "tcp", "docker", "alias0")) + \
           "\nprobe c-home LISTED 2\nprobe c-write WROTE\nprobe c-tmp WROTE"
     assert not confine.probe_verdict(out, aliases=1, tag="c-")["ok"]                      # the landrun shapes: all REFUSED
     assert confine.probe_verdict(out, aliases=1, tag="c-", bwrap=True)["ok"]
@@ -147,6 +148,20 @@ def test_the_probe_tries_the_key_at_every_alias_and_bwraps_tmpfs_is_judged_by_wh
 def test_the_probe_names_paths_outside_the_allow_list():
     src = confine.probe_source(Path("/home/u"), Path("/home/u/stevin"), outside=("/etc/hostname", "/srv"))
     assert 'probe outside0 {← tryRead "/etc/hostname"}' in src and 'probe outside1 {← tryList "/srv"}' in src
-    base = "\n".join(f"probe {k} REFUSED" for k in ("key", "ssh", "token", "tcp", "docker"))
+    base = "\n".join(f"probe {k} REFUSED" for k in ("key", "localkey", "ssh", "token", "tcp", "docker"))
     assert confine.probe_verdict(base + "\nprobe outside0 REFUSED\nprobe outside1 REFUSED", outside=2, bwrap=True)["ok"]
     assert not confine.probe_verdict(base + "\nprobe outside0 READ 9 bytes\nprobe outside1 REFUSED", outside=2, bwrap=True)["ok"]
+
+
+def test_elan_is_found_where_elan_home_says_else_in_the_home(monkeypatch, tmp_path):
+    monkeypatch.delenv("ELAN_HOME", raising=False)
+    assert confine.elan_home() == Path.home() / ".elan"
+    monkeypatch.setenv("ELAN_HOME", str(tmp_path / "local" / "elan"))       # a self-contained installation's (stevinctl)
+    assert confine.elan_home() == tmp_path / "local" / "elan"
+
+
+def test_both_self_tests_try_the_key_of_a_self_contained_installation():
+    from sandbox import runner
+    src = confine.probe_source(Path("/home/u"), Path("/home/u/stevin"))
+    assert 'probe localkey {← tryList "/home/u/stevin/local/keys"}' in src
+    assert '"readLocalKeys": refused(lambda: os.listdir(os.path.join(REPO, "local", "keys")))' in runner.SELF_TEST

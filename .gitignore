@@ -42,6 +42,8 @@ kernel/lean/.runs/
 # stevinctl runtime
 logs/
 .run/
+# a self-contained installation's Lean, Mathlib, caches, Python and key (./stevinctl, server/install.py)
+/local/
 
 # proxy tokens and state, corpus papers and index
 proxy/.app-token

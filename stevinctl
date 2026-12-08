@@ -50,8 +50,23 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 mkdir -p logs .run
-# elan's lake and lean, which setup installs into ~/.elan: on this script's PATH and every service's from the moment they
-# are there, since the shell that ran setup has not read the profile line elan's installer wrote
+# A self-contained installation keeps what setup installs in local/ of this folder (git-ignored), so that deleting the
+# folder removes Stevin: Lean (local/elan, unless an elan of the person's own is there already), Mathlib
+# (local/mathlib-<tag>), Go's and uv's downloads and caches, a Python uv installs, the model service's key
+# (local/keys). A clone becomes one when setup starts in it without a configuration; an installation configured before
+# (a hosted account, a worktree slot, an older one) keeps its paths in the home directory as they are.
+if [ ! -d local ] && [ "${1:-}" = setup ] && [ ! -f config/endpoints.local.toml ]; then
+  case "${2:-}" in tex|sage) ;; *) mkdir -p local ;; esac
+fi
+if [ -d local ]; then
+  export XDG_CACHE_HOME="$ROOT/local/cache" GOPATH="$ROOT/local/go" UV_PYTHON_INSTALL_DIR="$ROOT/local/python"
+  # elan's own home only where no elan of the person's is: setting ELAN_HOME would hide theirs from their own elan
+  if [ -d local/elan ] || { ! command -v elan >/dev/null && [ ! -x "${ELAN_HOME:-$HOME/.elan}/bin/elan" ]; }; then
+    export ELAN_HOME="$ROOT/local/elan"
+  fi
+fi
+# elan's lake and lean, which setup may install: on this script's PATH and every service's from the moment they are
+# there, since the shell that ran setup has not read the profile line elan's installer may have written
 elan_bin() { local b="${ELAN_HOME:-$HOME/.elan}/bin"; case ":$PATH:" in *":$b:"*) ;; *) [ -d "$b" ] && PATH="$b:$PATH" ;; esac; export PATH; }
 elan_bin
 

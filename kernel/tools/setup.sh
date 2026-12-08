@@ -60,7 +60,13 @@ LEAN4EXPORT="$HERE/comparator/.lake/packages/lean4export/.lake/build/bin/lean4ex
 fi
 
 # ---- landrun ------------------------------------------------------------------------------
-export GOTOOLCHAIN=auto GOBIN="$HOME/go/bin" GOFLAGS=-mod=mod
+# landrun into $GOPATH/bin: the folder's local/go in a self-contained installation (./stevinctl), else ~/go
+export GOTOOLCHAIN=auto GOBIN="${GOPATH:-$HOME/go}/bin" GOFLAGS=-mod=mod
+# every go command writes Go's telemetry under the user's config directory: in a self-contained installation that is
+# the folder's local/config, the person's own `go env -w` settings (GOENV) still read from where they are
+case "$GOBIN" in
+  "$ROOT"/local/*) go() { GOENV="${XDG_CONFIG_HOME:-$HOME/.config}/go/env" XDG_CONFIG_HOME="$ROOT/local/config" command go "$@"; } ;;
+esac
 # shellcheck disable=SC1091
 . "$HERE/pins.env"
 if [ ! -x "$GOBIN/landrun" ] || ! "$GOBIN/landrun" --version 2>/dev/null | grep -q " ${LANDRUN_VERSION#v}\$"; then
@@ -100,7 +106,7 @@ fi
 
 # ---- kernel project: must find Mathlib prebuilt, never rebuild it ---------------------------
 cd "$LEAN_PROJ"
-command -v lake >/dev/null || { note "kernel/lean: no lake on PATH (elan's ~/.elan/bin)"; exit 1; }
+command -v lake >/dev/null || { note "kernel/lean: no lake on PATH (${ELAN_HOME:-$HOME/.elan}/bin)"; exit 1; }
 if lake build Mathlib --no-build >/dev/null 2>&1; then note "kernel/lean: Mathlib found prebuilt via path requires"
 else note "kernel/lean: Mathlib NOT up to date under path requires; STOP and switch layout (plan: manifest + symlink)"; exit 1; fi
 t0=$(t); lake build Challenges 2>&1 | tail -3; note "kernel/lean lake build Challenges: $(elapsed "$t0" "$(t)") s, exit ${PIPESTATUS[0]}"

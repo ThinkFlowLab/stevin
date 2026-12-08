@@ -193,3 +193,58 @@ def test_stevinctl_puts_elan_on_its_path_once_setup_installed_it(tmp_path):
     out = subprocess.run(["bash", "-c", f"{fn}; elan_bin; elan_bin; echo \"$PATH\""], capture_output=True, text=True,
                          env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"}).stdout.strip()
     assert out == f"{tmp_path}/.elan/bin:/usr/bin:/bin"
+    out = subprocess.run(["bash", "-c", f"{fn}; elan_bin; echo \"$PATH\""], capture_output=True, text=True,
+                         env={"HOME": str(tmp_path), "ELAN_HOME": str(tmp_path / "local"), "PATH": "/usr/bin:/bin"}).stdout.strip()
+    assert out == "/usr/bin:/bin"                                   # ELAN_HOME's bin, which is not there yet
+
+
+def _local_block() -> str:
+    s = (ROOT / "stevinctl").read_text()
+    return s[s.index("if [ ! -d local ] && [ \"${1:-}\" = setup ]"):s.index("# elan's lake and lean, which setup may install")]
+
+
+def _run_local_block(root: Path, home: Path, *args: str, path: str = "/usr/bin:/bin") -> dict:
+    script = (f"set -- {' '.join(args)}; ROOT={root}; cd {root}\n" + _local_block()
+              + 'echo "local=$([ -d local ] && echo y || echo n)"; for v in XDG_CACHE_HOME GOPATH UV_PYTHON_INSTALL_DIR ELAN_HOME; do'
+              + ' echo "$v=${!v:-}"; done')
+    out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, env={"HOME": str(home), "PATH": path}).stdout
+    return dict(line.split("=", 1) for line in out.splitlines())
+
+
+def test_a_first_setup_makes_the_clone_self_contained_and_a_configured_one_keeps_its_paths(tmp_path):
+    home = tmp_path / "home"; home.mkdir()
+    fresh = tmp_path / "fresh"; (fresh / "config").mkdir(parents=True)
+    got = _run_local_block(fresh, home, "setup")
+    assert got == {"local": "y", "XDG_CACHE_HOME": f"{fresh}/local/cache", "GOPATH": f"{fresh}/local/go",
+                   "UV_PYTHON_INSTALL_DIR": f"{fresh}/local/python", "ELAN_HOME": f"{fresh}/local/elan"}
+    assert _run_local_block(fresh, home, "start")["GOPATH"] == f"{fresh}/local/go"      # every later command, too
+    # configured before (a hosted account, a worktree slot, an older installation): the home directory, as it was
+    old = tmp_path / "old"; (old / "config").mkdir(parents=True); (old / "config" / "endpoints.local.toml").write_text("")
+    assert _run_local_block(old, home, "setup") == {"local": "n", "XDG_CACHE_HOME": "", "GOPATH": "",
+                                                    "UV_PYTHON_INSTALL_DIR": "", "ELAN_HOME": ""}
+    other = tmp_path / "other"; (other / "config").mkdir(parents=True)
+    assert _run_local_block(other, home, "setup", "tex")["local"] == "n" and _run_local_block(other, home, "status")["local"] == "n"
+
+
+def test_a_self_contained_clone_uses_an_elan_the_person_has_and_leaves_its_home_alone(tmp_path):
+    home = tmp_path / "home"; (home / ".elan" / "bin").mkdir(parents=True)
+    (home / ".elan" / "bin" / "elan").write_text("#!/bin/sh\n"); (home / ".elan" / "bin" / "elan").chmod(0o755)
+    clone = tmp_path / "clone"; (clone / "config").mkdir(parents=True)
+    assert _run_local_block(clone, home, "setup")["ELAN_HOME"] == ""                    # theirs, in ~/.elan
+    on_path = tmp_path / "bin"; on_path.mkdir(); (on_path / "elan").write_text("#!/bin/sh\n"); (on_path / "elan").chmod(0o755)
+    assert _run_local_block(clone, tmp_path / "nohome", "start", path=f"{on_path}:/usr/bin:/bin")["ELAN_HOME"] == ""
+    (clone / "local" / "elan").mkdir(parents=True)                                      # one setup installed here
+    assert _run_local_block(clone, home, "start")["ELAN_HOME"] == f"{clone}/local/elan"
+
+
+def test_go_keeps_its_telemetry_in_a_self_contained_installation(tmp_path):
+    # every go command writes Go's telemetry under the config directory; setup.sh points it into local/ there
+    s = (ROOT / "kernel" / "tools" / "setup.sh").read_text()
+    fn = re.search(r'^case "\$GOBIN" in\n.*?^esac$', s, re.M | re.S).group(0)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "go").write_text('#!/bin/sh\necho "$XDG_CONFIG_HOME $GOENV"\n'); (tmp_path / "bin" / "go").chmod(0o755)
+    def run(gobin):
+        return subprocess.run(["bash", "-c", f'ROOT=/c; GOBIN={gobin}\n{fn}\ngo version'], capture_output=True, text=True,
+                              env={"HOME": "/h", "PATH": f"{tmp_path}/bin:/usr/bin:/bin"}).stdout.strip()
+    assert run("/c/local/go/bin") == "/c/local/config /h/.config/go/env"
+    assert run("/h/go/bin") == ""                                   # an installation configured before: Go's defaults

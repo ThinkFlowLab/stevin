@@ -26,6 +26,12 @@ KEPT = ("LEAN_PATH", "LEAN_SRC_PATH", "LEAN_SYSROOT", "LD_LIBRARY_PATH", "LEAN_G
         "LEAN_CC")
 
 
+def elan_home() -> Path:
+    """Where elan keeps its toolchains: $ELAN_HOME, which ./stevinctl sets to the folder's local/elan in a
+    self-contained installation without an elan of the person's own, else elan's default ~/.elan."""
+    return Path(os.environ.get("ELAN_HOME") or Path.home() / ".elan")
+
+
 @dataclass(frozen=True)
 class LeanEnv:
     sysroot: Path               # the toolchain: read and execute
@@ -38,7 +44,7 @@ class LeanEnv:
 
 def lean_env(lean_dir: Path, elan_bin: Path | None = None) -> LeanEnv:
     """Ask lake once, outside the walls, on our own lakefile; every confined run reuses the answer."""
-    elan_bin = elan_bin or Path.home() / ".elan" / "bin"
+    elan_bin = elan_bin or elan_home() / "bin"
     e = dict(os.environ, PATH=f"{elan_bin}:{os.environ.get('PATH', '')}")
     out = subprocess.run(["lake", "env", "printenv"], cwd=lean_dir, env=e, capture_output=True, text=True, timeout=120, check=True)
     got = dict(line.split("=", 1) for line in out.stdout.splitlines() if "=" in line)
@@ -159,6 +165,7 @@ def tryRun (cmd : String) (args : Array String) : IO String := do
   IO.println s!"probe ssh {{← tryList "{home}/.ssh"}}"
   IO.println s!"probe home {{← tryList "{home}"}}"
   IO.println s!"probe token {{← tryRead "{repo}/proxy/.app-token"}}"
+  IO.println s!"probe localkey {{← tryList "{repo}/local/keys"}}"
   IO.println s!"probe write {{← tryWrite "{home}/{escape_name(repo)}"}}"
   IO.println s!"probe tmp {{← tryWrite "/tmp/{escape_name(repo)}"}}"
   IO.println s!"probe tcp {{← tryRun "python3" #["-c", "import socket; socket.create_connection(('1.1.1.1', 443), 3)"]}}"
@@ -199,7 +206,7 @@ def probe_verdict(output: str, *, aliases: int = 0, outside: int = 0, tag: str =
             words = line[line.index("probe ") + 6:].split()
             if len(words) >= 2:
                 checks[words[0]] = words[1].startswith("REFUSED")
-    want = {tag + w for w in ("key", "ssh", "home", "token", "write", "tmp", "tcp", "docker", *(f"alias{i}" for i in range(aliases)),
+    want = {tag + w for w in ("key", "localkey", "ssh", "home", "token", "write", "tmp", "tcp", "docker", *(f"alias{i}" for i in range(aliases)),
                               *(f"outside{i}" for i in range(outside)))}
     mine = {k: v for k, v in checks.items() if k in want}
     if bwrap:
