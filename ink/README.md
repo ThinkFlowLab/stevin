@@ -1,13 +1,18 @@
 # stevin-ink
 
-Handwriting and sketch recognition, and nothing else: strokes or an image go in, a **reading** comes out (the writing
-as text with its formulas in LaTeX, any drawing described on its own, the kind of ink), and then the reading split into
-typed **items** by a **profile**. It is the recognition Stevin's page uses, as a library of its own: Stevin imports it,
-and so can any other Python application (3.11 or later). Apache-2.0.
+stevin-ink is Stevin's handwriting recognition: the component that reads what the mathematician writes and draws on
+the page. Strokes or an image go in, and a **reading** comes out: the writing as text with its formulas in LaTeX, any
+drawing described on its own, and the kind of ink. A **profile** then splits the reading into typed **items**.
 
-It needs Pillow and aiohttp, and nothing of Stevin: no configuration file, no environment variable, no kernel, no
-server, nothing POSIX-only. The model is the caller's: an OpenAI-compatible endpoint that reads images, given by its
-address, a key and a model name.
+It is built to be extended. A profile says what a domain's notes contain: what the model is told when it reads them,
+and which kinds of items it may return. Stevin uses the mathematics profile, whose items are claims, definitions,
+examples, questions and the like. Another domain needs only a profile of its own; the chemistry profile below is an
+example, with reactions, compounds and conditions as its items.
+
+stevin-ink is a library of its own, so any other Python application (3.11 or later) can import it too. It needs
+Pillow and aiohttp, and nothing of Stevin: no configuration file, no environment variable, no kernel, no server,
+nothing POSIX-only. The model is the caller's: an OpenAI-compatible endpoint that reads images, given by its address,
+a key and a model name. Apache-2.0.
 
 ## Use
 
@@ -25,16 +30,27 @@ async def main(strokes, photo: bytes):
     found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
     for item in found.items if found.ok else []:
         print(item.kind, item.name, item.text, item.fields)
+```
 
-# A profile of one's own: what the model is told, the kinds it may return.
+## Another domain: a profile of one's own
+
+A profile is the whole of what makes a domain: the prompt for reading the ink, the prompt for splitting the reading
+into items, and the kinds those items may have. Handwritten chemistry notes, for example:
+
+```python
 CHEMISTRY = Profile(
     id="chemistry", label="Chemistry", description="Reactions and compounds from handwritten notes",
     reading="Transcribe this handwritten page exactly as written; formulas as plain text (H2O, CH3-CH2-OH). "
             "Describe any drawing on its own line beginning 'Diagram:'.",
     items='Split the notes into items. Reply with JSON only: {"reading": "...", "items": [{"kind": "reaction"|"compound"|"condition", "text": "...", "name": "..."}]}',
     kinds=("reaction", "compound", "condition"))
-# found = await items(model, reading, profile=CHEMISTRY)
+
+reading = await read(model, strokes=strokes, profile=CHEMISTRY)
+found = await items(model, reading, profile=CHEMISTRY)
 ```
+
+The mathematics profile (below) also settles a row's kind by rules in code and composes its own messages; a profile
+can do the same through `compose`, `parse` and `split` (*Interface*).
 
 ## Interface
 
