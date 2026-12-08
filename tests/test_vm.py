@@ -129,18 +129,17 @@ def distros() -> list[list[str]]:
 
 def test_every_distribution_is_an_image_pinned_by_its_publishers_checksum():
     rows = distros()
-    assert {r[0] for r in rows} >= {"ubuntu", "debian", "fedora", "opensuse", "openeuler"}
+    assert {r[0] for r in rows} >= {"ubuntu", "debian", "fedora", "opensuse"}
     for r in rows:
         assert r[1].startswith("https://") and r[2] in ("sha256", "sha512"), r[0]
         assert re.fullmatch(r"[0-9a-f]{%d}" % (64 if r[2] == "sha256" else 128), r[3]), r[0]
-        assert len(r) == 4 or re.fullmatch(r"console:[a-z]+:\S+", r[4]), r[0]          # an image without cloud-init
+        assert len(r) == 4, r[0]                                   # cloud-init makes the user; no other way in
 
 
 @pytest.mark.parametrize("script", ["test-distros.sh", "distro/guest.sh"])
 def test_the_distribution_tests_parse_and_are_executable(script):
     path = VM / script
     assert os.access(path, os.X_OK) and subprocess.run(["bash", "-n", str(path)]).returncode == 0
-    compile((VM / "distro" / "console-setup.py").read_text(), "console-setup.py", "exec")
 
 
 def test_the_guest_follows_the_readme_and_runs_what_setup_names():
@@ -157,24 +156,24 @@ def test_the_dry_run_names_every_distribution_and_starts_nothing(tmp_path):
     r = subprocess.run([str(VM / "test-distros.sh"), "--dry-run", "--work", str(tmp_path / "w"), "--key-file", str(key)],
                        capture_output=True, text=True, timeout=30, cwd=ROOT)
     assert r.returncode == 0, r.stderr
-    assert all(n in r.stdout for n in ("ubuntu", "debian", "fedora", "opensuse", "openeuler"))
+    assert all(n in r.stdout for n in ("ubuntu", "debian", "fedora", "opensuse"))
     assert not (tmp_path / "w").exists()
 
 
 def test_the_table_names_a_distribution_that_stopped_early(tmp_path):
     # a guest that stopped at prerequisites has no setup_seconds; under pipefail the table once ended there
     run = tmp_path / "run"
-    (run / "ubuntu").mkdir(parents=True); (run / "openeuler").mkdir()
+    (run / "ubuntu").mkdir(parents=True); (run / "fedora").mkdir()
     (run / "ubuntu" / "result.env").write_text("distro=Ubuntu 26.04\nsetup_seconds=600\nc1=passed\nverdict=ok\n")
     (run / "ubuntu" / "host.env").write_text("total_seconds=700\n")
-    (run / "openeuler" / "result.env").write_text("distro=openEuler 26.09\nverdict=git or curl did not install\nstage=prerequisites\n")
-    r = subprocess.run([str(VM / "test-distros.sh"), "--only", "ubuntu,openeuler", "--table", str(run)],
+    (run / "fedora" / "result.env").write_text("distro=Fedora 45\nverdict=git or curl did not install\nstage=prerequisites\n")
+    r = subprocess.run([str(VM / "test-distros.sh"), "--only", "ubuntu,fedora", "--table", str(run)],
                        capture_output=True, text=True, timeout=30, cwd=ROOT)
     assert r.returncode == 0, r.stderr
     rows = [line for line in r.stdout.splitlines() if line.startswith("| ") and "distribution" not in line]
     assert len(rows) == 2
     assert "| Ubuntu 26.04 |" in rows[0] and "| 10 min |" in rows[0] and rows[0].endswith("| ok |")
-    assert "| openEuler 26.09 |" in rows[1] and rows[1].endswith("(prerequisites) |")
+    assert "| Fedora 45 |" in rows[1] and rows[1].endswith("(prerequisites) |")
     assert (run / "table.md").read_text().count("\n") == 4
 
 

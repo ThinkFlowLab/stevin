@@ -7,8 +7,7 @@
 #      its publisher's checksum, each VM booting as soon as its own image is in; a copy-on-write disk of 60 GB over it;
 #   2. cloud-init, served over HTTP to the VM alone (QEMU's user network reaches this machine's loopback at 10.0.2.2):
 #      a user `stranger` with sudo and this run's ssh key, lingering so that its systemd user manager outlives a login,
-#      as a desktop session's does; nothing of Stevin's. An image without cloud-init gets the same user typed on its
-#      serial console as root (vm/distro/console-setup.py, the image's documented password in vm/distros.env);
+#      as a desktop session's does; nothing of Stevin's;
 #   3. Stevin at REF as a git bundle, the key file and the claim copied in, and vm/distro/guest.sh run there over ssh:
 #      the README's steps, setup's check and the commands it names, c1 through the certificate check, one claim live
 #      with the model service (its money counted against that installation's own daily limit);
@@ -36,7 +35,7 @@ fi
 RUN="$WORK/runs/$(date +%Y-%m-%d-%H%M)"; IMAGES="$WORK/images"
 
 table() {   # the table of the run in $RUN, from each VM's result.env and host.env
-  # a key a guest never reached (openEuler stops at prerequisites) is empty, not a failure under pipefail
+  # a key a guest never reached (one that stopped early) is empty, not a failure under pipefail
   val() { { grep -h -m1 "^$2=" "$RUN/$1/result.env" "$RUN/$1/host.env" 2>/dev/null || true; } | head -1 | cut -d= -f2-; }
   {
     printf '| distribution | kernel | setup named | setup | start | self-test | c1 | live claim | cost | verdict |\n|---|---|---|---|---|---|---|---|---|---|\n'
@@ -70,7 +69,6 @@ image() {   # name url algorithm sum -> the checked image's path, a qcow2
     curl -fsSL -o "$f.part" "$url" && mv "$f.part" "$f"
   fi
   [ "$("${alg}sum" "$f" | cut -d' ' -f1)" = "$sum" ] || { echo "$n: $f is not the image vm/distros.env names" >&2; return 1; }
-  case "$f" in *.xz) [ -f "${f%.xz}" ] || xz -dk "$f"; f="${f%.xz}" ;; esac
   echo "$f"
 }
 section "Stevin at $REF (${COMMIT:0:12}), the key, cloud-init"
@@ -107,8 +105,8 @@ trap cleanup EXIT
 SSH_OPTS=(-i "$WORK/key" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5
           -o ServerAliveInterval=30 -o ServerAliveCountMax=20)
 one() {   # index: boot, copy, run the guest, fetch its results
-  local i="$1" n url alg sum seed base d port t0
-  IFS='|' read -r n url alg sum seed <<< "${ROWS[$i]}"; d="$RUN/$n"; port=$(( SSH0 + i )); t0=$(date +%s)
+  local i="$1" n url alg sum base d port t0
+  IFS='|' read -r n url alg sum <<< "${ROWS[$i]}"; d="$RUN/$n"; port=$(( SSH0 + i )); t0=$(date +%s)
   echo "$port" > "$d/ssh-port"
   base="$(image "$n" "$url" "$alg" "$sum")" || { printf 'verdict=the image did not download or check\nstage=image\n' > "$d/result.env"; return; }
   echo "image_seconds=$(( $(date +%s) - t0 ))" > "$d/host.env"; t0=$(date +%s)
@@ -116,14 +114,8 @@ one() {   # index: boot, copy, run the guest, fetch its results
   qemu-system-x86_64 -enable-kvm -cpu host -machine q35 -smp "$CPUS" -m "${MEM}G" -name "stevin-$n" \
     -drive "file=$d/disk.qcow2,if=virtio" -netdev "user,id=net0,hostfwd=tcp:127.0.0.1:$port-:22" -device virtio-net-pci,netdev=net0 \
     -smbios "type=1,serial=ds=nocloud;s=http://10.0.2.2:$SEED_PORT/$n/" \
-    -display none -chardev "socket,id=con,path=$d/console.sock,server=on,wait=off,logfile=$d/console.log" -serial chardev:con \
+    -display none -serial "file:$d/console.log" \
     -daemonize -pidfile "$d/qemu.pid"
-  case "${seed:-cloud-init}" in
-    console:*)   # no cloud-init in the image: the same user, typed on the serial console as root
-      IFS=: read -r _ cuser cpass <<< "$seed"
-      python3 -I "$HERE/distro/console-setup.py" "$d/console.sock" "$cuser" "$cpass" "$(cat "$WORK/key.pub")" >"$d/console-setup.log" 2>&1 \
-        || { printf 'verdict=the console setup failed (console-setup.log)\nstage=boot\n' > "$d/result.env"; return; } ;;
-  esac
   local up=0
   for _ in $(seq 1 120); do
     if ssh "${SSH_OPTS[@]}" -p "$port" stranger@127.0.0.1 true 2>/dev/null; then up=1; break; fi; sleep 5
