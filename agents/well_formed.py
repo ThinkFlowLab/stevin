@@ -20,6 +20,8 @@ async def put_together(kernel, texts: list[str], public: set[str], *, log=print)
     _load()
     ps = [leanfile.known(t) for t in texts]
     if not all(ps):
+        why = sorted({UNREAD.get(leanfile.sha(t), "not read") for t, p in zip(texts, ps) if not p})
+        log(f"glue: {sum(1 for p in ps if not p)} of {len(ps)} texts have no Part ({'; '.join(why)[:200]}): joined as before")
         return None
     from agents import lean_read
     decls = sorted({d.text for p in ps for d in p.decls})
@@ -52,7 +54,8 @@ async def certify_put_together(kernel, statement: dict, whole: str, *, parts: li
     toolchain, which is code's own misreading), naming the part that broke it, so the row's warning sign says what code
     got wrong. `parts`: (label, text) of each part put in."""
     names = {_bare(statement["theorem"]): None, **{_bare(k): v for k, v in (expected or {}).items()}}
-    c = await kernel.compile(whole, list(names), timeout_s=timeout_s or assemble.wall_s(whole), inspect=True)
+    asked = timeout_s or assemble.wall_s(whole)
+    c = await kernel.compile(whole, list(names), timeout_s=asked, inspect=True)
     errors = [m for m in c.get("messages") or [] if m.get("severity") == "error"]
     found = c.get("inspect")
     why, kind = None, "assembly"
@@ -61,6 +64,12 @@ async def certify_put_together(kernel, statement: dict, whole: str, *, parts: li
         text = str(e.get("text") or "")
         if int(e.get("line") or 0) == 0 and "time" in text.lower():
             kind = "runtime"                           # the compile ran out of its clock: another run may finish
+            had = c.get("wall_s")
+            if isinstance(had, (int, float)) and had < asked:
+                # the kernel's ceiling cut the clock this file asked for: no verdict on the proof, and the same run
+                # again ends the same way until the ceiling is raised
+                text = (f"{text.splitlines()[0] if text else 'timeout'}: the kernel allows a compile at most {had:.0f} s "
+                        f"and this file needs about {asked:.0f} s ([kernel] max_timeout_s)")
         at = max((d for d in (found or {}).items() if int(d[1].get("line") or 0) <= int(e.get("line") or 0)),
                  key=lambda d: int(d[1].get("line") or 0), default=None)
         who = assemble.owner(at[0], list(parts)) if at else None
@@ -147,13 +156,17 @@ async def read_parts(kernel, items: list[dict], *, log=print, batch: int = 60) -
         seen.add(leanfile.sha(t))
         todo.append(it)
     done = 0
-    for i in range(0, len(todo), batch):
-        chunk = todo[i:i + batch]
+    for run in outline.batches([x["text"] for x in todo], {k: x["preludes"] for k, x in enumerate(todo)}, most=batch):
+        chunk = [todo[k] for k in run]
         try:
             c = await kernel.compile(outline.program([x["text"] for x in chunk], {k: x["preludes"] for k, x in enumerate(chunk)}),
                                      [], timeout_s=600)
         except Exception as e:  # noqa: BLE001  (the old glue stays; nothing waits on this)
             log(f"glue: Lean could not read {len(chunk)} files: {e!r}"[:200])
+            continue
+        if c.get("infra") == "service":
+            # the kernel did not run Lean (a request over its limit): no verdict on the texts, read again next time
+            log(f"glue: the kernel did not read {len(chunk)} files (HTTP {c.get('status')}): kept as text this time")
             continue
         got = outline.parse(c.get("messages") or [])
         for k, x in enumerate(chunk):

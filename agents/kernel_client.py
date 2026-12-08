@@ -72,7 +72,10 @@ class KernelClient:
                                                   **({"modules": modules, "key": key} if modules else {})})
         if status != 200:                   # the service failed, not the Lean: a fault of the job (agents/faults.py)
             fault(f"kernel ({self.url})", f"/compile answered HTTP {status}: {str(d)[:300]}", cls="service")
-            return {"ok": False, "messages": [{"severity": "error", "line": 0, "col": 0, "text": f"kernel service: {d}"}], "axioms": {}, "seconds": 0}
+            # `infra` "service": no Lean ran, so the answer is no verdict on the file (a request over the kernel's
+            # limit is answered 413 unread)
+            return {"ok": False, "messages": [{"severity": "error", "line": 0, "col": 0, "text": f"kernel service: {d}"}], "axioms": {}, "seconds": 0,
+                    "infra": "service", "status": status}
         return d
 
     async def add_challenge(self, name: str, source: str) -> tuple[int, dict]:

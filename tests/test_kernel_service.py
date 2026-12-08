@@ -290,7 +290,7 @@ async def test_an_unsafe_sandbox_runs_nothing(client):
 
 async def test_the_lemma_retrievers_closing_turn_through_the_real_kernel(client):
     """`exact?` finds the Mathlib theorem a statement already is, Lean says "Try this:", and a turn may ask for a
-    shorter wall clock than the service's, never a longer one."""
+    shorter wall clock than the service's (a longer one up to `[kernel] max_timeout_s`), and the answer says which."""
     src = "import Mathlib\n\ntheorem t (a b : ℕ) : a.succ ≤ b ↔ a < b := by\n  show_term (first | exact Nat.le_refl | exact?)\n"
     r = await client.post("/compile", json={"source": src, "names": ["t"], "timeout_s": 120})
     d = await r.json()
@@ -302,7 +302,7 @@ async def test_the_lemma_retrievers_closing_turn_through_the_real_kernel(client)
         assert (await client.post("/compile", json={"source": src, "names": ["t"], "timeout_s": bad})).status == 400
     r = await client.post("/compile", json={"source": src, "names": ["t"], "timeout_s": 5})          # clipped up to 5 s at least, and then it is too short
     d = await r.json()
-    assert not d["ok"] and any("timeout after 5 s" in m["text"] for m in d["messages"])
+    assert not d["ok"] and any("timeout after 5 s" in m["text"] for m in d["messages"]) and d["wall_s"] == 5
 
 
 async def test_two_certifications_at_once_in_one_checkout(aiohttp_client):

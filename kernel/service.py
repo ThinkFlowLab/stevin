@@ -109,6 +109,9 @@ def project_name(key: str | None, modules: dict[str, str]) -> str:
     return f"{(key or 'x')[:40]}-{digest}"
 
 
+# the largest request body the service reads (aiohttp's `client_max_size`): a larger one is answered 413, unread
+REQUEST_MAX_BYTES = 4 * 1024 * 1024
+
 # the exit code `confined` gives a run whose output the walls cut (`sandbox/supervise.py` keeps `output_kb`)
 OUTPUT_CUT = 140
 
@@ -118,6 +121,9 @@ class Kernel:
         self.cfg = cfg
         self.lean = lean_dir
         self.timeout = float(cfg.get("timeout_s", 300))
+        # the longest wall clock a compile may ask for (`clock`): an assembled proof's precheck asks for what its size
+        # needs (agents/assemble.wall_s), which for a plan of a hundred steps is well over the default's 300 s
+        self.max_timeout = max(self.timeout, float(cfg.get("max_timeout_s", 7200)))
         self.permitted = list(cfg.get("permitted_axioms", ["propext", "Quot.sound", "Classical.choice"]))
         self.comparator = _path(cfg["comparator"])
         self.lean4export = _path(cfg["lean4export"])
@@ -414,15 +420,20 @@ class Kernel:
         (run / ".lake" / "built").write_text("ok")
         return [], None
 
+    def clock(self, timeout: float | None) -> float | None:
+        """The wall clock a compile that asks for `timeout` runs with: at least 5 s, at most `max_timeout_s`; None (the
+        service's `timeout_s`) when it asks for none."""
+        return None if timeout is None else max(5.0, min(float(timeout), self.max_timeout))
+
     async def compile(self, source: str, names: list[str], timeout: float | None = None, *,
                       inspect: bool = False, modules: dict[str, str] | None = None, key: str | None = None,
                       own: bool = False) -> CompileResult:
-        """`timeout`: a shorter wall clock for this turn, never a longer one (the Lemma retriever's `exact?` must not hold the
-        one Lean slot for five minutes while every other claim queues behind it). `inspect`: also report what the file
+        """`timeout`: this run's wall clock, at most `max_timeout_s` (`clock`); the default's `timeout_s` without one.
+        A caller that must not hold a Lean slot long asks for a short one (the Lemma retriever's `exact?`). `inspect`: also report what the file
         declares in `Page` (kernel/decls.py), its output kept out of the messages. `own`: every declaration the file adds,
         read from Lean (`decls.own_snippet`), with its axioms; `axioms` then holds each of them by the name the file wrote
         (`Page.` left off), so no name need be guessed from the text."""
-        timeout = None if timeout is None else max(5.0, min(float(timeout), self.timeout))
+        timeout = self.clock(timeout)
         fid = f"c_{uuid.uuid4().hex[:12]}"
         project = None
         if modules:                         # a turn that imports its stubs as modules
@@ -785,7 +796,8 @@ async def compile_(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="key must be [A-Za-z0-9_-]{1,64}")
     res = await k.compile(body["source"], names, timeout=limit, inspect=body.get("inspect") is True, modules=modules, key=key,
                           own=body.get("own") is True)
-    return web.json_response({**res.as_dict(), "machine": k.machine})
+    # `wall_s`: the clock the run had, so that a caller whose file needs more than the kernel allows can say so
+    return web.json_response({**res.as_dict(), "machine": k.machine, "wall_s": k.clock(limit) or k.timeout})
 
 
 async def challenges(request: web.Request) -> web.Response:
@@ -827,7 +839,7 @@ def load_config() -> dict:
 def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     from server import bearer
     cfg = cfg or load_config()
-    app = web.Application(client_max_size=4 * 1024 * 1024, middlewares=[bearer.middleware(cfg)])
+    app = web.Application(client_max_size=REQUEST_MAX_BYTES, middlewares=[bearer.middleware(cfg)])
     app["kernel"] = Kernel(cfg, lean_dir)
 
     async def start(app_: web.Application) -> None:

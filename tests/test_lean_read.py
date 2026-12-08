@@ -1,6 +1,7 @@
 """Lean's outline asked once per text and kept (agents/lean_read.py), the own-declarations reader (kernel/decls.py) and
 the outline's span helpers, without Lean: a fake kernel answers as the outline program prints."""
 import json
+import re
 
 import pytest
 
@@ -23,7 +24,7 @@ class Fake:
         self.calls.append(source)
         if self.fail:
             raise OSError("kernel down")
-        n = source.count("let j ← stevinOutline")
+        n = len(re.findall(r"let j\d+ ← ", source))
         return {"messages": [{"severity": "information", "text": f"{outline.MARK} {i} {json.dumps(self.answer(i))}"}
                              for i in range(n)]}
 
@@ -111,7 +112,7 @@ class CutAtTwo(Fake):
 
     async def compile(self, source, names=(), timeout_s=None, **kw):
         self.calls.append(source)
-        n = source.count("let j ← stevinOutline")
+        n = len(re.findall(r"let j\d+ ← ", source))
         said = [{"severity": "information", "text": f"{outline.MARK} {i} {json.dumps([{'kind': 'x', 'i': i}])}"}
                 for i in range(min(n, 2))]
         return {"messages": said, **({"infra": "output"} if n > 2 else {})}

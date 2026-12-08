@@ -263,6 +263,7 @@ def join(parts: list[Part]) -> tuple[list[dict], list[Decl], dict[str, str]]:
     seen_sec: set[str] = set()
     out: list[Decl] = []
     by_name: dict[str, str] = {}
+    unnamed: set[str] = set()            # the keys of the notations and macros taken: a toolkit's are in every copy of it
     options: dict[str, str] = {}
     for p in parts:
         for s in p.scope:
@@ -291,8 +292,10 @@ def join(parts: list[Part]) -> tuple[list[dict], list[Decl], dict[str, str]]:
                 continue                       # the same declaration again, or a definition taken once
             if d.name:
                 by_name[d.name] = d.key()
-            elif any(x.key() == d.key() for x in out if not x.name):
+            elif d.key() in unnamed:
                 continue                       # the same notation or macro again
+            else:
+                unnamed.add(d.key())
             out.append(d)
         for k, v in p.options.items():
             options[k] = v if k not in options else max(options[k], v, key=lambda x: int(x) if x.isdigit() else -1)

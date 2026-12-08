@@ -1418,11 +1418,33 @@ def toolkit_files(events: list[dict], claim_id: str, statement_id: str, plan: st
     that name a plan count only for `plan` (one, or every plan the assembly's parts come from; by default the newest
     plan named): a step closed under an earlier plan may use that plan's toolkit, and
     with the newest plan's toolkit alone the assembly is refused for the unknown name."""
+    return [e["file"] for e in _toolkit_events(events, claim_id, statement_id, plan)]
+
+
+def _toolkit_events(events: list[dict], claim_id: str, statement_id: str, plan: str | list[str] | None = None) -> list[dict]:
+    """The `toolkit` events whose files `toolkit_files` gives, oldest first."""
     mine = [e for e in events if e.get("type") == "toolkit" and e.get("claimId") == claim_id
             and e.get("statementId") == statement_id and e.get("file")]
     plans = [plan] if isinstance(plan, str) else list(plan or [])
     plans = plans or [p for p in [next((e["replyId"] for e in reversed(mine) if e.get("replyId")), None)] if p]
-    return [e["file"] for e in mine if not plans or e.get("replyId") in (*plans, None)]
+    return [e for e in mine if not plans or e.get("replyId") in (*plans, None)]
+
+
+def toolkit_preludes(events: list[dict], claim_id: str, statement_id: str, plan: str | list[str] | None = None) -> list[str]:
+    """The files of `toolkit_files` a text of the assembly is read after (`read_glue`), without those a later file
+    holds whole: a toolkit extended is recorded again with everything it had, so a plan extended fifty times records
+    fifty growing copies, and read before every text they made a request hundreds of MB. Held whole means, by the
+    events' own records, every entry of the older file (its name and its Lean) is among the later file's entries; an
+    event without entries is always kept."""
+    evs = _toolkit_events(events, claim_id, statement_id, plan)
+    sets = [{(x.get("name"), x.get("lean")) for x in e.get("entries") or [] if x.get("name")} or None for e in evs]
+    keep: list[str] = []
+    for i, e in enumerate(evs):
+        if sets[i] is not None and any(s is not None and sets[i] <= s for s in sets[i + 1:]):
+            continue
+        if e["file"] not in keep:
+            keep.append(e["file"])
+    return keep
 
 
 async def notions_differ(kernel, parts: list[str]) -> str | None:
@@ -1549,16 +1571,19 @@ async def read_glue(ctx: dict, claim: dict, statement: dict, last: dict, nodes: 
     bus = ctx["bus"]
     evs = [e for t in ("search", "subgoal", "certificate") for e in await _events(bus, t)]
     leanfile.learn(evs)
-    toolkits = toolkit_files(await _events(bus, "toolkit"), claim["id"], statement["id"], conditional_plans(last, nodes))
-    items = [well_formed.item(f, "", statement.get("lean") or "", preludes=[x for x in toolkits if x != f]) for f in toolkits]
+    tk_events = await _events(bus, "toolkit")
+    toolkits = toolkit_files(tk_events, claim["id"], statement["id"], conditional_plans(last, nodes))
+    # read after the toolkit's newest whole files only, never after every copy of it (`toolkit_preludes`)
+    preludes = toolkit_preludes(tk_events, claim["id"], statement["id"], conditional_plans(last, nodes))
+    items = [well_formed.item(f, "", statement.get("lean") or "", preludes=[x for x in preludes if x != f]) for f in toolkits]
     for n in nodes.values():
         for t in (n.get("solution"), n.get("main"), n.get("bridge")):
             if t:
-                items.append(well_formed.item(t, n.get("theorem") or "", n.get("lean") or "", preludes=toolkits))
-    items += [well_formed.item(t, "", "", preludes=toolkits) for t in residues.values() if t]
+                items.append(well_formed.item(t, n.get("theorem") or "", n.get("lean") or "", preludes=preludes))
+    items += [well_formed.item(t, "", "", preludes=preludes) for t in residues.values() if t]
     stubs = {nodes[a]["theorem"] for a in last.get("assumes") or [] if a in nodes and nodes[a].get("theorem")}
     items.append(well_formed.item(last.get("solution") or "", statement.get("theorem") or "", statement.get("lean") or "",
-                                  preludes=toolkits, stubs=stubs))
+                                  preludes=preludes, stubs=stubs))
     try:
         n = await well_formed.read_parts(ctx["kernel"], items, log=ctx["log"])
         if n:

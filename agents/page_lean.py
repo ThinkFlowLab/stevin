@@ -33,6 +33,7 @@ unless the page already has it."""
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import re
 
@@ -274,6 +275,7 @@ def mentions(text: str, name: str) -> bool:
     return bool(re.search(rf"(?<!{leanid.CONT}){plain}(?!{leanid.CONT})", text) or f"«{name}»" in text)
 
 
+@functools.lru_cache(maxsize=65536)
 def normal(text: str) -> str:
     """Lean text up to layout and guillemets, for telling a restated definition from another one. A rule on text
     (R-237): the two texts are compared where no compile is at hand (a definition's hash needs one); a pair it calls the

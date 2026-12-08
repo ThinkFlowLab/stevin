@@ -98,6 +98,8 @@ async def _batch(kernel, chunk: list[tuple[str, list[str]]]) -> list[list[dict]]
                                  timeout_s=600)
     except Exception as e:  # noqa: BLE001
         raise Unread(f"Lean could not read {len(chunk)} file(s): {e!r}"[:300]) from e
+    if c.get("infra") == "service":
+        raise Unread(f"the kernel did not read {len(chunk)} file(s) (HTTP {c.get('status')})")
     got = outline.parse(c.get("messages") or [])
     if c.get("infra") in ("output", "memory", "exit") and len(chunk) > 1 and any(j not in got for j in range(len(chunk))):
         # the run ended before every text's outline (more than the kernel keeps, or Lean out of memory on many large
@@ -121,8 +123,8 @@ async def outlines(kernel, texts: list[str], preludes: dict[int, list[str]] | No
         if keys[i] not in CACHE:
             todo.setdefault(keys[i], (t, list(pre.get(i, ()))))
     items = list(todo.items())
-    for a in range(0, len(items), batch):
-        chunk = items[a:a + batch]
+    for run in outline.batches([t for _, (t, _) in items], {j: p for j, (_, (_, p)) in enumerate(items)}, most=batch):
+        chunk = [items[j] for j in run]
         for (k, _), got in zip(chunk, await _batch(kernel, [v for _, v in chunk])):
             CACHE[k] = got
             _store(k, got)

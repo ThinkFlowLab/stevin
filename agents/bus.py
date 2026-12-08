@@ -43,7 +43,9 @@ class PageBus:
     async def __aenter__(self):
         # every request and the socket carry the drivers' token: the server knows its own drivers by it (server/origin.py)
         self.session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=None), headers=bearer.agents_headers())
-        self.ws = await self.session.ws_connect(self.ws_url, heartbeat=20)
+        # the server sends every event whole, and an accepted assembly's certificate holds each of its parts: read
+        # as large a message as the server takes from a driver, or aiohttp's 4 MiB closes the socket and the driver ends
+        self.ws = await self.session.ws_connect(self.ws_url, heartbeat=20, max_msg_size=DRIVER_MSG_MAX)
         hello = await self.ws.receive_json()
         self.seq = hello.get("seq", 0)
         self._reader = asyncio.create_task(self._read())
