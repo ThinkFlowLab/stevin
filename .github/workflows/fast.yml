@@ -80,7 +80,7 @@ jobs:
       - env:
           STEVIN_CHROME_NO_SANDBOX: "1"   # the runner's bwrap leaves Chrome's own sandbox no room (tests/browser_check.py)
         run: |
-          export BROWSER_WORKERS="$(nproc)"
+          export BROWSER_WORKERS="$(( $(nproc) < 4 ? $(nproc) : 4 ))"   # a Chrome each: one per core, at most 4 (a runner of our own sees 64 cores and a few GB)
           export STEVIN_CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || echo 'no Chrome on the PATH')"
           scripts/check.sh browser --part ${{ matrix.part }}/4
   lint:
