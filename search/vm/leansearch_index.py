@@ -5,7 +5,7 @@
 
 A declaration is found by the embedding of its English description. Descriptions: the LeanSearch project's published corpus
 (Mathlib v4.28.0-rc1, Apache-2.0) for every declaration it covers that still exists at our revision, and ours
-(search/describe.py on the laptop) for the rest; each row says which (`source`), so all of them can be redone later. Only
+(search/describe.py on this machine) for the rest; each row says which (`source`), so all of them can be redone later. Only
 names in `constants.jsonl`, Lean's own list of what exists at the pinned revision, are indexed, with Lean's signature.
 Embedded by Qwen3-Embedding-8B on this machine (LeanSearch v2's model), truncated to DIMS and normalised (the
 model is trained for that), stored as float16. Resumable: embedded chunks are kept and not embedded again.

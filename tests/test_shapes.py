@@ -1,4 +1,4 @@
-"""client/shapes.js, straighten and shapes, checked in headless Chrome: the laptop has no Node, and the
+"""client/shapes.js, straighten and shapes, checked in headless Chrome: Stevin needs no Node, and the
 geometry must be the one the page runs. Marked `browser`: it needs the Windows Chrome that ./stevinctl shot uses. The checks
 live in client/probe/shapes-check.html; this serves client/ and the recorded handwriting and reads the page's title."""
 

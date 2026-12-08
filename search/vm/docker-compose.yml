@@ -1,6 +1,6 @@
 # The embedding model of the self-hosted LeanSearch on the official vLLM image:
 # Qwen3-Embedding-8B, the model LeanSearch v2 embeds its descriptions with. Loopback
-# only; the confined search service on this machine calls it, the laptop never does. Weights come from the bind-mounted Hugging
+# only; the confined search service on this machine calls it, the workspace never does. Weights come from the bind-mounted Hugging
 # Face cache filled by deploy.sh; HF_HUB_OFFLINE keeps the container off the network. GPU memory: 0.42 of the A40
 # (at 0.38 vLLM may find no room left for its cache).
 services:

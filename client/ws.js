@@ -1,4 +1,4 @@
-// WebSocket link to the laptop (R-18). Events are queued until acked, so a
+// WebSocket link to the workspace server (R-18). Events are queued until acked, so a
 // stroke drawn while the socket is down is sent once it is back.
 
 export class Link {

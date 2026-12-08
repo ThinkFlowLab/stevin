@@ -9,7 +9,7 @@ same holds for any device on the network that reaches the server's port:
 
 So every request passes two checks, in every configuration:
 - `Host` names this server: an IP address, `localhost`, the hosted front's name (`[instance] public_origin`) or a
-  name in `[server] names` (a laptop's `.local` name, the door's). A DNS name an attacker controls is none of these;
+  name in `[server] names` (a computer's `.local` name, the door's). A DNS name an attacker controls is none of these;
 - `Origin`, when sent, is the origin of `Host`: the page this server served. A request without `Origin` is not a
   foreign page's (browsers send it on every WebSocket and on every cross-origin request that changes anything).
 

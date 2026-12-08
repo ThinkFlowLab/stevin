@@ -2,7 +2,7 @@
 // Critic, each the model's icon (its vendor's logo with its output price as dollar signs, client/logos.js); a tap lists
 // the model in full and the shortlist, and a tap on one there sets it. One effort, in the gear, for the agents that
 // reason at length (server/config.role_config says which). Each choice is a `setting` event: part of the page's record,
-// shared by every tab, used from the next job on. The shortlist, up to ten models, is the laptop's own: the gear's
+// shared by every tab, used from the next job on. The shortlist, up to ten models, is the workspace's own: the gear's
 // Models tab shows it, and its dialog picks from every upstream's catalogue, fetched by the server through the metering
 // proxy, and saves them (config/models.local.toml). Nothing here decides what a call runs on; the server's rule does.
 

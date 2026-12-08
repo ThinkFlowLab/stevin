@@ -14,7 +14,7 @@ NAMES = frozenset({"stevin.example"})
 
 def app_at(tmp_path, **instance):
     app = make_app(pages_root=tmp_path, recogniser={}, kernel_url="http://127.0.0.1:1")
-    app["instance"] = instance                      # a laptop's: no public_origin
+    app["instance"] = instance                      # a computer's own: no public_origin
     return app
 
 

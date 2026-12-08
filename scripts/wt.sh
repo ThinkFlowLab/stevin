@@ -34,7 +34,7 @@ usage: ./stevinctl wt new <branch> [--base REF] [--boards A,B] [--daily USD] [--
            kept. Refuses while the worktree has changes not committed, unless --force
   refresh  write slot k's config again from ~/stevin's (after hosted/update.sh changed it), install the user unit
            from the slot's checkout again, and restart it
-  link     how to reach slot k from the laptop or the tablet
+  link     how to reach slot k from your own computer or the tablet
 USAGE
 }
 
@@ -203,7 +203,7 @@ cmd_link() {
   need_slot "${1:-}"
   local p; p="$(slot_port "$1")"
   say "slot $1's server: http://127.0.0.1:$p/ on the worker"
-  say "from the laptop:  ssh -N -L $p:127.0.0.1:$p <the worker>   then http://localhost:$p/"
+  say "from your own computer:  ssh -N -L $p:127.0.0.1:$p <the worker>   then http://localhost:$p/"
   python3 "$WTC" links "$LIVE" "$1" --user "$(id -un)" --port "$p"
 }
 

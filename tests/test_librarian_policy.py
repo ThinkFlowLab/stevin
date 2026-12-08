@@ -30,7 +30,7 @@ class Bus:
 
 class NoEgress:
     def search(self, *a):
-        raise AssertionError("a query left the laptop")
+        raise AssertionError("a query left this machine")
 
 
 def online(**kw):
@@ -191,7 +191,7 @@ async def test_a_literature_tap_always_ends_in_its_summary_and_a_tap_is_asked(tm
     # a tap is asked: with consent the lookup goes out (here it meets the egress that refuses, which proves it was tried)
     bus = Bus()
     summary = await librarian.literature(bus, nothing, claim, request_id="rq-4", online=online(), second=agrees)
-    assert "a query left the laptop" in summary["note"]
+    assert "a query left this machine" in summary["note"]
     no_literature(tmp_path, monkeypatch)
     bus = Bus()
     summary = await librarian.literature(bus, nothing, claim, request_id="rq-5", online=online(), second=agrees)
@@ -239,7 +239,7 @@ async def test_the_restatement_travels_with_the_citation_and_is_read_a_second_ti
 
 async def test_a_review_from_the_zbmath_mirror_becomes_a_local_document_a_passage_is_verified_against(tmp_path, monkeypatch):
     """The full text may be behind a publisher's wall; zbMATH's review is on a machine the author controls, is copied
-    to the laptop, and a passage from it is verbatim like any other. No outside lookup is made for it."""
+    to this machine, and a passage from it is verbatim like any other. No outside lookup is made for it."""
     from agents.ledger import Ledger
     from agents.llm import FakeLLM
     from server.marks import cite_label, literature_row_due

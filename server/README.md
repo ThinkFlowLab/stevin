@@ -1,6 +1,6 @@
 # server/
 
-The workspace server on the laptop, and the only writer of marks (invariant 1). One
+The workspace server, and the only writer of marks (invariant 1). One
 aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
 `config/endpoints.toml`) serves the client page, the page API and one WebSocket per open page.
 
@@ -93,7 +93,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
 - `bearer.py`: the kernel's and the sandbox's own token where `[kernel]` or `[sandbox] token_file` names a file
   (`./stevinctl start` writes it): the services refuse everything but `GET /info` without it, and fail closed when the file is
   missing; `headers` is what their clients send. For a machine with one installation per account.
-- `stevinlog.py`: the central log, `logs/stevin.jsonl` (`STEVIN_LOG` overrides; the tests point it at a temporary file): `write` (one dated line, its process, a driver's page; tokens and keys removed; open, append, close, so every process shares the file; rotated at 32 MB), `install` (a service's `logging`, not its access log), `around` (the page's lines and those of every page's services, at a moment or by offset, for `GET /api/log`). The drivers, this server and the laptop's kernel and sandbox services write it.
+- `stevinlog.py`: the central log, `logs/stevin.jsonl` (`STEVIN_LOG` overrides; the tests point it at a temporary file): `write` (one dated line, its process, a driver's page; tokens and keys removed; open, append, close, so every process shares the file; rotated at 32 MB), `install` (a service's `logging`, not its access log), `around` (the page's lines and those of every page's services, at a moment or by offset, for `GET /api/log`). The drivers, this server and the workspace's own kernel and sandbox services write it.
 - `filelock.py`: `held(path)`, the exclusive lock on a lock file that makes a read-change-write one step across processes (the central log's rotation and line, `consent.save`, the providers' learned files): `flock` where the system has `fcntl`, `msvcrt.locking` of the first byte on Windows, which has not. Standard library only. The kernel's pool of Lean runs keeps its own `flock` (Linux only).
 - `archive.py`: the R-20 zip: record, fold, `claims.md`, `ink.png`, the signed statements and
   accepted proofs as byte-exact Lean files, comparator configs, a manifest with hashes.

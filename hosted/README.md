@@ -77,7 +77,7 @@ page (`client/welcome.html`): the boards, the notice that all data is visible to
 6. **Updating**: every account's checkout is a clone of the bare repository `/srv/stevin/repo.git`, not of GitHub, so
    a change reaches the users only through it. From the admin's checkout on the worker, once
    `git remote add worker /srv/stevin/repo.git`, then after each commit `git push worker main` (and `git push origin
-   main`: the admin's own account pulls from `origin`). From the laptop the remote is
+   main`: the admin's own account pulls from `origin`). From your own computer the remote is
    `<your account>@<worker's tunnel address>:/srv/stevin/repo.git`, reached with `ssh -J <front> …`. Then, on the worker,
    `sudo bash hosted/update.sh` (or `… update.sh alice` for one account): per account a fast-forward pull, the venvs and the
    Lean toolchain again when a lock file changed, every index the admin's account has newer than this one

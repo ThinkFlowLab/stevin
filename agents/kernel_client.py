@@ -80,7 +80,7 @@ class KernelClient:
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], challenge: str | None = None,
                       timeout_s: float | None = None, parts: dict[str, str] | None = None) -> dict:
-        """`challenge`: the signed statement's Lean. A kernel that has never seen this challenge (the laptop's, standing in
+        """`challenge`: the signed statement's Lean. A kernel that has never seen this challenge (the workspace's, standing in
         for a server that went down, or a server that was set up after the signature) answers 404; it is then frozen
         there from the signed text, which is the same file on every machine, and the certification asked once more."""
         status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,

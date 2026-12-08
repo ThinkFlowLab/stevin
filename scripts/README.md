@@ -2,7 +2,7 @@
 
 The errands that were typed by hand often enough to be worth writing down: watching a
 live session, waiting for a background suite, running the suites under their wall
-clocks, asking what the laptop has left, and bringing the services back after a code
+clocks, asking what the machine has left, and bringing the services back after a code
 change.
 
 **`./stevinctl` stays the entry point.** Nothing here replaces one of its commands, and where
@@ -39,11 +39,11 @@ Every script here:
 | One claim in full: its statement, search, notes and open requests | `scripts/run-watch.sh --claim abc-sum-ge-3-s4` |
 | Wait for the slow suite / a driver / a compile to finish, then show the tail | `scripts/await.sh slow --tail logs/server.log` |
 | Wait for anything else | `scripts/await.sh '<pgrep -f regex>'` |
-| Every error on the laptop today, from every process, dated (the central log a row's warning sign opens) | `grep '"level": "error"' logs/stevin.jsonl \| tail` |
+| Every error in this installation today, from every process, dated (the central log a row's warning sign opens) | `grep '"level": "error"' logs/stevin.jsonl \| tail` |
 | CI on runners of our own on this machine, confined and under a memory ceiling, when a private repository's Actions minutes are spent; back to GitHub's runners; what a runner takes | `scripts/ci-runner.sh add [N]`, `rm`, `status`, `run K CMD…` |
 | The fast suite under a wall clock, with a verdict line, in parallel (at most `FAST_WORKERS` at once, default 16) | `scripts/check.sh` |
 | Fast, browser, then slow, the sequence before a commit, on a machine with the cores (the hosted trial's worker: 16 copies, ~3 min) | `scripts/check.sh all --here [N]` |
-| The slow suite in one checkout, one Lean at a time (~13 min on the laptop) | `scripts/check.sh slow` |
+| The slow suite in one checkout, one Lean at a time (~13 min on a laptop) | `scripts/check.sh slow` |
 | Every recorded proof file and assembly done again with today's glue, judged by Lean, 48 Lean at once, fresh shapes for at most $1 (the worker; in `all --here`) | `scripts/check.sh glue --here`, or `uv run python scripts/glue-replay.py [--no-model]` |
 | Every recorded page's archive and report built again with today's code, one through the running server with its PDF (in the glue suite) | `uv run python scripts/records-export.py [--pdf K] [--only <board>/<page>]` |
 | The glue on every proof file on record, by code, no Lean (counts by shape) | `uv run python scripts/glue-corpus.py` |
@@ -56,7 +56,7 @@ Every script here:
 | Client checks in the page's own engine, and the real page driven by key and pointer events against a real server (a Chrome: the Windows one under WSL, or one on the PATH; about a minute) | `scripts/check.sh browser` |
 | Lean's input-method table again, from the installed vscode-lean4 (no network) | `uv run python scripts/vendor-lean-abbrevs.py [--dry-run]` |
 | A tablet on the same network as the computer: the door on, then a pairing link and its QR code | `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair` (`server/door.py`) |
-| A tablet on a network that keeps devices apart, through the laptop's own hotspot on Windows with WSL: the door for the hotspot's address, the hotspot, the door's port forwarded (one UAC prompt), and two QR codes, join and pair (`doc/how-to/tablet-hotspot.md`) | `./stevinctl tablet up` |
+| A tablet on a network that keeps devices apart, through the computer's own hotspot on Windows with WSL: the door for the hotspot's address, the hotspot, the door's port forwarded (one UAC prompt), and two QR codes, join and pair (`doc/how-to/tablet-hotspot.md`) | `./stevinctl tablet up` |
 | The same on Linux, with NetworkManager, no root | `scripts/tablet/hotspot-linux.sh up\|down\|status [--dry-run]` |
 | Is the tablet's route in place? | `./stevinctl tablet status` |
 | The two QR codes again (join the hotspot, open the page) | `./stevinctl tablet qr [--board B --page P]` |
@@ -100,7 +100,7 @@ merged code (`main`).
 
 ## The tablet's route (`tablet.sh`)
 
-The tablet never uses the office WiFi: it joins the Windows Mobile hotspot the laptop
+The tablet never uses the office WiFi: it joins the Windows Mobile hotspot the computer
 hosts, and Windows forwards the hotspot address's port 8765 into WSL, admitting it from
 the hotspot's subnet only (R-18). `tablet.sh up` writes `[server] host = "0.0.0.0"` to
 `config/endpoints.local.toml` if the merged config still says localhost, starts the
@@ -118,7 +118,7 @@ opens the page over HTTPS on 8766 with a certificate of `scripts/tablet/certs.py
 
 ## The slow suite in copies (`check.sh --here`, `slow-copies.sh`)
 
-The slow suite takes 765 s on the laptop, one Lean at a time because 7 GiB holds one, and not
+The slow suite takes 765 s on a laptop, one Lean at a time because 7 GiB holds one, and not
 at all while a live session holds the kernel. On a machine with the cores (the hosted trial's
 worker), `check.sh slow --here [N]` writes the working tree's list to
 `~/stevin-box/files.txt` (git's list, tracked and untracked but not ignored, plus `config/*.local.toml`

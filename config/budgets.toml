@@ -24,7 +24,7 @@ max_concurrent = 8
 refute_after_turns = 30
 refute_turns = 20
 
-# What a model's programs may use on the laptop: every thread, at low weight and with one left
+# What a model's programs may use on this machine: every thread, at low weight and with one left
 # for the rest of the machine; 2 GiB over all runs, swap forbidden, so a run past its cap is killed and never swapped.
 [sandbox]
 memory_mb_per_run = 1024

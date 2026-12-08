@@ -2,7 +2,7 @@
 
 Search services that are too large for a laptop and run on a machine the author controls (a GPU machine, or the hosted trial's worker). Every one is a URL in `config/endpoints.toml [search.*]` (invariant 5), and when one is down the agents work from the workspace's own index and say so on the page. Nothing here leaves machines the author controls (invariant 6), which is why Loogle may be given a full pattern, the page's formulas included: after a signature the Lemma retriever asks it for the lemmas whose conclusion is the signed statement's goal (`agents/retriever.by_goal`).
 
-- `client.py`: the laptop's clients. Errors are values; an answer about another Mathlib revision than the laptop's kernel checks against is refused. Every request that goes is named in the asking job's `told` record (`WENT`, set by `agents/driver.begin_told`).
+- `client.py`: the workspace's clients. Errors are values; an answer about another Mathlib revision than the workspace's own kernel checks against is refused. Every request that goes is named in the asking job's `told` record (`WENT`, set by `agents/driver.begin_told`).
 - `vm/deploy.sh`: runs on the machine, detached, stage by stage and resumable. `vm/DEPLOY.md` says how to deploy it and records what it installs.
 - `vm/loogle_service.py`: Loogle over the pinned Mathlib behind a small HTTP service on 127.0.0.1:8088. One `loogle --interactive --json` process holds the index; a query that does not answer in 30 s restarts it. Loogle elaborates the query as Lean text, which a model may have written, so the systemd unit lets the service and its child speak to localhost only (`IPAddressDeny=any`), write nowhere (`ProtectSystem=strict`, `ProtectHome=read-only`), gain no privilege, and caps memory and tasks.
 

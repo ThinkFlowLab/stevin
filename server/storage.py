@@ -5,8 +5,8 @@ while the mathematician is away (R-112, doc/spec/6-runtime/money-and-storage.md;
                        whether the hold is on, its share of the budget; every change a line of logs/storage.jsonl. Without
                        the file: 10 GB and the hold on at 10%.
     measure            what the workspace has written as it is used, on disk: the pages (logs, audio, kept outputs, the
-                       trash), the Librarian's corpus, the logs, and the run directories of the sandbox and the laptop's
-                       kernel. Not what the author installs (Mathlib, the virtual environments, images, models).
+                       trash), the Librarian's corpus, the logs, and the run directories of the sandbox and the workspace's
+                       own kernel. Not what the author installs (Mathlib, the virtual environments, images, models).
     decide             the rule, pure: held at the share since the last checkpoint, or at the budget itself.
     Storage            the state the server keeps: what is used, what was used at the last checkpoint, the hold.
 

@@ -29,8 +29,8 @@ One aiohttp process:
                                           claims and recognitions goes to every socket
 
 Listens on the host and port of [server] in config/endpoints.toml, with
-config/endpoints.local.toml merged over it (a laptop's own settings, never committed).
-The tablet reaches the page over the laptop's own hotspot, plain HTTP: nothing on the
+config/endpoints.local.toml merged over it (an installation's own settings, never committed).
+The tablet reaches the page over the computer's own hotspot, plain HTTP: nothing on the
 page needs a secure context until voice (getUserMedia) is built, and then the tablet
 phase adds TLS (scripts/tablet.sh).
 """
@@ -1534,8 +1534,8 @@ async def kernel_info(url: str) -> dict | None:
 
 async def current_kernel(app: web.Application) -> str:
     """The kernel service this server uses now: the first of [kernel] url and fallback_url that answers with this
-    laptop's Mathlib revision and walls that passed (server.config.choose_kernel), chosen again every 20 s, so a box
-    that goes down is replaced by the laptop's kernel at the next signature and comes back when it answers again."""
+    machine's Mathlib revision and walls that passed (server.config.choose_kernel), chosen again every 20 s, so a box
+    that goes down is replaced by the workspace's own kernel at the next signature and comes back when it answers again."""
     urls = app["kernel_urls"]
     if app.get("kernel_by_consent"):           # from the configuration: the kernels consent allows now (invariant 6)
         urls = consent.allowed_urls(app["config"], "kernel") or [""]
@@ -2020,7 +2020,7 @@ QUICK_MAX = 10              # the shortlist's length
 
 
 async def quick_route(request: web.Request) -> web.Response:
-    """The shortlist the toolbar's model buttons offer, one to ten models, a laptop's own
+    """The shortlist the toolbar's model buttons offer, one to ten models, an installation's own
     choice (config/models.local.toml), not a page's."""
     try:
         body = await request.json()
@@ -3229,7 +3229,7 @@ def main() -> None:
     autostart = bool((cfg.get("agents") or {}).get("autostart", False))
     log.info("serving %s on http://%s:%d/  pages -> %s  drivers %s", CLIENT, host, port, PAGES, "on demand" if autostart else "by hand")
     # HTTPS beside HTTP for the tablet: its browser lends the microphone only to a secure page. On when the
-    # certificates of scripts/tablet/certs.py exist; the laptop's own browser keeps http://localhost.
+    # certificates of scripts/tablet/certs.py exist; the computer's own browser keeps http://localhost.
     ssl_ctx = tls_context(server)
     hosts = host if isinstance(host, list) else [host]
     app = make_app(autostart=autostart, orphans_in=ROOT / ".run")

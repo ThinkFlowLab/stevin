@@ -12,7 +12,7 @@ function Await($op, $type) {
 }
 
 $cp = [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile()
-if ($null -eq $cp) { Write-Output 'error=no internet connection profile: Windows shares an existing connection, so the laptop has to be on some network first'; exit 2 }
+if ($null -eq $cp) { Write-Output 'error=no internet connection profile: Windows shares an existing connection, so the computer has to be on some network first'; exit 2 }
 $tm = [Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager,Windows.Networking.NetworkOperators,ContentType=WindowsRuntime]::CreateFromConnectionProfile($cp)
 
 if ($Action -eq 'start' -and $tm.TetheringOperationalState -ne 'On') {

@@ -91,7 +91,7 @@ function spendOf(b, l, h) {
   // on hold (doc/spec/6-runtime/money-and-storage.md), said here in words; the answer is the hold bar's (this strip
   // takes no tap)
   const held = h && h.held ? ` · on hold` : '';
-  // What left the laptop besides model calls: the Librarian's keyword queries (R-18 as amended), counted like cloud calls.
+  // What left this machine besides model calls: the Librarian's keyword queries (R-18 as amended), counted like cloud calls.
   const lookups = l && !l.error && l.total != null ? l.total : null;
   const paused = Object.entries((l && l.paused) || {}).map(([s, secs]) => `${s} paused ${Math.max(1, Math.round(secs / 60))} min`);
   // the weekly key budget: this part's money, until its end; the week in the detail
@@ -120,7 +120,7 @@ export function degradedOf(l) {
   const paused = Object.entries((l && l.paused) || {}).filter(([s]) => s in SEARCH_NAMES);
   if (!paused.length) return null;
   const names = paused.map(([s, secs]) => `${SEARCH_NAMES[s]} paused ${Math.max(1, Math.round(secs / 60))} min`);
-  return { state: 'warn', text: `${names.join(', ')}: searches use the laptop's index`,
+  return { state: 'warn', text: `${names.join(', ')}: searches use the workspace's own index`,
     detail: 'the agents work around it; a statement or gap written meanwhile was checked against the local index only' };
 }
 

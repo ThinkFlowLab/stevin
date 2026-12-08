@@ -528,7 +528,7 @@ def panel(cfg: dict, consent: dict[str, bool] | None = None, egress: dict | None
 
 # The tiers (doc/spec/7-platform/tiers-and-install.md) as defaults of the check-marks: Tier 3 keeps everything on the
 # mathematician's machines, Tier 2 sends the models, speech and the searches outside and keeps the kernel and the sandbox on
-# the laptop, Tier 1 (hosted) has all of them on. Telemetry is never on by default (R-97). No tier names MCP: it is turned
+# the mathematician's computer, Tier 1 (hosted) has all of them on. Telemetry is never on by default (R-97). No tier names MCP: it is turned
 # on by starting stevin-mcp or by its check-mark, and a tier leaves it as it is.
 TIERS = {
     1: {c: c != "telemetry" for c in COMPONENTS if c != "mcp"},

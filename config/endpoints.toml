@@ -88,7 +88,7 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 # [agents.reader.local]
 # url = "http://127.0.0.1:8001/v1"
 # model = "qwen3-vl-8b"
-# machine = "a GPU server of the author's"
+# machine = "a GPU server of your own"
 # controlled = true
 
 [agents.formaliser]
@@ -232,17 +232,17 @@ max_lookups_per_page = 500
 # [recogniser]
 # url = "http://127.0.0.1:8001/v1"
 # model = "qwen3-vl-8b"
-# machine = "a GPU server of the author's"
+# machine = "a GPU server of your own"
 # prompt = "unified"
 # timeout_s = 60
 # wait_s = 300
 
 # Speech to text for voice: one OpenAI-compatible /audio/transcriptions endpoint (R-27). Whisper large-v3-turbo on a
-# GPU server of the author's (speech/vm/) takes 0.4 s for 9.5 s of speech. A Tier 2 install names OpenRouter through the
+# GPU server of your own (speech/vm/) takes 0.4 s for 9.5 s of speech. A Tier 2 install names OpenRouter through the
 # proxy instead, accepted at setup:
 #   url = "http://127.0.0.1:8402/agents/v1"   model = "openai/whisper-large-v3"   via_proxy = true
 # (its reply carries usage.cost, $0.0000075 a second, which the proxy meters). The recordings stay on
-# the laptop beside the page's log (server/pages/<board>/<page>.audio/), so a bench of the author's own voice builds itself.
+# this machine beside the page's log (server/pages/<board>/<page>.audio/), so a bench of the author's own voice builds itself.
 [speech]
 # OpenAI's gpt-transcribe through the proxy, metered, with the author's consent. On eight recordings of the author's
 # voice it was right 7 times, Whisper large-v3 4 (and Whisper invents "Thank you." on silence).
@@ -327,7 +327,7 @@ namespaced = true
 # is named here and nowhere else: a request can never choose one. `./stevinctl setup sage` pulls it.
 [sandbox]
 url = "http://127.0.0.1:8610"
-controlled = true                  # the laptop
+controlled = true                  # this machine
 host = "127.0.0.1"
 port = 8610
 machine = "laptop"
@@ -359,7 +359,7 @@ port = 8765
 
 # Search services on a machine the author controls (search/vm/DEPLOY.md), here on this one's loopback.
 # When they are down the Lemma retriever works from this machine's own index (Mathlib's name lists, `exact?`) and says so.
-# Loogle runs over the very Mathlib revision the laptop's kernel checks against; an answer from another revision is refused.
+# Loogle runs over the very Mathlib revision the workspace's own kernel checks against; an answer from another revision is refused.
 [search.loogle]
 url = "http://127.0.0.1:8088"
 controlled = true

@@ -41,7 +41,7 @@ def fault(where: str, text: str, kind: str = "error", cls: str = "workspace") ->
     """One fault: into this job's list, the process's own log (a driver's is its stdout) and the central log. The caller
     writes no line of its own for it, so the view shows it once.
 
-    `kind` "degraded": a service the job worked around, as the Lemma retriever works from the laptop's index when
+    `kind` "degraded": a service the job worked around, as the Lemma retriever works from the workspace's own index when
     LeanSearch is down. It is logged as a warning and is not the row's warning sign, which would otherwise hide the real
     reason a job ended (compile errors, say) behind the outage. The status strip names a paused service instead
     (client/status.js).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# restart.sh — bring the laptop's services back up after a code change, and wait
+# restart.sh — bring the workspace's services back up after a code change, and wait
 # until they answer.
 #
 # `./stevinctl start` already restarts a service whose sources changed since it started, but

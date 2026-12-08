@@ -10,7 +10,7 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 
 check('a_paused_search_service_is_a_notice_in_the_strip_2026_10_14', () => {
   const d = degradedOf({ total: 3, paused: { leansearch: 540 } });
-  ok(d && d.state === 'warn' && d.text === "LeanSearch paused 9 min: searches use the laptop's index", JSON.stringify(d));
+  ok(d && d.state === 'warn' && d.text === "LeanSearch paused 9 min: searches use the workspace's own index", JSON.stringify(d));
   const v = servicesView({ kernel: { state: 'ok', text: '' }, search: d });
   ok(v.state === 'warn' && v.text.includes('LeanSearch paused'), JSON.stringify(v));
 });

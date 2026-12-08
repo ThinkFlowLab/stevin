@@ -14,7 +14,7 @@ How a work reaches the user:
 - **built at setup**: cloned from its upstream and built on the user's machine (`kernel/tools/setup.sh`);
 - **pulled image**: a container image pulled from its registry by its tag or digest;
 - **search machine**: fetched or built on the machine that runs the search services (`search/vm/deploy.sh`), never on
-  the laptop and never redistributed;
+  the workspace's machine and never redistributed;
 - **service**: a remote service Stevin sends requests to, with the consent of the installation's author.
 
 ## 1. In this repository

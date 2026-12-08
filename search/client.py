@@ -1,5 +1,5 @@
 """Clients of the search services (search/vm/), wherever config/endpoints.toml puts them. Errors are values: a service that is down is an ordinary state,
-and the Lemma retriever then works from the laptop alone."""
+and the Lemma retriever then works from this machine alone."""
 
 from __future__ import annotations
 

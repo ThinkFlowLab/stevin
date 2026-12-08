@@ -34,7 +34,7 @@ An installation MUST come back by itself after the machine it runs on restarts, 
 
 An update of a hosted installation MAY be rolled out at any hour, without the operator waiting for a quiet one, and then it MUST restart an installation only when its mathematician has not acted for a set time (ten minutes by default) and no job is at work on any of its pages (a lane, a reading, a report, a Chair answer not yet come); a job is never cut off by an update. The update asks each installation whether it is idle and waits where it is not; an installation whose server does not answer is updated at once, and one that cannot answer the question is left for an update by hand.
 
-Every open page MUST reload by itself when the server it reconnects to runs another version, and every page load MUST say "Stevin has been updated" with the subjects of the commits since the notice was last dismissed, without blocking anything (`8-invariants/invariant-8.md`). The notice is acknowledged when it is dismissed, not when it is shown, and the acknowledgement is kept by the installation, not the browser: several updates while the mathematician is away make one notice, and the tablet and the laptop show it once.
+Every open page MUST reload by itself when the server it reconnects to runs another version, and every page load MUST say "Stevin has been updated" with the subjects of the commits since the notice was last dismissed, without blocking anything (`8-invariants/invariant-8.md`). The notice is acknowledged when it is dismissed, not when it is shown, and the acknowledgement is kept by the installation, not the browser: several updates while the mathematician is away make one notice, and the tablet and the computer show it once.
 
 ### R-209 · A page captured for a film
 

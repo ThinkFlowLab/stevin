@@ -19,7 +19,7 @@ _STOP = set("a an the of for and or to in on is are be with that this there ever
 
 def keywords(text: str, max_chars: int = 160, max_words: int = 8) -> str:
     """A few keywords from a claim or a remembered step: formulas and LaTeX dropped, punctuation and stop words dropped,
-    names and rare-looking words first, clipped. What leaves the laptop is this string, and the page shows it."""
+    names and rare-looking words first, clipped. What leaves this machine is this string, and the page shows it."""
     text = re.sub(r"\$[^$]*\$", " ", text)                  # formulas do not travel
     text = _LATEX_CMD.sub(" ", text)
     text = re.sub(r"[’']s\b", " ", text)                     # Gál's -> Gál

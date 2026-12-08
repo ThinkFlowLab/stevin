@@ -270,7 +270,7 @@ async def watch_ceiling(ledger: Ledger, cap: float, reached, every: float = 0.5)
 
 
 async def _run(args, report: dict) -> dict:
-    endpoints = load_endpoints()                               # with this laptop's endpoints.local.toml, as the server reads it
+    endpoints = load_endpoints()                               # with this machine's endpoints.local.toml, as the server reads it
     consent.require_stated(endpoints, consent.egress_config(), who="driver")
     budgets = tomllib.loads((ROOT / "config" / "budgets.toml").read_text())
     page_calls = int(budgets.get("tools", {}).get("page_calls", 8))        # the page tools' cap per job, one setting for every agent
@@ -294,7 +294,7 @@ async def _run(args, report: dict) -> dict:
     server = args.server or f"http://127.0.0.1:{endpoints['server']['port']}"
     if getattr(args, "kernel", None):
         kernel_url, passed = args.kernel, []
-    else:                                                     # the first kernel fit to use, a server's before the laptop's own,
+    else:                                                     # the first kernel fit to use, a server's before the workspace's own,
         urls = consent.allowed_urls(endpoints, "kernel")       # among those consent allows (invariant 6)
         kernel_url, passed = await choose_kernel(urls, mathlib_rev(endpoints)) if urls else ("", ["kernel checks are off: not allowed outside"])
     kernel = KernelClient(kernel_url)

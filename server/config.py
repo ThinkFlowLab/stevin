@@ -148,7 +148,7 @@ def kernel_urls(cfg: dict) -> list[str]:
 
 
 def mathlib_rev(cfg: dict) -> str | None:
-    """The Mathlib revision of this laptop's project ([kernel] mathlib_project): the one the Lemma retriever's index,
+    """The Mathlib revision of this machine's project ([kernel] mathlib_project): the one the Lemma retriever's index,
     the search services and every kernel must share."""
     import json
     import os
@@ -172,12 +172,12 @@ async def kernel_info(url: str, timeout_s: float = 3.0) -> dict | None:
 
 
 def kernel_fit(info: dict | None, expect_rev: str | None) -> str | None:
-    """Why a kernel with this /info cannot be used, or None when it can: it must answer, run the laptop's Mathlib
+    """Why a kernel with this /info cannot be used, or None when it can: it must answer, run the workspace's Mathlib
     revision and have passed its own escape probe (a kernel whose walls are down runs nothing anyway)."""
     if info is None:
         return "no answer"
     if expect_rev and info.get("mathlib_rev") != expect_rev:
-        return f"Mathlib {str(info.get('mathlib_rev'))[:7]}, not this laptop's {expect_rev[:7]}"
+        return f"Mathlib {str(info.get('mathlib_rev'))[:7]}, not this machine's {expect_rev[:7]}"
     walls = info.get("sandbox") or {}
     if walls.get("on") and walls.get("ok") is not True:
         return "its walls failed their self-test"
@@ -355,7 +355,7 @@ def _save_models_local(root: Path, quick: list[str] | None = None, edits: bool |
 
 
 def save_quick_models(models: list[str], root: Path = ROOT) -> None:
-    """Written by the gear's second dialog; a laptop's own choice, ignored by git (config/*.local.toml)."""
+    """Written by the gear's second dialog; an installation's own choice, ignored by git (config/*.local.toml)."""
     _save_models_local(root, quick=models)
 
 

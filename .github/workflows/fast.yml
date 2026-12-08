@@ -1,5 +1,5 @@
 # The fast suite and the lint on every pull request and every push to main, on two Pythons: nothing it needs leaves
-# the repository; the browser suite runs beside it in a job of its own; the slow, net and gpu suites stay on the worker and the laptop, their verdict lines in the pull
+# the repository; the browser suite runs beside it in a job of its own; the slow, net and gpu suites stay on machines with the services and the cores, their verdict lines in the pull
 # request's body. 3.12 is what a clean clone may well find (Ubuntu 24.04's); 3.14 is what the installations run. The ruleset on main requires the checks
 # `fast (3.12)`, `fast (3.14)` and `lint` by these names.
 # Every workflow's jobs take the runner the repository's variable CI_RUNNER names (the label of runners of our own,

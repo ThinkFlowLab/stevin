@@ -140,7 +140,7 @@ async def test_loogle_adds_lemmas_that_exist_here_and_another_revision_is_refuse
         monkeypatch.setattr(client, "config", lambda name: {"url": "http://127.0.0.1:9", "timeout_s": 1} if name == "loogle" else {})     # the service is down
         said.clear()
         cands = await retriever.candidates(Bus(), llm, CLAIM, statement=STATEMENT, log=said.append)
-        assert cands and any("working from the laptop alone" in s for s in said)
+        assert cands and any("working from this machine alone" in s for s in said)
     finally:
         await srv.close()
 
@@ -218,7 +218,7 @@ async def test_what_concludes_the_signed_goal_goes_in_front_when_few_and_behind_
     monkeypatch.setattr(retriever.services, "loogle", loogle(1, ["exists_deriv_eq_slope", "No.such_lemma"]))
     out = await retriever.by_goal(bus, kernel, CLAIM, STATEMENT, had, log=lambda *_: None)
     assert asked == ["⊢ ∃ c ∈ Set.Ioo ?a ?b, deriv ?f c = (?f ?b - ?f ?a) / (?b - ?a)"]
-    assert [(c["decl"], c["source"]) for c in out] == [("exists_deriv_eq_slope", "goal"), ("deriv", "index")]      # only what the laptop's index has, and in front
+    assert [(c["decl"], c["source"]) for c in out] == [("exists_deriv_eq_slope", "goal"), ("deriv", "index")]      # only what the workspace's own index has, and in front
     ev = bus.events[-1]
     assert ev["type"] == "lemmas" and ev["statementId"] == "st-1" and ev["query"].startswith("⊢ ∃ c") and ev["note"].startswith("1 lemma of Mathlib concludes")
     assert "exact exists_deriv_eq_slope" in retriever.closing_source(STATEMENT, out)

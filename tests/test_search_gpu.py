@@ -47,9 +47,9 @@ async def test_leansearch_finds_a_declaration_by_an_english_sentence():
     assert "exists_deriv_eq_slope" in names and mvt["mathlibRev"] == rev, mvt      # within the eight the retriever asks for (behind Darboux's variants)
     by_name = await client.leansearch("mean value theorem", expect_rev=rev, k=3, cfg=cfg)
     assert {h["name"] for h in by_name["hits"][:2]} == {"exists_deriv_eq_slope", "exists_hasDerivAt_eq_slope"}, by_name      # the title decides
-    real = Path(mi.__file__).resolve().parent / "mathlib.sqlite"           # conftest points mi.DB away; this test wants the laptop's own index
+    real = Path(mi.__file__).resolve().parent / "mathlib.sqlite"           # conftest points mi.DB away; this test wants the workspace's own index
     if real.exists():
-        assert all(mi.exists(n, real) for n in names), names           # every name is one the laptop's kernel has
+        assert all(mi.exists(n, real) for n in names), names           # every name is one the workspace's own kernel has
     assert all(h["source"] in ("published", "ours") for h in mvt["hits"])          # each description says where it came from
     other = await client.leansearch("the sum of the first n odd numbers is n squared", expect_rev=rev, cfg=cfg)
     assert [h["name"] for h in other["hits"]] != names                 # its own answer

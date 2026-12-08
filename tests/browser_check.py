@@ -1,5 +1,5 @@
 """Run a check page of client/probe/ in headless Chrome (`CHROME`: the Windows one under WSL, else one on the PATH), and
-read its result. The laptop has no
+read its result. Stevin needs no
 Node, so client modules are checked in the page's own engine. A check page reports a JSON object as its title:
 {check: null | "why it failed", ...}. `files` are copied beside client/ and served from the same origin."""
 

@@ -15,7 +15,7 @@
 #   ./stevinctl status         what is running, kernel /info, page state
 #   ./stevinctl open           open the workspace in Chrome on Windows (WSL) or the default browser
 #   ./stevinctl tablet up|down|status|qr [--board B --page P] [--no-restart] [--dry-run]
-#                       the tablet's route: the laptop's own hotspot, the port forward into WSL (one UAC prompt),
+#                       the tablet's route: the computer's own hotspot, the port forward into WSL (one UAC prompt),
 #                       the SSID, password and URL, and QR codes to scan on the tablet; again after every WSL boot (scripts/tablet.sh)
 #   ./stevinctl wt new <branch> [--boards A,B] | ls | rm <k> | refresh <k> | link <k>
 #                       worktree slots: more installations of this account, each ~/stevin-wt/wt<k> on a branch of its

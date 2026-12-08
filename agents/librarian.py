@@ -718,7 +718,7 @@ async def confirm_step(bus: PageBus, llm, claim: dict, reply_id: str, step: dict
             ev = await read(_named_candidates([source] if source else [], step["text"], k=6), named=True)
             if ev:
                 return ev
-    if names_only:              # a quick answer stays quick: the index on the laptop, by name, and nothing else
+    if names_only:              # a quick answer stays quick: the index on this machine, by name, and nothing else
         return disputed
     ev = await read(search(query, k=8))
     if ev is None:              # the mirror, by the authors and the year the step remembers
