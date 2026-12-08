@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -69,7 +70,7 @@ def _read(path: str) -> str | None:
 # ID_LIKE. A distribution none of them fits is told the tool's name and to use its own package manager.
 FAMILIES = {
     "apt": ("sudo apt install", {"debian", "ubuntu"}),
-    "dnf": ("sudo dnf install", {"fedora", "rhel", "centos"}),
+    "dnf": ("sudo dnf install", {"fedora", "rhel", "centos", "openeuler"}),
     "pacman": ("sudo pacman -S", {"arch"}),
     "zypper": ("sudo zypper install", {"suse", "opensuse"}),
 }
@@ -78,9 +79,12 @@ PACKAGES = {
     "curl": {"apt": "curl", "dnf": "curl", "pacman": "curl", "zypper": "curl"},
     "go": {"apt": "golang-go", "dnf": "golang", "pacman": "go", "zypper": "go"},
     "bwrap": {"apt": "bubblewrap", "dnf": "bubblewrap", "pacman": "bubblewrap", "zypper": "bubblewrap"},
+    "which": {"apt": "debianutils", "dnf": "which", "pacman": "which", "zypper": "which"},
+    "dbus-user-session": {"apt": "dbus-user-session", "dnf": "dbus-broker", "pacman": "dbus", "zypper": "dbus-1"},
 }
 WHY = {"go": "landrun, the confinement of Lean's builds, is built with it",
-       "bwrap": "the certificate check runs Lean inside it"}
+       "bwrap": "the certificate check runs Lean inside it",
+       "which": "Lean's lake comparator finds bwrap with it (openSUSE's minimal images lack it)"}
 LANDLOCK_SYSCALL = 444    # landlock_create_ruleset, the same number on every architecture (Linux's generic table)
 LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the ABI version, create nothing
 
@@ -124,6 +128,10 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
     if wsl:
         return f"{what} ({kernel}): `wsl --update` in Windows gives a WSL kernel that has it"
     if abi == "absent":
+        nums = re.match(r"(\d+)\.(\d+)", kernel)
+        if nums and (int(nums[1]), int(nums[2])) >= (5, 13):      # new enough, built without it (openEuler's kernels)
+            return (f"{what} ({kernel}): this kernel was built without it (CONFIG_SECURITY_LANDLOCK); a kernel of "
+                    "this distribution or another built with Landlock is needed")
         return f"{what} ({kernel}): Linux 5.13 or later built with Landlock is needed; install a newer kernel and restart"
     now = f" (now {lsm})" if lsm else ""
     return (f"{what} ({kernel}): set the boot parameter lsm= to landlock followed by the list in "
@@ -131,7 +139,7 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
 
 
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
-          memory_gb: float | None = None, bwrap_ok=None, user_units_ok=None, landlock=None,
+          memory_gb: float | None = None, userns_ok=None, user_units_ok=None, user_bus=None, landlock=None,
           prefetch: bool = False) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
     test; by default they are this computer's. With `prefetch`, only the tools and the disk: what the kernel offers
@@ -145,7 +153,7 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
     out = []
     fam = family(read("/etc/os-release"))
     wsl = "microsoft" in (read("/proc/version") or "").lower()
-    for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap",)):    # bwrap runs Lean, not the build
+    for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap", "which")):    # they run Lean, not the build
         if _which(tool, env):
             continue
         how = ("curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)" if tool == "uv"
@@ -162,15 +170,20 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
         out.append("unprivileged user namespaces are off, and bubblewrap needs them: "
                    "sudo sysctl -w kernel.unprivileged_userns_clone=1")
     if read("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") == "1":
-        ok = bwrap_ok() if bwrap_ok else _bwrap_works(env)
+        ok = userns_ok() if userns_ok else _userns_work(env)
         if not ok:
-            out.append("AppArmor keeps bubblewrap from making a user namespace (Ubuntu 24.04 and later): "
+            out.append("AppArmor keeps bubblewrap or unshare from making a user namespace (Ubuntu 24.04 and later): "
                        "sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0, and the same line in "
                        "/etc/sysctl.d/60-stevin.conf to keep it after a restart")
     if not _which("systemd-run", env):
         out.append("no systemd-run, and the kernel confines every Lean run in a unit of your systemd user manager: "
                    + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open WSL again" if wsl
                       else "a basic install needs a distribution that runs systemd"))
+    elif not (user_units_ok() if user_units_ok else _user_units_work(env)) and not wsl \
+            and (user_bus() if user_bus else _user_bus(env)) == "no bus":
+        out.append("your systemd user manager runs but has no D-Bus socket, which systemd-run --user needs (the kernel "
+                   "confines every Lean run in a unit of it): " + install_line("dbus-user-session", fam)
+                   + ", then systemctl --user start dbus.socket")
     elif not (user_units_ok() if user_units_ok else _user_units_work(env)):
         out.append("systemd-run --user does not reach your user manager, and the kernel confines every Lean run in a unit "
                    "of it: " + ("`[boot]` `systemd=true` in /etc/wsl.conf, then `wsl --shutdown` in Windows and open "
@@ -193,11 +206,13 @@ def _disk(free_gb: float | None) -> list[str]:
     return []
 
 
-def _bwrap_works(env: dict) -> bool:
-    if not _which("bwrap", env):
-        return True                     # said above already
+def _userns_work(env: dict) -> bool:
+    """Both ways a Lean run or a program makes its user namespace: bubblewrap (the certificate check) and unshare with a
+    root map (the sandbox's chain, sandbox/chain.py). Ubuntu's AppArmor profile lets bwrap through and not unshare."""
+    runs = ([["bwrap", "--ro-bind", "/", "/", "--unshare-user", "true"]] if _which("bwrap", env) else []) \
+        + [["unshare", "--user", "--map-root-user", "true"]]
     try:
-        return subprocess.run(["bwrap", "--ro-bind", "/", "/", "--unshare-user", "true"], capture_output=True, timeout=20).returncode == 0
+        return all(subprocess.run(c, capture_output=True, timeout=20).returncode == 0 for c in runs)
     except (OSError, subprocess.TimeoutExpired):
         return False
 
@@ -208,6 +223,20 @@ def _user_units_work(env: dict) -> bool:
                               capture_output=True, timeout=30).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
+
+
+def _user_bus(env: dict) -> str:
+    """The user's D-Bus socket, which systemd-run --user talks through: 'ok'; 'no bus' when the user manager runs
+    without one (Debian's cloud images: dbus-user-session is not installed); 'no manager' when no user manager runs."""
+    import socket
+    run = Path(env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    try:                                   # a socket file that nothing listens on (its package removed) is no bus either
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(2)
+            s.connect(str(run / "bus"))
+        return "ok"
+    except OSError:
+        return "no bus" if (run / "systemd").is_dir() else "no manager"
 
 
 def _free_gb(path: Path) -> float:

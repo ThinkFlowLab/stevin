@@ -41,10 +41,12 @@ Telemetry exists because a cost per session that a new mathematician can rely on
 
 1. **What the computer lacks**, asked before anything is downloaded, one sentence each with the command that supplies
    it for the distribution `/etc/os-release` names (`apt`, `dnf`, `pacman`, `zypper`; a plain sentence for any other):
-   git, curl, uv, Go, bubblewrap; Landlock, asked of the kernel itself (a kernel before 5.13 or without it, or one where
-   it is not among the boot's security modules, `lsm=`); user namespaces (Ubuntu's AppArmor restriction included); the
-   account's systemd user manager (the kernel confines every Lean run in a unit of it; over SSH, `loginctl
-   enable-linger`; under WSL, `systemd=true` in `/etc/wsl.conf`); 25 GB of disk and 8 GB of memory (a
+   git, curl, uv, Go, bubblewrap, `which` (Lake's comparator finds bwrap with it); Landlock, asked of the kernel itself
+   (a kernel before 5.13, one built without it, or one where it is not among the boot's security modules, `lsm=`);
+   user namespaces, made both ways the confinement makes them, by bwrap and by `unshare` (Ubuntu's AppArmor
+   restriction, whose profile lets bwrap through and not `unshare`, included); the account's systemd user manager and
+   its D-Bus socket (the kernel confines every Lean run in a unit of it; over SSH, `loginctl enable-linger`; without
+   the socket, Debian's `dbus-user-session`; under WSL, `systemd=true` in `/etc/wsl.conf`); 25 GB of disk and 8 GB of memory (a
    computer or VM of 8 GB passes, though the kernel counts less of it: below 7 GiB is refused). Setup runs no
    `sudo`; it prints the line, and stops. A Python 3.11 or later is not asked for: where the computer's is older,
    `./stevinctl` takes one from uv (`uv python install`, at setup), so git, curl and uv are all a computer needs to

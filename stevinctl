@@ -50,6 +50,10 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 mkdir -p logs .run
+# elan's lake and lean, which setup installs into ~/.elan: on this script's PATH and every service's from the moment they
+# are there, since the shell that ran setup has not read the profile line elan's installer wrote
+elan_bin() { local b="${ELAN_HOME:-$HOME/.elan}/bin"; case ":$PATH:" in *":$b:"*) ;; *) [ -d "$b" ] && PATH="$b:$PATH" ;; esac; export PATH; }
+elan_bin
 
 # A python3 of 3.11 or later (tomllib) before anything reads the configuration: the computer's own, else one uv has or
 # installs (`uv python install`, at setup only), put first on PATH as .run/bin/python3 for this script and every
@@ -337,6 +341,7 @@ case "${1:-}" in
       fi
       step "4/8 Lean and Mathlib at $mdir"
       bash kernel/tools/mathlib.sh "$mdir" || exit 1
+      elan_bin
       step "5/8 the certificate check's tools and the kernel's library"
       link_mathlib "$mdir" && bash kernel/tools/setup.sh || exit 1
       step "6/8 the index files (config/indexes.toml)"

@@ -44,6 +44,7 @@ def test_each_missing_tool_says_how_to_get_it(monkeypatch):
 @pytest.mark.parametrize("os_release,line", [
     ('ID=fedora', "sudo dnf install golang"),
     ('ID="rocky"\nID_LIKE="rhel centos fedora"', "sudo dnf install golang"),
+    ('ID="openEuler"', "sudo dnf install golang"),
     ('ID=arch', "sudo pacman -S go"),
     ('ID=manjaro\nID_LIKE=arch', "sudo pacman -S go"),
     ('ID="opensuse-tumbleweed"\nID_LIKE="opensuse suse"', "sudo zypper install go"),
@@ -68,6 +69,10 @@ def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeyp
     files = {"/proc/sys/kernel/osrelease": "5.10.0-28-amd64"}
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
     assert len(out) == 1 and "Landlock" in out[0] and "5.13 or later" in out[0] and "5.10.0-28-amd64" in out[0]
+    files["/proc/sys/kernel/osrelease"] = "6.6.0-175.0.0.5.oe2609.x86_64"    # new enough, built without it
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
+    assert len(out) == 1 and "built without it" in out[0] and "newer kernel" not in out[0]
+    del files["/proc/sys/kernel/osrelease"]
     files["/sys/kernel/security/lsm"] = "lockdown,capability,yama,apparmor"
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "disabled")
     assert len(out) == 1 and "not turned on" in out[0] and "lsm=" in out[0] and "lockdown,capability,yama,apparmor" in out[0]
@@ -93,11 +98,22 @@ def test_the_setup_check_runs_before_any_download_and_needs_no_python_of_its_own
 def test_user_namespaces_off_or_held_by_apparmor_are_said_with_their_sysctl(monkeypatch):
     which_all(monkeypatch)
     files = {"/proc/sys/kernel/unprivileged_userns_clone": "0", "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}
-    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, bwrap_ok=lambda: False)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, userns_ok=lambda: False)
     assert len(out) == 2 and "unprivileged_userns_clone=1" in out[0] and "apparmor_restrict_unprivileged_userns=0" in out[1]
-    # AppArmor's restriction with a bwrap that works anyway (an AppArmor profile for it): nothing to say
+    # AppArmor's restriction with namespaces that work anyway (a profile for each): nothing to say
     assert install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}.get,
-                         bwrap_ok=lambda: True) == []
+                         userns_ok=lambda: True) == []
+
+
+def test_the_user_namespace_check_tries_unshare_too_which_ubuntus_profile_for_bwrap_does_not_cover(monkeypatch):
+    # Ubuntu 26.04: bwrap makes its namespace under AppArmor's restriction, `unshare --map-root-user` does not
+    which_all(monkeypatch)
+    ran = []
+    def fake(cmd, **kw):
+        ran.append(cmd[0])
+        return subprocess.CompletedProcess(cmd, 0 if cmd[0] == "bwrap" else 1)
+    monkeypatch.setattr(install.subprocess, "run", fake)
+    assert install._userns_work(ALL_TOOLS) is False and ran == ["bwrap", "unshare"]
 
 
 def test_too_little_disk_or_memory_is_said(monkeypatch):
@@ -110,9 +126,9 @@ def test_a_vm_or_computer_of_8_gb_passes_though_the_kernel_counts_less(monkeypat
     which_all(monkeypatch)
     wsl_8gb = 8132832 / 2**20                       # MemTotal in a WSL VM given memory=8GB: 7.76 GiB
     assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, free_gb=100, memory_gb=wsl_8gb,
-                         bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4) == []
+                         userns_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4) == []
     out = install.check(system="Linux", env=ALL_TOOLS, read={"/proc/version": "Linux 6.6 microsoft-standard-WSL2"}.get,
-                        free_gb=100, memory_gb=5.8, bwrap_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4)
+                        free_gb=100, memory_gb=5.8, userns_ok=lambda: True, user_units_ok=lambda: True, landlock=lambda: 4)
     assert len(out) == 1 and "5.8 GiB" in out[0] and "memory=8GB" in out[0] and ".wslconfig" in out[0]
 
 
@@ -237,8 +253,31 @@ def test_a_release_is_stamped_into_the_index_list_with_its_comments_kept():
 
 def test_a_user_manager_out_of_reach_is_said_with_lingering(monkeypatch):
     which_all(monkeypatch)
-    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False)
+    out = install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, user_units_ok=lambda: False,
+                        user_bus=lambda: "no manager")
     assert len(out) == 1 and "loginctl enable-linger" in out[0]
+
+
+def test_a_user_manager_without_its_bus_is_said_with_the_package_that_gives_it(monkeypatch):
+    # Debian's cloud image: the user manager runs (lingering) but dbus-user-session is not installed
+    which_all(monkeypatch)
+    debian = {"/etc/os-release": 'ID=debian\nVERSION_ID="13"'}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=debian, user_units_ok=lambda: False, user_bus=lambda: "no bus")
+    assert len(out) == 1 and "sudo apt install dbus-user-session" in out[0] and "systemctl --user start dbus.socket" in out[0]
+    assert "linger" not in out[0]
+
+
+def test_the_user_bus_is_told_apart_from_a_missing_user_manager(tmp_path):
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no manager"
+    (tmp_path / "systemd").mkdir()
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no bus"
+    (tmp_path / "bus").touch()                                  # a file nothing listens on
+    assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "no bus"
+    (tmp_path / "bus").unlink()
+    import socket
+    with socket.socket(socket.AF_UNIX) as s:
+        s.bind(str(tmp_path / "bus")); s.listen()
+        assert install._user_bus({"XDG_RUNTIME_DIR": str(tmp_path)}) == "ok"
 
 
 def test_systemd_off_under_wsl_is_said_with_wsl_conf(monkeypatch):
@@ -320,3 +359,13 @@ def test_setup_turns_the_basic_consent_on_at_enter_and_writes_none_without_a_ter
     assert block.index("yes=n") < block.index("if [ -t 0 ]")
     assert "[Y/n] \" yes; yes=\"${yes:-y}\"; fi" in block
     assert "y|Y|yes|Yes) uv run python -m server.consent tier 2" in block
+
+
+def test_a_computer_without_which_is_told_to_install_it_since_lakes_comparator_finds_bwrap_with_it(monkeypatch):
+    # openSUSE Leap 16's minimal cloud image: no `which`, and `lake comparator` then says bwrap was not found
+    which_all(monkeypatch, missing=("which",))
+    suse = {"/etc/os-release": 'ID="opensuse-leap"\nID_LIKE="suse opensuse"'}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=suse)
+    assert len(out) == 1 and "sudo zypper install which" in out[0] and "bwrap" in out[0]
+    assert install.check(system="Linux", env=ALL_TOOLS, read=suse, prefetch=True) == []
+
