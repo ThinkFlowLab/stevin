@@ -52,6 +52,7 @@ jobs:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 2
     strategy:
+      fail-fast: false
       matrix:
         python: ["3.12", "3.14"]
     steps:

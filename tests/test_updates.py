@@ -7,7 +7,7 @@ import time
 
 from server import updates
 from server.store import PageStore
-from conftest import as_driver
+from conftest import as_driver, running
 
 B = {"board": "t", "page": "1"}
 
@@ -91,7 +91,7 @@ async def test_idle_counts_from_the_mathematicians_last_action_and_names_the_pag
     d = await (await client.get("/api/idle")).json()
     assert d["commit"] == "abcdef123456" and d["idleS"] >= 700 and d["busy"] == []       # no driver: nothing at work
 
-    alive = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "agents.driver"])
+    alive = running(subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "agents.driver"]))
     try:
         (run / "agents-t-1.pid").write_text(str(alive.pid))
         d = await (await client.get("/api/idle")).json()

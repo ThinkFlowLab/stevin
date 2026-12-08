@@ -166,6 +166,19 @@ def conversations_keep_their_prefix():
 
 
 
+def running(proc, word: bytes = b"agents.driver"):
+    """A process just started, once it runs its own program: until then a forked child has its parent's command line,
+    which the server's test of a driver's pid reads (server/app.py). On a slow machine that takes a while."""
+    for _ in range(500):
+        try:
+            if word in open(f"/proc/{proc.pid}/cmdline", "rb").read():
+                return proc
+        except OSError:
+            break
+        __import__("time").sleep(0.02)
+    return proc
+
+
 def as_driver(client) -> dict:
     """The headers of this test app's page driver: the drivers' token the app holds (server/origin.py)."""
     return {"Authorization": f"Bearer {client.app['agent_token']}"}
