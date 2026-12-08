@@ -76,7 +76,8 @@ page, a row the tutor wrote offers the learner's verbs (explain again, another e
 message to the tutor; the research verbs stay one tap further. A reply that states a theorem, proposition, lemma or corollary MUST be read by
 the Critic on another model family, in a fresh context, before it is shown; the reading waits for the Librarian's
 lookups of the remembered results and is told what was found (R-152). On a fatal objection or a gap the tutor revises
-once and the Critic reads again. Every result it states is a row (R-151). A remembered Mathlib name MUST be checked by
+once and the Critic reads again; the result rows the revision writes again are counted on their own, at most as many
+as a reply's results, so that a correction is never refused for what the first attempt wrote. Every result it states is a row (R-151). A remembered Mathlib name MUST be checked by
 code, as for the Genius (`5-agents/genius.md`). A standard result quoted from the index of named theorems MUST carry
 its url and licence.
 

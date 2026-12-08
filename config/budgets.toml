@@ -133,7 +133,8 @@ followup_wait_s = 1200      # work the Chair started: followed up as it stands a
 # remembered_lookups: the remembered results one turn looks up before its reply is shown (R-152).
 # At the learning plan's pace "step" (R-145) a reply is one step, held in code: one definition with its example and
 # non-example, one result (a row per part), one exercise; task_writes is that step and a figure. At pace "section",
-# section_task_writes: a section's rows.
+# section_task_writes: a section's rows. A revision on the Critic's objection may write
+# results_per_reply result rows again, counted on their own.
 [tutor]
 task_steps = 28
 task_writes = 6

@@ -411,3 +411,56 @@ def test_verify_stops_at_a_refused_reading(monkeypatch):
     row = fold(bus.log)["claims"][-1]
     assert row["smallPrint"] == "Critic rejects self-signed tutor claim." and row["suspect"]
     assert [k["why"] for k in row["record"]["checks"]] == ["coprimality dropped"]      # the reason, in the row's detail
+
+
+# ---- the revision rewrites a result, whatever the first attempt used ----
+
+PARTS = ["$G$ is cyclic.", "$g^4 = e$ for every $g \\in G$.", "$G$ is abelian."]
+PARTS_REPLY = ("**Proposition 2.2** (c{a}, c{b}, c{c}). Let $G$ be a group of order $4$. (a) (c{a}) $G$ is cyclic. "
+               "(b) (c{b}) $g^4 = e$. (c) (c{c}) $G$ is abelian.\n\n*Proof.* By Lagrange …")
+
+
+def revised_turn(before: list[dict]):
+    """A reply at pace "step" (the default plan) that writes the rows `before` (notes), then a result in three parts;
+    the Critic objects fatally to part (a) and the revision writes it again corrected, as row c4."""
+    bus = Bus()
+    llm = FakeLLM(before + [call("page.write", kind="claim", text=t, label="derived") for t in PARTS]
+                  + [answer(PARTS_REPLY.format(a=1, b=2, c=3)),
+                     call("page.write", kind="claim", text="$G$ is cyclic or the Klein four-group.", label="derived"),
+                     answer(PARTS_REPLY.format(a=4, b=2, c=3).replace("$G$ is cyclic.", "$G$ is cyclic or Klein."))],
+                  Ledger())
+    critic_llm = FakeLLM([{"tag": "tutor.critic", "match": "(a) (c1) $G$ is cyclic.", "reply":
+                           '{"verdict": "objects", "objections": [{"text": "the Klein four-group is not cyclic", "severity": "fatal"}]}'},
+                          {"tag": "tutor.critic", "match": "", "reply": '{"verdict": "agrees", "objections": []}'}], Ledger())
+    asyncio.run(chair.turn(bus, llm, [bus.log[2]], log=lambda *a: None, critic_llm=critic_llm, budget={"task_writes": 6}))
+    return bus, llm
+
+
+def test_the_revision_rewrites_a_result_in_three_parts_at_pace_step():
+    bus, llm = revised_turn([])
+    claims = [c for c in fold(bus.log)["claims"] if c.get("kind") == "claim"]
+    assert [c["prose"] for c in claims][-1] == "$G$ is cyclic or the Klein four-group.", [c["prose"] for c in claims]
+    assert len(claims) == 4
+    assert not any("refused" in str(c.get("last")) for c in llm.calls)
+    reply = bus.of("chair")[-1]
+    assert reply["checked"]["revised"] is True and {"kind": "forget", "row": "c1", "id": "p1"} in reply["proposals"]
+
+
+def test_the_revision_rewrites_a_result_when_the_reply_wrote_its_six_rows():
+    notes = [call("page.write", kind="note", text=f"note {i}") for i in range(3)]
+    bus, llm = revised_turn(notes)
+    assert [c["ref"] for c in fold(bus.log)["claims"] if c.get("kind") == "note"] == ["n1", "n2", "n3"]
+    claims = [c for c in fold(bus.log)["claims"] if c.get("kind") == "claim"]
+    assert len(claims) == 4 and claims[-1]["prose"] == "$G$ is cyclic or the Klein four-group.", [c["prose"] for c in claims]
+
+
+def test_the_revision_writes_no_more_results_than_a_reply_may():
+    task = chair.Task()
+    tl = {t.name: t for t in chair.task_tools(Bus(), task, "ch-x", chair.Ticker(Bus(), []), tutoring=True,
+                                              step_limits=chair.STEP_LIMITS)}
+    write = lambda i: asyncio.run(tl["page.write"].handler({"kind": "claim", "text": f"r{i}", "label": "derived"}))  # noqa: E731
+    assert all(write(i).startswith(f"c{i + 1} written") for i in range(3))
+    assert write(3).startswith("refused: one step per reply")
+    task.revising = True                    # the revision: its own count of results, as many as a reply's
+    assert all(write(i).startswith(f"c{i} written") for i in range(4, 7))
+    assert write(7).startswith("refused: the revision has rewritten 3 results")
