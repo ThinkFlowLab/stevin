@@ -1671,7 +1671,7 @@ async def watch_hold(app: web.Application) -> None:
 # ---- the storage budget (R-112) ----
 
 def local_services(cfg: dict) -> list[tuple[str, dict]]:
-    """The sandbox and the kernel this laptop runs (`./stevinctl start`), each with its token's header: a storage hold freezes
+    """The sandbox and the kernel this machine runs (`./stevinctl start`), each with its token's header: a storage hold freezes
     their runs. A server's kernel writes to its own disk and is not held."""
     from server import bearer
     out = []

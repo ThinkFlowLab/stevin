@@ -126,7 +126,7 @@ def registry_for(tools: dict, *, reply_id: str, claim_id: str, bus: PageBus, pro
         arg = one_arg(args, "query")
         ok, why = await librarian.may_look_outside(bus, tools.get("online"), bool(tools.get("asked")))
         if not ok:                                  # no note on the page that says "outside" when nothing goes outside
-            return f"The Librarian did not look outside: {why}. From the papers on this laptop: " + _local(arg)
+            return f"The Librarian did not look outside: {why}. From the papers on this machine: " + _local(arg)
         await progress("Librarian", "looking it up outside for the Genius")
         new = await librarian.lookup(bus, claim_id, arg, tools["online"], asked=bool(tools.get("asked")), reply_id=reply_id, log=log)
         return (f"Fetched into the local index: {', '.join(new)}.\n" if new else "Nothing new was fetched.\n") + _local(arg)
