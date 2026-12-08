@@ -616,6 +616,68 @@ def test_step_5_a_residue_stands_unsigned_only_on_the_lean_code_derives_and_prov
     assert "residueStatementId" not in c and c["marks"] == ["open"]
 
 
+def stopped_residue_page():
+    """residue_page as a Stop writes it: the parent's job cancelled, then the residue written under that same job."""
+    job = {"job": "jb-tree"}
+    evs = [{**e, **job} if e.get("seq", 0) >= 20 else e for e in residue_page()]
+    gap = {"board": "t", "page": "1", "ts": 24, "t0": 24, "seq": 24, "author": "formaliser", "type": "gap", "id": "gp-tree",
+           "claimId": "cp", "text": "the tree's own work", **job}
+    cancel = {"board": "t", "page": "1", "ts": 25, "t0": 25, "seq": 25, "author": "driver", "type": "cancel", "id": "cn-stop",
+              "claimId": "cp", "lane": "formal", "requestIds": [], "since": 1, **job}
+    return sorted(evs + [gap, cancel], key=lambda e: e.get("seq", 0))
+
+
+def test_a_stop_takes_back_its_job_s_work_but_not_the_residue_it_writes():
+    from server.store import withdrawn
+    evs = stopped_residue_page()
+    gone = withdrawn(evs)
+    assert "gp-tree" in gone                                    # the stopped job's own work is taken back
+    assert "st-res" not in gone and "se-c" not in gone          # its residue's statement and the proof it finishes are not
+    c = next(c for c in fold(evs)["claims"] if c["id"] == "c-res")
+    assert c["statementId"] == "st-res" and c["residueStatementId"] == "st-res" and c["signedStatementId"] is None
+    assert c["smallPrint"] == "residue of c1 · proving it proves c1 · derived by code, not signed · tap Prove to search it"
+    # its Lean is what the row's detail shows, read-only
+    assert c["record"]["statement"]["lean"].startswith("import Mathlib") and "claim_parent_residue" in c["record"]["statement"]["lean"]
+    # once the residue is proved, the parent is put together from it by itself
+    from agents import driver
+    cert = {"board": "t", "page": "1", "type": "certificate", "id": "ce-r", "claimId": "c-res", "statementId": "st-res", "accepted": True,
+            "author": "kernel", "solution": "…", "seq": 40, "ts": 40, "axioms": ["propext"], "env": {"toolchain": "v4.34.1"},
+            "steps": [{"name": n, "ok": True} for n in ("build_solution", "statement_match", "axioms", "replay_nanoda", "replay_kernel", "replay_leanchecker")]}
+    st = fold(evs + [cert])
+    parent = next(c for c in st["claims"] if c["id"] == "cp")
+    assert parent["record"]["conditional"]["id"] == "se-c" and driver.conditional_ready(parent, st["claims"])
+    # a cancel with no residue after it takes the conditional proof back, as before
+    plain = [e for e in evs if e.get("id") not in ("c-res", "st-res")]
+    assert "se-c" in withdrawn(plain)
+
+
+def test_prove_on_a_stop_s_residue_searches_its_derived_statement_and_never_formalises_it_again(monkeypatch):
+    from agents import driver, retriever
+
+    class Searching(Exception):
+        pass
+
+    async def candidates(bus, llm, cur, *, statement=None, **kw):
+        raise Searching(statement and statement["id"])
+
+    async def formalise(*a, **kw):
+        raise AssertionError("the residue was formalised again")
+
+    async def nothing(*a, **kw):
+        return None
+    monkeypatch.setattr(retriever, "candidates", candidates)
+    monkeypatch.setattr(formaliser, "formalise", formalise)
+    monkeypatch.setattr(driver, "close_from_trees", nothing)
+    evs = stopped_residue_page()
+    bus = Bus(evs)
+    row = next(c for c in fold(evs)["claims"] if c["id"] == "c-res")
+    ctx = {"bus": bus, "log": lambda _l: None, "llm_for": lambda _r: None, "kernel": None, "ledger": None, "oracles": {}, "budgets": {}}
+    with pytest.raises(Searching) as got:
+        asyncio.run(driver.work_claim(ctx, row, verb="prove"))
+    assert str(got.value) == "st-res"                           # the Lemma retriever is asked about the derived statement
+    assert not [e for e in bus.evs if e["type"] == "statement" and e["claimId"] == "c-res" and e["id"] != "st-res"]
+
+
 def test_step_5_once_the_residue_is_proved_the_parent_is_assembled_from_it_by_projection(monkeypatch):
     driver, ctx, bus, kernel = tree_ctx(monkeypatch, residue_page())
     cert = {"type": "certificate", "id": "ce-r", "claimId": "c-res", "statementId": "st-res", "accepted": True, "author": "kernel",

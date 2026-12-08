@@ -1326,15 +1326,20 @@ def withdrawn(events: list[dict]) -> set[str]:
     the oldest tap it withdraws, which may be half an hour of other work: a wider window would sweep up the server's
     `search ready` written after a signature, and leave the row awaiting a signature it already has.
 
-    Two things are never taken back, whatever the window: an event the server wrote (a signature freezes a statement as
-    a kernel challenge, and that is not the agent's doing), and a type outside CANCELS for the lane — a certificate, its
-    breakdown, a verified citation. The log itself is untouched, so a fold repaired here repairs every page."""
+    Three things are never taken back, whatever the window: an event the server wrote (a signature freezes a statement as
+    a kernel challenge, and that is not the agent's doing), a type outside CANCELS for the lane — a certificate, its
+    breakdown, a verified citation — and a residue's statement. A Stop writes the residue after its cancel, under the
+    stopped job, and the residue's row is never taken back, so neither is the statement code derived for it, nor the
+    stopped job's conditional proof that the residue finishes (R-180).
+    The log itself is untouched, so a fold repaired here repairs every page."""
     out: set[str] = set()
     undone = {ev["undoes"] for ev in events if ev.get("type") == "withdraw" and ev.get("undoes")}
     for ev in events:                       # a Withdraw in a row's detail, unless ctrl+z took it back
         if ev.get("type") == "withdraw" and not ev.get("undoes") and ev.get("id") not in undone:
             out.update(ev.get("statementIds") or [])
     signed = {e.get("statementId") for e in events if e.get("type") == "signature"}
+    # the row and the job of every residue: what a Stop's residue rests on stays with it
+    residues = {(e.get("residueOf"), e.get("job")) for e in events if e.get("type") == "statement" and e.get("residue") and e.get("job")}
     for ev in events:
         if ev.get("type") != "cancel":
             continue
@@ -1349,6 +1354,10 @@ def withdrawn(events: list[dict]) -> set[str]:
         for e in events:
             if e.get("type") not in kinds or not e.get("id") or e.get("author") == "server" or e["id"] in signed:
                 continue                    # what the mathematician signed is theirs
+            if e.get("type") == "statement" and e.get("residue"):
+                continue                    # a residue's statement, derived by code: its row stays, so it stays (R-180)
+            if e.get("type") == "search" and e.get("status") == "conditional" and (e.get("claimId"), e.get("job")) in residues:
+                continue                    # the conditional proof that residue finishes: the row is put together from both
             if e.get("type") == "reply" and reply_lane(e) != ev.get("lane"):
                 continue
             # by the job that wrote it; an older log has only the row and the clock
