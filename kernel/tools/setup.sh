@@ -62,6 +62,11 @@ fi
 # ---- landrun ------------------------------------------------------------------------------
 # landrun into $GOPATH/bin: the folder's local/go in a self-contained installation (./stevinctl), else ~/go
 export GOTOOLCHAIN=auto GOBIN="${GOPATH:-$HOME/go}/bin" GOFLAGS=-mod=mod
+# every go command writes Go's telemetry under the user's config directory: in a self-contained installation that is
+# the folder's local/config, the person's own `go env -w` settings (GOENV) still read from where they are
+case "$GOBIN" in
+  "$ROOT"/local/*) go() { GOENV="${XDG_CONFIG_HOME:-$HOME/.config}/go/env" XDG_CONFIG_HOME="$ROOT/local/config" command go "$@"; } ;;
+esac
 # shellcheck disable=SC1091
 . "$HERE/pins.env"
 if [ ! -x "$GOBIN/landrun" ] || ! "$GOBIN/landrun" --version 2>/dev/null | grep -q " ${LANDRUN_VERSION#v}\$"; then

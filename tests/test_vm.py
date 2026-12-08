@@ -235,3 +235,16 @@ def test_a_self_contained_clone_uses_an_elan_the_person_has_and_leaves_its_home_
     assert _run_local_block(clone, tmp_path / "nohome", "start", path=f"{on_path}:/usr/bin:/bin")["ELAN_HOME"] == ""
     (clone / "local" / "elan").mkdir(parents=True)                                      # one setup installed here
     assert _run_local_block(clone, home, "start")["ELAN_HOME"] == f"{clone}/local/elan"
+
+
+def test_go_keeps_its_telemetry_in_a_self_contained_installation(tmp_path):
+    # every go command writes Go's telemetry under the config directory; setup.sh points it into local/ there
+    s = (ROOT / "kernel" / "tools" / "setup.sh").read_text()
+    fn = re.search(r'^case "\$GOBIN" in\n.*?^esac$', s, re.M | re.S).group(0)
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "go").write_text('#!/bin/sh\necho "$XDG_CONFIG_HOME $GOENV"\n'); (tmp_path / "bin" / "go").chmod(0o755)
+    def run(gobin):
+        return subprocess.run(["bash", "-c", f'ROOT=/c; GOBIN={gobin}\n{fn}\ngo version'], capture_output=True, text=True,
+                              env={"HOME": "/h", "PATH": f"{tmp_path}/bin:/usr/bin:/bin"}).stdout.strip()
+    assert run("/c/local/go/bin") == "/c/local/config /h/.config/go/env"
+    assert run("/h/go/bin") == ""                                   # an installation configured before: Go's defaults

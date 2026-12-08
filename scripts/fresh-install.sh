@@ -75,7 +75,8 @@ section "c1 through the certificate check against this installation's kernel"
 # the kernel answers once its self-test passed; `start` waits up to five minutes for it, this as long again
 kport="$(in_fresh python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['kernel']['port'])" 2>/dev/null || echo 0)"
 [ "$DRY_RUN" = 1 ] || for _ in $(seq 1 60); do curl -s --max-time 3 -o /dev/null "http://127.0.0.1:$kport/info" && break; sleep 5; done
-run in_fresh uv run pytest -q -m heavy tests/test_c1_replay.py
+# with the installation's own uv cache, as ./stevinctl gives its processes: a cache in the HOME would be this test's
+run in_fresh env XDG_CACHE_HOME="$C/local/cache" uv run pytest -q -m heavy tests/test_c1_replay.py
 lap
 
 section "what it took"
