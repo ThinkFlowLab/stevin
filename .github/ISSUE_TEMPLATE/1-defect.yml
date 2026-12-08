@@ -50,7 +50,7 @@ body:
     attributes:
       label: Where and when
       description: |
-        The installation (your laptop, or your account on the hosted trial), the board and page, the date and time, the
+        The installation (your own computer, or your account on a hosted installation), the board and page, the date and time, the
         rows involved (c1, d2, …). If you can, the events from the page's log (`server/pages/<board>/<page>.jsonl`) or the
         lines from `logs/stevin.jsonl` or `logs/agents-<board>-<page>.log`.
       placeholder: Hosted trial, board Complex, page 2, 2026-11-16 around 14:20, row c1.

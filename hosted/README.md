@@ -1,14 +1,26 @@
 # hosted/
 
-The hosted trial: Stevin for a handful of users on two machines (`doc/spec/7-platform/hosted-and-operations.md`).
+Stevin as a hosted service on a server of your own (`doc/spec/7-platform/hosted-and-operations.md`). Every person
+gets an installation of their own on that server, and reaches it from a browser with a link. The model calls go to
+a model service you choose: OpenRouter with a key per person, or a model server of your own. Everything else runs on
+the server itself: the Lean kernel and its checks, the sandbox for the agents' programs, and the search services with
+their indexes (Mathlib, Loogle, the zbMATH mirror, LeanSearch). So the people's pages, proofs and records stay on a
+machine you control.
 
-- **The front** is a small cloud instance with a public address and a host name (below, `<front host>` and
-  `<front ip>`); a site's own values are kept with the site, not here. Its provider's tools may stop and start it, by
-  hand only, never on a timer, since a stop takes the trial offline for everyone. It holds the door and nothing else: Caddy, WireGuard, the list of users and their tokens. The Caddyfile caps a request body at 50 MB (a page's paper); `stevin-front apply` on the front puts it in force.
-- **The worker** is the 64-core, 256 GB machine with no public address. It runs every user's installation, one
-  Linux account each, and what they share: Mathlib (read-only, owned by `lean`), Loogle, the zbMATH mirror and
-  LeanSearch on its TITAN RTX (`leansearch-worker.sh`). It dials the front over WireGuard, since its NAT lets
-  nothing in.
+It takes two machines:
+
+- **The worker** is the server that does the work: a machine with many cores and much memory, which needs no public
+  address. It runs every person's installation, each in a Linux account of its own, and what they share: Mathlib
+  (read-only, owned by `lean`), Loogle, the zbMATH mirror and LeanSearch (on a GPU if it has one,
+  `leansearch-worker.sh`, else on the CPU). It dials the front over WireGuard, so a NAT in front of it may let nothing
+  in.
+- **The front** is a small machine with a public address and a host name (below, `<front host>` and `<front ip>`); a
+  site's own values are kept with the site, not here. It holds the door and nothing else: Caddy, WireGuard, the list
+  of users and their tokens. The Caddyfile caps a request body at 50 MB (a page's paper); `stevin-front apply` on the
+  front puts it in force. If it is a cloud instance, its provider's tools may stop and start it by hand only, never on
+  a timer, since a stop takes the service offline for everyone.
+
+In a restricted network zone, the worker and the front are one machine (*A restricted zone*, below).
 
 A user opens `https://<front>/k/<token>` once; Caddy sets a cookie (`HttpOnly; Secure; SameSite=Lax`) and redirects to
 the installation's own address, `https://<front>/<name>/`, which from then on goes through the tunnel to that user's
@@ -137,7 +149,7 @@ jump-host account on the front, and the key at OpenRouter, which deleting the co
 The holder is that user: they can read, change, export and delete that user's boards (deletions go to `.trash`), change
 the user's consent and daily limit, spend the user's key up to its OpenRouter limit, read the user's part of the central
 log, and run confined programs and Lean. They cannot reach another user, read the key, get a shell, or give a program the
-network. `sudo stevin-front revoke <name>` (or `rotate`) ends it at once; every token is rotated when the trial ends.
+network. `sudo stevin-front revoke <name>` (or `rotate`) ends it at once; rotate every token when the service ends or its users change.
 
 ## What a compromise of the front allows
 

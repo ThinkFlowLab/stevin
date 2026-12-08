@@ -1,4 +1,4 @@
-"""The worker's registry and what it writes per account (hosted/instance.py, hosted trial)."""
+"""The worker's registry and what it writes per account (hosted/instance.py)."""
 
 import importlib.util
 import tomllib

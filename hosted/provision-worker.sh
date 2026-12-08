@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The worker of the hosted trial: the 64-core machine behind a NAT that runs every user's installation, one
+# The worker of a hosted installation: the machine, behind a NAT or not, that runs every user's installation, one
 # Linux account each, and the services they share. Run as root ON the worker (Ubuntu 26.04; 24.04 as well), from a checkout of this
 # repository in the admin's home:
 #

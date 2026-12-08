@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One user's installation on the worker (hosted trial): an account of its own with its own checkout, key,
+# One user's installation on the worker (a hosted installation): an account of its own with its own checkout, key,
 # proxy, egress gateway, server, kernel and sandbox, its ports moved by the offset. Run as root ON the worker:
 #
 #   sudo bash hosted/add-user.sh <account> <offset> <OpenRouter key file> [author's name] [daily limit in dollars]

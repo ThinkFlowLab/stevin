@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every installation on the worker to the newest code the admin pushed to /srv/stevin/repo.git (hosted trial).
+# Every installation on the worker to the newest code the admin pushed to /srv/stevin/repo.git (a hosted installation).
 # Run as root ON the worker:
 #   sudo bash hosted/update.sh [account…]                      every named account now (all when none is named)
 #   sudo bash hosted/update.sh --when-idle [options] [account…] each one once its user is away (R-143)

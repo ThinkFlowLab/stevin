@@ -33,7 +33,7 @@ usage: scripts/check.sh [fast|slow|browser|net|gpu|glue|public|all]… [--here [
 
   --here [N] the slow suite in N copies on this machine (default 16, scripts/slow-copies.sh),
              with this machine's config/*.local.toml and service tokens in each copy: for a machine
-             with the cores, such as the hosted trial's worker (2026-10-12). Not with -k or --file.
+             with the cores, such as a hosted installation's worker. Not with -k or --file.
   -k EXPR    pass a selector through to pytest
   --file F   run one file (repeatable); implies the suite it belongs to
   --dry-run  print the commands, run none

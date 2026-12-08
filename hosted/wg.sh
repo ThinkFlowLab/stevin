@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The WireGuard tunnel between the front and the worker (hosted trial). The worker is behind a NAT and has no
+# The WireGuard tunnel between the front and the worker (a hosted installation, hosted/README.md). The worker is behind a NAT and has no
 # public address, so it is the one that dials: it keeps the tunnel open with a keepalive every 25 s, and the front reaches
 # the users' servers at the worker's tunnel address. Run as root on each machine.
 #

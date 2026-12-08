@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Take one user's installation off the worker (hosted trial): what hosted/add-user.sh made, undone. Run as root ON the worker:
+# Take one user's installation off the worker (a hosted installation): what hosted/add-user.sh made, undone. Run as root ON the worker:
 #
 #   sudo bash hosted/remove-user.sh <account> [--dry-run] [--drop-backups] [--yes]
 #

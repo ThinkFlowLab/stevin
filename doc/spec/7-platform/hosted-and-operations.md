@@ -8,7 +8,7 @@ An installation can serve people other than the one who runs it: a colleague ope
 
 ## Design
 
-A person's link opens on the welcome page, which says before anything else who can read what they put in (R-117). From there the workspace is their own installation, in which they are the mathematician in the sense of consent (`7-platform/consent.md`). It comes back by itself after the machine restarts (R-118), and it is updated only while they are away (R-143). Their records are theirs to have exported or deleted at any time, and at the end of the trial (R-224).
+A person's link opens on the welcome page, which says before anything else who can read what they put in (R-117). From there the workspace is their own installation, in which they are the mathematician in the sense of consent (`7-platform/consent.md`). It comes back by itself after the machine restarts (R-118), and it is updated only while they are away (R-143). Their records are theirs to have exported or deleted at any time, and when the installation closes (R-224).
 
 <figure class="shot-taken"><img src="../figures/fig-11-welcome-page.webp" alt="Figure 11"><figcaption>Figure 11. The welcome page of a hosted installation. <i>Shown: the welcome page of an installation with eight boards. The page was served without its kernel, sandbox or agents, so the status strip, where it shows, reads them as unreachable.</i></figcaption></figure>
 

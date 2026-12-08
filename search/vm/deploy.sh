@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploy the search services on a machine the author controls. Runs ON it, detached:
 #     nohup bash ~/stevin-search/deploy.sh > /dev/null 2>&1 &
-# With --no-gpu (a machine without a GPU, the hosted trial's worker) it stops after Loogle, the zbMATH mirror and the constants.
+# With --no-gpu (a machine without a GPU, a hosted installation's worker) it stops after Loogle, the zbMATH mirror and the constants.
 # Stage-based and resumable: each stage leaves a marker in ~/.stevin-search-deploy/, so a dropped SSH
 # session or a rerun continues at the first unfinished stage. Log: ~/.stevin-search-deploy/deploy.log. What it installs is
 # listed in DEPLOY.md next to this file. ~/stevin-search/pins.env (MATHLIB_REV=, TOOLCHAIN=, LOOGLE_REV=origin/master, written by hand; see DEPLOY.md) names the
@@ -193,7 +193,7 @@ stage 06-zbmath-dump s6_zbmath_dump
 stage 07-zbmath-index s7_zbmath_index
 stage 08-zbmath-service s8_zbmath_service
 stage 09-constants s9_constants
-if [ "${1:-}" = "--no-gpu" ]; then         # a machine without a GPU (the hosted trial's worker): Loogle, the mirror
+if [ "${1:-}" = "--no-gpu" ]; then         # a machine without a GPU (a hosted installation's worker): Loogle, the mirror
   log "ALL DONE (--no-gpu: no LeanSearch here)"; exit 0      # and Lean's list of constants (for the Lemma retriever's index);
 fi                                                           # LeanSearch is the public one, through each egress gateway
 stage 10-corpus s10_corpus
