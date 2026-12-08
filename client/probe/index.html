@@ -63,7 +63,7 @@ const stats = {
   screen: { width: screen.width, height: screen.height, innerWidth, innerHeight }, maxTouchPoints: navigator.maxTouchPoints,
   roundTripMs: [], samples: []
 };
-// The round trip to the laptop (the one-hour check for a new pen or tablet): ten GETs of the smallest answer the server
+// The round trip to the workspace server (the one-hour check for a new pen or tablet): ten GETs of the smallest answer the server
 // gives, one after the other, the median shown. On the development laptop this is localhost; on the tablet it is the
 // hotspot link, and the pen's latency budget (R-21) has to fit around it.
 (async () => {

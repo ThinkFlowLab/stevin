@@ -26,7 +26,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-try:                                # on the worker; the laptop's tests sample and judge without it
+try:                                # on the worker; the workspace's tests sample and judge without it
     import numpy as np
 except ModuleNotFoundError:         # pragma: no cover
     np = None

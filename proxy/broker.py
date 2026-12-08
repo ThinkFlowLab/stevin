@@ -69,7 +69,7 @@ ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "") or secrets.token_urlsafe(18)
 UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "600"))
 CROWD_WAIT_S = 120.0                # the longest a call waits for those ahead of it near the day's limit
 EVENT_LIMIT = int(os.environ.get("EVENT_LIMIT", "200"))
-# Stevin: on the laptop both listeners stay on loopback (no container in front of them).
+# Stevin: both listeners stay on loopback (no container in front of them).
 BIND = os.environ.get("BIND", "127.0.0.1")
 # Stevin (invariant 6): everything this proxy forwards leaves the author's machines, so a call goes
 # only for a component the author consented to (config/consent.toml, written by the gear's panel; server/consent.py is

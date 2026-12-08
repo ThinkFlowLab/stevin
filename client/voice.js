@@ -3,7 +3,7 @@
 // a press held longer than LATCH_S still sends on release, and the pen's barrel button is held. Sent, the recording
 // becomes 16 kHz mono WAV here in the browser (Whisper reads it without ffmpeg, OpenRouter accepts it) and goes to the server, which keeps it beside the
 // page's log, and transcribes it (server/speech.py). The transcript comes back, and the panel sends it as one `say`. The browser's own speech API is not used: it sends audio to its vendor.
-// The microphone needs a secure context: `localhost` on the laptop, HTTPS on the tablet.
+// The microphone needs a secure context: `localhost` on the computer, HTTPS on the tablet.
 
 const RATE = 16000;
 const MIN_S = 0.35;                    // shorter than this was a slip, not speech
@@ -73,7 +73,7 @@ export class Voice {
       this.stream = this.stream || await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
     } catch (err) {
       this.held = false;
-      // "Permission denied by system": the browser was allowed, the operating system was not (the laptop)
+      // "Permission denied by system": the browser was allowed, the operating system was not (the computer's own setting)
       const why = /by system/i.test(err.message)
         ? 'Windows blocks the microphone for the browser: Settings › Privacy & security › Microphone, turn on “Microphone access” and “Let desktop apps access your microphone”, then reload'
         : err.name === 'NotAllowedError' ? 'the page was not allowed the microphone: allow it in the address bar’s site settings, then reload'

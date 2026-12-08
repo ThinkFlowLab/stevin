@@ -309,7 +309,7 @@ def uses_of(name: str, *, root: Path | None = None, most: int = 12) -> list[tupl
 def area(prefix: str, *, root: Path | None = None, most: int = 40, per: int = 3) -> list[dict]:
     """What Mathlib covers under a module path (`Mathlib.Geometry.Euclidean`): each module with its count of declarations,
     the first line of its own header (`/-! # … -/`), and its documented theorems, a few each. From the pinned index and the
-    local checkout; no model, nothing leaves the laptop."""
+    local checkout; no model, nothing leaves this machine."""
     import sqlite3
     prefix = prefix.strip().strip("/").replace("/", ".").removesuffix(".lean")
     if not re.fullmatch(r"(Mathlib|Archive)(\.[A-Za-z0-9_]+)*", prefix) or not mi.available():

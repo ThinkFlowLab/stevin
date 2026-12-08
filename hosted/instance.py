@@ -6,7 +6,7 @@ The registry is `/etc/stevin/worker.toml` (root's): the worker's tunnel address,
 project and the shared search services, and per user an offset. From it this writes, standard library only:
 
     instance.py local <user>        the account's config/endpoints.local.toml
-    instance.py budgets <user>      the account's config/budgets.local.toml (the worker's cores, not the laptop's)
+    instance.py budgets <user>      the account's config/budgets.local.toml (the worker's cores, not a laptop's)
     instance.py nft                 the worker's nftables rules: nothing in but ssh, and on the tunnel the users' servers;
                                     an account's own ports reached only by that account and root
     instance.py ports               every user's server port, for hosted/front.py on the front
@@ -273,7 +273,7 @@ def budgets(reg: dict, user: str) -> str:
     w, u = reg["worker"], reg["users"][user]
     sb = {"cpu_quota_percent": int(u.get("cpu_quota_percent", w.get("cpu_quota_percent", 1600))),
           "max_concurrent": int(u.get("sandbox_runs", w.get("sandbox_runs", 2)))}
-    return toml([("sandbox", sb)], f"# Written by hosted/instance.py for {user}: the worker's cores, not the laptop's.")
+    return toml([("sandbox", sb)], f"# Written by hosted/instance.py for {user}: the worker's cores, not a laptop's.")
 
 
 def own_ports(reg: dict, user: str) -> list[int]:

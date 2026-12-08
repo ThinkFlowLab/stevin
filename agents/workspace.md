@@ -36,7 +36,7 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
 
 A **paper** is attached to a page by the mathematician in the Papers panel on the status strip: a file (PDF, PostScript,
 HTML, Word, LaTeX source, a photographed page) or one fetched by its arXiv id or URL (a host is asked about once and kept in
-the gear). It is named r1, r2 (never a row), read by the Librarian on the papers lane: parsed on the laptop's sandbox, and
+the gear). It is named r1, r2 (never a row), read by the Librarian on the papers lane: parsed on the workspace's sandbox, and
 every page of a PDF, PostScript file or photo read from its image by a model (its images go to the agents' model under the
 models consent). Then its numbered results are listed (an outline, every label checked by code against its page) and it
 is identified by code from arXiv's and Crossref's records: published, a preprint, or unidentified (a draft, notes). The
@@ -97,7 +97,7 @@ Report there writes a learning report.
 
 ## The marks
 
-Four marks, computed on the laptop from the records by fixed rules; no model can set one. A fifth, answered, is an exercise's (see The tutor).
+Four marks, computed on this machine from the records by fixed rules; no model can set one. A fifth, answered, is an exercise's (see The tutor).
 
 - **open**: everything else; the small print says what evidence exists.
 - **proved**: the kernel accepted a proof of the signed statement, no `sorry`, only the standard axioms, the certificate

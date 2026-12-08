@@ -198,7 +198,7 @@ async def release_route(request: web.Request) -> web.Response:
 
 def load_config() -> tuple[dict, dict]:
     """[sandbox] of the merged endpoints (endpoints.local.toml, the port offset) and of budgets.toml, with a machine's
-    config/budgets.local.toml over it (the worker's cores are not the laptop's)."""
+    config/budgets.local.toml over it (the worker's cores are not a laptop's)."""
     from server.config import load_config as endpoints, merge_config
     cfg = endpoints(ROOT)["sandbox"]
     with (ROOT / "config" / "budgets.toml").open("rb") as f:

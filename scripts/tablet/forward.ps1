@@ -1,5 +1,5 @@
 # forward.ps1 apply|remove|status — the Windows side of the tablet's route to the workspace server:
-#   a portproxy from the laptop's hotspot address to the server inside WSL (the WSL address changes
+#   a portproxy from the computer's hotspot address to the server inside WSL (the WSL address changes
 #   at every WSL boot, so `apply` is run again each day and rewrites the entry only when it differs),
 #   and one inbound firewall rule for that port, from the hotspot's subnet only (R-18: the office
 #   WiFi never sees the workspace, whatever its routing does).

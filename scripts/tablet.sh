@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# tablet.sh — the tablet's route to the workspace server through a hotspot the laptop hosts, on Windows with WSL, for a
+# tablet.sh — the tablet's route to the workspace server through a hotspot the computer hosts, on Windows with WSL, for a
 # network that keeps devices apart (doc/how-to/tablet-hotspot.md says when, and what each step changes). Not part of
 # setup: it asks for an administrator's rights.
 #
-# The tablet joins a network the laptop itself hosts (the Windows Mobile hotspot), so no router the author does not
+# The tablet joins a network the computer itself hosts (the Windows Mobile hotspot), so no router the author does not
 # control is in the path. Then it reaches the door (server/door.py, doc/spec/7-platform/door.md) like any device:
 #
 #   1. the door is on, its certificate naming the hotspot's address too (`./stevinctl door names add <hotspot ip>`,

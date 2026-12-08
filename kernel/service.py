@@ -11,7 +11,7 @@ The certificate check is leanprover/comparator at the tag of the pinned toolchai
 solution built in a landrun sandbox, exported with lean4export, statements compared as
 elaborated terms outside the sandbox, axioms checked against the permitted list, replayed by the
 Lean kernel and by nanoda; then `leanchecker` replays the solution module once more. Every
-subprocess runs from kernel/lean with a wall-clock timeout, at most `[kernel] slots` of them at once: 1 on the laptop,
+subprocess runs from kernel/lean with a wall-clock timeout, at most `[kernel] slots` of them at once: 1 by default,
 where 8 threads hold one Lean well, and more on a machine with the cores for it. Lean's 6 GiB of Mathlib are mapped
 oleans, shared between the runs; each run's own memory is about 0.5 GB, comparator's 1.6 GB. Sixteen certifications
 and 32 compiles at once in one checkout run sound on a 48-thread server, so the runs share the checkout; only two

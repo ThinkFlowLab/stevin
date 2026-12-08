@@ -1,4 +1,4 @@
-"""The Lemma retriever's index of the pinned Mathlib: every declaration with its statement and docstring, on the laptop.
+"""The Lemma retriever's index of the pinned Mathlib: every declaration with its statement and docstring, on this machine.
 
 Built without running Lean and without the network, from what the pinned checkout already holds: the `.ilean` file the
 compiler wrote beside each module's olean lists the module's declarations with their source ranges

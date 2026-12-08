@@ -1,6 +1,6 @@
 # Speech to text for voice on the official vLLM image with its audio extras: Whisper large-v3 (MIT), OpenAI-compatible
-# /v1/audio/transcriptions. Loopback only; the workspace reaches it on this machine or through an SSH tunnel of the
-# author's. The full model, not large-v3-turbo: the turbo mishears and fills silence with "Thank you.". 0.20 of the
+# /v1/audio/transcriptions. Loopback only; the workspace reaches it on this machine or through an SSH tunnel.
+# The full model, not large-v3-turbo: the turbo mishears and fills silence with "Thank you.". 0.20 of the
 # GPU's memory holds the full model beside the other containers on the card.
 # Weights from the bind-mounted Hugging Face cache, filled once; HF_HUB_OFFLINE keeps the container off the network.
 services:

@@ -804,7 +804,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                 errors = [{"line": 0, "col": 0, "text": last_msg}]
                 bad = bad or ["names"]
             else:
-                # the kernel runs a few Lean at a time (one on the laptop), so this covers any queue as well as the compile itself
+                # the kernel runs a few Lean at a time (one by default), so this covers any queue as well as the compile itself
                 await working(f"proof search · turn {turn} of {max_turns} · at the kernel")
                 # closed facts the file names (`page.closed_facts`): their proofs go above it and with it, nothing
                 # unused

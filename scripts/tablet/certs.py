@@ -1,5 +1,5 @@
 """certs.py — the certificates that give the tablet a secure page, which its browser needs before it lends the microphone
-(voice; nothing else on the page needs a secure context). A certificate authority of this laptop's own,
+(voice; nothing else on the page needs a secure context). A certificate authority of this computer's own,
 made once and kept in config/tls/ (ignored by git), and a server certificate it signs for the hotspot's address and
 localhost, made again whenever that address is not in it. The tablet installs the authority's public certificate once
 (served at http://<hotspot>:8765/tablet/ca.crt); after that https://<hotspot>:8766/ is trusted. Uses the openssl command.
@@ -36,7 +36,7 @@ def ips_in(crt: Path) -> set[str]:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--ip", required=True, help="the hotspot's address, as the tablet reaches the laptop")
+    p.add_argument("--ip", required=True, help="the hotspot's address, as the tablet reaches the computer")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
     TLS.mkdir(parents=True, exist_ok=True)

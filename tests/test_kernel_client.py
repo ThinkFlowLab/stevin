@@ -1,5 +1,5 @@
 """agents/kernel_client.KernelClient against the fake kernel service: a kernel that has never seen a challenge (the
-laptop's, standing in for a server) is given it from the signed statement and asked again."""
+workspace's own, standing in for a server) is given it from the signed statement and asked again."""
 
 from aiohttp.test_utils import TestServer
 

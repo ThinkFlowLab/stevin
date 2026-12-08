@@ -23,7 +23,7 @@ from pathlib import Path
 
 try:
     import numpy as np
-except ImportError:          # the laptop's tests read `title_bonus` and need no index
+except ImportError:          # the workspace's tests read `title_bonus` and need no index
     np = None
 
 DIR = Path(os.environ.get("STEVIN_LEANSEARCH_DIR", str(Path.home() / "stevin-search" / "leansearch" / "index")))

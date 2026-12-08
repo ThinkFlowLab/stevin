@@ -1,6 +1,6 @@
 // Mathematics in prose, rendered: the recogniser's text, the Conjecturer's reading and
 // claims, and the Formaliser's read-back are written with LaTeX formulas, and the page shows them typeset,
-// never as LaTeX source. KaTeX is vendored (client/vendor/katex), so nothing is fetched from outside the laptop.
+// never as LaTeX source. KaTeX is vendored (client/vendor/katex), so nothing is fetched from outside this machine.
 //
 // Formulas between $…$, $$…$$, \(…\) or \[…\], and a displayed environment written without them (a paper's
 // \begin{align*}…\end{align*}), are typeset. Older records (and a recogniser that forgets the

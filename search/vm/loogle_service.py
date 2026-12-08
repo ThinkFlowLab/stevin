@@ -6,7 +6,7 @@
 
 One `loogle --interactive --json` process holds the index in memory; queries are fed to it one at a time, and a query that
 does not answer within QUERY_TIMEOUT_S kills and restarts it. It listens on 127.0.0.1 only: the workspace runs on the same
-machine or reaches it through an SSH tunnel of the author's. Loogle elaborates the query as Lean text, which a model may have written, so the systemd unit
+machine or reaches it through an SSH tunnel. Loogle elaborates the query as Lean text, which a model may have written, so the systemd unit
 (deploy.sh) lets this service and its child speak to localhost only and write nowhere.
 """
 

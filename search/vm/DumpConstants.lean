@@ -1,7 +1,7 @@
 /-
 Every constant of the pinned Mathlib as Lean itself sees it, one JSON object per line: name, kind, module, docstring,
 signature. Run by search/vm/deploy.sh and by kernel/tools/constants.sh (a basic install), where the same Mathlib revision is built: no model wrote any of this
-text, so it runs unconfined and without a time limit. The laptop's index (kernel/mathlib_index.py) is built from source
+text, so it runs unconfined and without a time limit. The workspace's index (kernel/mathlib_index.py) is built from source
 positions and therefore lacks what Lean generates (`@[to_additive]`: `add_comm`; `@[simps]`: `…_apply`); this dump is
 complete, and the index takes from it the names it lacks.
 

@@ -401,7 +401,7 @@ export function evidenceBlock(runs, fetchEvent, earlier = 0) {
   return d;
 }
 
-/** What the Librarian asked of the outside for this claim: the words that left the laptop, and what came back. */
+/** What the Librarian asked of the outside for this claim: the words that left this machine, and what came back. */
 export function lookupsBlock(lookups) {
   const d = el('div', 'lookups');
   d.append(el('h4', null, 'Looked up outside, by the Librarian'));

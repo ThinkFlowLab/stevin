@@ -2,7 +2,7 @@
 // only after ten minutes without an action and with no job at work; an open page sees another commit in the socket's
 // hello and reloads. Every page load asks /api/changes, and while a notice is not dismissed it says "Stevin has been
 // updated" with the commits since the last one dismissed: several updates while away are one notice. OK or Esc marks
-// the version running now as seen, on the server, so the tablet and the laptop show it once. Nothing waits on it
+// the version running now as seen, on the server, so the tablet and the computer show it once. Nothing waits on it
 // (invariant 8): no backdrop, the pen still draws.
 
 let loaded = null;                  // the commit this page's code came with

@@ -1,4 +1,4 @@
-"""Names the client defines, read from its source so that a Python test can check them (the laptop has no Node)."""
+"""Names the client defines, read from its source so that a Python test can check them (Stevin needs no Node)."""
 import re
 from pathlib import Path
 

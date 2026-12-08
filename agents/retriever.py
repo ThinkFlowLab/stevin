@@ -141,7 +141,7 @@ async def candidates(bus: PageBus, llm, claim: dict, *, statement: dict | None =
             unavailable = unavailable or ans.get("error")
         add([d for h in ans.get("hits") or [] if (d := mi.get(str(h.get("name") or ""))) and d["kind"] in ("theorem", "lemma")][:6], "loogle")
     if unavailable:
-        log(f"retriever: {unavailable}; working from the laptop alone")
+        log(f"retriever: {unavailable}; working from this machine alone")
         fault("Lemma retriever (search services)", str(unavailable), kind="degraded")
     # a word search's or LeanSearch's candidate must match a notion or a name to be shown: the rest is noise
     keys = _keys(called + notions)

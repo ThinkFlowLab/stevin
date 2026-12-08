@@ -4,7 +4,7 @@
 # TOOLCHAIN=, MATHLIB_PROJECT=, SLOTS=: the workspace machine's values, kernel/README.md).
 # Idempotent: every step checks before it acts, so a rerun after a code change only refreshes and restarts.
 #
-#   the toolchain and Mathlib   the laptop's revision at the laptop's absolute path (kernel/lean/lakefile.toml requires
+#   the toolchain and Mathlib   the workspace's revision at the workspace's absolute path (kernel/lean/lakefile.toml requires
 #                               the packages by that path), oleans from Mathlib's cache, never built here
 #   the checker tools           comparator, lean4export, nanoda and landrun as the slow suite's setup left them
 #                               (~/src/mathagent/kernel/tools, ~/go/bin/landrun); kernel/tools/setup.sh builds them
@@ -21,13 +21,13 @@ export PATH="$HOME/.local/bin:$HOME/.elan/bin:$HOME/go/bin:$PATH"
 say() { printf '%s\n' "$*"; }
 die() { printf 'kernel deploy: %s\n' "$*" >&2; exit 1; }
 
-# 1. Mathlib at the laptop's path and revision
+# 1. Mathlib at the workspace's path and revision
 project="${MATHLIB_PROJECT/#\~/$HOME}"
 if [ ! -f "$project/lake-manifest.json" ]; then
   say "Mathlib project missing at $project: fetch it on this machine first (kernel/README.md)"; exit 1
 fi
 rev="$(python3 -c "import json,sys; print(next(p['rev'] for p in json.load(open(sys.argv[1]))['packages'] if p['name']=='mathlib'))" "$project/lake-manifest.json")"
-[ "$rev" = "$MATHLIB_REV" ] || die "Mathlib here is $rev, the laptop's is $MATHLIB_REV"
+[ "$rev" = "$MATHLIB_REV" ] || die "Mathlib here is $rev, the workspace's is $MATHLIB_REV"
 [ "$(cat "$TREE/kernel/lean/lean-toolchain")" = "$TOOLCHAIN" ] || die "toolchain mismatch"
 elan toolchain list | grep -q "${TOOLCHAIN#leanprover/lean4:}" || elan toolchain install "$TOOLCHAIN"
 ln -sfn "$project" "$TREE/kernel/lean/mathlib-project"        # kernel/lean requires Mathlib's packages through this link
@@ -48,7 +48,7 @@ say "tools: comparator, nanoda, landrun present"
 (cd "$TREE" && uv sync --frozen -q)
 mkdir -p "$TREE/kernel/lean/Challenges" "$TREE/kernel/lean/Solutions" "$TREE/kernel/lean/Scratch"
 cat > "$TREE/config/endpoints.local.toml" <<LOCAL
-# Written by kernel/vm/deploy.sh: this machine runs the kernel service for the laptop, reached through its SSH tunnel.
+# Written by kernel/vm/deploy.sh: this machine runs the kernel service for the workspace, reached through its SSH tunnel.
 [kernel]
 host = "127.0.0.1"
 slots = ${SLOTS}
@@ -63,7 +63,7 @@ fi
 mkdir -p "$HOME/.config/systemd/user"
 cat > "$HOME/.config/systemd/user/stevin-kernel.service" <<UNIT
 [Unit]
-Description=Stevin kernel service (Lean + the certificate check), for the laptop through its SSH tunnel
+Description=Stevin kernel service (Lean + the certificate check), for the workspace through its SSH tunnel
 
 [Service]
 WorkingDirectory=$TREE

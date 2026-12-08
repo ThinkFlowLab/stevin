@@ -45,7 +45,7 @@ def sandbox_url() -> str:
 
 def add_review(hit: dict, *, added: dict | None = None, licence: str | None = None) -> str | None:
     """A zbMATH record's review or summary as a local document (`zbl-<number>`, kind "review"), so that a passage from it is
-    verified verbatim like a passage from a paper (a written case: a review stored on the laptop is a local
+    verified verbatim like a passage from a paper (a written case: a review stored on this machine is a local
     copy; the full text may be behind a publisher's wall, the review is zbMATH's, CC BY-SA). Returns the id, or None when the
     record has no review text. On the Librarian's shelf: nobody chose it, and it is pruned like a fetched paper."""
     text = " ".join(str((hit.get("review") or {}).get("text") or "").split())

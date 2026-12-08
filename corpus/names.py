@@ -1,8 +1,8 @@
-"""The index of named theorems and definitions: undergraduate mathematics and a little beyond, on the laptop, quick.
+"""The index of named theorems and definitions: undergraduate mathematics and a little beyond, on this machine, quick.
 
 Sources: ProofWiki as packaged by NaturalProofs (Zenodo record 4902044, one JSON file; CC BY-SA, attribution travels with
 every entry) and Mathlib's own maps from a theorem's everyday name to its declaration (`docs/1000.yaml`, `100.yaml`,
-`undergrad.yaml`, `overview.yaml` of the pinned checkout). Stored as SQLite FTS5 on disk: the laptop's WSL has 7 GiB and
+`undergrad.yaml`, `overview.yaml` of the pinned checkout). Stored as SQLite FTS5 on disk: a laptop's WSL has 7 GiB and
 Lean maps 6 of them, and the papers' BM25 (corpus/index.py) keeps every paragraph's term counts in each driver's memory.
 
 An entry is a local copy in the sense of R-6 (a written case): `load_entry` gives it the shape of a

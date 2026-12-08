@@ -1,4 +1,4 @@
-"""config/endpoints.toml with a laptop's own endpoints.local.toml merged over it (server.load_config)."""
+"""config/endpoints.toml with an installation's own endpoints.local.toml merged over it (server.load_config)."""
 
 from pathlib import Path
 
@@ -55,7 +55,7 @@ def test_kernel_urls_in_order_without_duplicates():
 def test_a_kernel_is_fit_only_on_this_laptops_mathlib_and_behind_walls_that_passed():
     assert kernel_fit(GOOD, REV) is None
     assert kernel_fit(None, REV) == "no answer"
-    assert "not this laptop's" in kernel_fit({**GOOD, "mathlib_rev": "b" * 40}, REV)
+    assert "not this machine's" in kernel_fit({**GOOD, "mathlib_rev": "b" * 40}, REV)
     assert "walls" in kernel_fit({**GOOD, "sandbox": {"on": True, "ok": False}}, REV)
     assert kernel_fit({**GOOD, "sandbox": {"on": False}}, REV) is None, "walls switched off are the config's choice, shown red on the strip"
     assert kernel_fit(GOOD, None) is None, "an unknown local revision checks nothing"

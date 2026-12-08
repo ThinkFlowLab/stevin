@@ -3,7 +3,7 @@
 The updater asks GET /api/idle whether an installation may be restarted: no action of the mathematician for a while and
 no job at work on any page. After the restart every open page sees another commit in the socket's hello and reloads, and
 GET /api/changes lists what changed since the notice the mathematician last dismissed. That commit is kept here, in
-`.run/update-seen`, not in the browser: one installation is one person, who may read it on the tablet and the laptop, and
+`.run/update-seen`, not in the browser: one installation is one person, who may read it on the tablet and the computer, and
 several updates while they are away add up to one notice, since the notice is acknowledged only when it is dismissed.
 """
 

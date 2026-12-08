@@ -1,5 +1,5 @@
-"""The central log: one file, `logs/stevin.jsonl`, one JSON line per event from every process on the laptop — the page
-drivers, the workspace server, the laptop's kernel and sandbox services — each line dated, so that a failed call can be
+"""The central log: one file, `logs/stevin.jsonl`, one JSON line per event from every process of the installation — the page
+drivers, the workspace server, the workspace's own kernel and sandbox services — each line dated, so that a failed call can be
 read from the page and not only in its driver's own log. The per-process logs stay as they are; this is the one a page
 reads when a row shows the warning sign.
 
@@ -7,8 +7,8 @@ A line: {"ts": ms since the epoch, "at": local ISO time, "proc", "level" (info o
 for a line of a page's driver}. Every text is redacted before it is written (tokens and keys never reach the file, and
 the file reaches the tablet). Writing never raises.
 
-Standard library only: the kernel service imports it where the laptop runs it, and a server's deployment need not carry
-it (a server's errors reach the laptop as HTTP answers, and are logged here by the process that received them)."""
+Standard library only: the kernel service imports it where the workspace runs it, and a server's deployment need not carry
+it (a server's errors reach the workspace as HTTP answers, and are logged here by the process that received them)."""
 
 from __future__ import annotations
 

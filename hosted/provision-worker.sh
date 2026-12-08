@@ -85,7 +85,7 @@ chmod -R a+rX /srv/stevin/repo.git
 # Every account clones and pulls the admin's repository; git (2.35.2 on) refuses that unless it is declared safe.
 git config --system --get-all safe.directory 2>/dev/null | grep -qx /srv/stevin/repo.git \
   || git config --system --add safe.directory /srv/stevin/repo.git
-echo "push to it from the laptop: git remote add worker $ADMIN@<worker>:/srv/stevin/repo.git (through the front, hosted/README.md)"
+echo "push to it from your own computer: git remote add worker $ADMIN@<worker>:/srv/stevin/repo.git (through the front, hosted/README.md)"
 
 step "4. the checker tools, built once in the admin's checkout"
 as_admin '

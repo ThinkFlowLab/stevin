@@ -5,7 +5,7 @@
 # Stage-based and resumable: each stage leaves a marker in ~/.stevin-search-deploy/, so a dropped SSH
 # session or a rerun continues at the first unfinished stage. Log: ~/.stevin-search-deploy/deploy.log. What it installs is
 # listed in DEPLOY.md next to this file. ~/stevin-search/pins.env (MATHLIB_REV=, TOOLCHAIN=, LOOGLE_REV=origin/master, written by hand; see DEPLOY.md) names the
-# Mathlib revision and the toolchain of the laptop's kernel: Loogle must read the very oleans the kernel checks against.
+# Mathlib revision and the toolchain of the workspace's own kernel: Loogle must read the very oleans the kernel checks against.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 STATE="$HOME/.stevin-search-deploy"; mkdir -p "$STATE"
@@ -32,7 +32,7 @@ s1_elan() {            # Lean's toolchain manager, in the user's home; no toolch
   elan --version
 }
 
-s2_mathlib() {         # the laptop's revision exactly, with the oleans from Mathlib's cache (no local build of Mathlib)
+s2_mathlib() {         # the workspace's revision exactly, with the oleans from Mathlib's cache (no local build of Mathlib)
   mkdir -p "$HERE"
   # On the hosted worker the shared project (hosted/provision-worker.sh) already holds this revision with its oleans and
   # its packages: copied from there, nothing is downloaded a second time and the cache below finds every file present.
@@ -44,7 +44,7 @@ s2_mathlib() {         # the laptop's revision exactly, with the oleans from Mat
   fi
   [ -d "$HERE/mathlib/.git" ] || git clone --filter=blob:none https://github.com/leanprover-community/mathlib4 "$HERE/mathlib"
   cd "$HERE/mathlib" && git fetch origin "$MATHLIB_REV" && git checkout -q "$MATHLIB_REV"
-  [ "$(cat lean-toolchain)" = "$TOOLCHAIN" ] || { echo "Mathlib $MATHLIB_REV wants $(cat lean-toolchain), the laptop's kernel has $TOOLCHAIN"; return 1; }
+  [ "$(cat lean-toolchain)" = "$TOOLCHAIN" ] || { echo "Mathlib $MATHLIB_REV wants $(cat lean-toolchain), the workspace's own kernel has $TOOLCHAIN"; return 1; }
   lake exe cache get
   lake env lean --version && ls .lake/build/lib/lean/Mathlib.olean
 }
@@ -68,7 +68,7 @@ s5_service() {         # a systemd unit that can talk to localhost and to nothin
   (cd "$HERE/mathlib" && lake env printenv | grep -E '^(LEAN_PATH|LEAN_SYSROOT|LD_LIBRARY_PATH|PATH|LEAN_SRC_PATH|LEAN_CC)=' > "$env_file"); echo "lake at $lake_bin"
   sudo tee /etc/systemd/system/stevin-loogle.service >/dev/null <<UNIT
 [Unit]
-Description=Stevin: Loogle over the pinned Mathlib, for the Lemma retriever (reached through the laptop's SSH tunnel)
+Description=Stevin: Loogle over the pinned Mathlib, for the Lemma retriever (reached through the workspace's SSH tunnel)
 After=network.target
 
 [Service]
@@ -140,7 +140,7 @@ s6_zbmath_dump() {     # the zbMATH Open Knowledge Graph, doi:10.5281/zenodo.214
 }
 s7_zbmath_index() { python3 "$HERE/zbmath_index.py" build "$ZB/out-ttl-v2" "$ZB/zbmath.sqlite" 11; ls -l "$ZB/zbmath.sqlite"; }
 s8_zbmath_service() {
-  unit stevin-zbmath "Stevin: the zbMATH Open mirror, for the Librarian (reached through the laptop's SSH tunnel)" \
+  unit stevin-zbmath "Stevin: the zbMATH Open mirror, for the Librarian (reached through the workspace's SSH tunnel)" \
     "/usr/bin/python3 $HERE/zbmath_service.py" "STEVIN_ZBMATH_DB=$ZB/zbmath.sqlite" STEVIN_ZBMATH_PORT=8089
   for _ in $(seq 1 12); do curl -fsS 'http://127.0.0.1:8089/info' && break; sleep 2; done
   curl -fsS 'http://127.0.0.1:8089/search?au=Alon+Kleitman&ti=sum-free' | head -c 500
@@ -178,7 +178,7 @@ s12_leansearch_index() {   # without our own descriptions yet (search/describe.p
   python3 "$HERE/leansearch_index.py" build "$LS/constants.jsonl" "$LS/corpus.jsonl" "$LS/descriptions.jsonl" "$LS/index"
 }
 s13_leansearch_service() {
-  unit stevin-leansearch "Stevin: LeanSearch over the pinned Mathlib, for the Lemma retriever (reached through the laptop's SSH tunnel)" \
+  unit stevin-leansearch "Stevin: LeanSearch over the pinned Mathlib, for the Lemma retriever (reached through the workspace's SSH tunnel)" \
     "/usr/bin/python3 $HERE/leansearch_service.py" "STEVIN_LEANSEARCH_DIR=$LS/index" STEVIN_LEANSEARCH_PORT=8090 "STEVIN_MATHLIB_REV=$MATHLIB_REV"
   for _ in $(seq 1 30); do curl -fsS 'http://127.0.0.1:8090/info' && break; sleep 4; done
   curl -fsS 'http://127.0.0.1:8090/search?q=mean+value+theorem&k=3' | head -c 600
