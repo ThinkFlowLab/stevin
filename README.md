@@ -22,26 +22,36 @@ cd stevin
 ./stevinctl setup
 ```
 
-Setup first checks what the computer lacks, before downloading anything, and gives the command that supplies each
-missing piece for your distribution (apt, dnf, pacman or zypper); it never runs `sudo` itself. Then it asks which model service to run, with the API key; whether to pick the models
-Stevin's agents use from the service's list; and your consent for what other services Stevin may reach outside. Enter
-answers each question with the basic install's choice, so a password and the key are all you type. After that, it installs Lean and Mathlib, which takes about half an hour
-the first time. When successful, it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser,
-create a new page, and you're ready to go.
+Stevin keeps your pages and settings in the folder you cloned it to, alongside its sources. Setup prepares it in
+roughly these steps:
 
-| Distribution | |
+1. **Prerequisite check**: for each missing dependency, it prints the command that installs it on your distribution
+   (apt, dnf, pacman or zypper). It never runs `sudo` itself.
+2. **Model picker**: given the model service (OpenRouter, OpenAI or Anthropic) and an API key, you pick the models to
+   run Stevin's agents with. The key is kept in `~/.apikeys`.
+3. **Consent**: you are asked explicitly for each service that Stevin may contact outside your own machine.
+4. **Installation**: it installs Lean (in `~/.elan`) and Mathlib (in `~/.local/share/stevin`), which takes about half
+   an hour and about 12 GB.
+5. **Done**: it prints a URL (http://localhost:XXXX) at the end. Open that address in your browser, create a new page,
+   and you're ready to go.
+
+Pressing Enter at a question takes the basic install's choice, so a password and the key are all you have to type.
+
+### Supported Linux distributions
+
+| Distribution | Remarks |
 |---|---|
 | Ubuntu 26.04 LTS | supported; setup names the `sysctl` that lets the sandbox make its user namespaces under AppArmor |
 | Debian 13 | supported; setup names `dbus-user-session`, which its cloud image lacks |
 | Fedora 45 | supported |
 | openSUSE Leap 16.1 | supported |
-| openEuler 26.09 | not supported: its kernel is built without Landlock |
+| openEuler 26.09 | **not supported**: its kernel is built without Landlock |
 
-Each supported one was taken from its official cloud image to a `proved` claim, with only what setup's check named
-installed (`vm/test-distros.sh`); other recent distributions with systemd and Landlock should work the
-same way.
+Each was tried from its official cloud image with `vm/test-distros.sh`. Other recent distributions with systemd and
+Landlock should work the same way.
 
-Optional extras:
+### Optional extras
+
 
 - `./stevinctl setup tex` checks for the TeX Live packages a report's PDF needs and names the missing ones.
 - `./stevinctl setup sage` builds the container with [Sage](https://www.sagemath.org/),
