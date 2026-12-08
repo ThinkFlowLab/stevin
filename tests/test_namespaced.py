@@ -151,18 +151,33 @@ def test_a_proved_rows_recorded_parts_are_its_files_and_lean_knows_them():
     assert driver.proof_files({"solution": "one file"}) == ["one file"] and driver.proof_files({}) == []
 
 
-def test_the_critic_reads_a_namespaced_proof_part_by_part_with_each_part_s_own_helpers(outlines):
-    """A proof certified as one file with a namespace per part records its parts; the Critic is given them in order,
-    each with what it proves, and the helpers they hold: two steps' `aux` are two helpers, and no step's theorem is
-    called a helper (the file writes them `_root_.Page.<name>`, which a reading of its lines took for helpers)."""
+def test_the_critic_reads_a_namespaced_proof_as_its_file_once_after_the_steps_the_page_states(outlines):
+    """A proof certified as one file with a namespace per part records its parts; the Critic is given the accepted
+    file once, never each part's own text, after the steps it proves in the order the file proves them, each as the
+    page states it (item, title, read-back) by its theorem. A toolkit recorded at every extension is many copies of
+    itself among the parts: its declarations are one helper each, while two steps' own `aux` are two; no step's
+    theorem is called a helper."""
     from agents import critic
-    parts = [Part("", TK), Part("c_s1", S1), Part("c_s2", S2), Part("c", ROW)]
+    tk2 = TK + [Decl("c_tk_two", "declaration", "theorem c_tk_two : (0 : ℕ) + 2 = 2 := rfl")]
+    parts = [Part("", TK), Part("", tk2), Part("c_s1", S1), Part("c_s2", S2), Part("c", ROW)]
     text, _, _ = render(parts)
-    body, helpers = critic.by_parts({"solution": text, "parts": [p.as_dict() for p in parts]})
-    assert body.index("Part 2: proves `c_s1`") < body.index("Part 3: proves `c_s2`") < body.index("Part 4: proves `c`")
-    assert "Part 1: a toolkit" in body
-    assert sorted(h for h in helpers if h) == sorted(["c_tk_one", "aux", "d", "aux", "d"])
+    sg = lambda node, **kw: {"type": "subgoal", "claimId": "c1", "node": node, "state": "planned", **kw}
+    subgoals = [sg("n1", item="s1", title="One and one", theorem="c_s1"),
+                sg("n2", item="s2", title="Two and two", theorem="c_s2", parentNode="n1"),
+                sg("n1", state="closed", readback="$1+1=2$."), sg("n2", state="closed", readback="$2+2=4$."),
+                sg("n3", item="s1", title="dropped", theorem="c_s1", state="unused"),
+                {**sg("n9", item="s1", title="another row's", theorem="c_s1"), "claimId": "c2"}]
+    body, helpers = critic.by_parts({"claimId": "c1", "solution": text, "parts": [p.as_dict() for p in parts]}, subgoals)
+    assert body.count(text.strip()) == 1, "the accepted file, once"
+    assert body.count("theorem c_tk_one") == text.count("theorem c_tk_one"), "no part's own text besides the file"
+    assert "- s1 One and one (`c_s1`): $1+1=2$." in body
+    assert "- s2 Two and two (`c_s2`, a step of s1 One and one): $2+2=4$." in body
+    assert body.index("(`c_s1`") < body.index("(`c_s2`") < body.index("The accepted proof file")
+    assert "dropped" not in body and "another row's" not in body
+    assert sorted(helpers) == sorted(["c_tk_one", "c_tk_two", "aux", "d", "aux", "d"])
     assert not any(h.startswith("_root_") or h in ("c_s1", "c_s2", "c") for h in helpers)
+    body, _ = critic.by_parts({"claimId": "c1", "solution": text, "parts": [p.as_dict() for p in parts]})
+    assert "Its steps" not in body and body.count(text.strip()) == 1, "without the page's steps: the file alone"
     assert critic.by_parts({"solution": text}) is None
 
 
