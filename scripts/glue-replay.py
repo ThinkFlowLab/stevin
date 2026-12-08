@@ -387,7 +387,7 @@ async def run(slots: int = 48, budget: float = 1.0, shapes: int = 30, recertify:
             try:
                 text, _, inside = leanfile.render_namespaced(known, public, outline_of)
             except leanfile.Refused:
-                count("namespaced: the writer refused, joined as before")
+                count("namespaced: the writer refused, joined in one namespace")
                 return None
             count("namespaced: assemblies written")
             done = await compiled(text, [c.theorem, *c.expected])
@@ -410,7 +410,7 @@ async def run(slots: int = 48, budget: float = 1.0, shapes: int = 30, recertify:
             extra = c.preludes if c.what == "node file" else []
             known = [leanfile.known(t) for t in [*extra, *c.parts, c.last]]
             if not all(known):
-                count("assemblies on the old glue")
+                count("assemblies with a text not read as a part")
                 return
             live = await oracleN(c, known, where)
             new = leanfile.render_part(leanfile.join_part(known))
@@ -478,7 +478,6 @@ async def run(slots: int = 48, budget: float = 1.0, shapes: int = 30, recertify:
         await runner.cleanup()
         clean()
     report["seconds"] = round(time.monotonic() - t0)
-    report["oldGlue"] = sum(1 for n in assemble.OLD_GLUE if n)
     return report
 
 

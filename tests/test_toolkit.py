@@ -77,7 +77,13 @@ def test_the_prover_may_use_the_toolkit_above_its_file_and_is_told_it_without_th
     assert assemble.name_problems(cand, "c_s1", [toolkit.stub(tk)], {"c_D0"}) is None      # c_D0: the node statement's own
     restated = cand.replace("theorem c_s1", PHI + "\n\ntheorem c_s1")
     assert "do not restate c_tk_phi_sq" in assemble.name_problems(restated, "c_s1", [toolkit.stub(tk)], {"c_D0"})
-    whole = assemble.assemble([tk["file"], cand], page_lean.page_file([], "theorem c : True := trivial"))
+    top = page_lean.page_file([], "theorem c : True := trivial")
+    # each read by Lean as a Part before it is joined, as the row's assembly has them read (`driver.read_glue`): the
+    # step's file after the toolkit, whose macro it uses
+    from agents import well_formed
+    asyncio.run(well_formed.read_parts(None, [well_formed.item(tk["file"], ""), well_formed.item(cand, "c_s1", preludes=[tk["file"]]),
+                                              well_formed.item(top, "c")], log=lambda *a: None))
+    whole = assemble.assemble([tk["file"], cand], top)
     assert whole.index("c_tk_phi_sq") < whole.index("theorem c_s1") and whole.count("macro \"c_tk_sqrt5\"") == 1
 
 

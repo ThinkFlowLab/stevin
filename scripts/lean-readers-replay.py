@@ -36,7 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from agents import assemble, glue_corpus, page_lean, schemas, search, tree  # noqa: E402
+from agents import assemble, glue_corpus, page_lean, schemas, search, tree, well_formed  # noqa: E402
 from kernel.certificate import valid_decl_name  # noqa: E402
 from agents.forecast_rates import events_of  # noqa: E402
 from kernel import decls, leanid, outline  # noqa: E402
@@ -249,7 +249,15 @@ async def run(slots: int, only: tuple[str, ...], limit: int | None, dry: bool, l
             if proj is None:
                 note("residue: a leaf's projection not derived", c)
                 continue
-            got = await compile_(assemble.assemble([c["lean"]], proj), [leaf["theorem"]])
+            # the residue and the projection read by Lean as Parts, then joined as the assembly joins them
+            await well_formed.read_parts(kernel, [well_formed.item(c["lean"], c["theorem"], c["lean"]),
+                                                  well_formed.item(proj, leaf["theorem"], leaf.get("lean") or "")], log=lambda *_: None)
+            try:
+                whole = assemble.assemble([c["lean"]], proj)
+            except assemble.NotRead as e:
+                note("residue: not read by Lean as parts", c, leaf=leaf["theorem"], error=str(e))
+                continue
+            got = await compile_(whole, [leaf["theorem"]])
             note("residue: projections checked", c)
             if errors(got):
                 note("residue: a projection does not compile", c, leaf=leaf["theorem"], error=errors(got)[0])

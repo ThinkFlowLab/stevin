@@ -14,20 +14,21 @@ def _bare(theorem: str) -> str:
 async def put_together(kernel, texts: list[str], public: set[str], *, log=print) -> tuple[str, list[leanfile.Part], set[str]] | None:
     """The one file of an assembly whose every text Lean has read as a Part, each part with a namespace of its own
     (`leanfile.render_namespaced`), with the Parts it holds and the names it declares at `Page`; None when a text has no
-    Part or the parts cannot be put together so (said in the log): the caller then joins them as before. `public`: the
+    Part or the parts cannot be put together so (said in the log): the caller then joins the Parts in one namespace
+    (`assemble.assemble`), which ends on `assemble.NotRead` for a text with no Part. `public`: the
     names declared at `Page` besides the parts' theorems. Lean reads every declaration's outline first, for the place
     of its name."""
     _load()
     ps = [leanfile.known(t) for t in texts]
     if not all(ps):
         why = sorted({UNREAD.get(leanfile.sha(t), "not read") for t, p in zip(texts, ps) if not p})
-        log(f"glue: {sum(1 for p in ps if not p)} of {len(ps)} texts have no Part ({'; '.join(why)[:200]}): joined as before")
+        log(f"glue: {sum(1 for p in ps if not p)} of {len(ps)} texts have no Part ({'; '.join(why)[:200]})")
         return None
     from agents import lean_read
     decls = sorted({d.text for p in ps for d in p.decls})
     try:
         await lean_read.outlines(kernel, decls, log=log)
-    except Exception as e:  # noqa: BLE001  (the old glue stays; Lean is asked again at the next assembly)
+    except Exception as e:  # noqa: BLE001  (the Parts joined in one namespace; Lean is asked again at the next assembly)
         log(f"glue: Lean could not read the parts' declarations: {e!r}"[:200])
         return None
 
@@ -39,7 +40,7 @@ async def put_together(kernel, texts: list[str], public: set[str], *, log=print)
     try:
         return leanfile.render_namespaced(ps, public, outline_of)
     except leanfile.Refused as e:
-        log(f"glue: the parts cannot be put together with a namespace each ({e}): joined as before")
+        log(f"glue: the parts cannot be put together with a namespace each ({e}): joined in one namespace")
         return None
 
 
@@ -143,10 +144,15 @@ def item(text: str, theorem: str, statement: str = "", *, preludes: list[str] = 
 
 
 async def read_parts(kernel, items: list[dict], *, log=print, batch: int = 60) -> int:
-    """Each text of `items` not yet a Part made one, by one parse-only Lean run per batch (`kernel/outline.py`): old
-    records and files code did not see accepted (a kept lemma, the planner's file, a toolkit). A text that cannot be one
-    is remembered in UNREAD with why, and its assembly takes the old glue, checked by Lean before any certificate.
-    Returns how many were read."""
+    """Each text of `items` not yet a Part made one, from Lean's outline of it (`agents/lean_read.py`, which reads the
+    texts in parse-only runs, `batch` at most per run, and keeps what it read): records and files code did not see
+    accepted (a kept lemma, the planner's file, a toolkit) and the files code writes to join (a bridge, a projection).
+    A text Lean ran on and could not make a Part of is remembered in UNREAD with why, and nothing joins it: an assembly
+    that needs it ends on the row's warning sign (`assemble.NotRead`). A run whose batch has one text Lean printed no
+    outline for is read again text by text, so that only that text is set aside. When Lean could not be asked (the
+    kernel down, a request it refused unread), nothing is marked, and the texts are read again next time. Returns how
+    many were read."""
+    from agents import lean_read
     _load()
     todo, seen = [], set()
     for it in items:
@@ -155,37 +161,46 @@ async def read_parts(kernel, items: list[dict], *, log=print, batch: int = 60) -
             continue
         seen.add(leanfile.sha(t))
         todo.append(it)
-    done = 0
-    for run in outline.batches([x["text"] for x in todo], {k: x["preludes"] for k, x in enumerate(todo)}, most=batch):
-        chunk = [todo[k] for k in run]
-        try:
-            c = await kernel.compile(outline.program([x["text"] for x in chunk], {k: x["preludes"] for k, x in enumerate(chunk)}),
-                                     [], timeout_s=600)
-        except Exception as e:  # noqa: BLE001  (the old glue stays; nothing waits on this)
-            log(f"glue: Lean could not read {len(chunk)} files: {e!r}"[:200])
-            continue
-        if c.get("infra") == "service":
-            # the kernel did not run Lean (a request over its limit): no verdict on the texts, read again next time
-            log(f"glue: the kernel did not read {len(chunk)} files (HTTP {c.get('status')}): kept as text this time")
-            continue
-        got = outline.parse(c.get("messages") or [])
-        for k, x in enumerate(chunk):
-            sha = leanfile.sha(x["text"])
-            if k not in got:
-                UNREAD[sha] = "no outline"
-                continue
+    if not todo:
+        return 0
+    got: list[list[dict] | None]
+    try:
+        got = await lean_read.outlines(kernel, [x["text"] for x in todo], {k: x["preludes"] for k, x in enumerate(todo)},
+                                       batch=batch, log=log)
+    except lean_read.NoOutline:
+        # a text of some run has no outline: each text alone (those already read come from the cache), so that only
+        # the text Lean printed nothing for is set aside
+        got = []
+        for x in todo:
             try:
-                # without its statement (a proved row's certificate as a part, a toolkit), the file's own definition
-                # sections, which code wrote, are the signed ones
-                p = leanfile.normalise(x["text"], got[k], theorem=x["theorem"], statement=x["statement"] or x["text"],
-                                       stubs=x["stubs"])
-            except leanfile.Refused as e:
-                UNREAD[sha] = str(e)
-                log(f"glue: {x['theorem'] or 'a toolkit'}: kept as text, not as a part: {e}")
-                continue
-            leanfile.remember(x["text"], p)
-            _store(x["text"], p)
-            done += 1
+                got.append((await lean_read.outlines(kernel, [x["text"]], {0: x["preludes"]}, log=log))[0])
+            except lean_read.NoOutline as e:
+                UNREAD[leanfile.sha(x["text"])] = f"Lean printed no outline for it ({e})"[:300]
+                log(f"glue: {x['theorem'] or 'a toolkit'}: not a part: Lean printed no outline for it")
+                got.append(None)
+            except lean_read.Unread as e:   # Lean not asked for this one: no verdict on it, read again next time
+                log(f"glue: Lean did not read a file ({e}): read again next time"[:300])
+                got.append(None)
+    except lean_read.Unread as e:
+        # Lean was not asked (the kernel down, or a request it refused unread): no verdict on the texts
+        log(f"glue: Lean did not read {len(todo)} files ({e}): read again next time"[:300])
+        return 0
+    done = 0
+    for x, out in zip(todo, got):
+        if out is None:
+            continue
+        try:
+            # without its statement (a proved row's certificate as a part, a toolkit), the file's own definition
+            # sections, which code wrote, are the signed ones
+            p = leanfile.normalise(x["text"], out, theorem=x["theorem"], statement=x["statement"] or x["text"],
+                                   stubs=x["stubs"])
+        except leanfile.Refused as e:
+            UNREAD[leanfile.sha(x["text"])] = str(e)
+            log(f"glue: {x['theorem'] or 'a toolkit'}: not a part: {e}")
+            continue
+        leanfile.remember(x["text"], p)
+        _store(x["text"], p)
+        done += 1
     return done
 
 

@@ -9,7 +9,7 @@ from server.store import parse_log
 
 import pytest
 
-from agents import definitions, formaliser, page_lean
+from agents import assemble, definitions, formaliser, page_lean
 from agents.ledger import Ledger
 from agents.llm import FakeLLM
 from server.store import fold
@@ -320,12 +320,15 @@ def make_tree(script, *, level_cap=None):
     async def search_(t, node):
         calls.append(("search", node["theorem"]))
         ok = script.get(node["theorem"], {}).get("search")
-        return {"status": "closed", "solution": f"theorem {node['theorem']} : True := trivial"} if ok else {"status": "stopped"}
+        return {"status": "closed", "solution": page_lean.page_file([], f"theorem {node['theorem']} : True := trivial")} \
+            if ok else {"status": "stopped"}
 
     async def plan(t, node):
         calls.append(("plan", node["theorem"]))
         lemmas = script.get(node["theorem"], {}).get("plan")
-        return {"lemmas": [{"name": n, "statement": f"theorem {n} : True"} for n in lemmas], "main": f"theorem {node['theorem']} : True := by\n" + "".join(f"  have := {n}\n" for n in lemmas) + f"  exact {lemmas[0]}"} if lemmas else None
+        return {"lemmas": [{"name": n, "statement": f"theorem {n} : True"} for n in lemmas],
+                "main": page_lean.page_file([], f"theorem {node['theorem']} : True := by\n" + "".join(f"  have := {n}\n" for n in lemmas)
+                                            + f"  exact {lemmas[0]}")} if lemmas else None
 
     async def restate(t, node, witness, planner=False):
         calls.append(("restate", node["theorem"]))
@@ -335,7 +338,8 @@ def make_tree(script, *, level_cap=None):
 
     async def on_false(t, node, witness):
         falses.append((node["theorem"], witness))
-    t = T.Tree({"bus": bus}, {"id": "cp", "ref": "c1"}, {"id": "st-p", "theorem": "p", "lean": "theorem p : True := by\n  sorry"},
+    # a kernel, as a live tree has: the tree has Lean read each file it will join as a Part (recorded outlines here)
+    t = T.Tree({"bus": bus, "kernel": TreeKernel()}, {"id": "cp", "ref": "c1"}, {"id": "st-p", "theorem": "p", "lean": "theorem p : True := by\n  sorry"},
                reply={"id": "rp1"}, slots=asyncio.Semaphore(4), attack=attack, search=search_, plan=plan, restate=restate,
                recheck=on_false, on_false=on_false)
     return T, t, bus, calls, falses
@@ -409,14 +413,30 @@ def fake_inspect(source: str, modules: dict | None = None) -> dict[str, dict]:
     import re
     decl = re.compile(r"^(?:noncomputable\s+)?(?:theorem|lemma|def|abbrev)\s+([^\s:(\[{]+)", re.M)
     hits = list(decl.finditer(source))
+
+    def page_name(m) -> str:
+        """The name relative to `Page`, as Lean's `inspect` reports it: a part's helper inside its namespace
+        (`namespace c_s1_1a2b3c4d` within `Page`) qualified by it, `_root_.Page.<name>` at `Page` (R-252)."""
+        n = m.group(1)
+        if n.startswith("_root_.Page."):
+            return n[len("_root_.Page."):]
+        inside = []
+        for line in source[:m.start()].splitlines():
+            if line.startswith("namespace ") and line.split()[1] != "Page":
+                inside.append(line.split()[1])
+            elif line.startswith("end ") and inside and line.split()[1] == inside[-1]:
+                inside.pop()
+        return ".".join([*inside, n])
+    bare = lambda n: n.rsplit(".", 1)[-1]
     # a page declaration the file imports (a stub in a module) is used by its name, as Lean's `inspect` says it
     names = [m.group(1) for m in hits] + [m.group(1) for t in (modules or {}).values() for m in decl.finditer(t)]
     out = {}
     for i, m in enumerate(hits):
         text = source[m.end():hits[i + 1].start() if i + 1 < len(hits) else len(source)]
         from tests.fake_agents import fake_type_hash
-        out[m.group(1)] = {"kind": "theorem", "typeHash": fake_type_hash(source, m.group(1)) or f"h:{m.group(1)}",
-                           "uses": sorted(n for n in names if n != m.group(1) and re.search(rf"(?<![\w']){re.escape(n)}(?![\w'])", text))}
+        out[page_name(m)] = {"kind": "theorem", "typeHash": fake_type_hash(source, bare(m.group(1))) or f"h:{bare(m.group(1))}",
+                             "uses": sorted(bare(n) for n in names if n != m.group(1)
+                                            and re.search(rf"(?<![\w']){re.escape(bare(n))}(?![\w'])", text))}
     return out
 
 
@@ -440,6 +460,13 @@ class TreeKernel:
 
     async def add_challenge(self, name, lean):
         return 200, {"built": True}
+
+
+def read_as_parts(*items):
+    """Each (text, theorem, statement) read by Lean as a Part, as the driver has them read before it joins them
+    (`driver.read_glue`): Lean's recorded outlines in the fast tests (tests/conftest.py)."""
+    from agents import well_formed
+    asyncio.run(well_formed.read_parts(TreeKernel(), [well_formed.item(t, th, st) for t, th, st in items], log=lambda *a: None))
 
 
 def signed_parent_page(*, adopted=True):
@@ -804,7 +831,7 @@ def test_a_node_whose_job_fails_is_open_with_a_warning_sign_and_the_others_go_on
 def test_a_tree_a_restart_cut_off_goes_on_from_where_it_stood(monkeypatch):
     driver, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page(adopted=False))
     ev = lambda seq, **kw: {"board": "t", "page": "1", "ts": seq, "t0": seq, "seq": seq, "author": "formaliser", **kw}
-    leaf = "import Mathlib\n\ntheorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry"
+    leaf = page_lean.page_file([], "theorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry")
     bus.evs += [ev(20, type="search", id="se-c", claimId="cp", statementId="stp", status="conditional", turn=2, maxTurns=40,
                    assumes=["nd-1"], solution=page_lean.page_file([], "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact claim_parent_s1 p")),
                 ev(21, type="subgoal", id="sg-1", claimId="cp", node="nd-1", level=1, origin="answer", item="s1", replyId="rp1",
@@ -827,7 +854,9 @@ def test_a_notion_two_steps_share_is_made_noncomputable_and_declared_once_in_the
     assert lean_shape.noncomputable(src, lean_read.cached(src)).startswith("noncomputable def p_h")
     a = page_lean.page_file([], "noncomputable def p_h (n : ℕ) : ℕ := n\n\ntheorem p_s1 : p_h 1 = 1 := rfl")
     b = page_lean.page_file([], "noncomputable def p_h (n : ℕ) : ℕ := n\n\ntheorem p_s2 : p_h 2 = 2 := rfl")
-    whole = page_lean.merge([a, b], page_lean.page_file([], "theorem p : True := trivial"))
+    top = page_lean.page_file([], "theorem p : True := trivial")
+    read_as_parts((a, "p_s1", ""), (b, "p_s2", ""), (top, "p", ""))
+    whole = assemble.assemble([a, b], top)
     assert whole.count("def p_h") == 1 and "theorem p_s1" in whole and "theorem p_s2" in whole
 
 
@@ -960,7 +989,7 @@ def test_a_plan_that_rests_on_an_adopted_step_waits_for_it_is_no_residue_leaf_an
     t.conditions = [{"claimId": "c-rp1-s2", "ref": "c2", "theorem": "claim_parent_s2", "lean": "theorem claim_parent_s2 : True := by\n  sorry"}]
 
     async def plan(tr, node):
-        return {"lemmas": [], "uses": ["c-rp1-s2"], "main": f"theorem {node['theorem']} : True := by\n  exact claim_parent_s2"}
+        return {"lemmas": [], "uses": ["c-rp1-s2"], "main": page_lean.page_file([], f"theorem {node['theorem']} : True := by\n  exact claim_parent_s2")}
 
     async def search_(tr, node):
         return {"status": "stopped"}
@@ -971,7 +1000,9 @@ def test_a_plan_that_rests_on_an_adopted_step_waits_for_it_is_no_residue_leaf_an
     assert t.open_leaves() == [], "its step is a row already: nothing of it goes into a residue"
     nodes = T.latest(bus.evs, "cp")
     assert not T.node_ready(n["node"], nodes, set()) and T.node_ready(n["node"], nodes, {"c-rp1-s2"})
-    whole = T.solution(n["node"], nodes, {"c-rp1-s2": "theorem claim_parent_s2 : True := trivial"})
+    s2 = page_lean.page_file([], "theorem claim_parent_s2 : True := trivial")
+    read_as_parts((s2, "claim_parent_s2", ""))             # the adopted step's proof, as the row's assembly reads it
+    whole = T.solution(n["node"], nodes, {"c-rp1-s2": s2})
     assert "theorem claim_parent_s2 : True := trivial" in whole and "exact claim_parent_s2" in whole
 
 
@@ -1018,7 +1049,8 @@ def test_a_linked_node_is_ready_once_its_step_is_proved_and_a_closed_one_gives_t
     given = []
 
     async def link(tr, node):
-        return {"sameAs": "c-rp1-s2", "gives": "c-rp1-s2", "ref": "c2", "bridge": f"theorem {node['theorem']} : True := by\n  exact claim_parent_s2"}
+        return {"sameAs": "c-rp1-s2", "gives": "c-rp1-s2", "ref": "c2",
+                "bridge": page_lean.page_file([], f"theorem {node['theorem']} : True := by\n  exact claim_parent_s2")}
 
     async def on_closed(tr, node):
         given.append((node["theorem"], node["gives"]))
@@ -1032,7 +1064,11 @@ def test_a_linked_node_is_ready_once_its_step_is_proved_and_a_closed_one_gives_t
     assert t.open_leaves() == []
     nodes = T.latest(bus.evs, "cp")
     assert T.node_ready(b["node"], nodes, {"c-rp1-s2"}) and not T.node_ready(b["node"], nodes, set())
-    assert "exact claim_parent_s2" in T.solution(b["node"], nodes, {"c-rp1-s2": "theorem claim_parent_s2 : True := trivial"})
+    s2 = page_lean.page_file([], "theorem claim_parent_s2 : True := trivial")
+    read_as_parts((s2, "claim_parent_s2", ""))             # the adopted step's proof, as the row's assembly reads it
+    # the bridge the tree stored on the node was read by Lean when it was stored (`Tree.put`): joined as Parts
+    whole = T.solution(b["node"], nodes, {"c-rp1-s2": s2})
+    assert "exact claim_parent_s2" in whole and "theorem claim_parent_s2 : True := trivial" in whole
 
 
 def test_the_driver_compares_by_the_kernel_and_certifies_the_adopted_row_from_a_closed_node(monkeypatch, tmp_path):
@@ -1228,14 +1264,17 @@ def test_the_same_failure_of_our_own_code_twice_skips_the_node_and_says_why_a_ta
 def test_a_tree_resumed_keeps_a_plan_and_runs_only_its_lemma_a_failure_left_open():
     T, t, bus, calls, _ = make_tree({"p_s1_b": {"search": True}})
     top = {"node": "nd-1", "level": 1, "theorem": "p_s1", "lean": "theorem p_s1 : True := by\n  sorry", "origin": "answer", "item": "s1",
-           "state": "planned", "main": "theorem p_s1 : True := by\n  have := p_s1_b\n  exact p_s1_a", "statementId": "st-p"}
+           "state": "planned", "main": page_lean.page_file([], "theorem p_s1 : True := by\n  have := p_s1_b\n  exact p_s1_a"),
+           "statementId": "st-p"}
     a = {"node": "nd-2", "parentNode": "nd-1", "level": 2, "theorem": "p_s1_a", "lean": "theorem p_s1_a : True := by\n  sorry",
          "origin": "planner", "state": "closed", "statementId": "st-p"}
     b = {"node": "nd-3", "parentNode": "nd-1", "level": 2, "theorem": "p_s1_b", "lean": "theorem p_s1_b : True := by\n  sorry",
          "origin": "planner", "state": "open", "why": "the model did not answer: too slow: 82.2 tokens a second, 3 times", "statementId": "st-p",
          "fault": {"cls": "service", "text": "the model did not answer: too slow: 82.2 tokens a second, 3 times"}}
     latest = {e["node"]: e for e in (top, a, b)}
-    n = t.rebuilt(top, latest, {"nd-2": "theorem p_s1_a : True := trivial"})
+    sol_a = page_lean.page_file([], "theorem p_s1_a : True := trivial")
+    read_as_parts((top["main"], "p_s1", ""), (sol_a, "p_s1_a", ""))     # as the tree had them read when they were recorded
+    n = t.rebuilt(top, latest, {"nd-2": sol_a})
     assert n is not None and [k["node"] for k in n["_kids"]] == ["nd-2", "nd-3"]
     assert run_nodes(t, [n]) == ["closed"]
     assert ("search", "p_s1_b") in calls and ("search", "p_s1_a") not in calls and ("search", "p_s1") not in calls
@@ -1275,6 +1314,7 @@ def test_a_closed_planned_node_is_put_together_again_from_its_lemmas():
                    "solution": "stale"},
              "a": {"node": "a", "parentNode": "p", "state": "closed", "solution": lemma("t_a")},
              "b": {"node": "b", "parentNode": "p", "state": "superseded", "solution": lemma("t_b")}}
+    read_as_parts((nodes["p"]["main"], "t", ""), (lemma("t_a"), "t_a", ""))   # read by Lean before the row's assembly joins them
     whole = tree.solution("p", nodes, {})
     assert "theorem t_a" in whole and "theorem t :" in whole and "t_b" not in whole
     assert tree.solution("a", nodes, {}) == lemma("t_a")
@@ -1317,7 +1357,7 @@ def test_steps_the_rows_proof_does_not_use_are_stopped_and_shown_not_needed():
 def test_a_step_set_aside_as_unused_is_not_stated_or_run_again_at_the_next_prove(monkeypatch):
     driver, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page(adopted=False))
     ev = lambda seq, **kw: {"board": "t", "page": "1", "ts": seq, "t0": seq, "seq": seq, "author": "formaliser", **kw}
-    leaf = "import Mathlib\n\ntheorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry"
+    leaf = page_lean.page_file([], "theorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry")
     bus.evs += [ev(20, type="search", id="se-c", claimId="cp", statementId="stp", status="conditional", turn=2, maxTurns=40,
                    assumes=[], solution=page_lean.page_file([], "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact dvd_pow_self p (by norm_num)")),
                 ev(21, type="subgoal", id="sg-1", claimId="cp", node="nd-1", level=1, origin="answer", item="s1", replyId="rp1",
@@ -1426,16 +1466,16 @@ def test_a_false_lemma_stops_its_sibling_lemmas_and_the_new_plan_keeps_the_prove
         if node["theorem"] == "p_s1_b":
             await hang.wait()
         return {"status": "closed" if node["theorem"] in ("p_s1_c", "p_s1_d", "p_s2") else "stopped",
-                "solution": f"theorem {node['theorem']} : True := trivial"}
+                "solution": page_lean.page_file([], f"theorem {node['theorem']} : True := trivial")}
 
     async def plan(tr, node):
         told.append([k["theorem"] for k in node.get("_proved") or []])
         if len(told) == 1:
             return {"lemmas": [{"name": n, "statement": f"theorem {n} : True"} for n in ("p_s1_a", "p_s1_b", "p_s1_c")],
-                    "main": "theorem p_s1 : True := by\n  have := p_s1_b\n  have := p_s1_c\n  exact p_s1_a"}
+                    "main": page_lean.page_file([], "theorem p_s1 : True := by\n  have := p_s1_b\n  have := p_s1_c\n  exact p_s1_a")}
         c = next(k for k in node["_proved"] if k["theorem"] == "p_s1_c")
         return {"lemmas": [{"name": "p_s1_d", "statement": "theorem p_s1_d : True"}], "uses": [c["node"]],
-                "main": "theorem p_s1 : True := by\n  have := p_s1_d\n  exact p_s1_c"}
+                "main": page_lean.page_file([], "theorem p_s1 : True := by\n  have := p_s1_d\n  exact p_s1_c")}
     t.search, t.plan = search, plan
     s1 = t.new_node(level=1, theorem="p_s1", lean="theorem p_s1 : True := by\n  sorry", title="one", origin="answer", item="s1")
     s2 = t.new_node(level=1, theorem="p_s2", lean="theorem p_s2 : True := by\n  sorry", title="two", origin="answer", item="s2")
@@ -1589,7 +1629,7 @@ def test_a_step_the_plan_s_proof_does_not_name_is_not_searched(monkeypatch):
     driver, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page(adopted=False))
 
     async def without_s1(*a, **kw):
-        return {"file": "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact Dvd.intro _ rfl", "uses": []}
+        return {"file": page_lean.page_file([], "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact Dvd.intro _ rfl"), "uses": []}
     monkeypatch.setattr(planner, "plan_file", without_s1)
     page = fold(bus.evs)
     parent = next(c for c in page["claims"] if c["id"] == "cp")
@@ -1644,7 +1684,7 @@ def test_a_lemma_proved_in_an_earlier_tree_is_told_to_the_formaliser_and_goes_in
     # a new plan may use a lemma the kernel closed in an old answer's tree; the plan file must have it as a stub
     from agents import planner
     driver, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page(adopted=False))
-    lemma = "import Mathlib\n\ntheorem claim_parent_s7_transfer (q : ℕ) : q ∣ q := by\n  sorry"
+    lemma = page_lean.page_file([], "theorem claim_parent_s7_transfer (q : ℕ) : q ∣ q := by\n  sorry")
     asyncio.run(bus.append({"type": "subgoal", "id": "g-old", "claimId": "cp", "statementId": "stp", "author": "formaliser", "node": "n-old",
                             "parentNode": "n-s7", "level": 2, "origin": "planner", "replyId": None, "theorem": "claim_parent_s7_transfer",
                             "title": "Conjugating", "lean": lemma, "state": "closed", "solution": lemma.replace("sorry", "exact dvd_refl q")}))
@@ -1744,7 +1784,7 @@ def test_a_resumed_tree_with_a_cheaper_prover_and_no_toolkit_writes_one_first(mo
     cheap = FakeLLM([], Ledger())
     cheap.model = "cheap/flash"
     ctx["llm_for"] = lambda role: {"planner": planner, "toolkit": planner, "sheet": planner, "prover": cheap}.get(role, smart)
-    lean = "import Mathlib\n\ntheorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry"
+    lean = page_lean.page_file([], "theorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : p ∣ p := by\n  sorry")
     asyncio.run(bus.append({"type": "search", "id": "se-plan", "claimId": "cp", "statementId": "stp", "author": "formaliser",
                             "status": "conditional", "turn": 0, "maxTurns": 0, "plan": True, "assumes": ["n1"],
                             "solution": page_lean.page_file([], "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact claim_parent_s1 p")}))
@@ -2310,7 +2350,8 @@ def decline_tree(attacks: dict, declines: dict, *, second=None):
 
     async def on_false(t, node, witness):
         falses.append((node["theorem"], witness))
-    t = T.Tree({"bus": bus}, {"id": "cp", "ref": "c1"}, {"id": "st-p", "theorem": "p", "lean": "theorem p : True := by\n  sorry"},
+    # a kernel, as a live tree has: the tree has Lean read each file it will join as a Part (recorded outlines here)
+    t = T.Tree({"bus": bus, "kernel": TreeKernel()}, {"id": "cp", "ref": "c1"}, {"id": "st-p", "theorem": "p", "lean": "theorem p : True := by\n  sorry"},
                reply={"id": "rp1"}, slots=asyncio.Semaphore(4), attack=attack, search=search_, plan=plan, restate=restate,
                recheck=on_false, on_false=on_false, second=second)
     return t, bus, calls, falses

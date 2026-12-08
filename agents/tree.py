@@ -419,7 +419,8 @@ class Tree:
     async def put(self, node: dict, **changes) -> dict:
         """A new `subgoal` event with the node as it now stands."""
         node.update({k: v for k, v in changes.items() if v is not None})
-        await self.read_parts(node, [changes.get("solution"), changes.get("main")])
+        # the node's files as they now stand, however they were set (a kept proof's file is set when the node is made)
+        await self.read_parts(node, [node.get("solution"), node.get("main"), node.get("bridge")])
         ev = {"type": "subgoal", "id": new_id("sg"), "claimId": self.parent["id"], "author": "formaliser",
               "statementId": self.statement["id"], **{k: v for k, v in node.items() if not k.startswith("_")}}
         if "solution" in changes and changes["solution"]:
@@ -437,8 +438,9 @@ class Tree:
         return node
 
     async def read_parts(self, node: dict, texts: list) -> None:
-        """A node's file or plan proof Lean has not read yet (a kept lemma, the planner's file, a node's plan) made a Part
-        now, so that its assembly joins Parts; the toolkit's macros read first."""
+        """A node's file, plan proof or bridge Lean has not read yet (a kept lemma, the planner's file, a node's plan, the
+        bridge from the adopted step it says the same as) made a Part now, so that its assembly joins Parts; the
+        toolkit's macros read first."""
         todo = [t for t in texts if t and not leanfile.known(t)]
         if not todo or "kernel" not in self.ctx:
             return
@@ -446,7 +448,7 @@ class Tree:
         try:
             await well_formed.read_parts(self.ctx["kernel"], [well_formed.item(t, node.get("theorem") or "", node.get("lean") or "",
                                                                                 preludes=pre) for t in todo], log=self.log)
-        except Exception as e:  # noqa: BLE001  (the old glue stays, checked by Lean before any certificate)
+        except Exception as e:  # noqa: BLE001  (read again at the next change; a join that needs it ends on NotRead)
             self.log(f"tree: {node.get('theorem')}'s file not read as a part: {e!r}"[:200])
 
     def new_node(self, *, level: int, theorem: str, lean: str, title: str | None, origin: str, parent_node: str | None = None,
@@ -1162,13 +1164,23 @@ def node_ready(nid: str, nodes: dict[str, dict], proved: set[str]) -> bool:
         and all(node_ready(k["node"], nodes, proved) for k in kids)
 
 
+def projection_of(n: dict) -> str | None:
+    """A residue's leaf proved from the residue, the file code writes for it (`server/plans.projection_file`): the one
+    text a residue's leaf joins, which Lean reads as a Part before it is joined (`driver.read_glue`). None for a node
+    that is no residue leaf, or whose statement cannot be read."""
+    from server.plans import projection_file
+    if n.get("state") != "residue":
+        return None
+    r = n.get("residue") or {}
+    return projection_file(n, r.get("theorem") or "", int(r.get("k") or 0), int(r.get("n") or 1))
+
+
 def leaves(nid: str, nodes: dict[str, dict], residues: dict[str, list[str]]) -> list[str] | None:
     """A ready node's proof as the files it is made of, in order, never joined: what the row's assembly writes with a
     namespace each (R-252), however deep the node. As `solution` reads the tree: a closed node's own file (or, planned,
     its needed lemmas' leaves and its plan's proof); a kept proof's rests and its own; a proved row's parts and the
     bridge from it; a residue's parts and the leaf's projection; a planned node's adopted steps' parts, its lemmas'
     leaves and its plan's proof. `residues`: {proved row: the files of its proof, in order}. None when one is missing."""
-    from server.plans import projection_file
     n = nodes.get(nid)
     if n is None:
         return None
@@ -1190,9 +1202,8 @@ def leaves(nid: str, nodes: dict[str, dict], residues: dict[str, list[str]]) -> 
     if n.get("sameAs") and residues.get(n["sameAs"]) and n.get("bridge"):
         return [*residues[n["sameAs"]], n["bridge"]]
     if n.get("state") == "residue":
-        r = n.get("residue") or {}
-        sol = residues.get(r.get("claimId") or "")
-        proj = projection_file(n, r.get("theorem") or "", int(r.get("k") or 0), int(r.get("n") or 1))
+        sol = residues.get((n.get("residue") or {}).get("claimId") or "")
+        proj = projection_of(n)
         return [*sol, proj] if sol and proj else None
     used = [residues.get(u) for u in n.get("uses") or []]
     got = of([k["node"] for k in kids])
@@ -1206,7 +1217,6 @@ def solution(nid: str, nodes: dict[str, dict], residues: dict[str, str]) -> str 
     from it; the residue's accepted proof and the leaf's projection from it; or its plan's proof put together with its
     lemmas' files and the adopted steps it uses. `residues`: {proved row (a residue, an adopted step): its accepted
     solution}."""
-    from server.plans import projection_file
     n = nodes.get(nid)
     if n is None:
         return None
@@ -1225,9 +1235,8 @@ def solution(nid: str, nodes: dict[str, dict], residues: dict[str, str]) -> str 
     if n.get("sameAs") and residues.get(n["sameAs"]) and n.get("bridge"):
         return assemble.assemble([residues[n["sameAs"]]], n["bridge"])
     if n.get("state") == "residue":
-        r = n.get("residue") or {}
-        sol = residues.get(r.get("claimId") or "")
-        proj = projection_file(n, r.get("theorem") or "", int(r.get("k") or 0), int(r.get("n") or 1))
+        sol = residues.get((n.get("residue") or {}).get("claimId") or "")
+        proj = projection_of(n)
         return assemble.assemble([sol], proj) if sol and proj else None
     parts = [residues.get(u) for u in n.get("uses") or []] + [solution(k["node"], nodes, residues) for k in kids]
     if not parts or any(p is None for p in parts) or not n.get("main"):
