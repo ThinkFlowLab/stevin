@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The embedding model of the self-hosted LeanSearch on the hosted trial's worker.
+"""The embedding model of the self-hosted LeanSearch on a hosted installation's worker.
 
     POST /v1/embeddings  {"model": <ignored>, "input": [text, …]}  ->  {"data": [{"index", "embedding"}], "model"}
                          with "stats": true also {"max_abs", "where"}: the largest activation anywhere in the network

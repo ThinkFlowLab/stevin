@@ -73,7 +73,7 @@ if ! py_ok python3; then
 fi
 
 # ports from the merged configuration (endpoints.local.toml included), moved by `[instance] port_offset` on a machine
-# that runs one installation per account (the hosted trial)
+# that runs one installation per account (a hosted installation, hosted/)
 cfgval() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)"; }
 port() { cfgval "['$1']['port']"; }
 SERVER_PORT="$(port server)"

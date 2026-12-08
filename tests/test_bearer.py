@@ -1,4 +1,4 @@
-"""The kernel's and the sandbox's own token (server/bearer.py, hosted trial)."""
+"""The kernel's and the sandbox's own token (server/bearer.py, a hosted installation)."""
 
 from aiohttp import web
 

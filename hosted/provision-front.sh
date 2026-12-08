@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The front of the hosted trial: a small cloud instance, the only machine the users reach.
+# The front of a hosted installation: a small machine with a public address, the only machine the users reach.
 # It holds the door and nothing else: Caddy on 443 (and 80 for the certificate), the WireGuard end the worker dials, the list
 # of users with their tokens. No pages, no keys, no models. Run as root ON the front, from a copy of hosted/:
 #
@@ -7,7 +7,7 @@
 #
 # Idempotent. The provider's security group must let 80/tcp, 443/tcp and 51820/udp in; this script sets the host's own
 # firewall to the same and ssh. The tunnel's /24 is WG_NET, as for hosted/wg.sh, the same on both machines. A tool that
-# stops the instance is used by hand only, never on a timer, since a stop takes the trial offline for everyone.
+# stops the instance is used by hand only, never on a timer, since a stop takes the service offline for everyone.
 set -euo pipefail
 HOST="${1:?host name, e.g. stevin.example.org}"
 WORKER_KEY="${2:?the WireGuard public key of the worker (hosted/wg.sh key there)}"

@@ -1,4 +1,4 @@
-"""The hosted trial: the welcome page's list of boards, who works here, and the socket's two checks
+"""A hosted installation: the welcome page's list of boards, who works here, and the socket's two checks
 (the agents' socket only from this machine, a browser's only from the public page)."""
 
 import os

@@ -42,7 +42,7 @@ Every script here:
 | Every error in this installation today, from every process, dated (the central log a row's warning sign opens) | `grep '"level": "error"' logs/stevin.jsonl \| tail` |
 | CI on runners of our own on this machine, confined and under a memory ceiling, when a private repository's Actions minutes are spent; back to GitHub's runners; what a runner takes | `scripts/ci-runner.sh add [N]`, `rm`, `status`, `run K CMD…` |
 | The fast suite under a wall clock, with a verdict line, in parallel (at most `FAST_WORKERS` at once, default 16) | `scripts/check.sh` |
-| Fast, browser, then slow, the sequence before a commit, on a machine with the cores (the hosted trial's worker: 16 copies, ~3 min) | `scripts/check.sh all --here [N]` |
+| Fast, browser, then slow, the sequence before a commit, on a machine with the cores (a hosted installation's worker: 16 copies, ~3 min on 64 cores) | `scripts/check.sh all --here [N]` |
 | The slow suite in one checkout, one Lean at a time (~13 min on a laptop) | `scripts/check.sh slow` |
 | Every recorded proof file and assembly done again with today's glue, judged by Lean, 48 Lean at once, fresh shapes for at most $1 (the worker; in `all --here`) | `scripts/check.sh glue --here`, or `uv run python scripts/glue-replay.py [--no-model]` |
 | Every recorded page's archive and report built again with today's code, one through the running server with its PDF (in the glue suite) | `uv run python scripts/records-export.py [--pdf K] [--only <board>/<page>]` |
@@ -119,7 +119,7 @@ opens the page over HTTPS on 8766 with a certificate of `scripts/tablet/certs.py
 ## The slow suite in copies (`check.sh --here`, `slow-copies.sh`)
 
 The slow suite takes 765 s on a laptop, one Lean at a time because 7 GiB holds one, and not
-at all while a live session holds the kernel. On a machine with the cores (the hosted trial's
+at all while a live session holds the kernel. On a machine with the cores (a hosted installation's
 worker), `check.sh slow --here [N]` writes the working tree's list to
 `~/stevin-box/files.txt` (git's list, tracked and untracked but not ignored, plus `config/*.local.toml`
 and `.run/*.token`, this machine's Mathlib path and service tokens) and runs `slow-copies.sh` in N
@@ -145,7 +145,7 @@ until ! pgrep -f "bin/pytest -m slow"; do sleep 20; done    # never ends
 ```
 
 and it does not end. The shell that runs it carries the pattern in its own argv, so
-`pgrep -f` matches the shell itself. Measured on this laptop, that one pattern
+`pgrep -f` matches the shell itself. Measured on a laptop, that one pattern
 answered with five unrelated `/bin/bash -c` shells and no pytest at all.
 
 `stevin_pids` in `lib.sh` reads `/proc` directly and drops three things:

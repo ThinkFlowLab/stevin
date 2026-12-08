@@ -1,4 +1,4 @@
-// The welcome page (hosted trial): the boards of this installation, newest change first; a new one; a board
+// The welcome page (a hosted installation): the boards of this installation, newest change first; a new one; a board
 // archived out of the list (kept whole on the server, for analysis) and restored. Names go into the page as text only.
 
 import './csrf.js';                         // first: requests that change something carry the door's token

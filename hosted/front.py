@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The front door of the hosted trial: who may come in, and the Caddyfile that lets them.
+"""The front door of a hosted installation: who may come in, and the Caddyfile that lets them.
 
 Runs on the front, standard library only. The list of users is `/etc/stevin/users.toml` (0600,
 root): per user a token and the port of that user's workspace server on the worker, reached through the WireGuard
@@ -42,7 +42,7 @@ NAME = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 RESERVED = {"k", "api", "ws", "probe", "tablet", "vendor"}     # the front's and the page's own paths: no user's address
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{32,}$")
 COOKIE = "stevin"
-COOKIE_DAYS = 120               # the trial's length and some; a rotation ends it sooner
+COOKIE_DAYS = 120               # about four months; a rotation ends it sooner
 
 REFUSED = """Stevin: this address needs the personal link you were sent. Ask the system administrator for a new one."""
 
@@ -70,7 +70,7 @@ def _q(v) -> str:
 
 def dump(cfg: dict) -> str:
     """users.toml again: the front table, then one table per user, in name order."""
-    out = ["# The hosted trial's users (hosted/front.py). Tokens are secrets: this file is root's, mode 0600.", "", "[front]"]
+    out = ["# The hosted installation's users (hosted/front.py). Tokens are secrets: this file is root's, mode 0600.", "", "[front]"]
     out += [f"{k} = {_q(v)}" for k, v in sorted(cfg.get("front", {}).items())]
     for name in sorted(cfg.get("users", {})):
         out += ["", f"[users.{name}]"] + [f"{k} = {_q(v)}" for k, v in sorted(cfg["users"][name].items())]

@@ -1,4 +1,4 @@
-"""The front door's list of users and its Caddyfile (hosted/front.py, hosted trial)."""
+"""The front door's list of users and its Caddyfile (hosted/front.py)."""
 
 import importlib.util
 from pathlib import Path

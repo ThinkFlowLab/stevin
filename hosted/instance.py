@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The worker's registry of installations (hosted trial): one Linux account per user, each with its own
+"""The worker's registry of installations (a hosted installation): one Linux account per user, each with its own
 checkout, ports moved by an offset, and the files that make it one installation among several.
 
 The registry is `/etc/stevin/worker.toml` (root's): the worker's tunnel address, the public origin, the shared Mathlib

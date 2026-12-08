@@ -221,7 +221,7 @@ BACKUP = Path.home() / "stevin-backup"          # the worker's nightly copy of e
 
 
 def account() -> str:
-    """This installation's account: on the hosted trial's worker each user's own."""
+    """This installation's account: on a hosted installation's worker each user's own."""
     import getpass
     try:
         return getpass.getuser()
