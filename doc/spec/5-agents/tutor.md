@@ -14,7 +14,7 @@ mathematician; teaching or homework use for students remains a non-goal (`1-over
 ## Design
 
 The Tutor button on the toolbar, beside Report, asks for the subject and opens a tutor page (R-144). The tutor first
-asks what the mathematician knows, then writes a syllabus (R-146) and teaches from it in a textbook register (R-145).
+asks, in a short intake, what the mathematician wants to reach and from where, then writes a syllabus with the learning plan (R-146) and teaches from it in a textbook register (R-145).
 Every result it states is a row (R-151): a remembered one is looked up before the reply is shown (R-152), a derived
 one is proved by the workspace afterwards (R-153), an assumed one is a row and nothing more. Exercises are rows the
 mathematician answers in notes, with Hints (R-147) and Check answer, which leads to the mark `answered` (R-148,
@@ -41,16 +41,16 @@ verification of each derived result afterwards.
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Chair · on a tutor page | What a Chair turn is told, with its register and scope replaced by the two sections of `agents/skills/tutor.md`, the page's subject and the page it was opened from; besides its tools, `page.syllabus`, `page.write` of kind exercise, `named.search` and `named.get`, `draw` and `experimenter.plot`; the limits of `[tutor]`. | Recorded: a reply in a textbook register, tap choices as proposals, the syllabus and exercises as rows. It can never open a tutor page of its own. |
+| Chair · on a tutor page | What a Chair turn is told, with its register and scope replaced by the two sections of `agents/skills/tutor.md`, the page's subject and the page it was opened from; the learning plan on the syllabus row (R-146), as `server/tutor.plan_lines` writes it; besides its tools, `page.syllabus` with the plan, `page.plan`, `page.write` of kind exercise, `named.search` and `named.get`, `draw` and `experimenter.plot`; the limits of `[tutor]`. | Recorded: a reply in a textbook register, one step a reply at pace "step" (R-145), tap choices as proposals, the syllabus and exercises as rows, the plan and each change of it. It can never open a tutor page of its own. |
 | Critic · a tutor reply before it is shown | The subject and the reply, when code finds a Theorem, Proposition, Lemma or Corollary in it; each result row it names with its label; for a remembered one what the Librarian found; each heading that names no row. Another model family, a fresh context, no tools. | The tutor's reasoning and the conversation. Recorded: a verdict and objections, each fatal, gap or minor; on a fatal one or a gap the tutor revises once and the Critic reads again. |
 | Critic · an exercise's statement | The exercise's words, its Lean statement and read-back. | The answer. Recorded: agree or not, and why, in place of a signature (R-148). |
 | Critic · a tutor's derived result's statement | The result row's words, its Lean statement and read-back. | The reply's proof. Recorded: agree or not, and why, in place of a signature (R-153). |
 | Critic · a tutor's definition | The tutor's words, the Lean and its read-back, on the verifier's family. | The exercises that use it. |
 | Formaliser (statement stage, prover, planner) · verify | The statement and the Critic's reading as in Check answer, but the row has no notes; then the calls of a Prove tap (`4-proof/proof-search.md`): the Lemma retriever, the prover, the search on the negation, the planner. The prover's and the planner's notes are what the tutor's reply says under the result's heading. | Recorded: a frozen statement, unsigned; a certificate, a refutation or none; the plan's hidden steps; then the Critic's breakdown. |
 | Formaliser (statement stage, prover) · Check answer | The statement stage as for any claim, given the exercise without its notes; the prover as for Prove, with the answer as its notes and the compile turns of `[tutor]`. | The answer, until the statement is frozen. Recorded: a frozen statement, unsigned; a certificate or none. |
-| Critic · an exercise's answer | The exercise, the mathematician's answer note by note, each headed by its name, and the proof the kernel accepted from it; when the prover wrote none, the frozen Lean statement instead, with the word that its failure says nothing against the answer. | Recorded: each step of the answer in order, quoted, holds, nitpick or gap ("trivial" accepted only within reason), then each missing step a gap; each with the kind of fault and, for a false inference, an instance; a gap's missing step and remedy written apart and held back until the mathematician reveals them (R-227). A quote no note holds is dropped. A gap withholds `answered`; a comparison without a proof is recorded `unproved` and never makes it. |
+| Critic · an exercise's answer | The learning plan and the sections taught (`server/tutor.plan_context`), the exercise, the mathematician's answer note by note, each headed by its name, and the proof the kernel accepted from it; when the prover wrote none, the frozen Lean statement instead, with the word that its failure says nothing against the answer. | Recorded: each step of the answer in order, quoted, holds, nitpick or gap ("trivial" accepted only within reason), then each missing step a gap; each with the kind of fault and, for a false inference, an instance; a gap's missing step and remedy written apart and held back until the mathematician reveals them (R-227). A quote no note holds is dropped. A gap withholds `answered`; a comparison without a proof is recorded `unproved` and never makes it. |
 | Chair · a round of Fix | What a Chair turn on a tutor page is told, with the Fix's goal in place of a message from the mathematician: the round and the most there are, the page's problems now (each row with the warning sign or outdated, with its small print; each name with two definitions), and how to settle them; besides its tools, `page.do` verb `verify` on a derived result, and no count of rows, steps or jobs. | Recorded: a reply to the learner saying what was wrong and what changed, the rows it wrote, the rows it forgot (written by the server at once), the re-checks it started; the Fix's end and its summary are code's. |
-| Genius · a hint | The exercise, the answer so far, the hints already given, where the last Check answer found gaps (the quoted place and the kind of fault, from the redacted record) and the page's index without the answer's notes; reasoning off. | Recorded: one nudge, aimed at the first such place, never the solution. |
+| Genius · a hint | The learning plan and the sections taught, the exercise, the answer so far, the hints already given, where the last Check answer found gaps (the quoted place and the kind of fault, from the redacted record) and the page's index without the answer's notes; reasoning off. | Recorded: one nudge, aimed at the first such place, never the solution. |
 
 ## Requirements
 
@@ -66,8 +66,14 @@ page never becomes a tutor page.
 
 On a tutor page the Chair MUST speak in a textbook register with steps labelled derived, remembered or assumed:
 definitions before use, each with a motivating example and a non-example; results with their hypotheses in full; a
-proof or a sketch labelled as such; one idea per reply, at the mathematician's pace; examples computed where they can
-be, and pictures drawn on rows as ink. A reply that states a theorem, proposition, lemma or corollary MUST be read by
+proof or a sketch labelled as such, as the learning plan asks (R-146); examples computed where they can be, and
+pictures drawn on rows as ink. The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
+code: at most one definition, one result (a row per part, R-151) and one exercise, and the rows `[tutor]` allows
+(`config/budgets.toml`); a write beyond them is refused to the model with the reason. Such a reply ends with one short
+check question on what it taught, never marked. Once the syllabus is written, a reply's tap choices MUST be at most
+three: the tutor's next step first, then at most two alternatives; the syllabus's sections stay on its row. On a tutor
+page, a row the tutor wrote offers the learner's verbs (explain again, another example, an exercise on this), each a
+message to the tutor; the research verbs stay one tap further. A reply that states a theorem, proposition, lemma or corollary MUST be read by
 the Critic on another model family, in a fresh context, before it is shown; the reading waits for the Librarian's
 lookups of the remembered results and is told what was found (R-152). On a fatal objection or a gap the tutor revises
 once and the Critic reads again. Every result it states is a row (R-151). A remembered Mathlib name MUST be checked by
@@ -76,8 +82,15 @@ its url and licence.
 
 ### R-146 · The syllabus row
 
-The tutor's first reply asks, in tap choices, what the mathematician knows and what they want the subject for. Its
-outline, of five to ten sections, MUST be a syllabus row the server places (identifier letter `y`), which no job is
+Before it teaches, the tutor holds an intake of at most four short turns, each a question in tap choices with "Just
+start" among them and each skippable: the goal and what is out, the prerequisites as solid, rusty or new, the
+preferences (pace, proofs, exercises), and the plan read back. Its end MUST be recorded as the learning plan, a `plan`
+event on the syllabus row (`{goal, out, prerequisites, pace, proofs, exercises}`, checked by `server/tutor.py`); a
+change the learner asks for later MUST be a new `plan` event, so the record says which plan was in force when, and a
+page without one has the defaults (pace "step", proof sketches, exercises at the end of a section). The plan MUST be
+told, as `server/tutor.plan_lines` writes it, to the Chair on the page, the Genius's hint and the Critic's comparison
+of an answer, and the learning report names its goal. The outline, of five to ten sections, rusty or new prerequisites
+first as refresher sections, MUST be a syllabus row the server places (identifier letter `y`), which no job is
 told; each section MUST
 offer to be taught ("teach me this") and an exercise ("an exercise on this"), and show whether it was taught.
 

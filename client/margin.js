@@ -58,6 +58,21 @@ export const provable = (claim) => PROVABLE_KINDS.includes(claim.kind || 'claim'
  *  Lean in place of a signature; the mathematician neither signs nor proves it. */
 export const tutorDerived = (claim) => claim.proposedBy === 'chair' && (claim.kind || 'claim') === 'claim' && claim.label === 'derived';
 
+// On a tutor page, the rows the tutor wrote offer the learner's verbs first (R-145): each a message to the tutor
+const LEARNER_KINDS = ['definition', 'example', 'claim'];
+const LEARNER_VERBS = [
+  ['Explain again', (ref) => `Explain ${ref} again, differently.`],
+  ['Another example', (ref) => `Another example for ${ref}, please.`],
+  ['An exercise on this', (ref) => `Give me an exercise on ${ref}.`],
+];
+
+// The learning plan's choices in the syllabus row's words (server/tutor.py PLAN_PACES, PLAN_PROOFS, PLAN_EXERCISES)
+const PLAN_WORDS = {
+  pace: { step: 'one step at a time', section: 'a section at a time' },
+  proofs: { full: 'full proofs', sketch: 'proof sketches', statement: 'statements only' },
+  exercises: { each: 'an exercise after each definition', section: 'exercises after each section', asked: 'exercises when asked' },
+};
+
 /** The verbs a claim offers, from its record, without the retired ones and, for a kind that is not formalised, the formal ones. */
 export function offeredVerbs(claim) {
   if (claim.kind === 'note' || claim.kind === 'syllabus') return [];   // a note steers, a syllabus is tapped by section
@@ -710,7 +725,8 @@ export class Margin {
   /** New fold from the server. Rows the mathematician ordered come first, in that order; the rest follow the ink
    *  from top to bottom. A placeholder row stands for a region that ended without a claim;
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
-  update({ claims, recognitions, regions, order }) {
+  update({ claims, recognitions, regions, order, page }) {
+    if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
     this.fold = { claims: claims || [], recognitions: recognitions || [], regions: regions || [], order: order || [] };
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
@@ -893,9 +909,23 @@ export class Margin {
    *  to the Chair that names the section; a section a reply has taught is ticked. No other agent is told it. */
   syllabusDetail(d, c) {
     d.append(el('h4', null, 'Syllabus'));
+    const plan = c.plan || {};
+    const lines = [plan.goal ? `Goal: ${plan.goal}` : 'No goal set',
+      `pace ${PLAN_WORDS.pace[plan.pace || 'step']} · ${PLAN_WORDS.proofs[plan.proofs || 'sketch']} · ${PLAN_WORDS.exercises[plan.exercises || 'section']}`];
+    const box = el('div', 'plan');
+    for (const l of lines) box.append(mathEl('div', 'small', l));
+    const change = el('button', null, 'Change the plan');
+    change.title = 'tell the tutor how you would like to be taught: pace, proofs, exercises, or the goal';
+    change.addEventListener('click', (e) => {
+      e.stopPropagation(); change.disabled = true;
+      Promise.resolve(this.onSay('I would like to change my learning plan.')).catch(() => { change.disabled = false; });
+    });
+    box.append(change);
+    d.append(box);
     const done = new Set(c.taught || []);
     (c.sections || []).forEach((s, i) => {
-      const row = el('div', `section${done.has(i) ? ' taught' : ''}`);
+      const refresher = /^Refresher:/i.test(s);
+      const row = el('div', `section${done.has(i) ? ' taught' : ''}${refresher ? ' refresher' : ''}`);
       row.append(mathEl('span', null, `${done.has(i) ? '✓ ' : ''}${i + 1}. ${s}`));
       for (const [ask, label] of [['teach', 'Teach me this'], ['exercise', 'An exercise on this']]) {
         const b = el('button', null, label);
@@ -1326,7 +1356,27 @@ export class Margin {
       cp.addEventListener('click', () => this.onCopy(c));
       d.append(cp);
     }
-    if (offeredVerbs(c).length) {                 // a definition, say, offers no verb: no empty "Ask"
+    if (this.tutoring && c.proposedBy === 'chair' && LEARNER_KINDS.includes(c.kind || 'claim')) {
+      // a row the tutor wrote (R-145): the learner's verbs, messages to the tutor naming the row; the research verbs
+      // one tap further, folded
+      d.append(el('h4', null, 'Ask the tutor'));
+      const row = el('div', 'verbs');
+      for (const [label, text] of LEARNER_VERBS) {
+        const b = el('button', null, label);
+        b.addEventListener('click', (e) => {
+          e.stopPropagation(); b.disabled = true;
+          Promise.resolve(this.onSay(text(c.ref))).catch(() => { b.disabled = false; });
+        });
+        row.append(b);
+      }
+      d.append(row);
+      if (offeredVerbs(c).length) {
+        const more = el('details', 'research-verbs');
+        more.append(el('summary', 'small', 'Research tools'));
+        more.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra)));
+        d.append(more);
+      }
+    } else if (offeredVerbs(c).length) {          // a definition, say, offers no verb: no empty "Ask"
       d.append(el('h4', null, 'Ask'));
       d.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra)));
     }

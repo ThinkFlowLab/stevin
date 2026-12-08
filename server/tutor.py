@@ -18,6 +18,9 @@ exercises, the events that carry them, their schema and their fold. Pure, standa
     hint    the Genius's next nudge on an exercise (`text`, `n`), one per tap, never a solution.
     reveal  the mathematician's tap on Show the missing step: one gap of one comparison (`checkId`, `item`, its index)
             shown whole from then on. Written only by the mathematician; it changes no mark (`redacted`).
+    plan    the learning plan the intake ended in (R-146), on the syllabus row (`claimId`): `plan: {goal, out,
+            prerequisites, pace, proofs, exercises}`, written by the Chair with the syllabus and again at each change, so
+            the record says which plan was in force when. The newest is the row's; a page without one has DEFAULT_PLAN.
 
 A say may carry `syllabus: {claimId, section, ask}`, a tap on a section of the syllabus row ("teach" or "exercise"); a
 section is taught once a Chair reply answers such a tap."""
@@ -37,6 +40,15 @@ SECTION_CHARS = 300
 LEVELS = ("easy", "medium", "hard")
 RESULT_LABELS = ("derived", "remembered", "assumed")     # a stated result's row (R-151), as a Genius step is labelled
 SOURCE_CHARS = 200
+# the learning plan (R-146): what the intake recorded, told to every agent on the page by plan_lines
+PLAN_PACES = ("step", "section")                # step: one definition, result or exercise a reply (R-145)
+PLAN_PROOFS = ("full", "sketch", "statement")
+PLAN_EXERCISES = ("each", "section", "asked")   # after every definition, at the end of a section, only when asked
+PREREQ_STATES = ("solid", "rusty", "new")
+PLAN_LINE = 300                                 # the goal, a boundary, a prerequisite: one line each
+PLAN_ITEMS = 8                                  # boundaries and prerequisites, each
+DEFAULT_PLAN = {"goal": None, "out": [], "prerequisites": [], "pace": "step", "proofs": "sketch", "exercises": "section"}
+REFRESHER = "Refresher:"                        # a syllabus section that refreshes a prerequisite begins so
 
 
 def _short(v, n: int) -> bool:
@@ -131,6 +143,90 @@ def validate_say(ev: dict) -> str | None:
             and 0 <= s["section"] < SECTIONS_MAX and s.get("ask") in SYLLABUS_ASKS):
         return f"a say's syllabus is {{claimId, section, ask in {SYLLABUS_ASKS}}}"
     return None
+
+
+def clean_plan(raw) -> tuple[dict | None, str | None]:
+    """A plan as a model or a record gives it, checked: (the plan with every field, None) or (None, why). A field left out
+    keeps DEFAULT_PLAN's; a value outside its choices, or a line too long, is refused, never cut."""
+    if not isinstance(raw, dict):
+        return None, "a plan is an object {goal, out, prerequisites, pace, proofs, exercises}"
+    out = dict(DEFAULT_PLAN)
+    goal = raw.get("goal")
+    if goal not in (None, ""):
+        if not _short(goal, PLAN_LINE):
+            return None, f"a plan's goal is one line of at most {PLAN_LINE} characters"
+        out["goal"] = " ".join(goal.split())
+    outs = raw.get("out") or []
+    if isinstance(outs, str):
+        outs = [outs]
+    if not (isinstance(outs, list) and len(outs) <= PLAN_ITEMS and all(_short(x, PLAN_LINE) for x in outs)):
+        return None, f"a plan's out is at most {PLAN_ITEMS} lines, each at most {PLAN_LINE} characters"
+    out["out"] = [" ".join(x.split()) for x in outs]
+    pre = raw.get("prerequisites") or []
+    if not (isinstance(pre, list) and len(pre) <= PLAN_ITEMS and all(
+            isinstance(p, dict) and _short(p.get("name"), PLAN_LINE) and p.get("state") in PREREQ_STATES for p in pre)):
+        return None, (f"a plan's prerequisites are at most {PLAN_ITEMS} of {{name, state}}, the name one line, the state one "
+                      f"of {PREREQ_STATES}")
+    out["prerequisites"] = [{"name": " ".join(p["name"].split()), "state": p["state"]} for p in pre]
+    for key, allowed in (("pace", PLAN_PACES), ("proofs", PLAN_PROOFS), ("exercises", PLAN_EXERCISES)):
+        v = raw.get(key)
+        if v is not None:
+            if v not in allowed:
+                return None, f"a plan's {key} is one of {allowed}"
+            out[key] = v
+    return out, None
+
+
+def validate_plan(ev: dict) -> str | None:
+    if not isinstance(ev.get("claimId"), str):
+        return "a plan names the syllabus row it belongs to (claimId)"
+    plan, why = clean_plan(ev.get("plan"))
+    if why:
+        return why
+    if plan != ev["plan"]:
+        return "a plan is recorded whole and as clean_plan writes it"
+    return None
+
+
+def plan_of(state: dict) -> dict:
+    """The learning plan in force on the page: the syllabus row's newest, else DEFAULT_PLAN (every page before R-146's
+    intake, and the intake's own turns)."""
+    syl = next((c for c in (state or {}).get("claims") or [] if c.get("kind") == "syllabus"), None)
+    return (syl or {}).get("plan") or dict(DEFAULT_PLAN)
+
+
+PACE_WORDS = {"step": "one step a reply (a definition with its example and non-example, or one result, or one exercise), "
+                      "then a short check question", "section": "a section a reply"}
+PROOF_WORDS = {"full": "full proofs", "sketch": "proof sketches, labelled as such", "statement": "statements only, no proofs"}
+EXERCISE_WORDS = {"each": "an exercise after every definition", "section": "exercises at the end of a section",
+                  "asked": "exercises only when asked"}
+
+
+def plan_lines(plan: dict | None, taught_sections: list[str] | None = None) -> str:
+    """The plan as the sentences every agent on the page is told: the Chair, the Genius's hint, the Critic's comparison,
+    the learning report. Pure."""
+    p = {**DEFAULT_PLAN, **(plan or {})}
+    lines = [f"The learner's goal: {p['goal']}." if p.get("goal") else "The learner stated no goal."]
+    if p["out"]:
+        lines.append("Left out on purpose: " + "; ".join(p["out"]) + ".")
+    by = {s: [x["name"] for x in p["prerequisites"] if x["state"] == s] for s in PREREQ_STATES}
+    if by["solid"]:
+        lines.append("Solid already: " + "; ".join(by["solid"]) + ".")
+    if by["rusty"] or by["new"]:
+        lines.append("Rusty or new to them: " + "; ".join(by["rusty"] + by["new"]) + ".")
+    lines.append(f"Pace: {PACE_WORDS[p['pace']]}; {PROOF_WORDS[p['proofs']]}; {EXERCISE_WORDS[p['exercises']]}.")
+    if taught_sections is not None:
+        lines.append("Taught so far: " + ("; ".join(taught_sections) if taught_sections else "nothing yet") + ".")
+    return "\n".join(lines)
+
+
+def plan_context(claims: list[dict]) -> str:
+    """plan_lines for the page these rows are on, with the sections taught; a page with no syllabus yet: the defaults."""
+    syl = next((c for c in claims or [] if c.get("kind") == "syllabus"), None)
+    if syl is None:
+        return plan_lines(None)
+    secs = syl.get("sections") or []
+    return plan_lines(syl.get("plan"), [secs[i] for i in syl.get("taught") or [] if 0 <= i < len(secs)])
 
 
 def validate_sections(ev: dict) -> str | None:

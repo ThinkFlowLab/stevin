@@ -1349,6 +1349,11 @@ Note what the texts do not say: not "use the binomial theorem", not "take the ex
 
 Notation, order and the Lean's own bookkeeping are not steps. An answer whose every step holds: only "holds" items.
 
+The learner, and what they have been taught on this page (their learning plan): judge "this exercise's level" by it. \
+A step that uses only what was taught, or what the plan calls solid, may be short; a step that rests on something \
+the plan calls rusty or new, or on a result not yet taught, needs its argument:
+{plan}
+
 The exercise:
 {exercise}
 
@@ -1370,11 +1375,15 @@ EXERCISE_COMPARE_UNPROVED = ("There is no Lean proof under it: the prover could 
                              "argument needs you know yourself. Do not call a step a gap because it would be hard to formalise.")
 
 # The Genius's hint on an exercise (R-147): one nudge per tap, never the solution.
-GENIUS_HINT = """You are the Genius of a mathematician's pen workspace. A research mathematician is working an exercise \
+GENIUS_HINT = """You are the Genius of a mathematician's pen workspace. A learner is working an exercise \
 a tutor set, and taps Hints. Give the next hint: one nudge in the right direction, a question to ask oneself, the name of \
 the idea or the standard result that unlocks the next step, or where their answer so far goes wrong. Never the solution, \
 never a step-by-step proof; a hint after earlier hints goes one step further than they did, no further. Two to five \
-sentences, mathematics in LaTeX between dollars.
+sentences, mathematics in LaTeX between dollars. Aim the hint at what they have been taught: name an idea they were \
+taught by the name the page used, and say so when the step needs something not taught yet.
+
+The learner, and what they have been taught on this page (their learning plan):
+{plan}
 
 The exercise:
 {exercise}

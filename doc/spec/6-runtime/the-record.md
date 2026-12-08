@@ -75,6 +75,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `page` | A tutor page's kind and its link to the page that motivated it. | server | — | R-148 |
 | `paper` | A paper attached to the page, with its file stored beside it. | server | — | — |
 | `paperState` | How a paper's reading goes. | agents, server | — | — |
+| `plan` | The learning plan the tutor's intake recorded, on the syllabus row; each change a new one. | agents | `claimId`, `plan` | R-146 |
 | `port` | A proved row's proof compiled on today's toolchain, when its certificate names another. | agents | `claimId`, `certificateId`, `toolchain`, `compiles` | R-220 |
 | `progress` | An agent's note on the work of a job, with what it has cost; the last one of a job ends it. | agents, server | `claimId`, `agent`, `text` | R-21, R-76 |
 | `question` | A question whose answers form a fixed set, asked as tap choices. | agents | `claimId`, `text`, `options` | R-31 |

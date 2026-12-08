@@ -55,6 +55,13 @@ _REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
 TASK_WRITES = 6                         # rows one task may write
+# a tutor's reply at pace "step" (R-145): one step, held in code; [tutor] in config/budgets.toml sets them. One result
+# may take several rows, one per part (the skill's Register), hence three claims
+STEP_LIMITS = {"definition": 1, "claim": 3, "exercise": 1, "example": 2}
+STEP_WORDS = {"definition": "definition", "claim": "result", "exercise": "exercise", "example": "examples"}
+STEP_KEYS = {"definition": "definitions_per_reply", "claim": "results_per_reply", "exercise": "exercises_per_reply",
+             "example": "examples_per_reply"}
+TUTOR_PROPOSALS = 3                     # the next step first, then at most two alternatives (R-145)
 REVIEW_UNBOUNDED = 10 ** 6              # in a reviewed change: no count (doc/spec/3-statements/page-history-and-review.md)
 # what page.do may start: prove too, on a row whose current statement the mathematician signed; the Chair never signs,
 # and a statement it has formalised waits for the signature
@@ -239,11 +246,13 @@ def _refs(v) -> list[str]:
 
 
 def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutoring: bool = False, writes: int = TASK_WRITES,
-               jobs: int = TASK_JOBS, fixing: bool = False) -> list[Tool]:
+               jobs: int = TASK_JOBS, fixing: bool = False, step_limits: dict | None = None) -> list[Tool]:
     """The Chair's actions as tools, each answering at once in the model's terms: a refusal
     says what would do instead, so the model can repair it; the mathematician never reads one. The rows and the jobs go on
-    the page as now (typed ink and a server-written row; a request marked as the Chair's)."""
+    the page as now (typed ink and a server-written row; a request marked as the Chair's). `step_limits`: on a tutor
+    page at pace "step", the rows of each kind one reply may write (R-145)."""
     counts = {"jobs": 0, "writes": 0}
+    by_kind: dict[str, list[str]] = {}
 
     async def rows():
         st = await bus.state()
@@ -252,6 +261,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
     async def put(kind: str, text: str, about: list[str] | None = None, extra: dict | None = None) -> str:
         if counts["writes"] >= writes:
             return f"refused: this task has written {writes} rows, the most it may; say what is left in your reply"
+        cap = (step_limits or {}).get(kind)
+        if cap is not None and len(by_kind.get(kind, [])) >= cap:
+            return (f"refused: one step per reply; this reply has written its {STEP_WORDS.get(kind, kind)} already "
+                    f"({', '.join(by_kind[kind])}). Stop here: end the reply with a short check question on what you "
+                    "taught, and the next step as your first proposal")
         # a row's whole text, up to what typed ink holds (server/typed.py SOURCE_MAX); longer is refused, never cut: a row
         # cut mid-formula would be formalised as cut
         if len(text) > SOURCE_MAX:
@@ -273,6 +287,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         if row is None:
             return "refused: the row could not be written"
         counts["writes"] += 1
+        by_kind.setdefault(kind, []).append(row["ref"])
         task.acting = True
         task.started.append({"verb": "ask" if kind == "question" else "write", "row": row["ref"], "claimId": row["id"],
                              "text": started_text(text, row["ref"]),
@@ -465,7 +480,13 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
 
     async def syllabus(args: dict) -> str:
         """The tutor's syllabus (R-146): a row of its own, once a page, which no job is told; each section has the
-        mathematician's buttons, Teach me this and An exercise on this."""
+        mathematician's buttons, Teach me this and An exercise on this. With it, the learning plan the intake ended in,
+        a `plan` event on the row."""
+        plan = None
+        if args.get("plan") is not None:
+            plan, why = tutor_page.clean_plan(args["plan"])
+            if why:
+                return f"refused: {why}"
         secs = args.get("sections")
         if isinstance(secs, str):
             secs = [s for s in re.split(r"\n+", secs) if s.strip()]
@@ -483,12 +504,40 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         if ref.startswith("refused"):
             return ref
         await tick.step(f"wrote the syllabus, {ref}")
-        return f"{ref} written: the syllabus, {len(secs)} sections; no other agent is told it"
+        if plan is not None:
+            _, by_ref = await rows()
+            await bus.append({"type": "plan", "id": new_id("pl"), "claimId": by_ref[ref]["id"], "author": "chair",
+                              "chairId": reply_id, "plan": plan})
+        return (f"{ref} written: the syllabus, {len(secs)} sections; no other agent is told it"
+                + ("; the learning plan is recorded on it" if plan is not None else
+                   "; no plan given: the defaults hold (page.plan records one)"))
+
+    async def set_plan(args: dict) -> str:
+        """The learning plan changed (R-146): a new `plan` event on the syllabus row; the older stays in the log."""
+        st, _ = await rows()
+        syl = next((c for c in st.get("claims") or [] if c.get("kind") == "syllabus"), None)
+        if syl is None:
+            return "refused: the page has no syllabus yet; give the plan with page.syllabus"
+        raw = args.get("plan") if isinstance(args.get("plan"), dict) else {k: v for k, v in args.items() if k != "plan"}
+        plan, why = tutor_page.clean_plan({**(syl.get("plan") or {}), **raw})
+        if why:
+            return f"refused: {why}"
+        await bus.append({"type": "plan", "id": new_id("pl"), "claimId": syl["id"], "author": "chair", "chairId": reply_id,
+                          "plan": plan})
+        await tick.step("changed the learning plan")
+        return f"the plan on {syl['ref']} is now: {tutor_page.plan_lines(plan)}"
 
     latex = "LaTeX between dollars, written as LaTeX is written"
+    plan_doc = ("object", "The learning plan: {goal: one line, out: [what is left out], prerequisites: [{name, state: solid | "
+                "rusty | new}], pace: step | section, proofs: full | sketch | statement, exercises: each | section | asked}.")
     tutor_tools = [Tool("page.syllabus", syllabus, description="The syllabus of this tutor page, once: a row of its own with a button "
-                        "per section; no other agent is told it.",
-                        parameters=params(("sections",), sections=("array", "The sections in order, each one line.")))] if tutoring else []
+                        "per section; no other agent is told it. With it, the learning plan the intake ended in.",
+                        parameters=params(("sections",), sections=("array", "The sections in order, each one line; a refresher "
+                                                                     f"section begins with \"{tutor_page.REFRESHER}\"."),
+                                          plan=plan_doc)),
+                   Tool("page.plan", set_plan, description="Change the learning plan on the syllabus row, when the learner asks: "
+                        "the fields given replace the plan's, the rest stay.",
+                        parameters=params(("plan",), plan=plan_doc))] if tutoring else []
     return tutor_tools + [Tool("page.write", write, description="Write a row on the page at once, in typed ink where the mathematician looks; "
                  "answers with its identifier.",
                  parameters=params(("kind", "text"), kind="definition, assumption, claim, example, note or question" + (", or exercise" if tutoring else ""),
@@ -546,6 +595,7 @@ def rows_block(state: dict) -> str:
         if c.get("kind") == "syllabus" and c.get("sections"):
             done = set(c.get("taught") or [])
             line += " · sections: " + "; ".join(f"{i + 1}. {s}{' (taught)' if i in done else ''}" for i, s in enumerate(c["sections"]))
+            line += " · the learning plan: " + tutor_page.plan_lines(c.get("plan")).replace("\n", " ")
         if c.get("kind") == "note":
             line += f" · applies to {c.get('appliesTo') if isinstance(c.get('appliesTo'), str) else ', '.join(c.get('appliesTo') or [])}"
         if r.get("fault"):
@@ -978,6 +1028,11 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     events, state = await bus.events(), await bus.state()
     begun = max((int(e.get("seq") or 0) for e in events), default=0)
     tutoring = tutor_page.is_tutor(state)
+    writes, step_limits = int(budget.get("task_writes", TASK_WRITES)), None
+    if tutoring and tutor_page.plan_of(state)["pace"] == "step":     # one step a reply, in code (R-145)
+        step_limits = {k: int(budget.get(key, STEP_LIMITS[k])) for k, key in STEP_KEYS.items()}
+    elif tutoring:                          # a section a reply: a section's rows
+        writes = int(budget.get("section_task_writes", writes))
     ids = {s["id"] for s in says}
     earlier = [e for e in state.get("thread") or [] if e["id"] not in ids and e.get("seq", 0) < min(s.get("seq", 0) for s in says)]
     steps = int(budget.get("task_steps", TASK_STEPS))
@@ -987,7 +1042,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     task.reviewing = bool((state.get("pending") or {}).get("review")) or bool(fix)
     if task.reviewing:
         steps = REVIEW_UNBOUNDED
-    writes = REVIEW_UNBOUNDED if task.reviewing else int(budget.get("task_writes", TASK_WRITES))
+    writes = REVIEW_UNBOUNDED if task.reviewing else writes
     jobs = REVIEW_UNBOUNDED if task.reviewing else int(budget.get("task_jobs", TASK_JOBS))
     messages = turn_messages(events, state, earlier, says, page_calls=page_calls, task_steps=steps, task_writes=writes,
                              task_jobs=jobs, reviewing=task.reviewing)
@@ -999,7 +1054,8 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus)]
              + (lean_tools(kernel, search=search, log=log, keep=getattr(bus, "append", None)) if kernel is not None else [])      # agents/lean_tools.py
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
-                          writes=writes, jobs=jobs, fixing=bool(fix))
+                          writes=writes, jobs=jobs, fixing=bool(fix),
+                          step_limits=None if task.reviewing else step_limits)
              # the tutor's: the index of named theorems, and figures beside the rows it writes
              + (named_tools() + drawing_tools(bus, figure_sandbox, llm, experimenter_llm, figure_kw, log=log) if tutoring else []))
     unread: list[str] = []
@@ -1083,6 +1139,11 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
                 props.append({"kind": "forget", "row": c["ref"]})
     if tutoring:                            # a tutor page offers no tutor page (R-144)
         props = [p for p in props if p.get("kind") != "tutor"]
+        if any(c.get("kind") == "syllabus" for c in (await bus.state()).get("claims") or []):
+            # once it teaches, the tutor leads: its next step and at most two alternatives (R-145); the intake's
+            # questions before the syllabus keep their choices
+            tasks = [p for p in props if p.get("kind") == "task"]
+            props = [p for p in props if p.get("kind") != "task" or p in tasks[:TUTOR_PROPOSALS]]
     if dropped:
         text = (text + "\n\n" if text else "") + "I could not " + "; nor ".join(dropped) + "."
     started = list(task.started)

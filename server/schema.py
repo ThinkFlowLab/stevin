@@ -143,6 +143,7 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("check", "The record of Check answer on an exercise.", A, "", (148,), row=True),
     _e("hint", "The Genius's hint on an exercise.", A, "", (148,), row=True),
     _e("reveal", "One gap's missing step shown by the mathematician's tap.", B, "", (227,), row=True),
+    _e("plan", "The learning plan the tutor's intake recorded, on the syllabus row; each change a new one.", A, "plan:dict", (146,), row=True),
     # --- the page's history and reviews ------------------------------------------------------------------------------
     _e("commit", "A named state of the page's history.", B + A + S, "", (156,)),
     _e("tag", "A name for a commit.", B + A, "", (156,)),

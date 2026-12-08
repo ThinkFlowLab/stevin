@@ -610,6 +610,10 @@ ul.papers li.failed .warn, #papers .warn { color: var(--refuted); }
 .detail .section { margin: 4px 0; }
 .detail .section.taught > span { color: var(--muted); }
 .detail .section button { font-size: 11px; margin-left: 4px; }
+.detail .section.refresher > span { font-style: italic; }
+.detail .plan { margin: 2px 0 6px; }
+.detail .plan button { font-size: 11px; margin-top: 2px; }
+.detail .research-verbs summary { cursor: pointer; margin-top: 4px; }
 .detail .remark.gap { border-left: 3px solid var(--refuted); padding-left: 6px; }
 .detail .remark.nitpick { border-left: 3px solid var(--rule); padding-left: 6px; }
 .detail .remark.holds { border-left: 3px solid var(--proved, var(--rule)); padding-left: 6px; }
