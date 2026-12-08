@@ -1569,6 +1569,28 @@ def conditional_plan(cond: dict, nodes: dict[str, dict]) -> str | None:
     return plans[-1] if plans else None
 
 
+def node_plan(n: dict, nodes: dict[str, dict]) -> str | None:
+    """The plan (the answer) a node of a tree comes from: its own, or the one of the step above it it is a lemma of."""
+    seen: set[str] = set()
+    while n and n.get("node") not in seen:
+        if n.get("replyId"):
+            return n["replyId"]
+        seen.add(n.get("node"))
+        n = nodes.get(n.get("parentNode") or "")
+    return None
+
+
+def node_toolkit(tk_events: list[dict], n: dict, nodes: dict[str, dict]) -> dict:
+    """A closed node's plan toolkit, which its file's proofs may use (R-197): {"toolkit": the files, oldest first,
+    "preludes": the ones a text is read after}; empty when its tree has none. A fact joined by a bridge takes them, or
+    a proof that uses the toolkit does not compile alone."""
+    if not n.get("claimId") or not n.get("statementId"):
+        return {}
+    plan = node_plan(n, nodes)
+    files = toolkit_files(tk_events, n["claimId"], n["statementId"], plan)
+    return {"toolkit": files, "preludes": toolkit_preludes(tk_events, n["claimId"], n["statementId"], plan)} if files else {}
+
+
 async def read_glue(ctx: dict, claim: dict, statement: dict, last: dict, nodes: dict[str, dict], residues: dict[str, str]) -> None:
     """Every text a row's assembly takes made a Part by Lean before it is put together: the Parts the records carry
     first, then, in one parse-only Lean run, the rest (older records, the planner's files, the toolkit, the bridges and
@@ -2538,7 +2560,8 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
         stated node follows from by the kernel, and the whole file; None when there is none. Never the node itself or what
         stands above it, whose proofs would rest on it."""
         state = await bus.state()
-        pool = closed_facts_on_page(await _events(bus, "subgoal"), await portable.usable(ctx, state["claims"]), skip=above(t, node))
+        pool = closed_facts_on_page(await _events(bus, "subgoal"), await portable.usable(ctx, state["claims"]), skip=above(t, node),
+                                    toolkits=await _events(bus, "toolkit"))
         got = await same_as_closed(ctx, node["lean"], node["theorem"], pool, type_h=node.get("typeHash"),
                                    defs=page_def_names(state), log=log)
         if not got:
@@ -2554,7 +2577,8 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
         if not sol or not x.get("lean") or x.get("uses") or x.get("sameAs"):
             return
         fact = {"key": x["node"], "kind": "node", "ref": x.get("title") or x["theorem"], "theorem": x["theorem"], "lean": x["lean"],
-                "solution": sol, "typeHash": x.get("typeHash")}
+                "solution": sol, "typeHash": x.get("typeHash"),
+                **node_toolkit(await _events(bus, "toolkit"), {**x, "claimId": t.parent["id"], "statementId": t.statement["id"]}, t.nodes)}
         state = await bus.state()
         defs = page_def_names(state)
         trees = [t] + [o for o in (ctx.get("trees") or {}).values() if o is not t]
@@ -2675,7 +2699,8 @@ async def close_from_trees(ctx: dict, claim: dict, statement: dict) -> dict | No
     rows are `search.close_from_page`'s."""
     bus = ctx["bus"]
     state = await bus.state()
-    pool = [f for f in closed_facts_on_page(await _events(bus, "subgoal"), state["claims"]) if f["kind"] == "node"]
+    pool = [f for f in closed_facts_on_page(await _events(bus, "subgoal"), state["claims"], toolkits=await _events(bus, "toolkit"))
+            if f["kind"] == "node"]
     if not pool:
         return None
     th = await type_hash(ctx, statement["lean"], statement["theorem"]) if any(f.get("typeHash") for f in pool) else None
@@ -2695,7 +2720,8 @@ async def close_from_trees(ctx: dict, claim: dict, statement: dict) -> dict | No
 NOT_CLOSED = ("stated", "attacking", "restating", "searching", "planning", "planned", "open")
 
 
-def closed_facts_on_page(events: list[dict], claims: list[dict], *, skip: set[str] | frozenset = frozenset()) -> list[dict]:
+def closed_facts_on_page(events: list[dict], claims: list[dict], *, skip: set[str] | frozenset = frozenset(),
+                         toolkits: list[dict] = ()) -> list[dict]:
     """Every closed node of every tree on the page with its file, and every proved row with its accepted proof:
     {key, kind, ref, theorem, lean (the statement), solution, typeHash?}. Left out before any compile: a node resting on
     adopted steps (`uses`, `sameAs`), whose file is not whole without them, and the nodes in `skip` (the node compared and
@@ -2712,7 +2738,8 @@ def closed_facts_on_page(events: list[dict], claims: list[dict], *, skip: set[st
         if nid in skip or e.get("state") != "closed" or nid not in sols or not e.get("lean") or e.get("uses") or e.get("sameAs"):
             continue
         out.append({"key": nid, "kind": "node", "claimId": e.get("claimId"), "ref": e.get("title") or e["theorem"],
-                    "theorem": e["theorem"], "lean": e["lean"], "solution": sols[nid], "typeHash": e.get("typeHash")})
+                    "theorem": e["theorem"], "lean": e["lean"], "solution": sols[nid], "typeHash": e.get("typeHash"),
+                    **(node_toolkit(list(toolkits), e, latest) if toolkits else {})})
     for d in search.proved_on_page(claims, limit=None):
         if d.get("lean"):
             out.append({"key": d["claimId"], "kind": "row", "ref": d.get("ref") or d["short"], "theorem": d["theorem"],
@@ -2746,16 +2773,22 @@ async def bridged(kernel, lean: str, theorem: str, fact: dict, defs: list[str]) 
         await lean_read.outlines(kernel, [lean], log=log)
         bridge = tree.bridge_file(lean, theorem, fact["theorem"], defs)
         # the fact's proof and the bridge code wrote, each read by Lean as a Part before they are joined
-        await well_formed.read_parts(kernel, [well_formed.item(fact["solution"], fact["theorem"], fact.get("lean") or ""),
+        # the fact's plan toolkit first, as the row's own assembly puts it (R-197): the fact's proofs may use it
+        toolkit, pre = list(fact.get("toolkit") or []), list(fact.get("preludes") or [])
+        await well_formed.read_parts(kernel, [*[well_formed.item(f, "", "", preludes=[x for x in pre if x != f]) for f in toolkit],
+                                              well_formed.item(fact["solution"], fact["theorem"], fact.get("lean") or "", preludes=pre),
                                               well_formed.item(bridge, theorem, lean)], log=log)
-        whole = assemble.assemble([fact["solution"]], bridge)
+        whole = assemble.assemble([*toolkit, fact["solution"]], bridge)
     except assemble.NotRead as e:
         log(f"bridge to {theorem} from {fact['theorem']}: {e}"[:300])
         return None
     except ValueError:
         return None
     c = await kernel.compile(whole, [theorem], timeout_s=assemble.wall_s(whole, 120.0))
-    if any(m.get("severity") == "error" for m in c.get("messages") or []):
+    errors = [m for m in c.get("messages") or [] if m.get("severity") == "error"]
+    if errors:
+        # usually a statement that does not follow from the fact; said, so a bridge that should have held is seen
+        log(f"bridge to {theorem} from {fact['theorem']}: does not compile: {str(errors[0].get('text') or '')[:200]}")
         return None
     ax = (c.get("axioms") or {}).get(theorem)
     return whole if ax is not None and set(ax) <= search.PERMITTED else None

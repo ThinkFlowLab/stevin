@@ -90,3 +90,19 @@ async def test_a_bridge_that_does_not_follow_is_refused_by_the_kernel_not_by_the
     # joined all the same: the two files are Parts, and the kernel says no
     bridge = tree.bridge_file(row, "c_row", "claim_parent_x")
     assert leanfile.known(bridge) and not await proves(kernel, assemble.assemble([NODE_SOL], bridge), "c_row")
+
+
+TK3 = page_lean.page_file([], "theorem claim_p_tk_mod3 (p : ℕ) (h : ¬ 3 ∣ p) : p ^ 2 % 3 = 1 := by\n"
+                              "  have hm : p % 3 = 1 ∨ p % 3 = 2 := by omega\n"
+                              "  rcases hm with h1 | h1 <;> simp [pow_two, Nat.mul_mod, h1]")
+S3 = page_lean.page_file([], "theorem claim_p_s3 (p : ℕ) (h : ¬ 3 ∣ p) : p ^ 2 % 3 = 1 := by\n  sorry")
+S3_SOL = page_lean.page_file([], "theorem claim_p_s3 (p : ℕ) (h : ¬ 3 ∣ p) : p ^ 2 % 3 = 1 := by\n  apply claim_p_tk_mod3 p h")
+ROW3 = page_lean.page_file([], "theorem claim_square_mod_three : ∀ p : ℕ, ¬ (3 ∣ p) → (p ^ 2) % 3 = 1 := by\n  sorry")
+
+
+async def test_a_closed_step_that_uses_its_plan_s_toolkit_proves_a_row_stated_otherwise_with_the_toolkit(kernel):
+    # a step whose proof is one line of its plan's toolkit, and a row that states it with ∀ and →
+    fact = {"theorem": "claim_p_s3", "lean": S3, "solution": S3_SOL}
+    assert await driver.bridged(kernel, ROW3, "claim_square_mod_three", fact, []) is None      # alone, the lemma is unknown
+    whole = await driver.bridged(kernel, ROW3, "claim_square_mod_three", {**fact, "toolkit": [TK3], "preludes": [TK3]}, [])
+    assert whole and await proves(kernel, whole, "claim_square_mod_three")

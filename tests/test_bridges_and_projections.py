@@ -273,6 +273,62 @@ def test_a_proved_fact_lean_cannot_read_is_not_reused_and_nothing_is_compiled(mo
     assert asyncio.run(driver.bridged(k, ROW, "claim_parent_s2", {**fact, "solution": old}, [])) is None and k.sent == []
 
 
+# ---- a closed step whose proof uses its plan's toolkit (R-197) ----
+
+TK = page_lean.page_file([], "theorem claim_parent_tk_sq (q : ℕ) : q ∣ q ^ 2 := by\n  exact dvd_pow_self q two_ne_zero")
+TK_OLD = page_lean.page_file([], "theorem claim_parent_tk_old (q : ℕ) : q ∣ q := by\n  exact dvd_refl q")
+NODE_TK_SOL = page_lean.page_file([], "theorem claim_parent_x : ∀ q : ℕ, q ∣ q ^ 2 := by\n  exact fun q => claim_parent_tk_sq q")
+
+
+def toolkit_page() -> list[dict]:
+    """A tree's closed step at level 1 of plan rp-2, and a closed lemma below it, whose proofs use rp-2's toolkit; an
+    earlier plan rp-1 had a toolkit of its own."""
+    sg = lambda node, **kw: {"type": "subgoal", "claimId": "cp", "statementId": "stp", "node": node, "state": "closed", **kw}
+    return [{"type": "toolkit", "claimId": "cp", "statementId": "stp", "replyId": "rp-1", "file": TK_OLD},
+            {"type": "toolkit", "claimId": "cp", "statementId": "stp", "replyId": "rp-2", "file": TK},
+            sg("nd-x", level=1, replyId="rp-2", theorem="claim_parent_x", lean=NODE, solution=NODE_TK_SOL),
+            sg("nd-y", level=2, parentNode="nd-x", replyId=None, theorem="claim_parent_y", lean=NODE.replace("_x", "_y"),
+               solution=NODE_TK_SOL.replace("_x", "_y"))]
+
+
+def test_a_closed_step_carries_its_own_plan_s_toolkit_and_a_lemma_below_it_the_step_s():
+    evs = toolkit_page()
+    nodes = {e["node"]: e for e in evs if e["type"] == "subgoal"}
+    assert driver.node_plan(nodes["nd-y"], nodes) == "rp-2" and driver.node_plan(nodes["nd-x"], nodes) == "rp-2"
+    subgoals = [e for e in evs if e["type"] == "subgoal"]
+    facts = driver.closed_facts_on_page(subgoals, [], toolkits=[e for e in evs if e["type"] == "toolkit"])
+    assert {f["theorem"]: f["toolkit"] for f in facts} == {"claim_parent_x": [TK], "claim_parent_y": [TK]}
+    # a tree with no toolkit gives none; without the toolkit events, nothing is guessed
+    assert "toolkit" not in driver.closed_facts_on_page(subgoals, [], toolkits=[{"type": "toolkit", "claimId": "other",
+                                                                                  "statementId": "stp", "file": TK}])[0]
+    assert "toolkit" not in driver.closed_facts_on_page(subgoals, [])[0]
+
+
+def test_a_closed_step_that_uses_its_toolkit_is_reused_with_the_toolkit_before_it():
+    k = CleanKernel()
+    fact = {"theorem": "claim_parent_x", "lean": NODE, "solution": NODE_TK_SOL, "toolkit": [TK], "preludes": [TK]}
+    whole = asyncio.run(driver.bridged(k, ROW, "claim_parent_s2", fact, []))
+    assert whole and k.sent == [whole]
+    assert whole.index("claim_parent_tk_sq (q") < whole.index("theorem claim_parent_x ") < whole.index("theorem claim_parent_s2 ")
+    assert whole.count("claim_parent_tk_sq (q") == 1
+
+
+class RefusingKernel(CleanKernel):
+    """What Lean says of a file that uses a lemma it does not hold."""
+    async def compile(self, source, names=None, **kw):
+        self.sent.append(source)
+        return {"ok": False, "messages": [{"severity": "error", "text": "Unknown identifier `claim_parent_tk_sq`"}], "axioms": {}}
+
+
+def test_a_bridge_that_does_not_compile_says_so_in_the_log(monkeypatch):
+    k, said = RefusingKernel(), []
+    monkeypatch.setattr(driver, "log", said.append)
+    fact = {"theorem": "claim_parent_x", "lean": NODE, "solution": NODE_TK_SOL}
+    assert asyncio.run(driver.bridged(k, ROW, "claim_parent_s2", fact, [])) is None
+    assert any("bridge to claim_parent_s2 from claim_parent_x: does not compile: Unknown identifier `claim_parent_tk_sq`" in s
+               for s in said)
+
+
 # ---- reading: what is set aside, what is read again ----
 
 def test_a_text_lean_printed_no_outline_for_is_set_aside_and_the_rest_of_its_batch_is_read(monkeypatch):
