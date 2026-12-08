@@ -134,7 +134,7 @@ Suites (`pyproject.toml` markers; `scripts/check.sh [fast|slow|browser|net|gpu|a
 
 | Suite | Needs | Takes | Covers |
 |---|---|---|---|
-| fast (default: `scripts/check.sh`, in parallel, at most `FAST_WORKERS`, default 16; `uv run pytest` runs it on one core) | nothing | about 20 s on 16 cores, 4.5 min on one | the fold and marks, schemas, gates, the pure parts of every module, the pipeline with canned replies and a fake kernel |
+| fast (default: `scripts/check.sh`, in parallel, at most 16 at once or exactly `FAST_WORKERS`; `--part K/N` runs a share of it, as CI does; `uv run pytest` runs it on one core) | nothing | about 20 s on 16 cores, 4.5 min on one | the fold and marks, schemas, gates, the pure parts of every module, the pipeline with canned replies and a fake kernel |
 | `-m slow` | for `--here`, a machine with many cores (16 copies at once, `test_sandbox_slow.py` in the checkout meanwhile) | 3 min with 64 cores, 13 min on a laptop | the real checker, confinement, the sandbox attack set, the driver end to end |
 | `-m net` | the proxy and a model provider's key | minutes, costs money | the model client, the gateway against the live services |
 | `-m gpu` | the search services where the config puts them | seconds | Loogle, the zbMATH mirror, LeanSearch |

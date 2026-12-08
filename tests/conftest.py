@@ -1,5 +1,7 @@
 """Shared by every test: nothing may depend on what happens to be indexed on this machine."""
 
+import os
+
 import pytest
 
 from tests import watchdog
@@ -16,6 +18,25 @@ def pytest_runtest_protocol(item, nextitem):
         return (yield)
     finally:
         watchdog.disarm()
+
+
+def pytest_collection_modifyitems(config, items):
+    """`STEVIN_PART=k/n` (scripts/check.sh --part) keeps the k-th of every n tests in collection order, so that n jobs
+    run a suite between them, each test in exactly one. The tests are dealt out one by one, not file by file, so a file
+    with many slow tests is shared too; but a browser check's cases stay together, since its first case runs the whole
+    check page in Chrome for all of them (tests/browser_check.py) and every part that held one would run it again."""
+    part = os.environ.get("STEVIN_PART")
+    if not part:
+        return
+    k, n = (int(x) for x in part.split("/"))
+
+    def unit(t):
+        return t.nodeid.split("[")[0] if t.get_closest_marker("browser") else t.nodeid
+    order: dict[str, int] = {}
+    for t in items:
+        order.setdefault(unit(t), len(order))
+    config.hook.pytest_deselected(items=[t for t in items if order[unit(t)] % n != k - 1])
+    items[:] = [t for t in items if order[unit(t)] % n == k - 1]
 
 
 @pytest.fixture(autouse=True)

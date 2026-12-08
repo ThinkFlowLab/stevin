@@ -55,7 +55,8 @@ RECHECK_CMD = [sys.executable, "-m", "kernel.recheck"]
 # SIGTERM to a re-check's process group stops its Lean runs (kernel/recheck.py); what is left after this is killed.
 # A unit behind the walls is stopped by name and Lean ends on SIGTERM at once, in a second or two.
 RECHECK_GRACE_S = 15.0
-STOP_WAIT_S = RECHECK_GRACE_S + 5.0   # job_stop waits this long for the job to be gone before it answers "stopping"
+GROUP_GONE_S = 5.0                     # a killed group's processes are given this long to end
+STOP_WAIT_S = RECHECK_GRACE_S + GROUP_GONE_S + 5.0   # job_stop waits this long for the job to be gone before it answers "stopping"
 SCRATCH_BOARD = "scratch"     # where `formalise` writes when no board is named
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 EXPORT_ID = re.compile(r"ex-\d+-[0-9a-f]+")
@@ -476,7 +477,9 @@ def _certificates(zip_path: Path) -> int:
 async def _end(proc: asyncio.subprocess.Process) -> None:
     """A re-check's process group gone: SIGTERM, which kernel.recheck turns into stopping its Lean runs, then, after
     `RECHECK_GRACE_S` or as soon as the re-check has ended, SIGKILL to whatever of the group is left (the process group
-    killed as kernel/service.py's `Kernel.run` kills one)."""
+    killed as kernel/service.py's `Kernel.run` kills one). It returns once no process of the group is left: a SIGKILL is
+    delivered at once but a process ends later, and the leader's children are not ours to wait for, so the group is
+    asked until it is empty (an orphan that has ended is reaped by init), for at most `GROUP_GONE_S`."""
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, sig)
@@ -488,6 +491,13 @@ async def _end(proc: asyncio.subprocess.Process) -> None:
             except asyncio.TimeoutError:
                 pass
     await proc.wait()
+    deadline = time.monotonic() + GROUP_GONE_S
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            return
+        await asyncio.sleep(0.02)
 
 
 async def _recheck(ctx: Context, zip_path: Path, fetch: tuple[str, str] | None) -> dict:
