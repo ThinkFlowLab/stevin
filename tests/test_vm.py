@@ -161,6 +161,28 @@ def test_the_dry_run_names_every_distribution_and_starts_nothing(tmp_path):
     assert not (tmp_path / "w").exists()
 
 
+def test_the_table_names_a_distribution_that_stopped_early(tmp_path):
+    # a guest that stopped at prerequisites has no setup_seconds; under pipefail the table once ended there
+    run = tmp_path / "run"
+    (run / "ubuntu").mkdir(parents=True); (run / "openeuler").mkdir()
+    (run / "ubuntu" / "result.env").write_text("distro=Ubuntu 26.04\nsetup_seconds=600\nc1=passed\nverdict=ok\n")
+    (run / "ubuntu" / "host.env").write_text("total_seconds=700\n")
+    (run / "openeuler" / "result.env").write_text("distro=openEuler 26.09\nverdict=git or curl did not install\nstage=prerequisites\n")
+    r = subprocess.run([str(VM / "test-distros.sh"), "--only", "ubuntu,openeuler", "--table", str(run)],
+                       capture_output=True, text=True, timeout=30, cwd=ROOT)
+    assert r.returncode == 0, r.stderr
+    rows = [line for line in r.stdout.splitlines() if line.startswith("| ") and "distribution" not in line]
+    assert len(rows) == 2
+    assert "| Ubuntu 26.04 |" in rows[0] and "| 10 min |" in rows[0] and rows[0].endswith("| ok |")
+    assert "| openEuler 26.09 |" in rows[1] and rows[1].endswith("(prerequisites) |")
+    assert (run / "table.md").read_text().count("\n") == 4
+
+
+def test_the_distribution_vms_are_waited_for_and_not_the_seed_server():
+    s = (VM / "test-distros.sh").read_text()
+    assert 'wait "${JOBS[@]}"' in s and not re.search(r"^wait$", s, re.M)
+
+
 def test_stevinctl_puts_elan_on_its_path_once_setup_installed_it(tmp_path):
     # the shell that ran setup has not read the profile line elan's installer wrote: lake is found anyway
     stevinctl = (ROOT / "stevinctl").read_text()

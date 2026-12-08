@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # vm/test-distros.sh [--only a,b] [--ref REF] [--key-file F] [--claim TEXT] [--memory GB] [--cpus N] [--work DIR] [--keep] [--dry-run]
+# vm/test-distros.sh --table DIR/runs/<date>   (the table of a run again, from its files)
 #
 # The README's install tried on other Linux distributions, each in a QEMU/KVM VM of its own on this machine, all at once:
 #   1. the distribution's official cloud image (vm/distros.env), downloaded once into DIR/images and checked against
@@ -13,30 +14,46 @@
 #      with the model service (its money counted against that installation's own daily limit);
 #   4. one table: each distribution, its kernel, what setup named, the minutes, c1, the live claim and its cost.
 # Each VM's console, the guest's logs and its result.env are kept in DIR/runs/<date>/<name>/. The VMs are stopped at the
-# end unless --keep (then `ssh -p <port> -i DIR/key stranger@127.0.0.1` reaches one; the ports are in the table).
+# end unless --keep (then `ssh -p <port> -i DIR/key stranger@127.0.0.1` reaches one; the port is in DIR/runs/<date>/<name>/ssh-port).
 # Needs qemu-system-x86_64, qemu-img and /dev/kvm. Downloads the images once (about 3 GB) and, in each VM, what setup
 # downloads (about 7 GB). Defaults: every distribution, REF the checkout's HEAD, the key ~/.apikeys/openrouter_ai,
 # 12 GB and 8 cores per VM, DIR ~/stevin-distro-tests.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 . "$ROOT/scripts/lib.sh"
-ONLY=""; REF=HEAD; KEY="$HOME/.apikeys/openrouter_ai"; MEM=12; CPUS=8; WORK="$HOME/stevin-distro-tests"; KEEP=0
+ONLY=""; TABLE=""; REF=HEAD; KEY="$HOME/.apikeys/openrouter_ai"; MEM=12; CPUS=8; WORK="$HOME/stevin-distro-tests"; KEEP=0
 CLAIM="For every natural number n, n * (n + 1) is even."
 while [ $# -gt 0 ]; do case "$1" in
   --only) ONLY="$2"; shift 2 ;; --ref) REF="$2"; shift 2 ;; --key-file) KEY="$2"; shift 2 ;; --claim) CLAIM="$2"; shift 2 ;;
   --memory) MEM="$2"; shift 2 ;; --cpus) CPUS="$2"; shift 2 ;; --work) WORK="$2"; shift 2 ;; --keep) KEEP=1; shift ;;
-  --dry-run) DRY_RUN=1; shift ;; --help|-h) sed -n 2,20p "$0"; exit 0 ;; *) die "unknown argument $1" ;;
+  --dry-run) DRY_RUN=1; shift ;; --table) TABLE="$2"; shift 2 ;; --help|-h) sed -n 2,21p "$0"; exit 0 ;; *) die "unknown argument $1" ;;
 esac; done
-for x in qemu-system-x86_64 qemu-img ssh ssh-keygen; do command -v "$x" >/dev/null || die "no $x (sudo apt install qemu-system-x86 qemu-utils openssh-client)"; done
-[ -r /dev/kvm ] && [ -w /dev/kvm ] || die "no access to /dev/kvm (the account in the group kvm)"
-[ -r "$KEY" ] || die "no key at $KEY (--key-file)"
-COMMIT="$(git -C "$ROOT" rev-parse --verify "$REF^{commit}")"
 mapfile -t ROWS < <(grep -v '^#' "$HERE/distros.env" | grep '|')
 if [ -n "$ONLY" ]; then
   mapfile -t ROWS < <(printf '%s\n' "${ROWS[@]}" | grep -E "^($(echo "$ONLY" | tr ',' '|'))\|")
   [ "${#ROWS[@]}" -gt 0 ] || die "none of $ONLY in vm/distros.env"
 fi
 RUN="$WORK/runs/$(date +%Y-%m-%d-%H%M)"; IMAGES="$WORK/images"
+
+table() {   # the table of the run in $RUN, from each VM's result.env and host.env
+  # a key a guest never reached (openEuler stops at prerequisites) is empty, not a failure under pipefail
+  val() { { grep -h -m1 "^$2=" "$RUN/$1/result.env" "$RUN/$1/host.env" 2>/dev/null || true; } | head -1 | cut -d= -f2-; }
+  {
+    printf '| distribution | kernel | setup named | setup | start | self-test | c1 | live claim | cost | verdict |\n|---|---|---|---|---|---|---|---|---|---|\n'
+    for r in "${ROWS[@]}"; do
+      n="${r%%|*}"
+      s="$(val "$n" setup_seconds)"; st="$(val "$n" start_seconds)"
+      printf '| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n' "$(d="$(val "$n" distro)"; echo "${d:-$n}")" "$(val "$n" kernel)" \
+        "$(val "$n" setup_named)" "${s:+$(( s / 60 )) min}" "${st:+$st s}" "$(val "$n" self_test)" "$(val "$n" c1)" \
+        "$(val "$n" live)" "$(val "$n" live_cost_usd)" "$(val "$n" verdict)$(s2="$(val "$n" stage)"; [ -n "$s2" ] && echo " ($s2)")"
+    done
+  } | tee "$RUN/table.md"
+}
+if [ -n "$TABLE" ]; then RUN="$(cd "$TABLE" && pwd)"; table; exit 0; fi
+for x in qemu-system-x86_64 qemu-img ssh ssh-keygen; do command -v "$x" >/dev/null || die "no $x (sudo apt install qemu-system-x86 qemu-utils openssh-client)"; done
+[ -r /dev/kvm ] && [ -w /dev/kvm ] || die "no access to /dev/kvm (the account in the group kvm)"
+[ -r "$KEY" ] || die "no key at $KEY (--key-file)"
+COMMIT="$(git -C "$ROOT" rev-parse --verify "$REF^{commit}")"
 
 if [ "$DRY_RUN" = 1 ]; then
   section "would test ${COMMIT:0:12} on: $(printf '%s\n' "${ROWS[@]}" | cut -d'|' -f1 | paste -sd' ')"
@@ -123,21 +140,13 @@ one() {   # index: boot, copy, run the guest, fetch its results
 }
 
 section "the VMs, all at once ($RUN)"
-for i in "${!ROWS[@]}"; do one "$i" & done
-wait
+# wait for the VMs' jobs by pid: a bare wait would also wait for the seed server
+JOBS=()
+for i in "${!ROWS[@]}"; do one "$i" & JOBS+=("$!"); done
+wait "${JOBS[@]}"
 
 section "what each distribution did"
-val() { grep -m1 "^$2=" "$RUN/$1/result.env" "$RUN/$1/host.env" 2>/dev/null | head -1 | cut -d= -f2- | sed 's/^[^:]*://'; }
-{
-  printf '| distribution | kernel | setup named | setup | start | self-test | c1 | live claim | cost | verdict |\n|---|---|---|---|---|---|---|---|---|---|\n'
-  for r in "${ROWS[@]}"; do
-    n="${r%%|*}"
-    s="$(val "$n" setup_seconds)"; st="$(val "$n" start_seconds)"
-    printf '| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n' "$(val "$n" distro || echo "$n")" "$(val "$n" kernel)" \
-      "$(val "$n" setup_named)" "${s:+$(( s / 60 )) min}" "${st:+$st s}" "$(val "$n" self_test)" "$(val "$n" c1)" \
-      "$(val "$n" live)" "$(val "$n" live_cost_usd)" "$(val "$n" verdict)$(s2="$(val "$n" stage)"; [ -n "$s2" ] && echo " ($s2)")"
-  done
-} | tee "$RUN/table.md"
+table
 say ""
 say "logs: $RUN/<name>/ (console.log, guest.out, logs/, result.env)"
 [ "$KEEP" = 0 ] || say "kept running: ssh -i $WORK/key -p <$RUN/<name>/ssh-port> stranger@127.0.0.1"
