@@ -413,16 +413,16 @@ def test_verify_stops_at_a_refused_reading(monkeypatch):
     assert [k["why"] for k in row["record"]["checks"]] == ["coprimality dropped"]      # the reason, in the row's detail
 
 
-# ---- the revision rewrites a result, whatever the first attempt used ----
+# ---- a reply written again on the Critic's objection writes its corrected results, whatever the first attempt used ----
 
 PARTS = ["$G$ is cyclic.", "$g^4 = e$ for every $g \\in G$.", "$G$ is abelian."]
 PARTS_REPLY = ("**Proposition 2.2** (c{a}, c{b}, c{c}). Let $G$ be a group of order $4$. (a) (c{a}) $G$ is cyclic. "
                "(b) (c{b}) $g^4 = e$. (c) (c{c}) $G$ is abelian.\n\n*Proof.* By Lagrange …")
 
 
-def revised_turn(before: list[dict]):
+def corrected_turn(before: list[dict]):
     """A reply at pace "step" (the default plan) that writes the rows `before` (notes), then a result in three parts;
-    the Critic objects fatally to part (a) and the revision writes it again corrected, as row c4."""
+    the Critic objects fatally to part (a) and the reply written again writes it corrected, as row c4."""
     bus = Bus()
     llm = FakeLLM(before + [call("page.write", kind="claim", text=t, label="derived") for t in PARTS]
                   + [answer(PARTS_REPLY.format(a=1, b=2, c=3)),
@@ -436,8 +436,8 @@ def revised_turn(before: list[dict]):
     return bus, llm
 
 
-def test_the_revision_rewrites_a_result_in_three_parts_at_pace_step():
-    bus, llm = revised_turn([])
+def test_a_result_in_three_parts_is_corrected_at_pace_step():
+    bus, llm = corrected_turn([])
     claims = [c for c in fold(bus.log)["claims"] if c.get("kind") == "claim"]
     assert [c["prose"] for c in claims][-1] == "$G$ is cyclic or the Klein four-group.", [c["prose"] for c in claims]
     assert len(claims) == 4
@@ -446,21 +446,53 @@ def test_the_revision_rewrites_a_result_in_three_parts_at_pace_step():
     assert reply["checked"]["revised"] is True and {"kind": "forget", "row": "c1", "id": "p1"} in reply["proposals"]
 
 
-def test_the_revision_rewrites_a_result_when_the_reply_wrote_its_six_rows():
+def test_a_result_is_corrected_when_the_reply_wrote_its_six_rows():
     notes = [call("page.write", kind="note", text=f"note {i}") for i in range(3)]
-    bus, llm = revised_turn(notes)
+    bus, llm = corrected_turn(notes)
     assert [c["ref"] for c in fold(bus.log)["claims"] if c.get("kind") == "note"] == ["n1", "n2", "n3"]
     claims = [c for c in fold(bus.log)["claims"] if c.get("kind") == "claim"]
     assert len(claims) == 4 and claims[-1]["prose"] == "$G$ is cyclic or the Klein four-group.", [c["prose"] for c in claims]
 
 
-def test_the_revision_writes_no_more_results_than_a_reply_may():
+def test_at_pace_step_no_more_corrected_results_than_a_reply_may_write():
     task = chair.Task()
     tl = {t.name: t for t in chair.task_tools(Bus(), task, "ch-x", chair.Ticker(Bus(), []), tutoring=True,
                                               step_limits=chair.STEP_LIMITS)}
     write = lambda i: asyncio.run(tl["page.write"].handler({"kind": "claim", "text": f"r{i}", "label": "derived"}))  # noqa: E731
     assert all(write(i).startswith(f"c{i + 1} written") for i in range(3))
     assert write(3).startswith("refused: one step per reply")
-    task.revising = True                    # the revision: its own count of results, as many as a reply's
+    task.correcting = True                  # written again on the Critic's objection: its own count, as many as a reply's
     assert all(write(i).startswith(f"c{i} written") for i in range(4, 7))
-    assert write(7).startswith("refused: the revision has rewritten 3 results")
+    assert write(7).startswith("refused: this reply has written 3 corrected results")
+
+
+def five_wrong_then_right(**turn_kw):
+    """A reply that states five results, to all of which the Critic objects fatally, written again with all five
+    corrected; the corrected rows on the page and the refusals the model was given."""
+    bus = Bus()
+    if turn_kw.pop("section", False):       # a syllabus whose plan is a section a reply, then the learner's next message
+        first = FakeLLM([call("page.syllabus", sections=["Units", "Squares"], plan={"pace": "section"}), answer("The syllabus.")], Ledger())
+        asyncio.run(chair.turn(bus, first, [bus.log[2]], log=lambda *a: None))
+        bus._put({"type": "say", "id": "sy-2", "author": "w", "text": "go on", "source": "keyboard"})
+    n = range(1, 6)
+    llm = FakeLLM([call("page.write", kind="claim", text=f"Wrong result {i}.", label="derived") for i in n]
+                  + [answer(" ".join(f"**Lemma {i}** (c{i}). Wrong result {i}." for i in n))]
+                  + [call("page.write", kind="claim", text=f"Right result {i}.", label="derived") for i in n]
+                  + [answer(" ".join(f"**Lemma {i}** (c{5 + i}). Right result {i}." for i in n))], Ledger())
+    critic_llm = FakeLLM([{"tag": "tutor.critic", "match": "Wrong result", "reply":
+                           '{"verdict": "objects", "objections": [{"text": "all five are false", "severity": "fatal"}]}'},
+                          {"tag": "tutor.critic", "match": "", "reply": '{"verdict": "agrees", "objections": []}'}], Ledger())
+    asyncio.run(chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None, critic_llm=critic_llm, **turn_kw))
+    right = [c["prose"] for c in fold(bus.log)["claims"] if "Right" in (c.get("prose") or "")]
+    return right, [c for c in llm.calls if "refused" in str(c.get("last"))]
+
+
+def test_a_round_of_fix_corrects_every_result_the_critic_objects_to():
+    """A Fix has no count of rows (R-265), and a reply of it written again on the Critic's objection has none either."""
+    right, refused = five_wrong_then_right(fix={"id": "fx-1", "round": 1})
+    assert len(right) == 5 and not refused
+
+
+def test_at_pace_section_the_corrected_results_count_among_the_sections_rows():
+    right, refused = five_wrong_then_right(section=True, budget={"task_writes": 6, "section_task_writes": 20})
+    assert len(right) == 5 and not refused

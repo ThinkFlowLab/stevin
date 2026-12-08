@@ -228,9 +228,9 @@ class Task:
         self.acting = False
         self.rewrites: dict[str, int] = {}      # rows written again in this task, until the mathematician writes
         self.reviewing = False                  # a reviewed change is open: no count of rows, steps or jobs
-        # a tutor's reply is being written again on the Critic's objection (R-145): its result rows, which the Critic
-        # objected to, are counted afresh, neither against the rows nor against the step the first attempt wrote
-        self.revising = False
+        # a tutor's reply is being written again on the Critic's objection (R-145): at pace "step" the corrected result
+        # rows are counted afresh, neither against the rows nor against the step the first attempt wrote
+        self.correcting = False
 
     def between(self) -> str | None:
         if not self.inbox:
@@ -250,22 +250,25 @@ def _refs(v) -> list[str]:
 
 def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutoring: bool = False, writes: int = TASK_WRITES,
                jobs: int = TASK_JOBS, fixing: bool = False, step_limits: dict | None = None,
-               revision_results: int = STEP_LIMITS["claim"]) -> list[Tool]:
+               corrected_results: int = STEP_LIMITS["claim"]) -> list[Tool]:
     """The Chair's actions as tools, each answering at once in the model's terms: a refusal
     says what would do instead, so the model can repair it; the mathematician never reads one. The rows and the jobs go on
     the page as now (typed ink and a server-written row; a request marked as the Chair's). `step_limits`: on a tutor
-    page at pace "step", the rows of each kind one reply may write (R-145). `revision_results`: the result rows a revision
-    may write again, while `task.revising`, whatever the first attempt used."""
+    page at pace "step", the rows of each kind one reply may write (R-145). `corrected_results`: where
+    `step_limits` hold, the result rows a reply written again on the Critic's objection (`task.correcting`) may write
+    corrected, whatever the first attempt used; where they do not (pace "section", a Fix, a reviewed change), such a
+    reply's rows are counted as any other's, so a Fix's stay uncounted (R-265)."""
     counts = {"jobs": 0, "writes": 0}
     by_kind: dict[str, list[str]] = {}
-    rewritten: list[str] = []                   # the result rows the revision wrote
+    corrected: list[str] = []                   # the result rows written again on the Critic's objection
 
     async def put(kind: str, text: str, about: list[str] | None = None, extra: dict | None = None) -> str:
-        if task.revising and kind == "claim":   # a corrected result: counted on its own, so that the correction is a row
-            if len(rewritten) >= revision_results:
-                return (f"refused: the revision has rewritten {revision_results} results ({', '.join(rewritten)}), as many as "
-                        "a reply may write; say what is left in your reply")
-            return await written(kind, text, about, extra, rewritten)
+        if task.correcting and step_limits and kind == "claim":
+            # a corrected result at pace "step": counted on its own, so that the correction is a row
+            if len(corrected) >= corrected_results:
+                return (f"refused: this reply has written {corrected_results} corrected results ({', '.join(corrected)}), as "
+                        "many as a reply may write; say what is left in your reply")
+            return await written(kind, text, about, extra, corrected)
         if counts["writes"] >= writes:
             return f"refused: this task has written {writes} rows, the most it may; say what is left in your reply"
         cap = (step_limits or {}).get(kind)
@@ -1070,7 +1073,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
                           writes=writes, jobs=jobs, fixing=bool(fix),
                           step_limits=None if task.reviewing else step_limits,
-                          revision_results=int(budget.get(STEP_KEYS["claim"], STEP_LIMITS["claim"])))
+                          corrected_results=int(budget.get(STEP_KEYS["claim"], STEP_LIMITS["claim"])))
              # the tutor's: the index of named theorems, and figures beside the rows it writes
              + (named_tools() + drawing_tools(bus, figure_sandbox, llm, experimenter_llm, figure_kw, log=log) if tutoring else []))
     unread: list[str] = []
@@ -1128,11 +1131,11 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             unread.append(raw)
             messages += [{"role": "assistant", "content": raw},
                          {"role": "user", "content": TUTOR_REVISE.format(objections="\n".join(f"- ({o['severity']}) {o['text']}" for o in serious))}]
-            task.revising = True
+            task.correcting = True
             try:
                 r2, why2 = await run()
             finally:
-                task.revising = False
+                task.correcting = False
             if r2 and (r2.get("content") or "").strip():
                 r, raw = r2, r2["content"]
                 now = await bus.state()
