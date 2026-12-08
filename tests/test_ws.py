@@ -9,8 +9,12 @@ from conftest import as_driver
 
 
 @pytest.fixture
-def app(tmp_path):
-    return make_app(pages_root=tmp_path)
+def app(tmp_path, tmp_path_factory):
+    app = make_app(pages_root=tmp_path)
+    # a run directory of its own, never the checkout's .run: a kernel this checkout runs would make a test's kernel
+    # read as starting (`local_kernel_starting`), and the drivers' pid files there are not the test's
+    app["run_dir"] = tmp_path_factory.mktemp("run")
+    return app
 
 
 def stroke(i):
