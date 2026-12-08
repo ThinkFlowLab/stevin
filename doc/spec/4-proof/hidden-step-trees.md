@@ -115,7 +115,10 @@ once above the conjunction; derived by code, read back, attacked, never signed. 
 signature only when the mark rules derive the same Lean from the leaves again, as they derive a negation, and its
 `proved` says "derived by code, not signed". A `refuted` residue says the route is dead; the row it serves stays
 `open`. Proved, the row is assembled from it, each leaf by projection, and certified against its own signed
-statement. A notion of a leaf stays inside the residue and is not promoted to a definition row.
+statement. A notion of a leaf stays inside the residue and is not promoted to a definition row. A Stop's residue is
+written after the stopped job's cancel, and the cancel MUST NOT take back its statement or the stopped job's
+conditional proof it finishes (R-76): the row stays, and so do the statement it stands on and the proof the row is put
+together from.
 
 A residue MUST name at most 4 nodes of the tree and hold at most 2 000 characters (the notions counted; both chosen,
 not measured, to keep a residue one statement a mathematician can read). The limit is on nodes, not on leaves: a step

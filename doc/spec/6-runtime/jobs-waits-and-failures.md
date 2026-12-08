@@ -46,7 +46,7 @@ A progress note MUST belong to one lane of one row. A record of another lane on 
 
 ### R-76 · A tapped verb is its cancel, and a row has one Stop
 
-A verb tapped while its lane is already at work on that row MUST stop the job and leave the row as it stood before the tap that started it; that tap MUST NOT start anything, and a third asks again. Other lanes of the same row MUST NOT be disturbed (R-48). The record is append-only, so the withdrawal MUST be an event of its own, which names the job whose work it takes back (R-202); it takes back only what the job itself wrote, and MUST NOT take back a kernel certificate, its breakdown, a verified citation or a signature, none of which is the agent's to withdraw.
+A verb tapped while its lane is already at work on that row MUST stop the job and leave the row as it stood before the tap that started it; that tap MUST NOT start anything, and a third asks again. Other lanes of the same row MUST NOT be disturbed (R-48). The record is append-only, so the withdrawal MUST be an event of its own, which names the job whose work it takes back (R-202); it takes back only what the job itself wrote, and MUST NOT take back a kernel certificate, its breakdown, a verified citation or a signature, none of which is the agent's to withdraw, nor the statement of a residue a Stop writes and the conditional proof it finishes (R-180).
 
 A tapped verb and the row around it behave as follows while its work is pending:
 
