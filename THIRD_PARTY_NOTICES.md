@@ -29,73 +29,77 @@ How a work reaches the user:
 
 ## 2. Python packages of the workspace (`uv.lock`)
 
-Installed at setup from PyPI by `uv sync`. *Runtime* is what the workspace imports; *dev* is the test suite and the
-linter only.
+Installed at setup from PyPI by `uv sync`, at the versions `uv.lock` names. *Runtime* is what the workspace imports;
+*dev* is the test suite and the linter only. `tests/test_notices.py` checks that this table and `uv.lock` name the
+same packages.
 
-| Package | Version | Use | Licence | With Apache-2.0 |
-|---|---|---|---|---|
-| aiohappyeyeballs | 2.7.1 | runtime | PSF-2.0 | compatible |
-| aiohttp | 3.14.3 | runtime | Apache-2.0 AND MIT (llhttp vendored, MIT) | compatible |
-| aiosignal | 1.4.0 | runtime | Apache-2.0 | same licence |
-| attrs | 26.1.0 | runtime | MIT | compatible |
-| fonttools | 4.65.0 | runtime | MIT | compatible |
-| frozenlist | 1.8.0 | runtime | Apache-2.0 | same licence |
-| idna | 3.19 | runtime | BSD-3-Clause | compatible |
-| markdown-it-py | 4.3.0 | runtime | MIT | compatible |
-| mdurl | 0.1.2 | runtime | MIT | compatible |
-| multidict | 6.8.0 | runtime | Apache-2.0 | same licence |
-| pillow | 12.3.0 | runtime | MIT-CMU | compatible |
-| propcache | 0.5.2 | runtime | Apache-2.0 (ships a `NOTICE`) | same licence; Stevin does not redistribute it |
-| pypdf | 6.18.1 | runtime | BSD-3-Clause | compatible |
-| segno | 1.6.6 | runtime | BSD-3-Clause | compatible |
-| typing-extensions | 4.16.0 | runtime, Python below 3.13 only | PSF-2.0 | compatible |
-| yarl | 1.24.5 | runtime | Apache-2.0 (ships a `NOTICE`) | same licence; Stevin does not redistribute it |
-| colorama | 0.4.6 | dev, Windows only | BSD-3-Clause (PyPI classifier; not installed here) | compatible |
-| iniconfig | 2.3.0 | dev | MIT | compatible |
-| packaging | 26.3 | dev | Apache-2.0 OR BSD-2-Clause | compatible |
-| pluggy | 1.6.0 | dev | MIT | compatible |
-| pygments | 2.21.0 | dev | BSD-2-Clause | compatible |
-| pytest | 9.1.1 | dev | MIT | compatible |
-| pytest-aiohttp | 1.1.1 | dev | Apache-2.0 | same licence |
-| pytest-asyncio | 1.4.0 | dev | Apache-2.0 | same licence |
-| ruff | 0.14.3 | dev | MIT | compatible |
+| Package | Use | Licence | With Apache-2.0 |
+|---|---|---|---|
+| aiohappyeyeballs | runtime | PSF-2.0 | compatible |
+| aiohttp | runtime | Apache-2.0 AND MIT (llhttp vendored, MIT) | compatible |
+| aiosignal | runtime | Apache-2.0 | same licence |
+| attrs | runtime | MIT | compatible |
+| fonttools | runtime | MIT | compatible |
+| frozenlist | runtime | Apache-2.0 | same licence |
+| idna | runtime | BSD-3-Clause | compatible |
+| markdown-it-py | runtime | MIT | compatible |
+| mdurl | runtime | MIT | compatible |
+| multidict | runtime | Apache-2.0 | same licence |
+| pillow | runtime | MIT-CMU | compatible |
+| propcache | runtime | Apache-2.0 (ships a `NOTICE`) | same licence; Stevin does not redistribute it |
+| pypdf | runtime | BSD-3-Clause | compatible |
+| segno | runtime | BSD-3-Clause | compatible |
+| typing-extensions | runtime, Python below 3.13 only | PSF-2.0 | compatible |
+| yarl | runtime | Apache-2.0 (ships a `NOTICE`) | same licence; Stevin does not redistribute it |
+| colorama | dev, Windows only | BSD-3-Clause (PyPI classifier; not installed here) | compatible |
+| execnet | dev | MIT | compatible |
+| iniconfig | dev | MIT | compatible |
+| packaging | dev | Apache-2.0 OR BSD-2-Clause | compatible |
+| pluggy | dev | MIT | compatible |
+| pygments | dev | BSD-2-Clause | compatible |
+| pytest | dev | MIT | compatible |
+| pytest-aiohttp | dev | Apache-2.0 | same licence |
+| pytest-asyncio | dev | Apache-2.0 | same licence |
+| pytest-xdist | dev | MIT | compatible |
+| ruff | dev | MIT | compatible |
 
 ## 3. Python packages of the sandbox (`sandbox/uv.lock`)
 
-Installed at setup from PyPI into a venv of their own (`sandbox/.venv`), which only the programs a model writes import;
-no Stevin module imports them.
+Installed at setup from PyPI, at the versions `sandbox/uv.lock` names, into a venv of their own (`sandbox/.venv`),
+which only the programs a model writes import; no Stevin module imports them. `tests/test_notices.py` checks that
+this table and `sandbox/uv.lock` name the same packages.
 
-| Package | Version | Licence | With Apache-2.0 |
-|---|---|---|---|
-| contourpy | 1.4.0 | BSD-3-Clause | compatible |
-| cycler | 0.12.1 | BSD-3-Clause | compatible |
-| cypari2 | 2.2.4 | **GPL-2.0-or-later** | copyleft; not combined with Stevin's code, not redistributed |
-| cysignals | 1.12.6 | **LGPL-3.0-or-later** | weak copyleft; not combined with Stevin's code, not redistributed |
-| fonttools | 4.65.0 | MIT | compatible |
-| galois | 0.4.11 | MIT | compatible |
-| gmpy2 | 2.3.1 | **LGPL-3.0-or-later** | weak copyleft; not combined with Stevin's code, not redistributed |
-| kiwisolver | 1.5.1 | BSD-3-Clause | compatible |
-| llvmlite | 0.49.0 | BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | compatible |
-| matplotlib | 3.11.2 | the Matplotlib licence (PSF-style) | compatible |
-| more-itertools | 11.1.0 | MIT | compatible |
-| mpmath | 1.3.0 | BSD-3-Clause | compatible |
-| networkx | 3.6.1 | BSD-3-Clause | compatible |
-| numba | 0.67.0 | BSD-2-Clause | compatible |
-| numpy | 2.5.3 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | compatible |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | compatible |
-| pillow | 12.3.0 | MIT-CMU | compatible |
-| primecountpy | 0.2.1 | **GPL-2.0** (its `LICENSE` file; no "or later" in its metadata) | copyleft; not combined with Stevin's code, not redistributed |
-| pyparsing | 3.3.2 | MIT | compatible |
-| pypdf | 6.19.0 | BSD-3-Clause | compatible |
-| pypdfium2 | 5.14.0 | BSD-3-Clause, Apache-2.0, and its dependencies' licences (CC-BY-4.0 among them) | compatible |
-| python-dateutil | 2.9.0.post0 | Apache-2.0 OR BSD-3-Clause | compatible |
-| python-flint | 0.9.0 | MIT AND **LGPL-3.0-or-later** (FLINT 3.6.0, GMP 6.3.0 and MPFR 4.2.2 bundled in the wheel) | weak copyleft; not combined with Stevin's code, not redistributed |
-| python-sat | 1.9.dev15 | MIT | compatible |
-| scipy | 1.18.1 | BSD-3-Clause | compatible |
-| six | 1.17.0 | MIT | compatible |
-| sympy | 1.14.0 | BSD-3-Clause | compatible |
-| typing-extensions | 4.16.0 | PSF-2.0 | compatible |
-| z3-solver | 5.1.0.0 | MIT | compatible |
+| Package | Licence | With Apache-2.0 |
+|---|---|---|
+| contourpy | BSD-3-Clause | compatible |
+| cycler | BSD-3-Clause | compatible |
+| cypari2 | **GPL-2.0-or-later** | copyleft; not combined with Stevin's code, not redistributed |
+| cysignals | **LGPL-3.0-or-later** | weak copyleft; not combined with Stevin's code, not redistributed |
+| fonttools | MIT | compatible |
+| galois | MIT | compatible |
+| gmpy2 | **LGPL-3.0-or-later** | weak copyleft; not combined with Stevin's code, not redistributed |
+| kiwisolver | BSD-3-Clause | compatible |
+| llvmlite | BSD-2-Clause AND Apache-2.0 WITH LLVM-exception | compatible |
+| matplotlib | the Matplotlib licence (PSF-style) | compatible |
+| more-itertools | MIT | compatible |
+| mpmath | BSD-3-Clause | compatible |
+| networkx | BSD-3-Clause | compatible |
+| numba | BSD-2-Clause | compatible |
+| numpy | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | compatible |
+| packaging | Apache-2.0 OR BSD-2-Clause | compatible |
+| pillow | MIT-CMU | compatible |
+| primecountpy | **GPL-2.0** (its `LICENSE` file; no "or later" in its metadata) | copyleft; not combined with Stevin's code, not redistributed |
+| pyparsing | MIT | compatible |
+| pypdf | BSD-3-Clause | compatible |
+| pypdfium2 | BSD-3-Clause, Apache-2.0, and its dependencies' licences (CC-BY-4.0 among them) | compatible |
+| python-dateutil | Apache-2.0 OR BSD-3-Clause | compatible |
+| python-flint | MIT AND **LGPL-3.0-or-later** (FLINT 3.6.0, GMP 6.3.0 and MPFR 4.2.2 bundled in the wheel) | weak copyleft; not combined with Stevin's code, not redistributed |
+| python-sat | MIT | compatible |
+| scipy | BSD-3-Clause | compatible |
+| six | MIT | compatible |
+| sympy | BSD-3-Clause AND MIT | compatible |
+| typing-extensions | PSF-2.0 | compatible |
+| z3-solver | MIT | compatible |
 
 ## 4. Lean, Mathlib and the Lake packages
 
@@ -122,7 +126,7 @@ revisions of `hosted/mathlib-manifest-v4.35.0.json` (`kernel/lean/lake-manifest.
 |---|---|---|---|
 | comparator ([leanprover/comparator](https://github.com/leanprover/comparator/blob/master/LICENSE)) | built at setup, for re-checks on v4.34.1 | Apache-2.0 | same licence |
 | lean4export ([leanprover/lean4export](https://github.com/leanprover/lean4export/blob/master/LICENSE)) | built at setup with comparator | Apache-2.0 | same licence |
-| nanoda_lib ([ammkrn/nanoda_lib](https://github.com/ammkrn/nanoda_lib/blob/master/LICENSE)) | built at setup (`cargo build`) | Apache-2.0 | same licence |
+| nanoda_lib ([ammkrn/nanoda_lib](https://github.com/ammkrn/nanoda_lib/blob/master/LICENSE)) | built at setup (`cargo build`) at the commit `kernel/tools/pins.env` names, for re-checks on v4.34.1 | Apache-2.0 | same licence |
 | landrun ([zouuup/landrun](https://github.com/Zouuup/landrun/blob/main/LICENSE)) | `go install` at setup | MIT | compatible |
 | bubblewrap ([containers/bubblewrap](https://github.com/containers/bubblewrap/blob/main/LICENSE)) | the system's package, which `lake comparator` needs | **LGPL-2.0-or-later** (its `LICENSE` is the LGPL 2.1 text) | weak copyleft; a separate program the user installs, not redistributed |
 | Go and Rust toolchains | the user's own, to build landrun and nanoda_lib | BSD-3-Clause (Go); MIT OR Apache-2.0 (Rust) | build tools only |
