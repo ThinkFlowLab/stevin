@@ -37,8 +37,8 @@ jobs:
         python: ["3.12", "3.14"]
         part: [1, 2, 3]
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
         with:
           python-version: ${{ matrix.python }}
           enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
@@ -71,8 +71,8 @@ jobs:
       matrix:
         part: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
         with:
           python-version: "3.14"
           enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
@@ -87,8 +87,8 @@ jobs:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
         with:
           enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
       - run: uv sync --locked --only-dev
@@ -109,7 +109,7 @@ jobs:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 2
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: every tracked file is in the public tree
         run: |
           git ls-files | sort > "$RUNNER_TEMP/tracked"
