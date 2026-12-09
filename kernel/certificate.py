@@ -16,7 +16,10 @@ from dataclasses import asdict, dataclass, field
 
 from kernel import leanid
 
+# The axioms a proof may rest on (invariants 2 and 4): the one list, which every other module imports. In this order in
+# comparator's configuration and the environment a certificate records.
 PERMITTED_AXIOMS = ["propext", "Quot.sound", "Classical.choice"]
+PERMITTED_AXIOM_SET = frozenset(PERMITTED_AXIOMS)
 
 _MODULE = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
 _DECL = re.compile(rf"^{leanid.IDENT}$")

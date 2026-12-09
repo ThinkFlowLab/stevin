@@ -593,7 +593,7 @@ async def certify_copied(ctx: dict, claim: dict, statement_id: str) -> None:
     res = await kernel.certify(st["name"], st["copiedSolution"], [st["theorem"]], challenge=st.get("lean"))
     await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement_id, "author": "kernel",
                       "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                      "axioms": ["propext", "Classical.choice", "Quot.sound"], "solution": st["copiedSolution"], "turns": 0, "copied": True,
+                      "axioms": sorted(search.PERMITTED), "solution": st["copiedSolution"], "turns": 0, "copied": True,
                       "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
     log(f"{name(claim)}: the copied proof " + ("goes through" if res.get("accepted") else "does not go through") + " against its new statement")
 
@@ -975,7 +975,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         c = await kernel.certify(statement["name"], src, [statement["theorem"]], challenge=statement.get("lean"))
         cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
                                  "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []), "seconds": c.get("seconds", {}),
-                                 "axioms": ["propext", "Classical.choice", "Quot.sound"], "solution": src, "turns": 0, "oracle": True, "machine": c.get("machine"), "env": c.get("env")})
+                                 "axioms": sorted(search.PERMITTED), "solution": src, "turns": 0, "oracle": True, "machine": c.get("machine"), "env": c.get("env")})
         if not cert["accepted"]:
             cert = None
     elif verb == "prove":
@@ -1740,7 +1740,7 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
                                    at_page=together[2] if together else None)
     cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
                              "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []), "seconds": c.get("seconds", {}),
-                             "axioms": ["propext", "Classical.choice", "Quot.sound"], "sandbox": c.get("sandbox"), "solution": whole,
+                             "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"), "solution": whole,
                              "solutionSha": sha, "turns": 0, "assembled": True, "conditionalId": last.get("id"),
                              # what was graded when it was certified as modules
                              **({"modules": c["modules"], "solutionModule": c["solutionModule"], "structure": c.get("structure")}

@@ -272,7 +272,7 @@ async def carry_proof(ctx: dict, row: dict, old: dict, new: dict, sts: dict, eve
         res = await well_formed.certify_put_together(kernel, new, solution, parts=[(what, solution)])
         cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": row["id"], "statementId": new["id"], "author": "kernel",
                                  "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                                 "axioms": ["propext", "Classical.choice", "Quot.sound"], "solution": solution,
+                                 "axioms": sorted(search.PERMITTED), "solution": solution,
                                  "solutionSha": hashlib.sha256(solution.encode()).hexdigest()[:16], "turns": 0, "recertified": certs[-1]["id"],
                                  "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
         if cert["accepted"]:

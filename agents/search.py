@@ -15,6 +15,7 @@ from agents.llm import may_edit
 from agents.responses_api import APPLY_PATCH, NOT_APPLIED
 from agents.tools import params, via_responses
 from kernel import leanid, outline
+from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED
 from agents.views import marked, output_event
 from agents.bus import PageBus, new_id
 from agents.ledger import Budget, Ledger
@@ -23,7 +24,6 @@ from agents.schemas import extract_lean, forbidden_tokens, has_lean
 
 MODEL_ERRORS = 3        # calls in a row that came back without a reply before a search gives up on the model
 
-PERMITTED = {"propext", "Quot.sound", "Classical.choice"}
 IDLE_RESTART = 8
 
 

@@ -17,6 +17,7 @@ import re
 from agents import assumptions as page_assumptions, definitions, page_lean
 from agents.faults import fault
 from kernel import leanid, outline
+from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED
 from agents.bus import PageBus, new_id
 from agents.context import named_block, page_context
 from agents.kernel_client import KernelClient
@@ -287,9 +288,6 @@ async def same_statement(kernel, a: str, b: str) -> bool:
 
 async def same_as_any(kernel, lean: str, others: list[str]) -> bool:
     return any(await asyncio.gather(*[same_statement(kernel, lean, o) for o in others])) if others else False
-
-
-PERMITTED = {"propext", "Quot.sound", "Classical.choice"}
 
 
 def refutation_body(solution: str) -> str | None:
