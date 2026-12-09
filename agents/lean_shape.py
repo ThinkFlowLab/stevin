@@ -9,8 +9,8 @@ rests on and the constants its code refers to. No pattern reads the text for eit
 from __future__ import annotations
 
 from kernel import outline
+from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED
 
-PERMITTED = {"propext", "Quot.sound", "Classical.choice"}
 DECLARATIONS = ("declaration", "lemma", "in")
 
 

@@ -1,7 +1,8 @@
 """The four marks, computed from a claim's records by fixed rules (R-5 to R-8, R-14, R-28;
 doc/spec/3-statements/marks.md).
 
-Pure: no I/O, no imports beyond the standard library and server/negation.py, pure itself. No event carries a
+Pure: no I/O, no imports beyond the standard library, server/negation.py, pure itself, and the permitted axioms'
+list (kernel/certificate.py). No event carries a
 mark; this module is the only place a mark comes from, and it runs inside the page fold (server/store.py). An agent
 can append a certificate event, but only one whose steps all passed, for the statement the mathematician signed,
 followed by a breakdown, yields `proved`; or for that statement's negation as server/negation.py derives it, `refuted`.
@@ -13,11 +14,9 @@ import re
 from dataclasses import asdict, dataclass, field
 
 from corpus import reference
+from kernel.certificate import PERMITTED_AXIOM_SET
 from server.negation import derivations
 from server.tutor import RESULT_LABELS
-
-PERMITTED_AXIOMS = {"propext", "Quot.sound", "Classical.choice"}
-
 
 @dataclass
 class Mark:
@@ -41,7 +40,7 @@ def certificate_accepted(cert: dict) -> bool:
     if not steps or not all(s.get("ok") is True for s in steps):
         return False
     axioms = cert.get("axioms")
-    if isinstance(axioms, list) and not set(axioms) <= PERMITTED_AXIOMS:
+    if isinstance(axioms, list) and not set(axioms) <= PERMITTED_AXIOM_SET:
         return False
     return True
 

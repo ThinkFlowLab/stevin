@@ -30,13 +30,13 @@ from agents.responses_api import APPLY_PATCH, NOT_APPLIED
 from agents.tools import Tool, one_arg, params
 from agents.views import Out, handle_of, output_event
 from kernel import mathlib_index as mi
+from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED
 from server.lean_names import name_re
 
 ROOT = Path(__file__).resolve().parent.parent
 _SORRY = re.compile(r"\bsorry\b")
 _IMPORT = re.compile(r"^\s*import\s+(\S+)", re.M)
 _TRY = re.compile(r"Try this:\s*(?:\[[a-z]+\]\s*)?(.+)", re.S)
-PERMITTED = {"propext", "Classical.choice", "Quot.sound"}
 QUIET = "set_option linter.unreachableTactic false\nset_option linter.unusedTactic false\n"
 HELP = ("Compile a Lean 4 file against the pinned Mathlib, to try things out: never certified, it proves nothing on the page. "
         "`sorry` is allowed: the reply gives the goal at every `sorry` and says which declarations rest on one. Use it to check "

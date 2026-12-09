@@ -50,7 +50,7 @@ from kernel import confine, decls as inspection, env as grading, leanid
 from kernel.certificate import (CompileResult, Message, Step, certificate_accepted, classify_failure, comparator_config, compile_ok,
                                 parse_lake_comparator,
                                 parse_axioms, parse_comparator, parse_lean_json, valid_decl_name,
-                                valid_module_name)
+                                valid_module_name, PERMITTED_AXIOMS, PERMITTED_AXIOM_SET)
 
 from sandbox.runner import Native
 from server.config import load_config as endpoints
@@ -124,7 +124,11 @@ class Kernel:
         # the longest wall clock a compile may ask for (`clock`): an assembled proof's precheck asks for what its size
         # needs (agents/assemble.wall_s), which for a plan of a hundred steps is well over the default's 300 s
         self.max_timeout = max(self.timeout, float(cfg.get("max_timeout_s", 7200)))
-        self.permitted = list(cfg.get("permitted_axioms", ["propext", "Quot.sound", "Classical.choice"]))
+        # the permitted axioms are fixed by invariants 2 and 4, not configured: a configuration that names others is refused
+        if "permitted_axioms" in cfg and set(cfg["permitted_axioms"]) != PERMITTED_AXIOM_SET:
+            raise ValueError(f"[kernel] permitted_axioms = {cfg['permitted_axioms']!r}: the permitted axioms are "
+                             f"{PERMITTED_AXIOMS} (invariants 2 and 4) and cannot be configured; remove the key")
+        self.permitted = list(PERMITTED_AXIOMS)
         self.comparator = _path(cfg["comparator"])
         self.lean4export = _path(cfg["lean4export"])
         self.landrun = _path(cfg["landrun"])

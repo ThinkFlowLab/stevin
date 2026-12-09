@@ -52,11 +52,11 @@ sys.path.insert(0, str(ROOT))
 
 from agents import assemble, glue_corpus, lean_uses, leanfile, page_lean, well_formed  # noqa: E402
 from kernel import leanid, outline  # noqa: E402
+from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED  # noqa: E402
 
 CACHE = ROOT / "logs" / "glue-replay-cache.jsonl"
 FOUND = ROOT / "tests" / "fixtures" / "glue" / "found"
 GB_PER_RUN = 3.0
-PERMITTED = {"propext", "Classical.choice", "Quot.sound"}
 
 
 class Infra(Exception):

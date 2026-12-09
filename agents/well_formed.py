@@ -106,6 +106,7 @@ from pathlib import Path as _Path
 
 from agents import leanfile, page_lean
 from kernel import leanid, outline
+from kernel.certificate import PERMITTED_AXIOM_SET
 
 _STORE = _Path(__file__).resolve().parent.parent / "logs" / "leanfile-cache.jsonl"
 UNREAD: dict[str, str] = {}             # sha of a text Lean could not make a Part of: why (reported once, never retried)
@@ -260,7 +261,7 @@ async def accept(kernel, cand: str, statement: dict, theorem: str, *, stubs: lis
         return None, None, None
     errors = [m for m in chk.get("messages") or [] if m.get("severity") == "error"]
     axioms = set((chk.get("axioms") or {}).get(theorem, ["?"]))
-    allowed = {"propext", "Classical.choice", "Quot.sound"} | ({"sorryAx"} if conditional else set())
+    allowed = PERMITTED_AXIOM_SET | ({"sorryAx"} if conditional else set())
     if errors or not axioms <= allowed:
         what = f"line {errors[0].get('line')}: {str(errors[0].get('text'))[:200]}" if errors else f"axioms {sorted(axioms)}"
         log(f"glue: {theorem}'s file as code writes it did not compile as the prover's did, {how} ({what}): kept as it stands")
