@@ -90,7 +90,7 @@ put c1_seconds $(( $(t) - t0 ))
 t0=$(t)
 ./stevinctl mcp start >"$LOGS/mcp.log" 2>&1
 tok="$(cat .run/external.token 2>/dev/null)"
-api() { curl -s --max-time 30 -H "Authorization: Bearer $tok" -H "X-Stevin-Client: distro-test" -H 'Content-Type: application/json' "$@"; }
+api() { curl -s --max-time 30 -H @<(printf 'Authorization: Bearer %s\n' "$tok") -H "X-Stevin-Client: distro-test" -H 'Content-Type: application/json' "$@"; }
 B=distro-test
 page="$(api -X POST -d '{}' "http://127.0.0.1:$sport/api/external/boards/$B/pages" | python3 -c 'import sys,json; print(json.load(sys.stdin)["page"])' 2>/dev/null)"
 [ -n "$page" ] || { put live "no page: $(api -X POST -d '{}' "http://127.0.0.1:$sport/api/external/boards/$B/pages" | head -c 300)"; fail "the live claim's page was refused" live; }
