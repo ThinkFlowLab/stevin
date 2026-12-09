@@ -31,7 +31,8 @@ updates:
     groups:
       sandbox:
         patterns: ["*"]
-  - package-ecosystem: github-actions   # the actions the workflows use
+  - package-ecosystem: github-actions   # the actions the workflows use, named by commit with the release in a comment
+                                        # (`@<sha>  # v7.0.1`): an update moves both
     directory: /
     schedule:
       interval: weekly
