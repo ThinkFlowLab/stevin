@@ -5,6 +5,12 @@ Thank you for helping. Stevin is licensed under Apache-2.0 (`LICENSE`); a contri
 A question, an idea or feedback on how Stevin answered goes to Discussions or the Lean Zulip, and a security problem
 is reported privately: `SUPPORT.md` and `SECURITY.md` say where.
 
+## Conduct
+
+Stevin follows the [Contributor Covenant, version 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/).
+To report a possible violation, write to a maintainer by direct message on the Lean Zulip
+(<https://leanprover.zulipchat.com>); a report is handled in private.
+
 ## Every change: an issue and a pull request
 
 The route we recommend: an issue first, on the form of its kind (`.github/ISSUE_TEMPLATE/`); then a branch, and a pull
