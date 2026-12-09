@@ -203,7 +203,7 @@ figure.shot::before{content:"Screenshot to be taken: " attr(data-shot);display:b
 #
 # PUBLIC is the manifest: one git pathspec per line (`:(exclude)…` for an exception), `#` comments. Git decides what
 # it covers, `git ls-files` here and `git archive` at the cut-over, so there is no matcher of our own. A file it leaves
-# out stays in stevin-ops.
+# out stays private.
 
 PUBLIC_FILE = ROOT / "PUBLIC"
 # A token that looks like a repository path: two or more segments joined by '/', optionally led by ./ or ../

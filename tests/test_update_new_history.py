@@ -49,7 +49,7 @@ def new_main(tmp_path, made_from, subject=None):
     """The new history: one commit of the public files, named after the commit it was made from."""
     new = tmp_path / "new"
     git(tmp_path, "init", "-q", "-b", "main", str(new))
-    commit(new, {**PUBLIC, "server/app.py": "print(2)\n"}, subject or f"Stevin, from stevin-ops@{made_from}")
+    commit(new, {**PUBLIC, "server/app.py": "print(2)\n"}, subject or f"Stevin, from old-records@{made_from}")
     return new
 
 
@@ -97,7 +97,7 @@ def test_a_checkout_with_a_tracked_file_changed_is_left_alone_but_the_lock_files
     assert history_of(checkout, ref) == "foreign: a tracked file is changed in this checkout"
 
 
-@pytest.mark.parametrize("subject", ["Initial commit", "Stevin, from stevin-ops@abc123"])
+@pytest.mark.parametrize("subject", ["Initial commit", "Stevin, from old-records@abc123"])
 def test_a_new_history_that_names_no_commit_it_was_made_from_is_left_alone(checkout, tmp_path, subject):
     ref = fetch(checkout, new_main(tmp_path, "", subject=subject))
     assert history_of(checkout, ref).startswith("foreign: main has no history in common")

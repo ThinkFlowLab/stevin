@@ -2,7 +2,7 @@
 #
 # One git pathspec per line; `:(exclude)<path>` for an exception inside an included directory; `#` comments.
 # `scripts/records.py public list` prints what it covers, `scripts/records.py public check` what in it points out of
-# it. A tracked file not covered here stays in ThinkFlowLab/stevin-ops: the plans, the RFC and the deck, the talks,
+# it. A tracked file not covered here stays private: the plans, the RFC and the deck, the talks,
 # the background, the measurements, the decisions, the journal, IDEAS.md, REJECTED.md, internship/.
 
 # the code
