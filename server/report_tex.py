@@ -729,6 +729,9 @@ def default_prose_learning(p: Page, bib: dict) -> dict[str, str]:
                        rf"exercise{'' if len(exs) == 1 else 's'}, of which {len(answered)} carry the mark \stevinmark{{answered}}: the kernel "
                        r"proved the exercise from the mathematician's answer, and the Critic found no gap in the answer.")
     why = [rf"The subject: {tex_text(subject)}."]
+    goal = next(((p.by_ref[r].get("plan") or {}).get("goal") for r in syl if (p.by_ref[r].get("plan") or {}).get("goal")), None)
+    if goal:                            # the learning plan's goal (R-146), and how far the syllabus got towards it
+        why.append(rf"The goal the learner set: {tex_text(goal)}. Of the syllabus towards it, {taught} of {sections} sections were taught.")
     if origin.get("page"):
         why.append(rf"The tutor page was opened from page {esc(origin['page'])} of this board"
                    + (rf", for its paper {esc(origin['paper'])}" if origin.get("paper") else "") + ".")

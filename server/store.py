@@ -69,9 +69,9 @@ EVENT_TYPES = set(SCHEMA)                 # every type is declared once, in serv
 # on top of the append-only log; `review` the reviewed change of a signed definition (server/review.py, R-160)
 # `reference` (R-150): the publication a remembered step names, as zbMATH, Crossref or arXiv record it; the fold
 # compares it with the step's reference part by part itself (corpus/reference.folded). It exists; it is no passage read.
-# `page`, `check`, `hint`, `reveal` (server/tutor.py): a tutor page's kind and its link to the page that motivated it, the
-# record of a Check answer on an exercise, the Genius's hint on one, and the mathematician's tap showing one gap's
-# missing step (R-227)
+# `page`, `check`, `hint`, `reveal`, `plan` (server/tutor.py): a tutor page's kind and its link to the page that motivated
+# it, the record of a Check answer on an exercise, the Genius's hint on one, the mathematician's tap showing one gap's
+# missing step (R-227), and the learning plan on the syllabus row (R-146)
 # `report` (server/reports.py): the page written up as a report, a job of the driver on the lane `report`
 # `paper` and `paperState` (server/papers.py): a paper attached to the page by the mathematician, and how its
 # reading goes; context for the agents, never a mark.
@@ -322,7 +322,7 @@ def validate(ev: object) -> str | None:
         if why:
             return why
     for kind, check in (("page", tutor.validate_page), ("check", tutor.validate_check), ("hint", tutor.validate_hint),
-                        ("reveal", tutor.validate_reveal),
+                        ("reveal", tutor.validate_reveal), ("plan", tutor.validate_plan),
                         ("say", tutor.validate_say), ("text", tutor.validate_sections), ("claim", tutor.validate_sections),
                         ("text", tutor.validate_result), ("claim", tutor.validate_result)):
         if t == kind and (why := check(ev)):
@@ -1793,9 +1793,12 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                            "syllabus", "checked", "opens")),
                **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
-    for c in out_claims:                # a syllabus row says which sections a Chair reply has taught
+    for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)
         if c.get("kind") == "syllabus":
-            c["taught"] = tutor.taught(thread, c["id"])
+            c["taught"] = [i for i in tutor.taught(thread, c["id"], out_claims) if i < len(c.get("sections") or [])]
+            plans = [e for e in by_type.get("plan", []) if e.get("claimId") == c["id"]]
+            if plans:                   # the newest is in force; the earlier ones stay in the log
+                c["plan"], c["planSince"] = plans[-1]["plan"], plans[-1].get("ts")
             c["smallPrint"] = (f"syllabus · {len(c.get('sections') or [])} sections, {len(c['taught'])} taught · told to no other agent"
                                + (f" · {c['smallPrint']}" if c.get("smallPrint") not in (None, "", "no evidence yet") else ""))
     text_rows = []                      # typed text as its ink stands: the archive's sources, and what a lasso reads exactly

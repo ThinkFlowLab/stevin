@@ -155,21 +155,23 @@ async def read_definitions(ctx: dict, statement: dict, *, request_id: str | None
     return None
 
 
-def compare_prompt(exercise: str, answer: str, statement: dict, cert: dict | None) -> str:
-    """The comparison's prompt: against the proof the kernel accepted, or, with no certificate, the statement alone."""
+def compare_prompt(exercise: str, answer: str, statement: dict, cert: dict | None, plan: str | None = None) -> str:
+    """The comparison's prompt: against the proof the kernel accepted, or, with no certificate, the statement alone;
+    `plan` the learner's plan and what was taught (server/tutor.plan_context), the defaults when not given."""
+    plan = plan or tutor.plan_lines(None)
     if cert is not None:
         proof = (f"The Lean statement and the proof the kernel accepted:\n{statement.get('lean') or ''}\n\n"
                  f"-- the proof the kernel accepted:\n{cert.get('solution') or ''}")
-        return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_PROVED, exercise=exercise, answer=answer, proof=proof)
+        return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_PROVED, exercise=exercise, answer=answer, proof=proof, plan=plan)
     proof = f"The Lean statement (no Lean proof of it was written):\n{statement.get('lean') or ''}"
-    return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_UNPROVED, exercise=exercise, answer=answer, proof=proof)
+    return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_UNPROVED, exercise=exercise, answer=answer, proof=proof, plan=plan)
 
 
-async def compare(llm, exercise: str, notes: list[tuple[str, str]], statement: dict, cert: dict | None) -> dict:
+async def compare(llm, exercise: str, notes: list[tuple[str, str]], statement: dict, cert: dict | None, plan: str | None = None) -> dict:
     """The Critic's comparison of the answer with the accepted proof, or with the statement alone when there is none:
     {items, model}, each step of the answer judged and quoted, then the missing ones. No reading is no comparison
     (items None)."""
-    r = await llm.chat([{"role": "user", "content": compare_prompt(exercise, notes_text(notes), statement, cert)}],
+    r = await llm.chat([{"role": "user", "content": compare_prompt(exercise, notes_text(notes), statement, cert, plan)}],
                        tag="critic.exercise-compare", temperature=0.1, cache=False)
     d = extract_json(r.get("content") or "") if r.get("content") else None
     if not isinstance(d, dict) or not isinstance(d.get("items"), list):
@@ -291,7 +293,7 @@ async def check(ctx: dict, claim: dict, *, request_id: str | None = None, briefi
     # record says the comparison is not backed by Lean
     await progress("Critic", "comparing your answer with the proof" if cert else
                    "comparing your answer with the exercise (the prover could not write the proof in Lean)")
-    got = await compare(llm_for("verifier"), cur.get("prose") or "", notes, statement, cert)
+    got = await compare(llm_for("verifier"), cur.get("prose") or "", notes, statement, cert, tutor.plan_context(claims))
     if got["items"] is None:
         faults.outcome(("proved from your answer, but" if cert else "the prover could not write the proof in Lean, and")
                        + f" the Critic's comparison did not come ({got.get('error')}); Check answer again")
@@ -374,7 +376,7 @@ async def hint(ctx: dict, claim: dict, *, request_id: str | None = None) -> str:
         return "not an exercise"
     hints = ((cur.get("record") or {}).get("hints")) or []
     context = page_context(without_answer(cur), claims)          # whole: the hint call has no tools
-    prompt = GENIUS_HINT.format(exercise=cur.get("prose") or "", answer=answer_text(cur, claims) or "(none yet)",
+    prompt = GENIUS_HINT.format(plan=tutor.plan_context(claims), exercise=cur.get("prose") or "", answer=answer_text(cur, claims) or "(none yet)",
                                 hints="\n".join(f"{h.get('n')}. {h.get('text')}" for h in hints) or "(none yet)",
                                 gaps=gap_lines(cur) or "(no Check answer has found a gap yet)")
     llm = llm_for("genius")

@@ -131,9 +131,19 @@ followup_wait_s = 1200      # work the Chair started: followed up as it stands a
 # an exercise). check_turns: the prover's compile turns for one Check answer on an exercise (a derived result is proved
 # as any Prove is, R-153). Every result a lesson states is a row too (R-151), so a lesson writes more;
 # remembered_lookups: the remembered results one turn looks up before its reply is shown (R-152).
+# At the learning plan's pace "step" (R-145) a reply is one step, held in code: one definition with its example and
+# non-example, one result (a row per part), one exercise; task_writes is that step and a figure. At pace "section",
+# section_task_writes: a section's rows. At pace "step", a reply written again on the Critic's objection may write
+# results_per_reply corrected result rows, counted on their own; at pace "section" they count among the section's
+# rows, and in a Fix nothing is counted.
 [tutor]
 task_steps = 28
-task_writes = 20
+task_writes = 6
+section_task_writes = 20
+definitions_per_reply = 1
+results_per_reply = 3
+exercises_per_reply = 1
+examples_per_reply = 2
 check_turns = 20
 remembered_lookups = 8
 
