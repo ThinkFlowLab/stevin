@@ -128,6 +128,12 @@ def landlock_abi() -> int | str:
 def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | None:
     if isinstance(abi, int):
         return None
+    if abi == "absent" and lsm and "landlock" in lsm.strip().split(","):
+        # the kernel runs Landlock, yet the call is refused: a seccomp filter of the container or service around setup
+        return ("Landlock, which confines every Lean run (landrun), is turned on in this kernel "
+                f"({kernel}, /sys/kernel/security/lsm lists it) but refused to setup: something around it (a container, "
+                "or a service with a system call filter) blocks landlock_create_ruleset; run setup outside it, or let "
+                "it allow that call")
     what = ("Landlock, which confines every Lean run (landrun), "
             + ("is not in this kernel" if abi == "absent" else "is in this kernel but not turned on"))
     if wsl:
@@ -171,6 +177,10 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
                              read("/sys/kernel/security/lsm"))
     if said:
         out.append(said)
+    if read("/proc/sys/user/max_user_namespaces") == "0":        # how RHEL and Fedora turn them off
+        out.append("user namespaces are off (user.max_user_namespaces is 0), and bubblewrap needs them: "
+                   "sudo sysctl -w user.max_user_namespaces=15000, and the same line in /etc/sysctl.d/60-stevin.conf "
+                   "to keep it after a restart")
     if read("/proc/sys/kernel/unprivileged_userns_clone") == "0":
         out.append("unprivileged user namespaces are off, and bubblewrap needs them: "
                    "sudo sysctl -w kernel.unprivileged_userns_clone=1")
