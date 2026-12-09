@@ -98,8 +98,14 @@ LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the
 
 
 def _go_version(go: str) -> tuple[int, int] | None:
+    """The version of this go binary. Every go command writes Go's telemetry counters under the user's config
+    directory, so it runs with that directory in a temporary one, removed after: setup leaves nothing outside the
+    clone. GOTOOLCHAIN=local: the binary's own version, never a toolchain fetched for it."""
+    import tempfile
     try:
-        said = subprocess.run([go, "version"], capture_output=True, text=True, timeout=20).stdout
+        with tempfile.TemporaryDirectory(prefix="stevin-go-") as cfg:
+            said = subprocess.run([go, "version"], capture_output=True, text=True, timeout=20,
+                                  env={**os.environ, "XDG_CONFIG_HOME": cfg, "GOTOOLCHAIN": "local"}).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     m = re.search(r"\bgo(\d+)\.(\d+)", said)
