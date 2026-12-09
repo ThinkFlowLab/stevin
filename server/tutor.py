@@ -22,8 +22,10 @@ exercises, the events that carry them, their schema and their fold. Pure, standa
             prerequisites, pace, proofs, exercises}`, written by the Chair with the syllabus and again at each change, so
             the record says which plan was in force when. The newest is the row's; a page without one has DEFAULT_PLAN.
 
-A say may carry `syllabus: {claimId, section, ask}`, a tap on a section of the syllabus row ("teach" or "exercise"); a
-section is taught once a Chair reply answers such a tap."""
+A say may carry `syllabus: {claimId, section, ask}`, a tap on a section of the syllabus row ("teach" or "exercise"). A
+row the tutor writes while teaching (TAUGHT_KINDS) names its section of the syllabus (`section`, from 1), as an exercise
+does. A section is taught once a Chair reply answers a "teach" tap on it, or once a row of the tutor's on the page names
+it (R-146)."""
 
 from __future__ import annotations
 
@@ -38,6 +40,7 @@ SYLLABUS_ASKS = ("teach", "exercise")
 SECTIONS_MAX = 12
 SECTION_CHARS = 300
 LEVELS = ("easy", "medium", "hard")
+TAUGHT_KINDS = ("definition", "example", "claim", "note")     # the tutor's teaching rows: each names its section (R-146)
 RESULT_LABELS = ("derived", "remembered", "assumed")     # a stated result's row (R-151), as a Genius step is labelled
 SOURCE_CHARS = 200
 # the learning plan (R-146): what the intake recorded, told to every agent on the page by plan_lines
@@ -231,13 +234,13 @@ def plan_context(claims: list[dict]) -> str:
 
 def validate_sections(ev: dict) -> str | None:
     """A tutor page's rows, on the Chair's text event and on the row the server writes on it: a syllabus's sections, an
-    exercise's section (its place in the syllabus, from 1) and level."""
+    exercise's or a teaching row's section (its place in the syllabus, from 1), an exercise's level."""
     s = ev.get("sections")
     if s is not None and not (isinstance(s, list) and 0 < len(s) <= SECTIONS_MAX and all(_short(x, SECTION_CHARS) for x in s)):
         return f"a syllabus has 1 to {SECTIONS_MAX} sections of at most {SECTION_CHARS} characters"
     if ev.get("section") is not None and not (isinstance(ev["section"], int) and not isinstance(ev["section"], bool)
                                               and 1 <= ev["section"] <= SECTIONS_MAX):
-        return f"an exercise's section is its place in the syllabus, 1 to {SECTIONS_MAX}"
+        return f"a row's section is its place in the syllabus, 1 to {SECTIONS_MAX}"
     if ev.get("level") is not None and ev["level"] not in LEVELS:
         return f"an exercise's level is one of {LEVELS}"
     return None
@@ -280,8 +283,9 @@ def is_tutor(state: dict) -> bool:
     return ((state or {}).get("page") or {}).get("kind") == "tutor"
 
 
-def taught(thread: list[dict], claim_id: str) -> list[int]:
-    """The sections of a syllabus a Chair reply has answered a "teach" tap on, in order of the section."""
+def taught(thread: list[dict], claim_id: str, rows: list[dict] | None = None) -> list[int]:
+    """The sections of a syllabus taught, from 0 as the syllabus's buttons count them, in order: those a Chair reply has
+    answered a "teach" tap on, and those a teaching row of the tutor's on the page (`rows`, the fold's) names, from 1."""
     asked: dict[str, int] = {}
     for e in thread:
         s = e.get("syllabus") if e.get("type") == "say" else None
@@ -291,4 +295,9 @@ def taught(thread: list[dict], claim_id: str) -> list[int]:
     for e in thread:
         if e.get("type") == "chair" and (e.get("role") or "reply") == "reply" and not e.get("cancelled") and not e.get("error"):
             out.update(asked[i] for i in e.get("sayIds") or [] if i in asked)
+    for c in rows or []:
+        sec = c.get("section")
+        if (c.get("proposedBy") == "chair" and c.get("kind") in TAUGHT_KINDS and isinstance(sec, int)
+                and not isinstance(sec, bool) and 1 <= sec <= SECTIONS_MAX):
+            out.add(sec - 1)
     return sorted(out)

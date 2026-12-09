@@ -349,6 +349,17 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             extra = {"label": label, **({"cites": cites} if cites and label == "remembered" else {}),
                      **({"publication": ref} if ref and label == "remembered" else {})}
         st_now, by_ref = await rows()
+        syl = next((c for c in st_now.get("claims") or [] if c.get("kind") == "syllabus"), None) if tutoring else None
+        if syl is not None and kind in tutor_page.TAUGHT_KINDS:
+            # a teaching row names its section, so that the syllabus knows what was taught when the tutor leads (R-146)
+            sec, n = args.get("section"), len(syl.get("sections") or [])
+            if isinstance(sec, str) and sec.strip().isdigit():
+                sec = int(sec)
+            if isinstance(sec, int) and not isinstance(sec, bool) and 1 <= sec <= n:
+                extra = {**(extra or {}), "section": sec}
+            elif not (isinstance(sec, str) and sec.strip().lower() == "none"):
+                return (f"refused: name the section of the syllabus ({syl.get('ref')}) this row teaches: section, its number "
+                        f"from 1 to {n}; or section \"none\" for a row outside the syllabus")
         if task.reviewing:                      # a runaway by its shape: a row identical to one already there
             same = next((c for c in st_now.get("claims") or [] if " ".join((c.get("prose") or "").split()) == " ".join(text.split())), None)
             if same is not None:
@@ -563,7 +574,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                    defines="For a definition: the name of the notion it defines, as written ($r$, fractal dimension).",
                                    fixes=("array", "For an assumption: the objects it fixes, as written ($a$, $p$); none when it "
                                           "only assumes something of objects fixed earlier."),
-                                   **({"section": "For an exercise: the number of its section of the syllabus, from 1.",
+                                   **({"section": "For an exercise, and once the syllabus is written for a definition, example, "
+                                                  "claim or note: the number of the syllabus section it belongs to, from 1; "
+                                                  "\"none\" for a row outside the syllabus.",
                                        "level": "For an exercise: easy, medium or hard.",
                                        "label": "For a claim, a result you state: derived (you prove it in the reply), remembered "
                                                 "(a standard result) or assumed.",

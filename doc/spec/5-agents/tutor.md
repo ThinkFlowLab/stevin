@@ -94,7 +94,12 @@ told, as `server/tutor.plan_lines` writes it, to the Chair on the page, the Geni
 of an answer, and the learning report names its goal. The outline, of five to ten sections, rusty or new prerequisites
 first as refresher sections, MUST be a syllabus row the server places (identifier letter `y`), which no job is
 told; each section MUST
-offer to be taught ("teach me this") and an exercise ("an exercise on this"), and show whether it was taught.
+offer to be taught ("teach me this") and an exercise ("an exercise on this"), and show whether it was taught. Once the
+syllabus exists, every definition, example, result and note the tutor writes MUST name its section (`section`, from 1,
+or "none" for a row outside the syllabus), and a row without one is refused. A section is taught once a reply has
+answered its "teach me this", or once a row of the tutor's on the page names it; an exercise or a question teaches
+nothing, and a forgotten row no longer counts. So a lesson the tutor leads by its next steps is counted as one the
+learner led by taps.
 
 ### R-147 · Exercise rows and Hints
 

@@ -1793,9 +1793,9 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                            "syllabus", "checked", "opens")),
                **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
-    for c in out_claims:                # a syllabus row says which sections a Chair reply has taught
+    for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)
         if c.get("kind") == "syllabus":
-            c["taught"] = tutor.taught(thread, c["id"])
+            c["taught"] = [i for i in tutor.taught(thread, c["id"], out_claims) if i < len(c.get("sections") or [])]
             plans = [e for e in by_type.get("plan", []) if e.get("claimId") == c["id"]]
             if plans:                   # the newest is in force; the earlier ones stay in the log
                 c["plan"], c["planSince"] = plans[-1]["plan"], plans[-1].get("ts")

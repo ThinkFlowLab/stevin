@@ -2486,9 +2486,10 @@ def asked_row(ev: dict, state: dict) -> dict:
             # a definition's notion, by name: its Lean name comes from it by rule (R-155)
             # as given: a name too long was refused where it was written, never cut here (R-111)
             **({"defines": ev["defines"]} if kind == "definition" and isinstance(ev.get("defines"), str) and ev["defines"].strip() else {}),
-            # a tutor page's rows: a syllabus's sections; an exercise's section and level
+            # a tutor page's rows: a syllabus's sections; an exercise's section and level; a teaching row's section
             **({"sections": ev["sections"]} if kind == "syllabus" and ev.get("sections") else {}),
             **({k: ev[k] for k in ("section", "level") if ev.get(k) is not None} if kind == "exercise" else {}),
+            **({"section": ev["section"]} if kind in tutor.TAUGHT_KINDS and ev.get("section") is not None else {}),
             # a result the tutor states (R-151): how it stands behind it, on a tutor page only, so that a chair
             # claim labelled derived (proved without a signature, R-153) exists nowhere else
             **({"label": ev["label"], **({"source": ev["cites"]} if ev.get("cites") else {}), **({"publication": ev["publication"]} if ev.get("publication") else {})}

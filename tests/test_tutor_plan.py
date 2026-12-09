@@ -80,11 +80,11 @@ def test_a_page_without_a_plan_folds_to_the_defaults():
 # ---- the pace ----
 
 def lesson():
-    return [call("page.write", kind="definition", text="A $\\sigma$-algebra on $X$ is …", defines="sigma-algebra"),
-            call("page.write", kind="example", text="The power set of $X$."),
-            call("page.write", kind="example", text="Not one: the finite subsets of $\\mathbb N$."),
-            call("page.write", kind="definition", text="A measure on $(X, \\mathcal A)$ is …", defines="measure"),
-            call("page.write", kind="definition", text="A null set is …", defines="null set"),
+    return [call("page.write", kind="definition", text="A $\\sigma$-algebra on $X$ is …", defines="sigma-algebra", section=2),
+            call("page.write", kind="example", text="The power set of $X$.", section=2),
+            call("page.write", kind="example", text="Not one: the finite subsets of $\\mathbb N$.", section=2),
+            call("page.write", kind="definition", text="A measure on $(X, \\mathcal A)$ is …", defines="measure", section=3),
+            call("page.write", kind="definition", text="A null set is …", defines="null set", section=3),
             call("page.write", kind="exercise", text="Show that $\\{\\emptyset, X\\}$ is a $\\sigma$-algebra.", section=2, level="easy"),
             call("page.write", kind="exercise", text="Show that a countable union …", section=2, level="medium")]
 
@@ -100,8 +100,8 @@ def test_the_refusal_says_to_stop_and_end_with_the_next_step():
     tools = {t.name: t for t in chair.task_tools(bus, chair.Task(), "ch-x", chair.Ticker(bus, []), tutoring=True,
                                                  step_limits=chair.STEP_LIMITS)}
     w = tools["page.write"].handler
-    assert not asyncio.run(w({"kind": "definition", "text": "A $\\sigma$-algebra …", "defines": "sigma-algebra"})).startswith("refused")
-    out = asyncio.run(w({"kind": "definition", "text": "A measure …", "defines": "measure"}))
+    assert not asyncio.run(w({"kind": "definition", "text": "A $\\sigma$-algebra …", "defines": "sigma-algebra", "section": 2})).startswith("refused")
+    out = asyncio.run(w({"kind": "definition", "text": "A measure …", "defines": "measure", "section": 3}))
     assert out.startswith("refused: one step per reply") and "check question" in out and "first proposal" in out
 
 

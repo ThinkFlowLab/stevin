@@ -475,9 +475,9 @@ def five_wrong_then_right(**turn_kw):
         asyncio.run(chair.turn(bus, first, [bus.log[2]], log=lambda *a: None))
         bus._put({"type": "say", "id": "sy-2", "author": "w", "text": "go on", "source": "keyboard"})
     n = range(1, 6)
-    llm = FakeLLM([call("page.write", kind="claim", text=f"Wrong result {i}.", label="derived") for i in n]
+    llm = FakeLLM([call("page.write", kind="claim", text=f"Wrong result {i}.", label="derived", section=1) for i in n]
                   + [answer(" ".join(f"**Lemma {i}** (c{i}). Wrong result {i}." for i in n))]
-                  + [call("page.write", kind="claim", text=f"Right result {i}.", label="derived") for i in n]
+                  + [call("page.write", kind="claim", text=f"Right result {i}.", label="derived", section=1) for i in n]
                   + [answer(" ".join(f"**Lemma {i}** (c{5 + i}). Right result {i}." for i in n))], Ledger())
     critic_llm = FakeLLM([{"tag": "tutor.critic", "match": "Wrong result", "reply":
                            '{"verdict": "objects", "objections": [{"text": "all five are false", "severity": "fatal"}]}'},
