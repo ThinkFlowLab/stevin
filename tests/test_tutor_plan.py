@@ -12,7 +12,7 @@ from agents.llm import FakeLLM
 from agents.prompts import GENIUS_HINT
 from server import tutor
 from server.store import fold, validate
-from test_tutor_results import Bus, call, page
+from test_tutor_results import Bus, call, page, tools
 
 PLAN = {"goal": "solve the exercises of the attached sheet", "out": ["the construction of Lebesgue measure"],
         "prerequisites": [{"name": "limits of sequences", "state": "rusty"}, {"name": "open sets in $\\mathbb R$", "state": "solid"}],
@@ -76,6 +76,45 @@ def test_a_page_without_a_plan_folds_to_the_defaults():
     assert "plan" not in rows(st, "syllabus")[0] and tutor.plan_of(st) == tutor.DEFAULT_PLAN
     assert tutor.plan_of(fold(page())) == tutor.DEFAULT_PLAN
 
+
+
+GUESSED = {"goal": "use the CRT to solve simultaneous congruences", "out": ["rings", "ideals"],
+           "prerequisites": [{"name": "divisibility", "state": "solid"}, {"name": "gcd", "state": "solid"},
+                             {"name": "modular arithmetic", "state": "solid"}], "pace": "step"}
+
+
+def intake(*answers):
+    """A tutor page with the learner's answers after its subject, then the tutor's page.syllabus with a plan it guessed."""
+    evs = [e for e in page() if e["id"] != "sy-1"]
+    evs += [{"type": "say", "id": f"sy-{i}", "author": "w", "text": t, "source": "keyboard"} for i, t in enumerate(answers, 1)]
+    bus = Bus(evs)
+    st = turn(bus, [call("page.syllabus", sections=SECTIONS, plan=GUESSED)])
+    return bus, st
+
+
+def test_just_start_before_any_answer_records_the_default_plan():
+    for said in ("Just start", "just start."):
+        bus, st = intake(said)
+        assert [p["plan"] for p in bus.of("plan")] == [tutor.DEFAULT_PLAN]
+        assert tutor.plan_of(st) == tutor.DEFAULT_PLAN and rows(st, "syllabus")[0]["plan"]["goal"] is None
+        told = tutor.plan_lines(tutor.plan_of(st))
+        assert "The learner stated no goal." in told and "Solid already" not in told and "divisibility" not in told
+
+
+def test_the_tutor_is_told_the_defaults_were_recorded():
+    bus = Bus([e for e in page() if e["id"] != "sy-1"] + [{"type": "say", "id": "sy-1", "author": "w", "text": "Just start"}])
+    got = asyncio.run(tools(bus)["page.syllabus"].handler({"sections": SECTIONS, "plan": GUESSED}))
+    assert "tapped Just start without answering: the default plan is recorded" in got
+
+
+def test_just_start_after_an_answer_keeps_the_plan_given():
+    bus, st = intake("Some prerequisites are rusty", "Just start")
+    assert tutor.plan_of(st) == tutor.clean_plan(GUESSED)[0]
+
+
+def test_a_full_intake_keeps_the_plan_given():
+    bus, st = intake("Solve simultaneous congruences", "All solid", "Defaults", "Go")
+    assert tutor.plan_of(st) == tutor.clean_plan(GUESSED)[0]
 
 # ---- the pace ----
 

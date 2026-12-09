@@ -532,12 +532,20 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         if ref.startswith("refused"):
             return ref
         await tick.step(f"wrote the syllabus, {ref}")
+        # "Just start" before any answer: the defaults, held here, not a plan the model filled from the subject (R-146)
+        defaults = tutor_page.just_started(await bus.events())
+        if defaults:
+            plan = dict(tutor_page.DEFAULT_PLAN)
         if plan is not None:
             _, by_ref = await rows()
             await bus.append({"type": "plan", "id": new_id("pl"), "claimId": by_ref[ref]["id"], "author": "chair",
                               "chairId": reply_id, "plan": plan})
         return (f"{ref} written: the syllabus, {len(secs)} sections; no other agent is told it"
-                + ("; the learning plan is recorded on it" if plan is not None else
+                + ("; the learner tapped Just start without answering: the default plan is recorded (no goal, "
+                   "nothing left out, no prerequisites; pace step, proof sketches, exercises at the end of a section), "
+                   "not the plan you gave; say so in one line, with how to change it (tell you a goal, or ask slower, "
+                   "full proofs, more exercises)" if defaults else
+                   "; the learning plan is recorded on it" if plan is not None else
                    "; no plan given: the defaults hold (page.plan records one)"))
 
     async def set_plan(args: dict) -> str:

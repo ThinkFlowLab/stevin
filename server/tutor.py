@@ -29,6 +29,8 @@ it (R-146)."""
 
 from __future__ import annotations
 
+import re
+
 PAGE_KINDS = ("tutor",)
 SUBJECT_MAX = 300
 CHECK_STAGES = ("statement", "comparison", "definition")    # definition: a tutor's definition row read
@@ -52,6 +54,7 @@ PLAN_LINE = 300                                 # the goal, a boundary, a prereq
 PLAN_ITEMS = 8                                  # boundaries and prerequisites, each
 DEFAULT_PLAN = {"goal": None, "out": [], "prerequisites": [], "pace": "step", "proofs": "sketch", "exercises": "section"}
 REFRESHER = "Refresher:"                        # a syllabus section that refreshes a prerequisite begins so
+JUST_START = "just start"                       # the intake's last choice at every question, tapped or typed (R-146)
 
 
 def _short(v, n: int) -> bool:
@@ -189,6 +192,19 @@ def validate_plan(ev: dict) -> str | None:
     if plan != ev["plan"]:
         return "a plan is recorded whole and as clean_plan writes it"
     return None
+
+
+def _words(text) -> str:
+    return " ".join(re.sub(r"[^\w\s]", " ", str(text or "")).lower().split())
+
+
+def just_started(events) -> bool:
+    """Whether the learner tapped or typed "Just start" before answering any intake question (R-146): the page's says
+    after its first (the subject, the server's), every one of them "Just start", case and punctuation ignored. Then the
+    plan recorded is DEFAULT_PLAN, whatever plan a model gives: no goal or prerequisite the learner never stated."""
+    says = [e for e in events or [] if e.get("type") == "say"]
+    answers = [_words(e.get("text")) for e in says[1:]]
+    return bool(answers) and all(a == JUST_START for a in answers)
 
 
 def plan_of(state: dict) -> dict:

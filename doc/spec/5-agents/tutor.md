@@ -89,7 +89,9 @@ start" among them and each skippable: the goal and what is out, the prerequisite
 preferences (pace, proofs, exercises), and the plan read back. Its end MUST be recorded as the learning plan, a `plan`
 event on the syllabus row (`{goal, out, prerequisites, pace, proofs, exercises}`, checked by `server/tutor.py`); a
 change the learner asks for later MUST be a new `plan` event, so the record says which plan was in force when, and a
-page without one has the defaults (pace "step", proof sketches, exercises at the end of a section). The plan MUST be
+page without one has the defaults (pace "step", proof sketches, exercises at the end of a section). When the learner
+taps or types "Just start" before answering any question, the plan recorded MUST be the defaults (no goal, nothing out,
+no prerequisites), held in code whatever plan the tutor gives. The plan MUST be
 told, as `server/tutor.plan_lines` writes it, to the Chair on the page, the Genius's hint and the Critic's comparison
 of an answer, and the learning report names its goal. The outline, of five to ten sections, rusty or new prerequisites
 first as refresher sections, MUST be a syllabus row the server places (identifier letter `y`), which no job is
