@@ -138,11 +138,14 @@ svc_env() {
   elif [ -n "$EGRESS_PROXY" ]; then echo "env https_proxy=$EGRESS_PROXY http_proxy=$EGRESS_PROXY HTTPS_PROXY=$EGRESS_PROXY HTTP_PROXY=$EGRESS_PROXY no_proxy=127.0.0.1,localhost NO_PROXY=127.0.0.1,localhost"
   fi
 }
-proxy_admin() { curl -s --max-time 5 -H "Authorization: Bearer $(cat proxy/.admin-token)" "$@"; }
+# A token goes to curl as a header read from a file descriptor, never as an argument: another user on the machine reads
+# every process's arguments (ps) where /proc is not mounted with hidepid. printf is the shell's own, not a process.
+bearer() { printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$1")"; }
+proxy_admin() { curl -s --max-time 5 -H @<(bearer proxy/.admin-token) "$@"; }
 proxy_configure() {   # after start: app token to proxy/.app-token, the daily limit from config/spending.toml (else budgets.toml)
   local usd; usd="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.spending import load; print(load()['daily_usd'])")"
   proxy_admin -X POST "http://127.0.0.1:$PROXY_ADMIN/api/apps/agents/budget_usd" -H 'content-type: application/json' -d "{\"budget_usd\": $usd}" >/dev/null
-  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp && (umask 077; mv proxy/.app-token.tmp proxy/.app-token)
+  (umask 077; proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp) && mv proxy/.app-token.tmp proxy/.app-token
   echo "proxy: application agents, budget \$$usd today, token in proxy/.app-token"
 }
 proxy_status() {
@@ -451,7 +454,7 @@ print(f'{len(ids)} papers in corpus/index: {len(ids) - len(mine)} fetched by the
 for i in sorted(ids, key=lambda i: (shelf(i).get('by') == 'librarian', i)):
     s = shelf(i); tag = ('  [Librarian ' + str(s.get('at'))[:10] + ', query: ' + str(s.get('query')) + ']') if s.get('by') == 'librarian' else ''
     m = load(i); print(f\"  {i:12} {m.get('year')}  {str(m.get('authors'))[:40]:40}  {str(m.get('title'))[:70]}  ({sum(len(p['paragraphs']) for p in m['pages'])} paragraphs){tag}\")"
-              if listening "$EGRESS_PORT"; then echo "-- lookups today"; curl -s -H "Authorization: Bearer $(cat proxy/.egress-token)" "http://127.0.0.1:$EGRESS_PORT/stats"; echo; fi ;;
+              if listening "$EGRESS_PORT"; then echo "-- lookups today"; curl -s -H @<(bearer proxy/.egress-token) "http://127.0.0.1:$EGRESS_PORT/stats"; echo; fi ;;
       *) echo "usage: ./stevinctl corpus search <words> | status | remove <id> | prune   (a paper to be read: a page's Papers panel)" ;;
     esac ;;
   status)
