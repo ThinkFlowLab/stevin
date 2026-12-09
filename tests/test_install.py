@@ -305,9 +305,9 @@ def test_the_key_is_copied_readable_by_this_account_alone(tmp_path):
         install.install_key(str(src), str(tmp_path / "other"))
 
 
-def test_the_committed_index_list_names_a_place_and_a_build_for_each_file_and_never_the_private_repository():
+def test_the_committed_index_list_names_a_place_and_a_build_for_each_file_and_this_repositorys_releases():
     spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
-    assert "stevin-ops" not in str(spec.get("repo"))
+    assert spec.get("repo") == "ThinkFlowLab/stevin"
     plan = install.index_plan(spec)
     assert [f["name"] for f in plan] == ["constants.jsonl.gz", "names.sqlite", "mathlib.sqlite"]
     assert all(f["build"] and str(f["dest"]).startswith(str(ROOT)) for f in plan)
