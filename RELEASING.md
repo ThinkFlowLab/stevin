@@ -45,7 +45,7 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
   - it shows the consent preview and turns consent on only on a yes;
   - it ends with Stevin running and the page's address.
 - [ ] **WSL2 on Windows 11**, the same.
-- [ ] **A headless Linux server over SSH**, the same; without lingering, setup says to run `loginctl enable-linger`.
+- [ ] **A headless Linux server over SSH**, the same.
 - [ ] **macOS or native Windows**: setup refuses in one sentence and changes nothing.
 - [ ] **Setup a second time** over the first: it finishes in seconds and changes nothing.
 - [ ] **The index files** are downloaded from the release and checked against their sha256, not built. Done after
