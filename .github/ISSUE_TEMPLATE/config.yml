@@ -5,7 +5,7 @@ contact_links:
     about: Discussions, for everything that is not a defect, a change or a feature. A page is unpublished work; post it only if you would publish it.
   - name: Talk with other people who use Stevin
     url: https://leanprover.zulipchat.com
-    about: The channel #Stevin on the Lean Zulip; a direct message to a maintainer for what should not be public.
+    about: Stevin's topic in the channel Machine Learning for Theorem Proving on the Lean Zulip; a direct message to the maintainer, named in SUPPORT.md, for what should not be public.
   - name: A security problem
     url: https://github.com/ThinkFlowLab/stevin/security/advisories/new
     about: Report it privately (SECURITY.md); never in an issue.
