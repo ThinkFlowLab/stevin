@@ -10,8 +10,8 @@ in words, or reduce it to an example you can share.
 | Say how an answer of the Genius was: right, wrong, partly right, and whether it said so | [Discussions, Feedback on answers](https://github.com/ThinkFlowLab/stevin/discussions/categories/feedback-on-answers) |
 | Suggest an idea that is not yet a concrete request | [Discussions, Ideas](https://github.com/ThinkFlowLab/stevin/discussions/categories/ideas) |
 | Show what you did with it | [Discussions, Show and tell](https://github.com/ThinkFlowLab/stevin/discussions/categories/show-and-tell) |
-| Talk with other people who use Lean and Stevin | The channel `#Stevin` on the Lean Zulip, <https://leanprover.zulipchat.com> |
-| Tell the maintainers something that should not be public | A direct message on the Lean Zulip to a maintainer; the channel's description names them |
+| Talk with other people who use Stevin | [Discussions](https://github.com/ThinkFlowLab/stevin/discussions); on the Lean Zulip (<https://leanprover.zulipchat.com>), Stevin's topic in the channel *Machine Learning for Theorem Proving* |
+| Tell the maintainers something that should not be public | A direct message on the Lean Zulip to a maintainer: the author of Stevin's topic there |
 | Report that Stevin did something wrong, or ask for a change or a feature | An issue, on its form (`CONTRIBUTING.md`) |
 | Report a security problem | Privately, as `SECURITY.md` says; never in an issue |
 
