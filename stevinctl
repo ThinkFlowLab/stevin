@@ -358,7 +358,9 @@ case "${1:-}" in
       bash kernel/tools/mathlib.sh "$mdir" || exit 1
       elan_bin
       step "5/8 the certificate check's tools and the kernel's library"
-      link_mathlib "$mdir" && bash kernel/tools/setup.sh || exit 1
+      # landrun is built with the Go step 1 found new enough: the one on PATH, or a newer one packaged beside it
+      gobin="$(python3 -m server.install go-bin)"
+      link_mathlib "$mdir" && PATH="${gobin:+$gobin:}$PATH" bash kernel/tools/setup.sh || exit 1
       step "6/8 the index files (config/indexes.toml)"
       if ! uv run python -m server.install indexes; then
         # an image without an index would be without it everywhere it is installed; here the agents say so and go on
