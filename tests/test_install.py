@@ -83,6 +83,23 @@ def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeyp
     assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, landlock=lambda: 1) == []
 
 
+def test_a_landlock_the_kernel_runs_but_a_filter_refuses_is_said_as_refused_not_missing(monkeypatch):
+    # a seccomp filter on landlock_create_ruleset answers ENOSYS, as a kernel without Landlock does; the list of the
+    # kernel's security modules tells them apart
+    which_all(monkeypatch)
+    files = {"/proc/sys/kernel/osrelease": "7.0.0-44-generic", "/sys/kernel/security/lsm": "lockdown,capability,landlock,yama,apparmor"}
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
+    assert len(out) == 1 and "refused" in out[0] and "landlock_create_ruleset" in out[0] and "built without it" not in out[0]
+
+
+def test_user_namespaces_off_by_their_maximum_are_said_with_its_sysctl(monkeypatch):
+    # Fedora and RHEL turn them off with user.max_user_namespaces=0; neither Debian's nor AppArmor's sysctl is there
+    which_all(monkeypatch)
+    out = install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/user/max_user_namespaces": "0"}.get)
+    assert len(out) == 1 and "user.max_user_namespaces" in out[0] and "sudo sysctl -w" in out[0]
+    assert install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/user/max_user_namespaces": "63421"}.get) == []
+
+
 def test_the_landlock_probe_answers_on_this_computer():
     got = install.landlock_abi()
     assert (isinstance(got, int) and got >= 1) or got in ("absent", "disabled")
