@@ -120,6 +120,15 @@ def test_a_go_too_old_for_landrun_is_said_with_the_newer_package_and_one_beside_
     assert install.check(system="Linux", env=ALL_TOOLS, read=ubuntu, go=lambda: [])[0].startswith("no go: sudo apt install golang-go")
 
 
+@pytest.mark.skipif(shutil.which("go") is None, reason="no go on this computer")
+def test_reading_the_gos_version_leaves_nothing_in_the_home(tmp_path, monkeypatch):
+    # every go command writes Go's telemetry under the user's config directory; setup keeps all it makes in the clone
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    assert install._go_version(shutil.which("go"))
+    assert list(tmp_path.rglob("*")) == []
+
+
 def test_the_go_found_on_this_computer_reads_its_version():
     for g, v in install.gos({"PATH": os.environ.get("PATH", "")}):
         assert v is None or (isinstance(v, tuple) and v[0] >= 1), (g, v)
