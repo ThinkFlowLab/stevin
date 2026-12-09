@@ -88,6 +88,10 @@ if [ "$LAKE" != 1 ]; then
 cd "$HERE"
 if [ ! -d nanoda_lib/.git ]; then git clone --quiet https://github.com/ammkrn/nanoda_lib nanoda_lib; fi
 cd nanoda_lib
+# the commit of pins.env, so that every installation re-checks with the nanoda that graded the certificates
+if [ "$(git rev-parse HEAD)" != "$NANODA_REV" ]; then
+  git fetch --quiet origin && git checkout --quiet --detach "$NANODA_REV" || { note "nanoda: commit $NANODA_REV not found"; exit 1; }
+fi
 t0=$(t); cargo build --release 2>&1 | tail -2; note "nanoda cargo build: $(elapsed "$t0" "$(t)") s, exit ${PIPESTATUS[0]}, version $(grep -m1 '^version' Cargo.toml)"
 NANODA="$HERE/nanoda_lib/target/release/nanoda_bin"
 # its commit beside the binary, for a machine that gets the binary without the checkout (kernel/env.py, invariant 5)
