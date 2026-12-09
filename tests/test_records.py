@@ -147,6 +147,18 @@ def test_the_acknowledgements_may_name_people_and_nothing_else_may(tmp_path, mon
     assert not any(b.startswith("ACKNOWLEDGEMENTS.md") for b in bad)
 
 
+def test_an_allowance_lets_one_file_carry_one_exact_text(tmp_path, monkeypatch):
+    files = {"server/support.md": "The maintainer: Ada Lovelace.\nLovelace alone.\n", "server/other.md": "Ada Lovelace.\n"}
+    _repo(tmp_path, monkeypatch, FILES | files, MANIFEST)
+    deny = tmp_path / "deny.txt"
+    deny.write_text("(?i)\\blovelace\\b\nallow server/support.md: Ada Lovelace\n")
+    bad, _ = records.public_problems(deny)
+    assert not any(b.startswith("server/support.md:1:") for b in bad)          # the exact text, in that file
+    assert any(b.startswith("server/support.md:2: denylisted") for b in bad)   # the pattern still applies to the rest
+    assert any(b.startswith("server/other.md:1: denylisted") for b in bad)     # and to every other file
+    assert [p.pattern for p in records.load_denylist(deny)] == ["(?i)\\blovelace\\b"]   # an allowance is no pattern
+
+
 def test_check_exits_1_on_any_problem(tmp_path, monkeypatch, capsys):
     _repo(tmp_path, monkeypatch, FILES, MANIFEST)
     assert records.main(["public", "check"]) == 1

@@ -450,9 +450,25 @@ def anecdotes(path: str, text: str) -> list[tuple[int, str, str]]:
     return out
 
 
+# A denylist line `allow <path>: <text>` lets one public file carry one exact text that a pattern would match (the
+# maintainer's name, where SUPPORT.md names the maintainer): narrower than NAMES_PEOPLE, and kept in the private denylist with the
+# patterns it relaxes.
+ALLOW = re.compile(r"^allow (\S+): (.+)$")
+
+
 def load_denylist(path: Path) -> list[re.Pattern]:
-    """The denylist's patterns, one regular expression per line; `#` starts a comment line."""
-    return [re.compile(ln.strip()) for ln in path.read_text().splitlines() if ln.strip() and not ln.startswith("#")]
+    """The denylist's patterns, one regular expression per line; `#` starts a comment line, `allow` an allowance."""
+    return [re.compile(ln.strip()) for ln in path.read_text().splitlines()
+            if ln.strip() and not ln.startswith("#") and not ALLOW.match(ln.strip())]
+
+
+def load_allowances(path: Path) -> dict[str, list[str]]:
+    """{public file: the exact texts in it no pattern is applied to}, from the denylist's `allow` lines."""
+    out: dict[str, list[str]] = {}
+    for ln in path.read_text().splitlines():
+        if m := ALLOW.match(ln.strip()):
+            out.setdefault(m.group(1), []).append(m.group(2))
+    return out
 
 
 def public_problems(denylist: Path | None = None) -> tuple[list[str], list[str]]:
@@ -464,6 +480,7 @@ def public_problems(denylist: Path | None = None) -> tuple[list[str], list[str]]
     pub = set(public)
     private, private_dirs = _private_index(_ls_files(), pub)
     patterns: list[re.Pattern] = []
+    allowed: dict[str, list[str]] = {}
     notes: list[str] = []
     if denylist is None:
         notes.append("denylist skipped: none given (--denylist FILE)")
@@ -471,6 +488,7 @@ def public_problems(denylist: Path | None = None) -> tuple[list[str], list[str]]
         notes.append(f"denylist skipped: {denylist} does not exist")
     else:
         patterns = load_denylist(denylist)
+        allowed = load_allowances(denylist)
     bad: list[str] = []
     for f in public:
         if f.startswith(NOT_READ) or f in NOT_READ:
@@ -489,8 +507,11 @@ def public_problems(denylist: Path | None = None) -> tuple[list[str], list[str]]
                         break
             for cand in sorted(named):
                 bad.append(f"{f}:{n}: pointer: {cand}")
+            checked = line
+            for text in allowed.get(f, ()):
+                checked = checked.replace(text, "")
             for pat in () if f in NAMES_PEOPLE else patterns:
-                if pat.search(line):
+                if pat.search(checked):
                     bad.append(f"{f}:{n}: denylisted: {pat.pattern}")
         for n, kind, what in anecdotes(f, text):
             bad.append(f"{f}:{n}: anecdote: {kind} {what}")
