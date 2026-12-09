@@ -90,8 +90,35 @@ PACKAGES = {
 WHY = {"go": "landrun, the confinement of Lean's builds, is built with it",
        "bwrap": "the certificate check runs Lean inside it",
        "which": "Lean's lake comparator finds bwrap with it (openSUSE's minimal images lack it)"}
+GO_MIN = (1, 21)   # from 1.21 an older go fetches the version landrun's go.mod names (GOTOOLCHAIN=auto); before, it fails
+# a newer Go packaged beside the distribution's default: Ubuntu's and Debian's golang-1.N-go, in /usr/lib/go-1.N/bin
+GO_BESIDE = "/usr/lib/go-1.*/bin/go"
 LANDLOCK_SYSCALL = 444    # landlock_create_ruleset, the same number on every architecture (Linux's generic table)
 LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the ABI version, create nothing
+
+
+def _go_version(go: str) -> tuple[int, int] | None:
+    try:
+        said = subprocess.run([go, "version"], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.search(r"\bgo(\d+)\.(\d+)", said)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def gos(env: dict) -> list[tuple[str, tuple[int, int] | None]]:
+    """Every Go on this computer that setup could build landrun with, with its version: the one on PATH first, then
+    those packaged beside it, newest first."""
+    import glob
+    on_path = shutil.which("go", path=env.get("PATH"))
+    beside = [g for g in glob.glob(GO_BESIDE) if os.access(g, os.X_OK)]
+    found = [(g, _go_version(g)) for g in ([on_path] if on_path else []) + beside]
+    return found[:1] + sorted(found[1:], key=lambda f: f[1] or (0, 0), reverse=True)
+
+
+def go_bin(found: list[tuple[str, tuple[int, int] | None]]) -> str | None:
+    """The folder of the Go setup builds landrun with: the one on PATH when it is new enough, else the newest beside it."""
+    return next((str(Path(g).parent) for g, v in found if v and v >= GO_MIN), None)
 
 
 def family(os_release: str | None) -> str | None:
@@ -151,7 +178,7 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
 
 def check(*, system: str | None = None, env: dict | None = None, read=_read, free_gb: float | None = None,
           memory_gb: float | None = None, userns_ok=None, user_units_ok=None, user_bus=None, landlock=None,
-          prefetch: bool = False) -> list[str]:
+          go=None, prefetch: bool = False) -> list[str]:
     """What this computer lacks for a basic install, one sentence each with what to do. Every input can be given, for a
     test; by default they are this computer's. With `prefetch`, only the tools and the disk: what the kernel offers
     (Landlock, user namespaces, the systemd user manager) and the memory belong to the computer that runs Stevin, which
@@ -164,12 +191,19 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
     out = []
     fam = family(read("/etc/os-release"))
     wsl = "microsoft" in (read("/proc/version") or "").lower()
+    found = go() if go else gos(env)
     for tool in ("git", "curl", "uv", "go") + (() if prefetch else ("bwrap", "which")):    # they run Lean, not the build
-        if _which(tool, env):
+        if _which(tool, env) or (tool == "go" and go_bin(found)):
             continue
         how = ("curl -LsSf https://astral.sh/uv/install.sh | sh  (then open a new shell)" if tool == "uv"
                else install_line(tool, fam) + (f"  ({WHY[tool]})" if tool in WHY else ""))
         out.append(f"no {tool}: {how}")
+    if _which("go", env) and not go_bin(found):
+        have = found[0][1] if found and found[0][1] else None
+        newer = {"apt": "sudo apt install golang-1.24-go (or another golang-1.N-go, 1.21 or later)"}.get(
+            fam, "a Go of 1.21 or later from your distribution, or from go.dev/dl")
+        out.append(f"go is {'%d.%d' % have if have else 'of a version setup cannot read'}, and landrun needs Go "
+                   f"{GO_MIN[0]}.{GO_MIN[1]} or later: {newer}")
     if prefetch:
         return out + _disk(free_gb)
     abi = landlock() if landlock else landlock_abi()
@@ -627,6 +661,9 @@ def main(argv: list[str]) -> int:
             print(f"setup: this computer has what {'a prefetch' if prefetch else 'a basic install'} needs ({platform.system()}"
                   f"{', WSL' if 'microsoft' in (_read('/proc/version') or '').lower() else ''})")
         return 1 if problems else 0
+    if cmd == "go-bin":                       # the folder of the Go to build landrun with, or nothing
+        print(go_bin(gos(dict(os.environ))) or "")
+        return 0
     if cmd == "mathlib-dir":
         print(mathlib)
         return 0

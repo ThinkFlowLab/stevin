@@ -22,6 +22,7 @@ def which_all(monkeypatch, missing=()):
     monkeypatch.setattr(install, "_which", lambda tool, env: tool not in missing)
     monkeypatch.setattr(install, "_user_units_work", lambda env: True)
     monkeypatch.setattr(install, "landlock_abi", lambda: 4)
+    monkeypatch.setattr(install, "gos", lambda env: [] if "go" in missing else [("/fake/go", (1, 24))], raising=False)
 
 
 def test_a_computer_with_everything_passes(monkeypatch):
@@ -98,6 +99,30 @@ def test_user_namespaces_off_by_their_maximum_are_said_with_its_sysctl(monkeypat
     out = install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/user/max_user_namespaces": "0"}.get)
     assert len(out) == 1 and "user.max_user_namespaces" in out[0] and "sudo sysctl -w" in out[0]
     assert install.check(system="Linux", env=ALL_TOOLS, read={"/proc/sys/user/max_user_namespaces": "63421"}.get) == []
+
+def test_a_go_too_old_for_landrun_is_said_with_the_newer_package_and_one_beside_it_is_used(monkeypatch):
+    # Ubuntu 22.04: golang-go is Go 1.18, which cannot read landrun's go.mod nor fetch a newer Go (GOTOOLCHAIN, 1.21)
+    which_all(monkeypatch)
+    ubuntu = {"/etc/os-release": "ID=ubuntu\nID_LIKE=debian"}.get
+    old = [("/usr/bin/go", (1, 18))]
+    out = install.check(system="Linux", env=ALL_TOOLS, read=ubuntu, go=lambda: old)
+    assert len(out) == 1 and "go is 1.18" in out[0] and "1.21 or later" in out[0] and "golang-1.24-go" in out[0]
+    out = install.check(system="Linux", env=ALL_TOOLS, read={"/etc/os-release": "ID=fedora"}.get, go=lambda: old)
+    assert len(out) == 1 and "go.dev/dl" in out[0] and "apt" not in out[0]
+    # golang-1.24-go installed beside it: nothing to say, and setup builds landrun with that one
+    beside = old + [("/usr/lib/go-1.24/bin/go", (1, 24)), ("/usr/lib/go-1.22/bin/go", (1, 22))]
+    assert install.check(system="Linux", env=ALL_TOOLS, read=ubuntu, go=lambda: beside) == []
+    assert install.go_bin(beside) == "/usr/lib/go-1.24/bin"
+    # a new enough Go on PATH is the one used; with no go on PATH, one beside counts as having Go
+    assert install.go_bin([("/usr/local/go/bin/go", (1, 25))] + beside[1:]) == "/usr/local/go/bin"
+    which_all(monkeypatch, missing=("go",))
+    assert install.check(system="Linux", env=ALL_TOOLS, read=ubuntu, go=lambda: beside[1:]) == []
+    assert install.check(system="Linux", env=ALL_TOOLS, read=ubuntu, go=lambda: [])[0].startswith("no go: sudo apt install golang-go")
+
+
+def test_the_go_found_on_this_computer_reads_its_version():
+    for g, v in install.gos({"PATH": os.environ.get("PATH", "")}):
+        assert v is None or (isinstance(v, tuple) and v[0] >= 1), (g, v)
 
 
 def test_the_landlock_probe_answers_on_this_computer():
