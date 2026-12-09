@@ -8,8 +8,8 @@ is reported privately: `SUPPORT.md` and `SECURITY.md` say where.
 ## Conduct
 
 Stevin follows the [Contributor Covenant, version 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/).
-To report a possible violation, write to a maintainer by direct message on the Lean Zulip
-(<https://leanprover.zulipchat.com>): the maintainer `SUPPORT.md` names. A report is handled in private.
+To report a possible violation, write by direct message on the Lean Zulip (<https://leanprover.zulipchat.com>) to the
+maintainer `SUPPORT.md` names. A report is handled in private.
 
 ## Every change: an issue and a pull request
 
