@@ -138,6 +138,13 @@ class Events:
         idx = int(ev.get("output_index") or 0)
         if t == "response.output_text.delta":
             return {"choices": [{"delta": {"content": ev.get("delta") or ""}}]}
+        if t == "response.output_text.annotation.added":
+            # a web search's page, cited in the text: Chat Completions nests it under `url_citation`
+            a = ev.get("annotation") or {}
+            if a.get("type") != "url_citation":
+                return None
+            cite = {k: a[k] for k in ("url", "title", "content", "start_index", "end_index") if k in a}
+            return {"choices": [{"delta": {"annotations": [{"type": "url_citation", "url_citation": cite}]}}]}
         if t in ("response.reasoning_text.delta", "response.reasoning_summary_text.delta", "response.reasoning.delta"):
             return {"choices": [{"delta": {"reasoning": ev.get("delta") or ""}}]}
         if t == "response.output_item.added":

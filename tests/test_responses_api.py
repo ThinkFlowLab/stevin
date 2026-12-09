@@ -197,3 +197,28 @@ def test_a_patch_handed_over_once_though_the_completed_response_names_it_by_its_
     first = ev.chunk({"type": "response.output_item.done", "output_index": 0, "item": item})
     last = ev.chunk({"type": "response.completed", "response": {"output": [{**item, "call_id": None}], "usage": {}}})
     assert len(first["choices"][0]["delta"]["tool_calls"]) == 1 and "tool_calls" not in last["choices"][0]["delta"]
+
+
+async def test_a_web_searchs_pages_come_back_from_a_responses_stream():
+    """The web search's url_citation annotations, events of their own in a Responses stream, are the reply's citations as
+    they are over Chat Completions (agents/llm.url_citations)."""
+    async def responses(req):
+        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await resp.prepare(req)
+        await resp.write(sse([
+            {"type": "response.output_text.delta", "output_index": 0, "delta": "Read it at the archive."},
+            {"type": "response.output_text.annotation.added", "output_index": 0, "content_index": 0, "annotation_index": 0,
+             "annotation": {"type": "url_citation", "url": "https://archive.example.org/details/book", "title": "The book",
+                            "start_index": 0, "end_index": 23}},
+            {"type": "response.output_text.annotation.added", "output_index": 0, "content_index": 0, "annotation_index": 1,
+             "annotation": {"type": "file_citation", "file_id": "f1"}},
+            {"type": "response.completed", "response": {"model": "openai/test-luna", "output": [], "usage": {
+                "input_tokens": 10, "output_tokens": 5, "cost": 0.00001}}}]).encode())
+        return resp
+    srv = await server(responses=responses)
+    try:
+        r = await client(srv).chat([{"role": "user", "content": "where?"}], plugins=[{"id": "web", "max_results": 3}], tag="t")
+        assert [c["url"] for c in r["citations"]] == ["https://archive.example.org/details/book"]
+        assert r["citations"][0]["title"] == "The book"
+    finally:
+        await srv.close()
