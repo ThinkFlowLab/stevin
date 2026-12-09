@@ -7,10 +7,15 @@ is reported privately: `SUPPORT.md` and `SECURITY.md` say where.
 
 ## Every change: an issue and a pull request
 
-Open an issue first, on the form of its kind (`.github/ISSUE_TEMPLATE/`); then a branch, and a pull request on the
-template, squash-merged after review. `AGENTS.md` is how to work here, for people and coding assistants alike: the
-procedure in full, the rules for comments, the design invariants, the suites and the writing conventions. When a
-change alters what Stevin does, the modules of `doc/spec/` it touches change in the same pull request.
+The route we recommend: an issue first, on the form of its kind (`.github/ISSUE_TEMPLATE/`); then a branch, and a pull
+request on the template, squash-merged after review. The issue says why and the pull request says how, and a reviewer
+reads both. For a small fix of your own (a typo, a broken link, a plain bug) a short pull request is enough: what
+changed, why, and the fast suite's verdict line (*Tests*, below). When a change alters what Stevin does, the modules of
+`doc/spec/` it touches change in the same pull request.
+
+`AGENTS.md` is how to work here: the procedure in full, the rules for comments, the design invariants, the suites and
+the writing conventions. A contribution made with a coding assistant follows that procedure in full, with no short
+route: the issue first, and every section of the template filled in.
 
 ## Coding assistants
 

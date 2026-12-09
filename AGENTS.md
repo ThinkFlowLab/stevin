@@ -34,6 +34,10 @@ rulesets on `main`: `main-review`, one approval and squash only, the maintainer'
 admins' bypass, which skips that ruleset alone; `main-checks`, which nobody bypasses: the checks `fast (3.12)`,
 `fast (3.14)`, `lint`, `gitleaks` and `public-tree`, linear history, no deletion, no force push).
 
+A coding assistant follows every step below, for every change, however small: the issue before the work, and every
+section of the pull request template filled in, or "none" with why. `CONTRIBUTING.md` lets a person send a small fix
+as a short pull request; that route is not an assistant's, whoever it works for.
+
 1. **The issue, before the work**, on the form of its kind (`.github/ISSUE_TEMPLATE/`), its title starting with the
    kind: `[Defect]` (what was wanted, what was done, what was expected, what happened instead, where and when, how to
    reproduce), `[Change]` (what Stevin does now, what it should do, why) or `[Feature]` (the need, the wish, why). What
@@ -107,6 +111,11 @@ file or `CLAUDE.md`; `scripts/records.py public check` reports a public file's a
 ## Layout
 
 Each directory's README says what belongs there and how its pieces fit; read it before editing the directory.
+
+The Python is imported from the repository root and is not installed as a package (`pyproject.toml`: `package =
+false`; the tests get the root from `pythonpath`, and a script run as a file adds it to `sys.path` itself). Stevin
+needs Lean, Mathlib, the certificate tools and the sandbox beside it, so it is never a package installed on its own. A
+part meant for use elsewhere is split out as a package of its own, with its own `pyproject.toml`, as `ink/` is.
 
 - `client/` the browser page: plain ES modules, no bundler; ink, lasso, regions, margin, reply panel, status strip; KaTeX vendored.
 - `server/` the workspace server: append-only JSONL log per page, the fold, **the only source of a mark** (`marks.py`), the R-20 archive.
