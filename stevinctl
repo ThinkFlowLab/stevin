@@ -145,7 +145,7 @@ proxy_admin() { curl -s --max-time 5 -H @<(bearer proxy/.admin-token) "$@"; }
 proxy_configure() {   # after start: app token to proxy/.app-token, the daily limit from config/spending.toml (else budgets.toml)
   local usd; usd="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.spending import load; print(load()['daily_usd'])")"
   proxy_admin -X POST "http://127.0.0.1:$PROXY_ADMIN/api/apps/agents/budget_usd" -H 'content-type: application/json' -d "{\"budget_usd\": $usd}" >/dev/null
-  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp && (umask 077; mv proxy/.app-token.tmp proxy/.app-token)
+  (umask 077; proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp) && mv proxy/.app-token.tmp proxy/.app-token
   echo "proxy: application agents, budget \$$usd today, token in proxy/.app-token"
 }
 proxy_status() {
