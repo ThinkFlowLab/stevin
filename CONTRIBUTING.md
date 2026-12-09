@@ -9,7 +9,8 @@ is reported privately: `SUPPORT.md` and `SECURITY.md` say where.
 
 Stevin follows the [Contributor Covenant, version 3.0](https://www.contributor-covenant.org/version/3/0/code_of_conduct/).
 To report a possible violation, write to a maintainer by direct message on the Lean Zulip
-(<https://leanprover.zulipchat.com>); a report is handled in private.
+(<https://leanprover.zulipchat.com>): the author of Stevin's topic there (`SUPPORT.md`). A report is handled in
+private.
 
 ## Every change: an issue and a pull request
 
