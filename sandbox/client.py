@@ -37,7 +37,7 @@ class SandboxClient:
                   files: dict[str, bytes] | None = None) -> dict:
         if not self.url:                       # no sandbox consent allows (invariant 6): errors are values here
             from server import consent
-            return {"exit": None, "killed": None, "stdout": "", "stderr": "", "error": str(consent.not_consented("experiments"))}
+            return {"exit": None, "killed": None, "stdout": "", "stderr": "", "error": str(consent.Off("experiments"))}
         body = {"code": code, "language": language, "wall_s": wall_s,
                 "files": {k: base64.b64encode(v).decode() for k, v in (files or {}).items()}}
         try:

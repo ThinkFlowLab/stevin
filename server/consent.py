@@ -39,15 +39,32 @@ def consent_path() -> Path:
     import os
     return Path(os.environ["CONSENT_FILE"]) if os.environ.get("CONSENT_FILE") else CONSENT
 
-# The check-marks, in the panel's order: what leaves the machine when one is on (plain words, shown in the gear).
+# The check-marks, in the panel's order: what leaves the machine when one is on (plain words, shown in the gear);
+# `none`, what is said when nothing of it runs on a machine the mathematician controls and it is not allowed outside
+# (`Off` with no reason); `plural`, a label said with "are".
 COMPONENTS: dict[str, dict] = {
-    "models": {"label": "AI models", "sends": "the page's text and the images of what you lasso, to the agents' models"},
-    "speech": {"label": "Speech", "sends": "your recordings, to be written out"},
-    "mathlib_search": {"label": "Mathlib search", "sends": "the agents' search patterns, to Loogle and LeanSearch"},
-    "literature": {"label": "Literature search", "sends": "keywords and identifiers, to arXiv, zbMATH and Crossref; papers are fetched"},
-    "web": {"label": "Web search and downloads", "sends": "search words, to OpenRouter's web search; works out of copyright downloaded from archive.org and the sites it finds"},
-    "experiments": {"label": "Experiments", "sends": "the agents' programs and their inputs, to be run"},
-    "kernel": {"label": "Kernel checks", "sends": "signed statements and proofs, to be checked by Lean"},
+    "models": {"label": "AI models", "plural": True,
+               "sends": "the page's text and the images of what you lasso, to the agents' models",
+               "none": "No locally hosted AI models are available and no consent for external AI models was given."},
+    "speech": {"label": "Speech", "sends": "your recordings, to be written out",
+               "none": "No locally hosted speech recognition is available and no consent for external speech recognition "
+                       "was given."},
+    "mathlib_search": {"label": "Mathlib search", "sends": "the agents' search patterns, to Loogle and LeanSearch",
+                       "none": "No locally hosted Mathlib search is available and no consent for an external Mathlib "
+                               "search was given."},
+    "literature": {"label": "Literature search",
+                   "sends": "keywords and identifiers, to arXiv, zbMATH and Crossref; papers are fetched",
+                   "none": "No locally hosted literature search is available and no consent for an external literature "
+                           "search was given."},
+    "web": {"label": "Web search and downloads", "plural": True,
+            "sends": "search words, to OpenRouter's web search; works out of copyright downloaded from archive.org and "
+                     "the sites it finds",
+            "none": "No locally hosted web search is available and no consent for an external web search was given."},
+    "experiments": {"label": "Experiments", "plural": True, "sends": "the agents' programs and their inputs, to be run",
+                    "none": "No locally hosted sandbox for experiments is available and no consent for running "
+                            "experiments outside this computer was given."},
+    "kernel": {"label": "Kernel checks", "plural": True, "sends": "signed statements and proofs, to be checked by Lean",
+               "none": "No locally hosted Lean kernel is available and no consent for an external Lean kernel was given."},
     "telemetry": {"label": "Telemetry", "sends": "numbers from the ledger only: seconds, tokens, cost, marks counted"},
     "mcp": {"label": "MCP", "sends": "the rows and records of the boards chosen below, to a program on this computer that holds the token "
                                      "(an MCP client, another system's agent), which may pass them on to a model service of its own"},
@@ -271,40 +288,19 @@ class Watched:
         return self.get().get(component) is True
 
 
-# Why a component is off when nothing of it runs on a machine the mathematician controls and it is not allowed outside:
-# the one case the mathematician can change, so its words say where (`not_consented`).
-NOT_CONSENTED = "not allowed outside, and nothing on a machine you control is configured"
-# What is missing in that case, per component: the local service ("… is available"), and the outside one consent allows.
-MISSING = {
-    "models": ("locally hosted AI models are", "external AI models"),
-    "speech": ("locally hosted speech recognition is", "external speech recognition"),
-    "mathlib_search": ("locally hosted Mathlib search is", "an external Mathlib search"),
-    "literature": ("locally hosted literature search is", "an external literature search"),
-    "web": ("locally hosted web search is", "an external web search"),
-    "experiments": ("locally hosted sandbox for experiments is", "running experiments outside this computer"),
-    "kernel": ("locally hosted Lean kernel is", "an external Lean kernel"),
-}
-
-
 @dataclass(frozen=True)
 class Off:
+    """A component that is off. With no reason: nothing of it runs on a machine the mathematician controls and it is not
+    allowed outside, the one case the mathematician can change, so the words say where (its `none` sentence)."""
     component: str
-    reason: str
+    reason: str | None = None
 
     def __str__(self) -> str:
-        label = COMPONENTS[self.component]["label"]
-        if self.reason == NOT_CONSENTED and self.component in MISSING:
-            local, outside = MISSING[self.component]
-            return (f"No {local} available and no consent for {outside} was given. Change this in the Settings menu: "
-                    f"Settings (the gear) → Services → Outside this computer → {label}.")
-        return f"{label} are off: {self.reason}" if self.component in ("models", "experiments", "kernel", "web") \
-            else f"{label} is off: {self.reason}"
-
-
-def not_consented(component: str) -> Off:
-    """Off because nothing of `component` runs on a machine the mathematician controls and it is not allowed outside:
-    said with where the gear allows it."""
-    return Off(component, NOT_CONSENTED)
+        c = COMPONENTS[self.component]
+        if self.reason is None:
+            return (f"{c['none']} Change this in the Settings menu: "
+                    f"Settings (the gear) → Services → Outside this computer → {c['label']}.")
+        return f"{c['label']} {'are' if c.get('plural') else 'is'} off: {self.reason}"
 
 
 def allowed(endpoint: dict, component: str, consent: dict[str, bool]) -> bool:
@@ -322,7 +318,7 @@ def resolve(component: str, consent: dict[str, bool], candidates: list[dict],
         return Off(component, "nothing is configured for it")
     ok = [e for e in candidates if allowed(e, component, consent)]
     if not ok:
-        return not_consented(component)
+        return Off(component)
     for e in ok:
         if up is None or up(e):
             return e
@@ -505,29 +501,34 @@ VERBS_OFF = {
 }
 
 
-def off_states(cfg: dict, consent: dict[str, bool] | None = None) -> dict[str, str]:
-    """The components that are off now, with the reason in plain words: what the strip, the talk button and the margin's
-    buttons show. Literature and Mathlib search are never off as a whole (the local index answers); telemetry is not a
+def off_values(cfg: dict, consent: dict[str, bool] | None = None) -> dict[str, Off]:
+    """The components that are off now: what the strip, the talk button and the margin's buttons show (`off_states`) and
+    the gear's rows. Literature and Mathlib search are never off as a whole (the local index answers); telemetry is not a
     service of the page."""
     c = load() if consent is None else consent
-    out: dict[str, str] = {}
+    out: dict[str, Off] = {}
     # only what consent turns off: a component that is not configured at all is not this rule's to report
     if candidates(cfg, "models"):
         try:
             from server.config import role_config
             model_table(role_config(cfg.get("agents") or {}, "genius"), c)
         except NotAllowed as e:
-            out["models"] = str(e)
+            out["models"] = e.off
     if cfg.get("speech"):
         sp = speech_table(cfg["speech"], c)
         if isinstance(sp, Off):
-            out["speech"] = str(sp)
+            out["speech"] = sp
     for comp in ("experiments", "kernel"):
         cands = candidates(cfg, comp)
         r = resolve(comp, c, cands)
         if cands and isinstance(r, Off):
-            out[comp] = str(r)
+            out[comp] = r
     return out
+
+
+def off_states(cfg: dict, consent: dict[str, bool] | None = None) -> dict[str, str]:
+    """`off_values` in plain words."""
+    return {k: str(v) for k, v in off_values(cfg, consent).items()}
 
 
 def verbs_off(off: dict[str, str]) -> dict[str, str]:
@@ -547,11 +548,11 @@ def panel(cfg: dict, consent: dict[str, bool] | None = None, egress: dict | None
     eg = egress_config() if egress is None else egress
     rows = outside(cfg, c, eg)
     progs = programs()
-    off = off_states(cfg, c)
+    off = off_values(cfg, c)
     # in the panel's own row, the way to allow it is the row's check-mark: said shortly there
-    here = {k: ("off now: nothing runs on a machine you control, and it is not allowed outside"
-                if v == str(not_consented(k)) else v) for k, v in off.items()}
-    return {"rows": rows, "off": off, "rowOff": here, "since": stamp(), "paperDomains": paper_domains(),
+    here = {k: "off now: nothing runs on a machine you control, and it is not allowed outside" if v.reason is None
+            else str(v) for k, v in off.items()}
+    return {"rows": rows, "off": {k: str(v) for k, v in off.items()}, "rowOff": here, "since": stamp(), "paperDomains": paper_domains(),
             "mcp": {"boards": [{"board": b, "ticked": b in progs["boards"]} for b in boards or []],
                     "allBoards": progs["allBoards"], "newBoards": progs["newBoards"]}}
 

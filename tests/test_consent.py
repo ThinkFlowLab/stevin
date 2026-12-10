@@ -18,22 +18,23 @@ ALL = {c: True for c in cs.COMPONENTS}
 
 @pytest.mark.parametrize("cands, consent, up, want", [
     ([OUT], ALL, None, "OUT"),
-    ([OUT], NONE, None, "not allowed outside"),
+    ([OUT], NONE, None, None),                         # not allowed outside, nothing local: no reason, the gear named
     ([OUT, OWN], NONE, None, "OWN"),                   # without consent, the author's own machine
     ([OUT, OWN], ALL, None, "OUT"),                    # with it, the author's order: the table before its `local`
     ([OWN, OUT], ALL, None, "OWN"),                    # a local service may be preferred with consent too
     ([OUT, OWN], ALL, lambda e: e is OWN, "OWN"),      # the first that answers
     ([OWN], NONE, lambda e: False, "not answering"),
     ([], ALL, None, "nothing is configured"),
-    ([{"url": "x"}], NONE, None, "not allowed outside"),   # an endpoint that does not say is outside
+    ([{"url": "x"}], NONE, None, None),                # an endpoint that does not say is outside
 ])
 def test_resolve(cands, consent, up, want):
     r = cs.resolve("speech", consent, cands, up)
     if want in ("OUT", "OWN"):
         assert r is (OUT if want == "OUT" else OWN)
+    elif want is None:
+        assert r == cs.Off("speech") and str(r).startswith("No locally hosted speech recognition")
     else:
-        assert isinstance(r, cs.Off) and want in r.reason
-        assert str(r).startswith("Speech is off: " if r.reason != cs.NOT_CONSENTED else "No locally hosted speech recognition")
+        assert isinstance(r, cs.Off) and want in r.reason and str(r).startswith("Speech is off: ")
 
 
 def test_off_reads_as_plain_words():
@@ -42,13 +43,15 @@ def test_off_reads_as_plain_words():
 
 
 def test_off_without_consent_says_where_the_gear_allows_it():
-    assert str(cs.not_consented("models")) == (
+    assert str(cs.Off("models")) == (
         "No locally hosted AI models are available and no consent for external AI models was given. Change this in the "
         "Settings menu: Settings (the gear) → Services → Outside this computer → AI models.")
-    for comp in cs.MISSING:                    # every component a call can be refused for names its own check-mark
-        said = str(cs.not_consented(comp))
+    refusable = [c for c in cs.COMPONENTS if "none" in cs.COMPONENTS[c]]
+    assert refusable == ["models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel"]
+    for comp in refusable:                     # every component a call can be refused for names its own check-mark
+        said = str(cs.Off(comp))
         assert said.startswith("No locally hosted ") and said.endswith(f"→ {cs.COMPONENTS[comp]['label']}.")
-    assert all(f"→ {cs.COMPONENTS[c]['label']}." in str(cs.resolve(c, NONE, [OUT])) for c in cs.MISSING)
+    assert all(f"→ {cs.COMPONENTS[c]['label']}." in str(cs.resolve(c, NONE, [OUT])) for c in refusable)
 
 
 def test_the_gear_has_the_place_the_refusal_names():
