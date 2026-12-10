@@ -269,6 +269,20 @@ async def test_a_reading_whose_call_failed_says_so_instead_of_no_claim_written()
     assert last["done"] and last["text"] == "not read: the chain failed" and "Reasoning is mandatory" in last["error"]
 
 
+def test_every_reading_the_driver_starts_collects_its_own_faults():
+    """The driver reads a lasso in two places: on a tap while it runs, and for the lassos it was started for. The second
+    passed no fault list, so a reading whose call failed (OpenAI refusing a temperature) said "no claim written" with
+    no sign on its row."""
+    import ast
+    tree = ast.parse((Path(__file__).resolve().parent.parent / "agents" / "driver.py").read_text())
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "read_lasso"]
+    assert len(calls) >= 2
+    for c in calls:
+        ctx = c.args[0]
+        assert isinstance(ctx, ast.Dict) and any(isinstance(k, ast.Constant) and k.value == "faults" for k in ctx.keys), \
+            f"read_lasso at line {c.lineno} gets no fault list of its own"
+
+
 async def test_the_log_route_and_a_fallen_driver(aiohttp_client, tmp_path):
     from server.app import driver_fell, make_app
     app = make_app(pages_root=tmp_path / "pages")

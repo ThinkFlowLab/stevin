@@ -42,6 +42,7 @@ import sys
 import threading
 import time
 import tomllib
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -949,6 +950,26 @@ def main(argv: list[str]) -> int:
         if key and "--dry-run" not in argv:
             print(install_key(key, dest))
         return 0
+    if cmd == "check-key":                    # whether the model service takes the key in its file (setup, at the prompt)
+        from server import catalogue
+        from server.model_picker import service
+        name, url, kind, key = service(cfg)
+        if not key:
+            print(f"key: none for {name} yet")
+            return 3
+        host = urllib.parse.urlsplit(url).hostname or url
+        ok, why = catalogue.check_key(url, kind, key)
+        if ok:
+            print(f"key: {name} accepted it ({host})")
+            return 0
+        if ok is None:
+            print(f"key: {name} could not be asked whether it takes the key ({host}: {why}); it is kept as pasted")
+            return 4
+        if "--drop-refused" in argv:
+            from server.config import upstream
+            Path(str(upstream(cfg)["key_file"])).expanduser().unlink(missing_ok=True)
+        print(f"key: {name} refused it ({host}: {why}). Check that it is a key for {name}, copied whole.")
+        return 3
     if cmd == "diagnose":
         for line in diagnose():
             print(line)

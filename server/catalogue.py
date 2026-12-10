@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import re
+import urllib.error
 import urllib.request
 
 from server.store import MODEL_ID
@@ -71,6 +72,30 @@ def fetch(url: str, kind: str, key: str | None, *, opener=urllib.request.urlopen
     if not isinstance(data, dict):
         raise ValueError("the model list is not a JSON object")
     return data
+
+
+def key_request(url: str, kind: str, key: str) -> tuple[str, dict]:
+    """The GET that tells whether a service takes this key, and its headers: OpenRouter's own key route (its model list
+    is public and would take any key), else the model list, which OpenAI and Anthropic answer only with a key."""
+    if kind == "openrouter":
+        return url.rstrip("/") + "/key", {"Accept": "application/json", "User-Agent": "stevin-setup",
+                                          "Authorization": "Bearer " + key}
+    return request(url, kind, key)
+
+
+def check_key(url: str, kind: str, key: str, *, opener=urllib.request.urlopen) -> tuple[bool | None, str]:
+    """(True, "") when the service takes the key; (False, why) when it refuses it (HTTP 401 or 403); (None, why) when
+    the service could not be asked, which says nothing about the key."""
+    u, headers = key_request(url, kind, key)
+    try:
+        with opener(urllib.request.Request(u, headers=headers), timeout=TIMEOUT_S):
+            return True, ""
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 403):
+            return False, f"HTTP {e.code}"
+        return None, f"HTTP {e.code}"
+    except OSError as e:
+        return None, str(getattr(e, "reason", e))
 
 
 # ---- prices from a model service's own price page --------------------------------------------------------------------

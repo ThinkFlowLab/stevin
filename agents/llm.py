@@ -45,6 +45,9 @@ MIN_OUT = 512
 _TOOLS: dict = {}                       # model id -> whether it takes tools (the catalogue's supported_parameters, or a refusal)
 _UPSTREAM: dict[str, dict] = {}         # model id -> {upstream, kind, controlled}: the upstream the proxy sends it to (its catalogue's `stevin`)
 _RESPONSES: dict[str, bool] = {}        # model id -> False once its providers refused the Responses API (asked over Chat Completions)
+# Models that refuse a temperature of their own: OpenAI's reasoning models answer HTTP 400 "Unsupported value:
+# 'temperature' does not support 0.2 with this model" where OpenRouter drops the field. Learnt from that 400, per model.
+_NO_TEMPERATURE: set[str] = set()
 _CAPS_LOADED: set[str] = set()          # the catalogue URLs already asked, answered or not
 # Models that hide their reasoning: while they think the stream carries
 # only keep-alives (GPT-6 Astra: 49.5 s of a 3 106-token think), then a short summary, the reasoning itself encrypted.
@@ -647,6 +650,8 @@ class LLM:
         if sent != asked and not _retry:
             self.log(f"{self.name} {tag}: {self.model} does not offer {asked}; asking for effort {sent.get('effort')}")
         body = {"model": self.model, "messages": msgs, "max_tokens": max_tokens, "temperature": temperature, "reasoning": sent}
+        if self.model in _NO_TEMPERATURE:
+            del body["temperature"]
         if self.reasoning_off_body and isinstance(sent, dict) and sent.get("enabled") is False:
             body.update(self.reasoning_off_body)
         if tools and _TOOLS.get(self.model, True):
@@ -861,6 +866,12 @@ class LLM:
                         self.ledger.failed(tag, secs)
                         _RESPONSES[self.model] = False
                         self.log(f"{self.name} {tag}: {self.model} refused the Responses API ({upstream_message(text)}); Chat Completions")
+                        return await again()
+                    elif r.status == 400 and "temperature" in body and "'temperature'" in text and self.model not in _NO_TEMPERATURE:
+                        # the model takes only its default temperature: remember, and ask again without one
+                        self.ledger.failed(tag, secs)
+                        _NO_TEMPERATURE.add(self.model)
+                        self.log(f"{self.name} {tag}: {self.model} takes no temperature ({upstream_message(text)}); asked again without")
                         return await again()
                     elif r.status in (400, 404) and body.get("tools") and "tool" in text.lower() and not _TOOLS.get(f"{self.model}:asked"):
                         # no provider of this model takes tools: remember, and ask again without them (the text protocol)
