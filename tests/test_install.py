@@ -576,26 +576,56 @@ def test_a_step_cut_off_leaves_the_terminal_as_setup_found_it_and_the_cursor_sho
     assert out.rindex("\033[?25h") > out.index("\033[?25l")          # the cursor shown again after the step hid it
 
 
-def test_the_key_prompt_shows_a_star_per_character_and_takes_backspace_and_a_bracketed_paste(tmp_path):
-    """A hidden prompt showed nothing at all, not even that a paste had come; a * per character shows that, and only the
-    key's length, which its format gives anyway."""
-    import shutil
-    import subprocess
-    if not shutil.which("script"):
-        pytest.skip("no script (util-linux) on this machine")
-    (tmp_path / "t.sh").write_text(_setup_functions("read_secret") + '\nread_secret key\necho "got <$key>"\n')
-    typed = "sk-ab\x7fc" + "\x1b[200~xyz\x1b[201~" + "\r"                # typed, a backspace, a pasted part, Enter
+def _paste_into_key_prompt(tmp_path, path, key):
+    """The key prompt run in a terminal of its own and a key pasted into it a character at a time with no pause, as a
+    terminal may deliver a paste, then a Backspace and Enter: what the screen got, and the key the prompt read."""
+    import os
+    import pty
     import time
-    (tmp_path / "t.sh").write_text('echo ready\n' + (tmp_path / "t.sh").read_text())
-    p = subprocess.Popen(["script", "-qec", f"bash {tmp_path / 't.sh'}", "/dev/null"], stdin=subprocess.PIPE,
-                         stdout=subprocess.PIPE, text=True)
-    assert p.stdout.readline().strip() == "ready"
-    time.sleep(0.5)                                     # typed once the prompt waits, as a person does: echo is off then
-    out, _ = p.communicate(typed, timeout=30)
-    assert "got <sk-acxyz>" in out, out
-    shown = out[:out.index("got <")]
-    assert "sk-" not in shown and "xyz" not in shown                         # nothing of the key itself
-    assert shown.count("*") == 9 and "\b \b" in shown                       # 9 typed, 1 of them taken back on screen
+    (tmp_path / "t.sh").write_text(_setup_functions("read_secret") + '\nread_secret key "Key:"\necho "got <$key>"\n')
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve("/bin/bash", ["bash", str(tmp_path / "t.sh")], {"PATH": path, "TERM": "xterm"})
+    out = b""
+    end = time.time() + 10
+    while b"Key:" not in out and time.time() < end:
+        out += os.read(fd, 4096)
+    time.sleep(0.3)
+    for ch in key:
+        os.write(fd, ch.encode())
+    os.write(fd, b"\x7f\r")
+    while time.time() < end:
+        try:
+            d = os.read(fd, 4096)
+        except OSError:
+            break
+        if not d:
+            break
+        out += d
+    os.waitpid(pid, 0)
+    text = out.decode(errors="replace")
+    return text[:text.index("got <")], text[text.index("got <") + 5:text.index(">", text.index("got <"))]
+
+
+KEY = "sk-or-v1-" + "abcdefXYZ0123456789" * 5
+
+
+def test_the_key_prompt_shows_a_mark_per_character_and_none_of_a_paste_that_comes_in_pieces(tmp_path):
+    """bash's read -s turns echo off only while it waits for one character, so a paste arriving while it printed a mark
+    showed those characters; systemd's prompt keeps echo off for the whole of it."""
+    import shutil
+    if not shutil.which("systemd-ask-password"):
+        pytest.skip("no systemd-ask-password on this machine")
+    shown, got = _paste_into_key_prompt(tmp_path, os.environ["PATH"], KEY)
+    assert got == KEY[:-1]                                                    # the Backspace took the last one back
+    assert not any(KEY[i:i + 3] in shown for i in range(len(KEY) - 2)), shown  # nothing of the key itself
+    assert shown.count("\u2022") + shown.count("*") >= len(KEY) - 1, shown   # a mark per character
+
+
+def test_the_key_prompt_without_systemd_is_hidden_and_shows_none_of_a_paste(tmp_path):
+    shown, got = _paste_into_key_prompt(tmp_path, "/nonexistent", KEY)
+    assert got == KEY[:-1], repr(got)                                         # the terminal took the Backspace
+    assert not any(KEY[i:i + 3] in shown for i in range(len(KEY) - 2)), shown
 
 
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
