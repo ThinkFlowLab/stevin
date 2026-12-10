@@ -2254,6 +2254,7 @@ def prove_on(monkeypatch, ref, tree_returns):
     monkeypatch.setattr(driver, "close_from_trees", nothing)
     monkeypatch.setattr(driver.retriever, "tried", lambda *a: True)
     monkeypatch.setattr(driver.search, "close_from_page", nothing)
+    monkeypatch.setattr(driver.cas_route, "tried", lambda *a: True)
     monkeypatch.setattr(driver.critic, "breakdown", breakdown)
     ctx = {"bus": bus, "log": lambda *a: None, "llm_for": lambda role: None, "kernel": TreeKernel(), "ledger": None, "oracles": {},
            "budgets": {}}
