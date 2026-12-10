@@ -396,6 +396,8 @@ def _q(v) -> str:
         return "true" if v else "false"
     if isinstance(v, (int, float)):
         return str(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_q(x) for x in v) + "]"
     s = str(v)
     if any(c in s for c in '"\\\n'):
         raise ValueError(f"unsafe value {s!r}")
@@ -460,13 +462,15 @@ def set_keys(text: str, updates: dict[str, dict]) -> str:
     lines = text.splitlines()
     for table, keys in updates.items():
         for key, value in keys.items():
-            line = f"{key} = {_q(value)}"
+            # a key that is not bare in TOML (a model id with a dot) is written quoted
+            name = key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else '"' + key.replace("\\", "").replace('"', "") + '"'
+            line = f"{name} = {_q(value)}"
             got = _section_bounds(lines, table)
             if got is None:
                 lines += ([""] if lines and lines[-1].strip() else []) + [f"[{table}]", line]
                 continue
             start, end = got
-            at = next((i for i in range(start + 1, end) if lines[i].split("=", 1)[0].strip() == key and "=" in lines[i]), None)
+            at = next((i for i in range(start + 1, end) if lines[i].split("=", 1)[0].strip() in (key, name) and "=" in lines[i]), None)
             if at is not None:
                 lines[at] = line
             else:
@@ -499,6 +503,28 @@ def write_models(agents: str, prover: str, critic: str, *, vision: bool | None, 
     path.write_text(set_keys(text, model_updates(agents, prover, critic, vision=vision)))
     return (f"Saved in {path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: Agents {agents}, Prover {prover}, "
             f"Critic {critic}.")
+
+
+def write_prices(upstream: str, prices: dict[str, tuple[float, float]], *, source: str = "", path: Path = LOCAL) -> str:
+    """[upstream.<name>.prices] in config/endpoints.local.toml: each model's (input, output) dollars per million tokens,
+    which the metering proxy charges a reply that reports no cost (proxy/upstreams.py). What was done, in one line."""
+    if not prices:
+        return ""
+    text = path.read_text() if path.exists() else ""
+    table = f"upstream.{upstream}.prices"
+    note = f"# the chosen models' prices, dollars per million tokens in and out: {source}" if source else ""
+    if f"[{table}]" not in text:
+        text = text.rstrip("\n") + ("\n\n" if text.strip() else "") + (note + "\n" if note else "") + f"[{table}]\n"
+    elif note:                                  # the note above the table says where the latest prices came from
+        lines = text.splitlines()
+        at = lines.index(f"[{table}]")
+        if at and lines[at - 1].startswith("# the chosen models' prices"):
+            lines[at - 1] = note
+        else:
+            lines.insert(at, note)
+        text = "\n".join(lines) + "\n"
+    path.write_text(set_keys(text, {table: {m: [float(a), float(b)] for m, (a, b) in prices.items()}}))
+    return "Prices saved: " + "; ".join(f"{m} ${a:g}/${b:g} per million tokens in/out" for m, (a, b) in prices.items()) + "."
 
 
 def write_config(upstream: str, mathlib: Path, *, key_file: str | None = None, force: bool = False,

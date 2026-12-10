@@ -65,7 +65,12 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
    existing file is kept unless `--force-config`. Then the three models pages run on without a choice of their own
    (Agents, Prover, Critic; R-94): given (`--models agents=ID,prover=ID,critic=ID`), or, in a terminal and only when the
    file was just written, chosen from the model service's list (`server/model_picker.py`), which is fetched after its
-   address and what goes with it are shown and a yes is given (R-96). `./stevinctl models` chooses them again later.
+   address and what goes with it are shown and a yes is given (R-96). Each model's choice can go back to the previous
+   one, and the three are shown together with their prices and confirmed before they are written; a no chooses again.
+   A model service whose replies report no cost (OpenAI, Anthropic) MUST have each chosen model's price stated, or the
+   daily limit cannot count its calls (R-50): it is read from the service's own price page, fetched after the same yes,
+   or asked when the page does not have it, and written as `[upstream.<name>.prices]`. `./stevinctl models` chooses
+   them again later.
 4. **Lean and Mathlib** (`kernel/tools/mathlib.sh`): elan, the kernel's toolchain, a Lake project requiring Mathlib at
    that toolchain's tag with its packages at the commits of the manifest kept for it, and Mathlib's prebuilt files
    from its cache, in `local/mathlib-<tag>` unless `--mathlib DIR`. elan only when there is none; an elan of the

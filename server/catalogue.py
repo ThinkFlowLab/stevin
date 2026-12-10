@@ -5,6 +5,7 @@ Standard library only, beside server/store's pattern of a model's id."""
 from __future__ import annotations
 
 import json
+import re
 import urllib.request
 
 from server.store import MODEL_ID
@@ -70,3 +71,84 @@ def fetch(url: str, kind: str, key: str | None, *, opener=urllib.request.urlopen
     if not isinstance(data, dict):
         raise ValueError("the model list is not a JSON object")
     return data
+
+
+# ---- prices from a model service's own price page --------------------------------------------------------------------
+# OpenAI's and Anthropic's model lists carry no prices, and their replies report no cost; each publishes its prices as a
+# Markdown page. The page, and the heading of the section whose first table holds the standard prices per million tokens:
+PRICE_PAGES = {
+    "anthropic": ("https://platform.claude.com/docs/en/about-claude/pricing.md", "Model pricing"),
+    "openai": ("https://developers.openai.com/api/docs/pricing.md", "Standard pricing data"),
+}
+_INPUT = re.compile(r"^(base |short context )?input( tokens)?$", re.I)
+_OUTPUT = re.compile(r"^(short context )?output( tokens)?$", re.I)
+_DOLLARS = re.compile(r"\$\s*([0-9]+(?:\.[0-9]+)?)")
+
+
+def _cells(line: str) -> list[str]:
+    return [c.strip() for c in line.strip().strip("|").split("|")]
+
+
+def _model_name(cell: str) -> str:
+    """A table's model cell as a name: links to their text, footnotes and parentheses dropped, spaces collapsed."""
+    cell = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", cell)
+    cell = re.sub(r"<sup>.*?</sup>", "", cell)
+    cell = re.sub(r"\([^)]*\)", "", cell)
+    return " ".join(cell.split()).lower()
+
+
+def page_prices(markdown: str, heading: str) -> dict[str, tuple[float, float]]:
+    """{model name, lowercase: (input, output) dollars per million tokens} from every table of the section under
+    `heading`, up to the next heading of the same or a higher level. A table's columns are found by their headings
+    ("Base input tokens", "Short context input", "Input"; "Output tokens", "Output"), never by their place; a row
+    without a price in either is left out."""
+    lines = markdown.splitlines()
+    start = next((i for i, ln in enumerate(lines) if ln.lstrip("#").strip().lower() == heading.lower() and ln.startswith("#")),
+                 None)
+    if start is None:
+        return {}
+    level = len(lines[start]) - len(lines[start].lstrip("#"))
+    end = next((i for i in range(start + 1, len(lines))
+                if lines[i].startswith("#") and len(lines[i]) - len(lines[i].lstrip("#")) <= level), len(lines))
+    out: dict[str, tuple[float, float]] = {}
+    i = start + 1
+    while i < end:
+        if not (lines[i].lstrip().startswith("|") and i + 1 < end and set(lines[i + 1].replace("|", "").strip()) <= set(":- ")):
+            i += 1
+            continue
+        head = _cells(lines[i])
+        cin = next((j for j, h in enumerate(head) if _INPUT.match(h)), None)
+        cout = next((j for j, h in enumerate(head) if _OUTPUT.match(h)), None)
+        i += 2
+        while i < end and lines[i].lstrip().startswith("|"):
+            row = _cells(lines[i])
+            i += 1
+            if cin is None or cout is None or len(row) <= max(cin, cout):
+                continue
+            a, b = _DOLLARS.search(row[cin]), _DOLLARS.search(row[cout])
+            name = _model_name(row[0])
+            if a and b and name and name not in out:
+                out[name] = (float(a.group(1)), float(b.group(1)))
+    return out
+
+
+def with_page_prices(rows: list[dict], prices: dict[str, tuple[float, float]]) -> list[dict]:
+    """The rows with `in` and `out` from the price page where the list gave none: a row matches by its id (OpenAI's
+    page names ids; an id dated at its end, `-YYYY-MM-DD`, by the id before the date) or by its name (Anthropic's page
+    names models as their `display_name`)."""
+    out = []
+    for r in rows:
+        if r.get("in") is None and r.get("out") is None:
+            mid = r["id"].lower()
+            got = prices.get(mid) or prices.get(re.sub(r"-\d{4}-\d{2}-\d{2}$", "", mid)) or prices.get(_model_name(r.get("name") or ""))
+            if got:
+                r = {**r, "in": got[0], "out": got[1], "priced_from": "page"}
+        out.append(r)
+    return out
+
+
+def fetch_page(url: str, *, opener=urllib.request.urlopen) -> str:
+    """A price page's Markdown; raises OSError (urllib's errors are)."""
+    req = urllib.request.Request(url, headers={"Accept": "text/markdown, text/plain", "User-Agent": "stevin-setup"})
+    with opener(req, timeout=TIMEOUT_S) as r:
+        return r.read().decode("utf-8", "replace")
