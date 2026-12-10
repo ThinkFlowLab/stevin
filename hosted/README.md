@@ -74,9 +74,10 @@ page (`client/welcome.html`): the boards, the operator's notice where one is set
    octets, default `10.87.0`; `bash hosted/wg.sh addresses` prints the two addresses), the Librarian's contact for
    the services that ask for one is `librarian_contact = "<address>"` in `[worker]` of `/etc/stevin/worker.toml`, and
    a notice of yours on every welcome page, framed above the boards, is `notice = "<file>"` there: an HTML fragment
-   in a file every account can read (say `/etc/stevin/notice.html`, mode 644), shown as written and read again at
-   each visit. Say there what you see of the users' data and what you do with it. Without it, the page shows no
-   notice.
+   in a file every account can read, shown as written and read again at each visit. Each account's server reads
+   it itself, so the file and every folder above it must be readable by all: `/etc/stevin-notice.html`, mode 644,
+   not a file in `/etc/stevin`, which provisioning keeps to root. Say in it what you see of the users' data and what
+   you do with it. Without it, the page shows no notice.
    The worker's WireGuard key is `sudo bash hosted/wg.sh key`, there.
 2. **The provider's firewall**: let 80/tcp, 443/tcp and 51820/udp in to the front, in a security group of its own if
    its other groups are shared with other instances.
