@@ -338,7 +338,14 @@ case "${1:-}" in
         if [ ! -f config/endpoints.local.toml ] || [ -n "$force" ]; then
           fresh=1
           if [ -z "$upstream" ] && [ -t 0 ]; then
-            read -r -p "Which model service will you use: openrouter, openai or anthropic? [openrouter] " upstream
+            # asked again until the answer is one setup offers; an empty answer is the default
+            known="$(python3 -m server.install model-services)"
+            while :; do
+              read -r -p "Which model service will you use: ${known// /, }? [openrouter] " upstream || upstream=""
+              upstream="${upstream//[[:space:]]/}"; upstream="${upstream,,}"; upstream="${upstream:-openrouter}"
+              case " $known " in *" $upstream "*) break ;; esac
+              echo "setup: Stevin has no model service called '$upstream'; type one of: ${known// /, }"
+            done
           fi
           upstream="${upstream:-openrouter}"
         fi

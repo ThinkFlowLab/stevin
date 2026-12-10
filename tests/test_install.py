@@ -515,3 +515,25 @@ def test_setup_refuses_a_system_other_than_linux_before_it_writes_or_fetches_any
                                              "the kernel and the sandbox are confined by Linux's own means (bubblewrap, Landlock)"]
     assert sorted(p.name for p in clone.iterdir()) == ["stevinctl"]
     assert not (tmp_path / "python-ran").exists() and not (tmp_path / "uv-ran").exists()
+
+
+def test_a_model_service_setup_does_not_offer_is_said_in_one_sentence_not_a_traceback():
+    import sys
+    r = subprocess.run([sys.executable, "-m", "server.install", "config", "--model-service", "bla", "--dry-run"],
+                       capture_output=True, text=True, timeout=60, cwd=ROOT)
+    assert r.returncode == 2 and "Traceback" not in r.stderr
+    assert r.stdout.strip() == "setup: Stevin has no model service called 'bla' at setup; it offers openrouter, openai, anthropic"
+
+
+@pytest.mark.parametrize("answers,chosen,refused", [("bla\nAnthropic \n", "anthropic", 1), ("\n", "openrouter", 0),
+                                                    ("x\ny\nopenai\n", "openai", 2), ("bla\n", "openrouter", 1)])
+def test_setup_asks_for_the_model_service_again_until_it_is_one_it_offers(answers, chosen, refused):
+    """The question of `./stevinctl setup`, run as written there on the answers typed; at the end of input, the default."""
+    text = (ROOT / "stevinctl").read_text()
+    loop = text[text.index('            known="$(python3 -m server.install model-services)"'):]
+    loop = loop[:loop.index("            done\n") + len("            done\n")]
+    r = subprocess.run(["bash", "-c", loop + 'echo "chosen=$upstream"'], input=answers, capture_output=True, text=True,
+                       timeout=60, cwd=ROOT)
+    lines = r.stdout.splitlines()
+    assert lines[-1] == f"chosen={chosen}"
+    assert sum("Stevin has no model service called" in line for line in lines) == refused
