@@ -1101,7 +1101,7 @@ def first_answers(p: Page) -> list[str]:
     syl = next((c for c in p.rows if c.get("kind") == "syllabus"), None)
     until = int((syl or {}).get("seq") or 10 ** 12)
     return [m.get("text") or "" for m in p.thread if m.get("type") == "say" and not m.get("opens") and not m.get("critic")
-            and int(m.get("seq") or 0) < until][:6]
+            and not m.get("aside") and int(m.get("seq") or 0) < until][:6]
 
 
 def default_prose_learning(p: Page, bib: dict) -> dict[str, str]:
@@ -1290,6 +1290,9 @@ def how_worked(p: Page, figure_files: dict[str, str] | None = None) -> str:
             rf"{sum(d['seconds'] for d in per.values()):.0f} & {total:.3f} \\" + "\n\\bottomrule\\end{tabular}\n\\end{table}")
 
 
+BESIDE = ", beside the lesson"       # a tutor page's conversation with the Chair (R-270), in the appendix's one thread
+
+
 def chair_appendix(p: Page) -> str:
     """The conversation, turn by turn: the mathematician's words as written, a turn of the Chair or of the Critic as
     the Markdown it is, cut after the block that passes 1500 characters."""
@@ -1297,8 +1300,9 @@ def chair_appendix(p: Page) -> str:
     for m in p.thread:
         if m.get("type") == "say":
             who, said = esc(m.get("author") or "The mathematician"), tex_plain(clip(m.get("text"), 1500))
+            who += BESIDE if m.get("aside") else ""
         elif m.get("type") == "chair":
-            who = "The Critic, on the Chair's reply" if m.get("role") == "critic" else "The Chair"
+            who = "The Critic, on the Chair's reply" if m.get("role") == "critic" else "The Chair" + (BESIDE if m.get("aside") else "")
             said = tex_prose(m.get("text"), limit=1500, depth=1)             # an item of the description list
         else:
             continue

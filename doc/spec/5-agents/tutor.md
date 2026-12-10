@@ -8,7 +8,8 @@ No mathematician knows every field. A paper or a conversation brings up a topic 
 and a research partner should help them learn it, with practice. The tutor is the Chair with a skill turned on (a
 prompt file, `agents/skills/tutor.md`), on a page that is a tutor page from its first event. It teaches from a
 syllabus in a textbook register, sets exercises and checks the answers. What it states as a result is checked like
-anything else in the workspace: looked up, or proved through the kernel. A tutor page is for self-study by a
+anything else in the workspace: looked up, or proved through the kernel. The lesson is the tutor's conversation, shown
+as a text the learner can go back in; the Chair stays at hand beside it, as itself. A tutor page is for self-study by a
 mathematician; teaching or homework use for students remains a non-goal (`1-overview/goals.md`).
 
 ## Design
@@ -20,6 +21,12 @@ one is proved by the workspace afterwards (R-153), an assumed one is a row and n
 mathematician answers in notes, with Hints (R-147) and Check answer, which leads to the mark `answered` (R-148,
 `3-statements/marks.md`). Report writes a learning report (R-149).
 
+A tutor page has two panels on the side away from the margin. The Tutor's is the lesson (R-269): what the tutor said,
+laid out under the syllabus's sections, with an outline that leads back to a section and to the step that wrote a row.
+The Chair's opens beside it, towards the edge (R-270): a conversation of its own, in which the mathematician asks
+about the lesson, the page or the workspace without interrupting the tutor. The paper and the margin are as on any
+page: the tutor's rows and their ink, the learner's own writing, and the answers to the exercises.
+
 <figure class="shot-taken"><img src="../figures/fig-17-tutor-page.webp" alt="Figure 17"><figcaption>Figure 17. A tutor page: the syllabus, the tutor's results as rows, and an exercise with its answer, hints and mark. <i>Shown: Algebra page 4, a tutor page, with the Chair's panel on its last lesson; the exercise w1 shows a gap in the answer, not yet <code>answered</code>. The page was served without its kernel, sandbox or agents, so the status strip, where it shows, reads them as unreachable.</i></figcaption></figure>
 
 A definition the tutor writes is formalised on its own row and is not signed: the Critic's reading of its Lean against
@@ -29,7 +36,7 @@ rows there are signed (`8-invariants/invariant-3.md`).
 
 ## How it works
 
-The page's first event says it is a tutor page; the driver then gives the Chair's turns the skill: a Chair turn
+The page's first event says it is a tutor page; the driver then gives the turns of the lesson the skill: a Chair turn
 (`5-agents/chair.md`) with its register and scope replaced by the two sections of `agents/skills/tutor.md`, *Register* and *Scope*, which the
 `told` record names with its hash. Its tools are in *Calls*. Its limits of shape are its own (`config/budgets.toml`,
 `[tutor]`): a lesson writes more rows than a Chair task does, a turn looks up a bounded number of remembered results,
@@ -37,11 +44,17 @@ and Check answer and a verification have their own number of compile turns. Code
 headings in a reply, starts the Librarian's lookups, holds the reply until the Critic has read it, and starts the
 verification of each derived result afterwards.
 
+A message, a reply and a stop say when they belong to the conversation beside the lesson (`aside`); every other one
+is the lesson's, as on a page recorded before there were two. The driver keeps a turn for each, so the two run at
+once, and the page lays the lesson out from what the record holds already: the section each of the tutor's rows
+names, the reply that wrote it, and the "Teach me this" a reply answers. No model is asked for the layout.
+
 ## Calls
 
 | Call | What it is told | What it is not told |
 |---|---|---|
 | Chair · on a tutor page | What a Chair turn is told, with its register and scope replaced by the two sections of `agents/skills/tutor.md`, the page's subject and the page it was opened from; the learning plan on the syllabus row (R-146), as `server/tutor.plan_lines` writes it; besides its tools, `page.syllabus` with the plan, `page.plan`, `page.write` of kind exercise, `named.search` and `named.get`, `draw` and `experimenter.plot`; the limits of `[tutor]`. | Recorded: a reply in a textbook register, one step a reply at pace "step" (R-145), tap choices as proposals, the syllabus and exercises as rows, the plan and each change of it. It can never open a tutor page of its own. |
+| Chair · beside the lesson | What a Chair turn on a research page is told, register and scope its own, with one paragraph more (`agents/prompts.CHAIR_ASIDE`): that the lesson is the tutor's, that it teaches no next step and changes neither syllabus nor plan, and that it gives no exercise's solution and no step a check holds back; the lesson so far as the tutor's conversation with the mathematician, and its own conversation beside it. Its tools are a research page's. | The tutor's skill, tools and limits; the Critic's reading before the reply is shown. Recorded: a reply that says `aside` (R-270). |
 | Critic · a tutor reply before it is shown | The subject and the reply, when code finds a Theorem, Proposition, Lemma or Corollary in it; each result row it names with its label; for a remembered one what the Librarian found; each heading that names no row. Another model family, a fresh context, no tools. | The tutor's reasoning and the conversation. Recorded: a verdict and objections, each fatal, gap or minor; on a fatal one or a gap the tutor revises once and the Critic reads again. |
 | Critic · an exercise's statement | The exercise's words, its Lean statement and read-back. | The answer. Recorded: agree or not, and why, in place of a signature (R-148). |
 | Critic · a tutor's derived result's statement | The result row's words, its Lean statement and read-back. | The reply's proof. Recorded: agree or not, and why, in place of a signature (R-153). |
@@ -64,7 +77,7 @@ page never becomes a tutor page.
 
 ### R-145 · The tutor's register; stated results read by the Critic before the reply is shown
 
-On a tutor page the Chair MUST speak in a textbook register with steps labelled derived, remembered or assumed:
+In a tutor page's lesson the Chair MUST speak in a textbook register with steps labelled derived, remembered or assumed:
 definitions before use, each with a motivating example and a non-example; results with their hypotheses in full; a
 proof or a sketch labelled as such, as the learning plan asks (R-146); examples computed where they can be, and
 pictures drawn on rows as ink. The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
@@ -214,3 +227,55 @@ are used up, when a round changed nothing, or when the mathematician stops the C
 in a Fix (invariants 1 and 3), and the page stays usable while it runs (invariant 8). The learner's notes and answers
 are kept; an answered exercise whose statement rests on a definition gone or read anew since is `open`, its small
 print saying so and asking for Check answer again.
+
+### R-269 · The lesson is shown as a text under the syllabus's sections, with an outline
+
+A tutor page MUST show the tutor's conversation in a panel of its own, the Tutor's, on the side away from the margin,
+open when the page is first opened and closed and opened like the Chair's (R-102), whose pen and touch rules it keeps.
+The panel shows the lesson as a text and not as an exchange of messages:
+
+- A reply of the tutor's is a step: its words set as prose (R-43), then the Critic's reading (R-145). Who wrote it,
+  its model, seconds and cost, a task's steps and the Critic's button are folded under it.
+- The steps stand under the syllabus's sections, in the order they were given. A step's section is the one its rows
+  name; else the section of the "Teach me this" it answers; else the section of the step before it. What came before
+  the first section, the intake, stands under "Before the lesson". A message of the learner's stands with the reply
+  that answers it. A section the tutor comes back to is headed again, marked as such.
+- Only the newest step offers its next-step choices (R-145), the tutor's next step first and set apart from the
+  alternatives, in the tutor's words. A choice of an earlier step is no longer offered; what an earlier step offers to
+  forget, to keep or to sign stays.
+- An outline over the text, one line until it is opened, lists the syllabus's sections with those begun ticked, and
+  under each the rows the tutor wrote in it. A section leads to its place in the lesson; a row leads to the step that
+  wrote it, or to the row in the margin when that step was stopped before its reply.
+
+The layout MUST come from the page's record alone (the rows' sections, the reply that wrote each row, the syllabus
+taps); no model is asked for it, and a page recorded before this requirement is laid out by the same rule. A reader at
+the lesson's end MUST be taken to the top of a new step; a reader elsewhere keeps their place and is told "New in the
+lesson ↓", which leads to it; the learner's own message brings them to the end. Closing the panel and opening it again
+keeps the place. What the learner types or says in this panel is a message of the lesson, and its wait and Stop are
+the tutor's turn's (R-110). A step is typeset once, so a long lesson is not set again at every event.
+
+### R-270 · The Chair beside the lesson: a conversation of its own on a tutor page
+
+On a tutor page the Chair's panel MUST hold a conversation of its own with the Chair as it is on a research page,
+beside the lesson: opened from the toolbar, from its grip, or from the Tutor's panel's head, it stands between the
+lesson and the edge without closing the lesson, the narrower of the two; each panel closes on its own, and each leads
+to the other from its head. Where the two were dragged wider than the page together, the Chair's lies over the lesson.
+
+A message sent there, the reply to it and a Stop tapped there MUST say `aside` in the record; the server refuses
+`aside` on a page that is not a tutor page, and a tap on a reply's offer is a message of the conversation that reply is
+in, whatever the tap says. The Critic's reading of such a reply, and the message that asked for it, belong with it.
+Every other message, reply and stop is the lesson's, so a page recorded before this requirement is one lesson.
+
+A turn on an aside is the Chair's own (`5-agents/chair.md`): its register, its scope (R-104) and its tools, without the
+tutor's skill, its tools, its step and the Critic's reading before a reply is shown. It is told the lesson so far as
+the tutor's conversation, and its own conversation beside it; the tutor is told the lesson and not the asides. It MUST
+NOT teach the lesson's next step, change the syllabus or the learning plan, or set an exercise, and it MUST NOT give
+an exercise's solution nor a step a check holds back (R-147, R-227); it says that the lesson is where the tutor is
+asked. Its replies are no step of the lesson, count for no section taught (R-146) and answer no question of the
+intake.
+
+The two conversations MUST each have a turn of their own in the driver: a message to the Chair neither stops a step
+of the lesson nor waits for it, and Stop ends the turn of the conversation it was tapped in. The live count of a turn
+shows in its own panel. The fixed question "Where am I on this page…" (R-102) is asked of the Chair, beside the
+lesson; "learn from this" (R-116) stays in the lesson, where the tutor's work is looked back at. A learning report
+(R-149) gives both conversations in order, the asides said as such.

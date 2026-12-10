@@ -9,6 +9,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 
 import pytest
 from aiohttp import web
@@ -97,11 +98,13 @@ def server(tmp_path_factory):
     t.join(5)
 
 
-def drive(port: int, name: str, page: str | None) -> dict:
-    """The page `t/<page>-<attempt>` driven by drive-<name>.js; with no page, the welcome page."""
+def drive(port: int, name: str, page, board: str = "t") -> dict:
+    """The page `<board>/<page>-<attempt>` driven by drive-<name>.js; with no page, the welcome page. A `page` that is
+    called makes the page of an attempt and gives its name (a page the server must write first, such as a tutor page)."""
     dom = ""
     for attempt in range(6):     # WSL forwards a new port to Windows a moment after it opens
-        url = (f"http://localhost:{port}/?board=t&page={page}-{attempt}&drive={name}&driverToken={DRIVER_TOKEN}" if page   # a fresh page for every attempt
+        at = page(attempt) if callable(page) else f"{page}-{attempt}"
+        url = (f"http://localhost:{port}/?board={board}&page={at}&drive={name}&driverToken={DRIVER_TOKEN}" if page   # a fresh page for every attempt
                else f"http://localhost:{port}/?drive={name}")
         dom = subprocess.run([*CHROME_ARGS, "--window-size=1600,1000",
                               "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",      # a microphone that beeps
@@ -118,6 +121,19 @@ def test_keyboard_and_mouse(server):
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
     assert len(r) >= 10, r
+
+
+def test_a_tutor_page_s_lesson_and_the_chair_beside_it(server):
+    """R-269, R-270: the lesson laid out under its sections with its outline, and the Chair's own conversation beside it."""
+    def tutor_page(attempt):
+        req = urllib.request.Request(f"http://127.0.0.1:{server}/api/boards/lesson/pages", method="POST",
+                                     data=json.dumps({"kind": "tutor", "subject": "groups"}).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read())["page"]
+    r = drive(server, "tutor-lesson", tutor_page, board="lesson")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 15, r
 
 
 def test_the_shape_tools_and_the_rectangular_lasso(server):

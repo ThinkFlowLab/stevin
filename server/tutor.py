@@ -202,7 +202,7 @@ def just_started(events) -> bool:
     """Whether the learner tapped or typed "Just start" before answering any intake question (R-146): the page's says
     after its first (the subject, the server's), every one of them "Just start", case and punctuation ignored. Then the
     plan recorded is DEFAULT_PLAN, whatever plan a model gives: no goal or prerequisite the learner never stated."""
-    says = [e for e in events or [] if e.get("type") == "say"]
+    says = [e for e in events or [] if e.get("type") == "say" and not e.get("aside")]     # an aside to the Chair answers no intake question
     answers = [_words(e.get("text")) for e in says[1:]]
     return bool(answers) and all(a == JUST_START for a in answers)
 
@@ -297,6 +297,25 @@ def fold(events: list[dict]) -> dict:
 
 def is_tutor(state: dict) -> bool:
     return ((state or {}).get("page") or {}).get("kind") == "tutor"
+
+
+def aside(e: dict, thread: list[dict]) -> bool:
+    """Whether an item of a tutor page's thread belongs to the conversation with the Chair beside the lesson (R-270)
+    and not to the lesson: a message, a reply or a stop that says so, and the Critic's reading of such a reply, with the
+    message that asked for it."""
+    if e.get("aside"):
+        return True
+    of = e.get("replyTo") if e.get("role") == "critic" else e.get("critic") if e.get("type") == "say" else None
+    return bool(of) and any(r.get("id") == of and r.get("aside") for r in thread)
+
+
+def lesson(thread: list[dict]) -> list[dict]:
+    """A thread's lesson: every item that is not an aside. A page recorded before asides has nothing else."""
+    return [e for e in thread or [] if not aside(e, thread)]
+
+
+def asides(thread: list[dict]) -> list[dict]:
+    return [e for e in thread or [] if aside(e, thread)]
 
 
 def taught(thread: list[dict], claim_id: str, rows: list[dict] | None = None) -> list[int]:

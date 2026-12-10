@@ -22,7 +22,7 @@ from pathlib import Path
 from agents.bus import new_id
 from agents.context import _signed, row_text
 from agents.genius import Spent
-from agents.prompts import CHAIR, CHAIR_CRITIC, CHAIR_FOLLOWUP, CHAIR_REGISTER, CHAIR_SCOPE, TUTOR_CRITIC, TUTOR_REVISE, page_tools_block
+from agents.prompts import CHAIR, CHAIR_ASIDE, CHAIR_CRITIC, CHAIR_FOLLOWUP, CHAIR_REGISTER, CHAIR_SCOPE, TUTOR_CRITIC, TUTOR_REVISE, page_tools_block
 from agents.schemas import extract_json, loads_tex, name_too_long
 from agents import librarian, records_copy
 from corpus import reference
@@ -181,9 +181,10 @@ class Ticker:
     """The live count of a turn's tokens and money, over all its calls and the jobs its task started, and the steps it has
     taken, to the page's browsers (`ticker`, passed on by the server and never logged)."""
 
-    def __init__(self, bus, say_ids: list[str], steps: list[str] | None = None):
+    def __init__(self, bus, say_ids: list[str], steps: list[str] | None = None, aside: bool = False):
         self.notify = getattr(bus, "notify", None)
         self.say_ids, self.steps = say_ids, steps if steps is not None else []
+        self.aside = aside                      # the Chair's turn beside a lesson: its count shows in that conversation (R-270)
         self.done = {"in": 0, "thinking": 0, "answer": 0, "usd": 0.0, "calls": 0}
         self.now = {"in": 0, "thinking": 0, "answer": 0, "usd": 0.0}
         self.jobs_usd = 0.0
@@ -192,7 +193,7 @@ class Ticker:
         if self.notify is not None:
             await self.notify({"type": "ticker", "sayIds": self.say_ids, **{k: self.now[k] for k in ("in", "thinking", "answer")},
                                "usd": round(self.now["usd"] + self.jobs_usd, 5), "calls": self.done["calls"] + 1,
-                               **({"steps": self.steps[-12:]} if self.steps else {})})
+                               **({"steps": self.steps[-12:]} if self.steps else {}), **({"aside": True} if self.aside else {})})
 
     async def tick(self, c: dict) -> None:
         self.now = {k: self.done[k] + int(c.get(k) or 0) for k in ("in", "thinking", "answer")}
@@ -652,15 +653,16 @@ def said(s: dict) -> str:
     return s.get("text") or ""
 
 
-def thread_block(thread: list[dict]) -> str:
+def thread_block(thread: list[dict], *, chair: str = "Chair", mine: bool = True) -> str:
     """The conversation before the messages of this turn, every turn whole (R-111: the Chair has no tool that reads an
-    older turn); a turn the mathematician stopped, and why, said as such."""
+    older turn); a turn the mathematician stopped, and why, said as such. `chair` names who replied in it and `mine`
+    whether that was the reader: the Chair beside a lesson reads the tutor's conversation as another's (R-270)."""
     def who(e):
         if e["type"] == "stop":
-            return "(The mathematician stopped your answer to this)"
+            return "(The mathematician stopped your answer to this)" if mine else f"(The mathematician stopped the {chair.lower()}'s answer to this)"
         if e["type"] == "say" and e.get("stopReason"):
-            return "Mathematician, on why they stopped you"
-        return "Mathematician" if e["type"] == "say" else ("Critic" if e.get("role") == "critic" else "Chair")
+            return "Mathematician, on why they stopped you" if mine else f"Mathematician, on why they stopped the {chair.lower()}"
+        return "Mathematician" if e["type"] == "say" else ("Critic" if e.get("role") == "critic" else chair)
     lines = []
     for e in thread:
         text = said(e) if e["type"] == "say" else e.get("text")
@@ -679,13 +681,19 @@ def task_budget(steps: int, writes: int, jobs: int, reviewing: bool = False) -> 
 
 def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: list[dict], *, page_calls: int,
                   task_steps: int = TASK_STEPS, task_writes: int = TASK_WRITES, task_jobs: int = TASK_JOBS,
-                  reviewing: bool = False) -> list[dict]:
+                  reviewing: bool = False, aside: bool = False) -> list[dict]:
     """What a turn is given: how the workspace works, the timeline, the rows, the conversation, the messages. On a tutor
-    page the skill's register and scope take the place of the Chair's own."""
-    sk = skill() if tutor_page.is_tutor(state) else None
+    page the skill's register and scope take the place of the Chair's own, and the conversation is the lesson's. An
+    `aside` there (R-270) is the Chair's own turn beside the lesson: its own register and scope, the lesson given as the
+    tutor's conversation, and its own conversation with the mathematician."""
+    on_tutor = tutor_page.is_tutor(state)
+    aside = aside and on_tutor
+    sk = skill() if on_tutor and not aside else None
     told, told_native = task_budget(task_steps, task_writes, task_jobs, reviewing)
     system = CHAIR.format(page_tools=page_tools_block(page_calls), task_budget=told, task_budget_native=told_native,
                           register=sk["register"] if sk else CHAIR_REGISTER, scope=sk["scope"] if sk else CHAIR_SCOPE)
+    if aside:
+        system += "\n\n" + CHAIR_ASIDE.format(subject=(state.get("page") or {}).get("subject"))
     if sk:
         page = state.get("page") or {}
         system += (f"\n\nThis tutor page's subject: {page.get('subject')}."
@@ -709,7 +717,10 @@ def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: li
             f"At work on this page right now:\n{running}\n\n"
             + (f"The change under review, as code reads it:\n{change}\n\n" if change else "")
             + (f"{papers}\n\n" if papers else "")
-            + f"The conversation so far:\n{thread_block(earlier)}\n\n"
+            + (f"The lesson so far, the tutor's conversation with the mathematician:\n"
+               f"{thread_block(tutor_page.lesson(state.get('thread') or []), chair='Tutor', mine=False)}\n\n"
+               f"Your conversation with the mathematician beside the lesson, so far:\n{thread_block(earlier)}\n\n" if aside
+               else f"The conversation so far:\n{thread_block(earlier)}\n\n")
             + ("Now, not from the mathematician:\n" if any(s.get("followup") for s in says) else "The mathematician says now:\n") + now)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
@@ -1054,10 +1065,11 @@ def overtaken(events: list[dict], begun: int, own_rows: set) -> str:
 async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=print, followup: str | None = None,
                task: Task | None = None, sandbox=None, kernel=None, search=None, critic_llm=None, figure_sandbox=None,
                experimenter_llm=None, figure_kw: dict | None = None, online=None, librarian_llm=None,
-               situation: dict | None = None, fix: dict | None = None) -> dict:
+               situation: dict | None = None, fix: dict | None = None, aside: bool = False) -> dict:
     """One turn: the Chair's reply to `says` (the mathematician's messages since its last reply), appended as a `chair`
     event. Once it acts it is a task: it goes on, with what it is told by its tools, until its final reply. Always ends in
-    a reply, a failure included, and a `told` record."""
+    a reply, a failure included, and a `told` record. `aside`, on a tutor page: the Chair's own turn beside the lesson
+    (R-270), without the tutor's skill, its tools, its step and the Critic's reading before the reply is shown."""
     budget = budget or {}
     task = task or Task()
     # no money or time limit of its own: the hold (doc/spec/6-runtime/money-and-storage.md), the live count, Stop
@@ -1065,14 +1077,19 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     page_calls = int(budget.get("page_calls", 6))
     events, state = await bus.events(), await bus.state()
     begun = max((int(e.get("seq") or 0) for e in events), default=0)
-    tutoring = tutor_page.is_tutor(state)
+    on_tutor = tutor_page.is_tutor(state)
+    aside = aside and on_tutor
+    tutoring = on_tutor and not aside
     writes, step_limits = int(budget.get("task_writes", TASK_WRITES)), None
     if tutoring and tutor_page.plan_of(state)["pace"] == "step":     # one step a reply, in code (R-145)
         step_limits = {k: int(budget.get(key, STEP_LIMITS[k])) for k, key in STEP_KEYS.items()}
     elif tutoring:                          # a section a reply: a section's rows
         writes = int(budget.get("section_task_writes", writes))
     ids = {s["id"] for s in says}
-    earlier = [e for e in state.get("thread") or [] if e["id"] not in ids and e.get("seq", 0) < min(s.get("seq", 0) for s in says)]
+    # each of a tutor page's two conversations reads its own turns: the lesson's the tutor, the asides the Chair (R-270)
+    whole = state.get("thread") or []
+    mine = tutor_page.asides(whole) if aside else tutor_page.lesson(whole) if on_tutor else whole
+    earlier = [e for e in mine if e["id"] not in ids and e.get("seq", 0) < min(s.get("seq", 0) for s in says)]
     steps = int(budget.get("task_steps", TASK_STEPS))
     # in a reviewed change everything the Chair writes is part of the change, shown in the
     # review and dropped by going back: no count of rows, steps or jobs; each re-formalisation it starts is a step, shown
@@ -1083,12 +1100,12 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     writes = REVIEW_UNBOUNDED if task.reviewing else writes
     jobs = REVIEW_UNBOUNDED if task.reviewing else int(budget.get("task_jobs", TASK_JOBS))
     messages = turn_messages(events, state, earlier, says, page_calls=page_calls, task_steps=steps, task_writes=writes,
-                             task_jobs=jobs, reviewing=task.reviewing)
+                             task_jobs=jobs, reviewing=task.reviewing, aside=aside)
     prompt = "\n\n".join(f"[{m['role']}]\n{m['content']}" for m in messages)
     used: list[dict] = []
     calls_before = len(getattr(llm, "calls", []) or [])
     reply_id = new_id("ch")
-    tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps)
+    tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps, aside=aside)
     tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus)]
              + (lean_tools(kernel, search=search, log=log, keep=getattr(bus, "append", None)) if kernel is not None else [])      # agents/lean_tools.py
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
@@ -1180,8 +1197,9 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             if st.get("wrote") and c and tutor_result(c) and c["id"] not in stated and not any(
                     p.get("kind") == "forget" and p.get("row") == c["ref"] for p in props):
                 props.append({"kind": "forget", "row": c["ref"]})
-    if tutoring:                            # a tutor page offers no tutor page (R-144)
+    if on_tutor:                            # a tutor page offers no tutor page (R-144)
         props = [p for p in props if p.get("kind") != "tutor"]
+    if tutoring:
         if any(c.get("kind") == "syllabus" for c in (await bus.state()).get("claims") or []):
             # once it teaches, the tutor leads: its next step and at most two alternatives (R-145); the intake's
             # questions before the syllabus keep their choices
@@ -1230,6 +1248,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
           **({"followUp": followup} if followup else {}),
           **({"situation": situation["key"], "opens": True} if situation else {}),
           **({"fix": fix["id"], "round": fix["round"]} if fix else {}),
+          **({"aside": True} if aside else {}),
           "text": text if r else failure_words(why), "model": getattr(llm, "model", "?"),
           "seconds": round(spent.seconds, 1), "cost": round(spent.usd + tick.jobs_usd, 5), **({"error": why} if not r else {}),
           **({"proposals": props} if props else {}), **({"started": started} if started else {}),
@@ -1304,7 +1323,8 @@ async def follow_up(bus, llm, reply: dict, *, budget: dict | None = None, log=pr
     task = task if task is not None else Task()
     task.followed = list(reply.get("started") or [])
     say = {"id": f"followup-{reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
-    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, **kw)
+    # the follow-up goes on in the conversation of the reply that started the work (R-270)
+    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, aside=bool(reply.get("aside")), **kw)
 
 
 async def offer_choice(bus, llm, choice: dict, *, budget: dict | None = None, log=print, task: Task | None = None, **kw) -> dict:

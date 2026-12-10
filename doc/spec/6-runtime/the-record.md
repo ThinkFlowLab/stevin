@@ -46,7 +46,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `breakdown` | The Critic's readable account of a certified proof. | agents | `claimId`, `certificateId`, `text` | R-8 |
 | `cancel` | A job stopped by a second tap, naming the taps whose work it takes back. | agents | `claimId`, `lane`, `requestIds` | R-48, R-202 |
 | `certificate` | The certificate check's verdict on a proof, part by part, with the environment that graded it. | agents, server | `claimId`, `statementId`, `steps` | R-5, R-28, R-92, R-262 |
-| `chair` | The Chair's reply, or the Critic's reading of one. | agents | `text` | R-102 |
+| `chair` | The Chair's reply, or the Critic's reading of one. | agents | `text` | R-102, R-270 |
 | `check` | The record of Check answer on an exercise. | agents | `claimId` | R-148 |
 | `citation` | A verbatim passage with its locator, which states or negates a row. | agents, server | `claimId`, `paperId`, `passage`, `polarity`, `verified` | R-7 |
 | `claim` | A row: a claim, question, example, note, definition, assumption or diagram, standing on its ink. | page, agents, server | `strokeIds`, `prose`, `short` | R-9 |
@@ -89,14 +89,14 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `restore` | Erased strokes brought back. | page | `strokeIds` | R-34 |
 | `reveal` | One gap's missing step shown by the mathematician's tap. | page | `claimId` | R-227 |
 | `review` | A change of a signed definition, offered, reviewed, accepted or cancelled. | page, agents, server | `action` | R-160 |
-| `say` | A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's. | page, server | `text` | R-102 |
+| `say` | A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's. | page, server | `text` | R-102, R-270 |
 | `scope` | An assumption row set aside for one claim, or taken back. | page | `claimId` | R-170 |
 | `search` | A proof search's state on a row or on a node of its tree. | agents, server | `claimId`, `status` | — |
 | `select` | One of a row's answers selected as its plan. | page | `claimId` | — |
 | `setting` | One of the page's standing settings: the models its agents run on and their effort; a new page's copied from its origin. | page, server | `key`, `value` | R-94 |
 | `signature` | The mathematician signs a statement, which freezes it; a scripted run signs from the agents' socket. | page, agents, server | `claimId`, `statementId`, `signer` | R-13, R-14 |
 | `statement` | A row's Lean statement with its read-back, or a definition's or an assumption's Lean; frozen by a signature. | agents, server | `claimId` | R-10, R-11, R-12, R-13, R-14 |
-| `stop` | The mathematician stops the Chair's turn on these messages. | page | — | — |
+| `stop` | The mathematician stops the Chair's turn on these messages. | page | — | R-110, R-270 |
 | `stroke` | A stroke of the pen as drawn, with its points, colour and look; a straightened one keeps what was drawn. | page | `points` | R-34 |
 | `subgoal` | A node of the tree of hidden steps under a row, at every change of its state. | agents | `claimId` | R-177, R-180 |
 | `tag` | A name for a commit. | page, agents | — | R-156 |

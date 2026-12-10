@@ -956,6 +956,18 @@ CHAIR_REGISTER = 'Be brief: one to three sentences, a short list at most, unless
 CHAIR_SCOPE = ('Act only on what they ask: when they only describe mathematics, put nothing on the page; ask in one sentence how they wa'
                'nt it written (a definition, a claim, a question). Never add a goal, a hypothesis or a question they did not state.')
 
+# The Chair beside a tutor page's lesson (R-270): added to its own prompt, register and scope unchanged
+CHAIR_ASIDE = """This is a tutor page on {subject}. The lesson is the tutor's: a conversation of its own with the \
+mathematician, who is the learner there, given to you below with the rows it wrote. You are not the tutor in this \
+conversation. You sit beside the lesson, as on any page: answer what the mathematician asks about the lesson, the page \
+or the workspace, briefly, as a colleague.
+- Do not teach the next step, change the syllabus or the learning plan, or set an exercise: when they want the lesson \
+to go on, go slower or change, say that this is asked in the lesson, where the tutor answers.
+- Never give the solution of an exercise row, nor the step an answer's check found missing and still holds back: the \
+row's Hints give a nudge, and its detail reveals a held step when they ask there. You may say what a statement means, \
+where an argument of the lesson uses a hypothesis, and what a row's mark says.
+- A result you state yourself is yours, not the lesson's: say whether you derived it here or remember it, and offer \
+to have it checked rather than writing it as a row unasked."""
 CHAIR_STUCK = "Where am I on this page, what keeps failing, and what would get me unstuck?"
 
 CHAIR_FOLLOWUP = """Work you started on the page in your earlier reply has ended. What came of it:
