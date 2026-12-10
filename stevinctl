@@ -302,7 +302,7 @@ case "${1:-}" in
       #       key, models, consent or start, and of the check only the tools and the disk; a later `./stevinctl setup`
       #       where Stevin runs asks the rest and finds the rest in place
       # Each step says what it does; what needs an administrator is printed, never run.
-      shift; tier=""; upstream=""; keyfile=""; mdir_arg=(); force=""; start=1; models=""; fresh=0; prefetch=""
+      shift; setup_args="$*"; tier=""; upstream=""; keyfile=""; mdir_arg=(); force=""; start=1; models=""; fresh=0; prefetch=""
       while [ $# -gt 0 ]; do case "$1" in
         --tier) tier="${2:?--tier needs 1, 2 or 3}"; shift 2 ;;
         --model-service) upstream="${2:?--model-service needs a name}"; shift 2 ;;
@@ -318,14 +318,54 @@ case "${1:-}" in
         echo "setup: --prefetch writes no configuration, key, models or consent; --tier, --model-service, --key-file, --force-config and --models belong to the setup that runs where Stevin runs"
         exit 2
       fi
-      step() { echo; echo "== setup: $*"; }
+      # The setup log, logs/setup-<date>-<time>.log: what this computer is (server/install.py diagnose), every step's
+      # output and time, the interactive steps' outcomes (never what was typed: no key), and at the end every step's time
+      # or the step that stopped it, also when it stops early. Safe to attach to a public issue: the home folder is
+      # written as ~, a proxy as its host. Written raw while setup runs, in the order things happen (tee into it, the
+      # progress bars' lines appended by server/install.py), and made the log at the end.
+      mkdir -p logs
+      SETUP_LOG="$ROOT/logs/setup-$(date +%Y%m%d-%H%M%S).log"; export STEVIN_SETUP_LOG="$SETUP_LOG.raw"
+      if [ -t 1 ]; then export STEVIN_SETUP_TTY=1; else unset STEVIN_SETUP_TTY; fi
+      : > "$STEVIN_SETUP_LOG"
+      say() { echo "$*"; printf '%s\n' "$*" >> "$STEVIN_SETUP_LOG"; }
+      logged() { "$@" 2>&1 | tee -a "$STEVIN_SETUP_LOG"; return "${PIPESTATUS[0]}"; }
+      step_names=(); step_secs=(); step_t0=$SECONDS; setup_t0=$SECONDS; step_now=""
+      step_end() { [ -n "$step_now" ] && { step_names+=("$step_now"); step_secs+=($(( SECONDS - step_t0 ))); \
+                   printf '%s\n' "== setup: ${step_now%% *} done in $(( SECONDS - step_t0 )) s" >> "$STEVIN_SETUP_LOG"; }; step_now=""; }
+      step() { step_end; step_now="$*"; step_t0=$SECONDS; say ""; say "== setup: $*"; }
+      setup_finish() {
+        local rc=$1
+        step_end
+        {
+          echo; echo "== setup: summary"
+          for i in "${!step_names[@]}"; do printf '  %-6s %6s s  %s\n' "${step_names[$i]%% *}" "${step_secs[$i]}" "${step_names[$i]#* }"; done
+          printf '  %-6s %6s s\n' total "$(( SECONDS - setup_t0 ))"
+          if [ "$rc" = 0 ]; then echo "  ended: completed"
+          else echo "  ended: stopped${step_stopped:+ at step $step_stopped} (exit $rc)"; fi
+        } | tee -a "$STEVIN_SETUP_LOG"
+        sed -e "s#${HOME}#~#g" "$STEVIN_SETUP_LOG" > "$SETUP_LOG" && rm -f "$STEVIN_SETUP_LOG"
+        local tilde="~"   # a literal ~: in a replacement, bash would expand it to the home folder again
+        echo; echo "The setup log: ${SETUP_LOG/#$HOME/$tilde}"
+        if [ -n "${WSL_DISTRO_NAME:-}" ]; then
+          win="${SETUP_LOG//\//\\}"; echo "From Windows: \\\\wsl.localhost\\${WSL_DISTRO_NAME}${win}"
+        fi
+        echo "Attach it to an issue when setup went wrong: it holds no key, and your home folder is written as ~."
+        return "$rc"
+      }
+      trap 'rc=$?; step_stopped="${step_now%% *}"; setup_finish "$rc"' EXIT
+      {
+        echo "== setup: $(date -u +'%Y-%m-%d %H:%M:%S UTC')"
+        echo "stevin:               $("$0" --version) on $(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?'), $(git status --porcelain 2>/dev/null | grep -vc '^??') files changed"
+        echo "setup arguments:      ${setup_args:-none}"
+        python3 -m server.install diagnose
+      } >> "$STEVIN_SETUP_LOG" 2>&1
       step "1/8 what this computer needs"
       # nothing is downloaded before this check passes (a Python through uv, above, aside): what the kernel must offer
       # (Landlock, user namespaces, the systemd user manager) is asked first, so a computer that cannot confine Lean
       # is told so at once and not after half an hour of downloads
-      python3 -m server.install check "${mdir_arg[@]}" $prefetch || exit 1
+      logged python3 -m server.install check "${mdir_arg[@]}" $prefetch || exit 1
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
-      uv sync && uv sync --project sandbox || exit 1
+      logged uv sync && logged uv sync --project sandbox || exit 1
       # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)
       [ -d .git ] || [ -f .git ] && { python3 -I scripts/attribution.py install-hook || true; }
       step "3/8 the configuration (config/endpoints.local.toml)"
@@ -349,14 +389,15 @@ case "${1:-}" in
           fi
           upstream="${upstream:-openrouter}"
         fi
-        python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+        say "model service: ${upstream:-openrouter}"
+        logged python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
         read -r _ kf _ _ < <(upstream_info)
         if [ "$kf" != - ] && [ ! -s "$kf" ]; then
           if [ -t 0 ]; then
             read -r -s -p "Paste your key for the model service (it goes to $kf, readable by you alone; input hidden): " key; echo
-            [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && echo "key: $kf (mode 600)"
+            [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
             unset key
-          else echo "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
+          else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
         fi
         # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the
         # service's list in a terminal when the configuration was just written; never asked of a script or over a kept file
@@ -366,23 +407,25 @@ case "${1:-}" in
             agents=*|prover=*|critic=*) margs+=(--"${part%%=*}" "${part#*=}") ;;
             *) echo "setup: --models takes agents=ID,prover=ID,critic=ID, not $part"; exit 2 ;;
           esac; done
-          uv run python -m server.model_picker "${margs[@]}" || exit 1
+          logged uv run python -m server.model_picker "${margs[@]}" || exit 1
         elif [ "$fresh" = 1 ] && [ -t 0 ] && [ -t 1 ]; then
-          uv run python -m server.model_picker || echo "setup: the models stay as configured; ./stevinctl models chooses them later"
+          uv run python -m server.model_picker || say "setup: the models stay as configured; ./stevinctl models chooses them later"
         fi
+        # the picker runs at the terminal, out of the log: what it left is logged
+        say "models: $(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, model_defaults; m = model_defaults(load_config().get('agents') or {}); print(f\"agents {m['model']}, prover {m['prover_model']}, critic {m['critic_model']}\")" 2>&1)"
       fi
       step "4/8 Lean and Mathlib at $mdir"
-      bash kernel/tools/mathlib.sh "$mdir" || exit 1
+      logged bash kernel/tools/mathlib.sh "$mdir" || exit 1
       elan_bin
       step "5/8 the certificate check's tools and the kernel's library"
       # landrun is built with the Go step 1 found new enough: the one on PATH, or a newer one packaged beside it
       gobin="$(python3 -m server.install go-bin)"
-      link_mathlib "$mdir" && PATH="${gobin:+$gobin:}$PATH" bash kernel/tools/setup.sh || exit 1
+      link_mathlib "$mdir" && PATH="${gobin:+$gobin:}$PATH" logged bash kernel/tools/setup.sh || exit 1
       step "6/8 the index files (config/indexes.toml)"
-      if ! uv run python -m server.install indexes; then
+      if ! logged uv run python -m server.install indexes; then
         # an image without an index would be without it everywhere it is installed; here the agents say so and go on
-        [ -n "$prefetch" ] && { echo "setup: an index file was not built, and --prefetch stops here"; exit 1; }
-        echo "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
+        [ -n "$prefetch" ] && { say "setup: an index file was not built, and --prefetch stops here"; exit 1; }
+        say "setup: an index is missing; the agents work without it and say so (./stevinctl status)"
       fi
       if [ -n "$prefetch" ]; then
         echo; echo "Prefetched: Lean, Mathlib, the environments and the index files are in place. Where Stevin runs,"
@@ -392,22 +435,23 @@ case "${1:-}" in
       step "7/8 what may leave this computer (invariant 6)"
       # --tier N writes that tier's defaults; without it an existing consent stays; with none, the person is shown every
       # destination and what goes there before anything is sent, and chooses (R-96: setup writes no consent unchosen)
-      if [ -n "$tier" ]; then uv run python -m server.consent tier "$tier" | head -1
-      elif [ -f config/consent.toml ]; then echo "consent: kept as it is (./stevinctl consent, or the gear's panel)"
+      if [ -n "$tier" ]; then logged uv run python -m server.consent tier "$tier" | head -1
+      elif [ -f config/consent.toml ]; then say "consent: kept as it is (./stevinctl consent, or the gear's panel)"
       else
-        uv run python -m server.consent preview 2
+        logged uv run python -m server.consent preview 2
         # Enter is the yes, at a terminal only (R-96): without one no consent is written, as none was chosen
         yes=n
         if [ -t 0 ]; then read -r -p "Turn these on (a basic install's defaults; change any later in the gear)? [Y/n] " yes; yes="${yes:-y}"; fi
         case "$yes" in
-          y|Y|yes|Yes) uv run python -m server.consent tier 2 | head -1 ;;
-          *) echo "no consent yet: nothing leaves this computer, so the agents have no model and Stevin cannot work."
+          y|Y|yes|Yes) say "consent: yes, a basic install's defaults"; logged uv run python -m server.consent tier 2 | head -1 ;;
+          *) say "consent: none chosen"
+             echo "no consent yet: nothing leaves this computer, so the agents have no model and Stevin cannot work."
              echo "To turn these on: ./stevinctl consent tier 2, or the gear's panel on the page." ;;
         esac
       fi
       if [ "$start" = 1 ]; then
         step "8/8 starting"
-        "$0" start || exit 1
+        logged "$0" start || exit 1
         echo; echo "Stevin is running: open http://localhost:$SERVER_PORT/ in a browser on this computer (./stevinctl open)."
       fi
     fi ;;

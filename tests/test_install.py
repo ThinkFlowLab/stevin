@@ -347,7 +347,7 @@ def test_an_index_is_kept_downloaded_through_gh_or_built_in_that_order(tmp_path,
     lines = []
     assert install.indexes(log=lines.append, build=build) == 0
     assert asked == [("url", "https://github.com/o/r/releases/download/t/b"), ("gh", "b")] and built == ["b-b", "b-c"]
-    assert lines[0] == "a: in place" and "always built here" in lines[-1]
+    assert lines[0] == "a: in place" and "always built here" in lines[-2] and lines[-1].startswith("c: built in ")
 
 
 def test_a_download_whose_sha256_differs_is_not_kept(tmp_path, monkeypatch):
@@ -427,7 +427,7 @@ def test_a_build_says_how_long_it_takes_before_it_starts_and_its_source_comes_fi
         Path(f["dest"]).write_text("built")
         return 0
     assert install.indexes(log=lambda line: events.append(("said", line)), build=build) == 0
-    assert [e[0] for e in events] == ["said", "source", "build"]
+    assert [e[0] for e in events] == ["said", "source", "build", "said"] and events[-1][1].startswith("n: built in ")
     assert events[0][1].endswith("(b-n). It takes about a minute.")
 
 
@@ -441,6 +441,58 @@ def test_a_source_that_cannot_be_downloaded_is_said_and_nothing_is_built(tmp_pat
     said, built = [], []
     assert install.indexes(log=said.append, build=built.append) == 1
     assert not built and "its source https://example.org/src.json could not be downloaded (HTTPError: HTTP Error 403" in said[-1]
+
+
+def test_the_diagnosis_says_the_computer_and_keeps_a_proxy_s_credentials_out():
+    files = {"/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.5 LTS"', "/proc/version": "Linux 6.6.87.2-microsoft-standard-WSL2",
+             "/proc/cpuinfo": "model name\t: Some CPU 9000", "/proc/meminfo": "MemTotal: 16777216 kB\nMemAvailable: 8388608 kB",
+             "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}
+    env = {"HTTPS_PROXY": "http://alice:s3cret@proxy.example.org:3128", "LANG": "C.UTF-8"}
+    lines = install.diagnose(read=files.get, env=env, run=lambda cmd: f"{cmd[0]} 1.0",
+                             reach=lambda url: "refused, HTTP 403" if "zenodo" in url else "answers, HTTP 200")
+    text = "\n".join(lines)
+    assert "Ubuntu 24.04.5 LTS" in text and "WSL2" in text and "Some CPU 9000" in text and "16.0 GB" in text
+    assert "apparmor userns:      1" in text and "C.UTF-8" in text
+    assert "https_proxy=http://proxy.example.org:3128" in text and "alice" not in text and "s3cret" not in text
+    assert any(line.startswith("reaches:") and "zenodo.org: refused, HTTP 403" in line for line in lines)
+    assert len([x for x in lines if x.startswith("reaches:")]) == len(install.HOSTS)
+
+
+def test_setup_keeps_a_log_with_the_computer_each_step_s_time_and_where_it_stopped_and_never_the_key(tmp_path):
+    """Setup in a copy of the clone, with stand-ins for step 1's check, for uv and for the Mathlib step, which stops it at
+    step 4."""
+    import shutil
+    import subprocess
+    home = tmp_path / "home"
+    clone = home / "stevin"
+    for part in ("server", "config", "kernel/tools", "scripts"):
+        shutil.copytree(ROOT / part, clone / part, ignore=shutil.ignore_patterns("__pycache__", "*.local.toml", "consent.toml"))
+    for f in ("stevinctl", "pyproject.toml", "kernel/lean/lean-toolchain"):
+        (clone / f).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / f, clone / f)
+    inst = clone / "server" / "install.py"                     # step 1 passes on any machine: this test is the log's
+    inst.write_text(inst.read_text().replace('if __name__ == "__main__":', 'def check(**kw):\n    return []\n\n\nif __name__ == "__main__":'))
+    (clone / "kernel" / "tools" / "mathlib.sh").write_text("echo 'mathlib: no network here'; exit 1\n")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "uv").write_text("#!/bin/sh\necho \"uv: $*\"\n")
+    (fake / "uv").chmod(0o755)
+    key = tmp_path / "key"
+    key.write_text("sk-or-v1-not-a-real-key-0123456789\n")
+    r = subprocess.run(["bash", str(clone / "stevinctl"), "setup", "--model-service", "openrouter", "--key-file", str(key),
+                        "--no-start"], capture_output=True, text=True, timeout=120, stdin=subprocess.DEVNULL,
+                       env={"PATH": f"{fake}:/usr/local/bin:/usr/bin:/bin", "HOME": str(home), "LANG": "C.UTF-8"})
+    assert r.returncode == 1, r.stdout + r.stderr
+    logs = sorted((clone / "logs").glob("setup-*.log"))
+    assert len(logs) == 1 and not list((clone / "logs").glob("*.raw"))
+    log = logs[0].read_text()
+    assert "The setup log: ~/stevin/logs/setup-" in r.stdout
+    assert "processor:" in log and "reaches:" in log and "setup arguments:" in log
+    assert "== setup: 1/8 done in " in log and "== setup: 3/8 done in " in log
+    assert "model service: openrouter" in log and "uv: sync" in log and "mathlib: no network here" in log
+    summary = log[log.index("== setup: summary"):]
+    assert "  1/8 " in summary and "  4/8 " in summary and "total" in summary and "ended: stopped at step 4/8 (exit 1)" in summary
+    assert "not-a-real-key" not in log and str(home) not in log and "~/stevin" in log
 
 
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
@@ -556,7 +608,7 @@ def test_what_setup_builds_reads_the_mathlib_it_installed_without_a_configuratio
 def test_a_prefetch_stops_when_an_index_file_is_not_built():
     text = (ROOT / "stevinctl").read_text()
     step6 = text[text.index('step "6/8'):text.index('echo; echo "Prefetched')]
-    assert 'if ! uv run python -m server.install indexes; then' in step6
+    assert 'if ! logged uv run python -m server.install indexes; then' in step6
     assert '[ -n "$prefetch" ] && {' in step6 and "exit 1" in step6
 
 
@@ -568,7 +620,7 @@ def test_setup_turns_the_basic_consent_on_at_enter_and_writes_none_without_a_ter
     block = block[:block.index("esac")]
     assert block.index("yes=n") < block.index("if [ -t 0 ]")
     assert "[Y/n] \" yes; yes=\"${yes:-y}\"; fi" in block
-    assert "y|Y|yes|Yes) uv run python -m server.consent tier 2" in block
+    assert 'y|Y|yes|Yes) say "consent: yes, a basic install\'s defaults"; logged uv run python -m server.consent tier 2' in block
 
 
 def test_a_computer_without_which_is_told_to_install_it_since_lakes_comparator_finds_bwrap_with_it(monkeypatch):

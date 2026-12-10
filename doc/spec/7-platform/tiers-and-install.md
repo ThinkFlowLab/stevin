@@ -90,6 +90,13 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
 8. **Start**, and the page's address. The kernel answers once its self-test has run the certificate check on its
    probes: a few minutes on the first start, seconds after.
 
+Every setup keeps a log, `logs/setup-<date>-<time>.log`, enough to diagnose an installation that failed on a computer
+nobody else has seen, and to measure one that did not: what the computer is (system, processor, memory, disk, the tools'
+versions, the kernel's settings the sandbox needs, a proxy as its host, whether each host setup downloads from answers),
+every step's output and time, the outcome of what was asked (never what was typed), and at the end every step's time or
+the step that stopped it. It holds no key and writes the home folder as `~`, so that it can be attached to a public
+issue; setup ends with its path, and under WSL with the path from Windows.
+
 `./stevinctl setup --prefetch` does steps 2, 4, 5 and 6 alone, for an image that another computer runs (a virtual
 machine's): of step 1 only the tools and the disk, since the kernel, systemd and memory asked would be the building
 computer's; no configuration, key, models or consent, and no start. It refuses the options that belong to them. What it builds
