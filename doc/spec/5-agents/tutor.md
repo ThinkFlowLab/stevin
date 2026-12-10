@@ -151,7 +151,10 @@ hints taken, nitpicks and gaps), and the sources; the motivating page's report M
 
 On a tutor page every result the tutor states as a Theorem, Proposition, Lemma or Corollary MUST be a claim row the
 server writes, labelled derived (proved in the reply), remembered (with where it is found and the publication's
-parts, as R-150 asks of the Genius) or assumed, and the result's heading MUST name its row. A row MUST hold one
+parts, as R-150 asks of the Genius) or assumed, and the result's heading MUST name its row. The heading is a line that
+begins in bold with the word Theorem, Proposition, Lemma or Corollary (`**Proposition 2.2** (c3)`), indented or inside
+a block quote as well, never a `#` heading or a list item: code finds a result by that form alone, and the tutor is
+told to give the heading a paragraph of its own. A row MUST hold one
 simple result: one statement with its hypotheses, which one proof establishes. A result in several parts is one row per
 part, and a converse that fails, or any statement shown by a counterexample, is a row of its own. The reply's prose MAY
 state the parts together; its heading then names every row it states, in the order of the prose, and the text names

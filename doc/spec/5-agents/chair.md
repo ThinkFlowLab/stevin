@@ -76,15 +76,17 @@ The page MUST offer a conversation with the Chair in a panel hidden by default, 
 toolbar or by a pen or mouse drag from the edge opposite the margin. The panel lies over the paper, where a palm
 rests: a finger MUST scroll the thread, and the panel MUST take a finger's tap on a proposal or a button only while
 the pen is not near the glass (on it, or above it within 0.8 s; R-85); the buttons in its head and its text box take
-a touch as any control does. Opening the panel MUST put the cursor in the text box only when it was opened by a mouse
-or a key; after the pen or a finger the box waits for a tap, so that a tablet's on-screen keyboard does not cover the
-screen.
+a touch as any control does. The pen's drag MUST scroll the thread too, and sideways a table or a displayed formula
+wider than the panel; the pen on a link, a row's link, a fold or a button is a tap. Opening the panel MUST put the
+cursor in the text box only when it was opened by a mouse or a key; after the pen or a finger the box waits for a tap,
+so that a tablet's on-screen keyboard does not cover the screen.
 
 What the mathematician writes there (a `say`) and what the Chair or the Critic answers (a `chair`) MUST be events of
 the page's log, folded into its thread, so that the thread survives a reload, reaches every browser and goes into the
 archive; only the mathematician may say and only the agents may answer. A fixed question, "Where am I on this page,
 what keeps failing, and what would get me unstuck?", MUST be one tap away, as the "?" button both on the toolbar and in the panel's head.
-Rows named in a reply MUST be links to the rows.
+Rows named in a reply MUST be links to the rows, except inside a typeset formula, a fenced block of code and a link's
+own text; in a code span a row is a link only when the span is that one row's identifier and nothing else.
 
 ### R-103 · Every turn is given the page's timeline
 

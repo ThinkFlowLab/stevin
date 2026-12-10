@@ -362,6 +362,8 @@ main.collapsed #margin-strip button { margin: 0; }
 .detail { grid-column: 1 / -1; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); cursor: default; font-size: 12.5px; }
 .detail h4 { margin: 8px 0 3px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .detail p { margin: 2px 0 4px; }
+/* a read-back and the Critic's breakdown are free prose (client/prose.js) in a div, with a paragraph's place in the detail */
+.detail .readback-text, .detail .breakdown { margin: 2px 0 4px; }
 .detail .pending { color: var(--open); }
 /* a literature row's source words under its text, in the text's column: placed by the grid alone, the passage widens
    the marker's column and squeezes the row's text beside it */
@@ -380,7 +382,7 @@ pre.lean { margin: 2px 0 4px; padding: 6px 8px; background: #fff; border: 1px so
 .actions { display: flex; gap: 8px; margin: 6px 0; }
 .choices, .verbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
 .choices button, .verbs button, .actions button { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; color: var(--text); cursor: pointer; text-align: left; }
-.choices button { border-radius: 8px; }
+.choices button { border-radius: 8px; white-space: pre-line; }      /* an option is a reading of the ink: its lines are kept */
 .choices button:hover, .verbs button:hover, .actions button:hover { border-color: var(--accent); }
 .choices button:disabled, .verbs button:disabled, .actions button:disabled { color: #aaa; cursor: default; border-color: var(--rule); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -428,8 +430,53 @@ button.primary:hover { border-color: var(--accent); }
 code.lean-name { font-family: ui-monospace, Consolas, monospace; font-size: .88em; overflow-wrap: anywhere; }
 a.mathlib { color: inherit; text-decoration: underline dotted; }
 a.mathlib:hover code.lean-name { color: var(--accent, #1f5fa8); }
-p.breakdown { white-space: pre-line; }
 #claims .text .math .katex { font-size: 1em; }
+
+/* ---- Rendered prose (client/prose.js) ----
+   An agent's Markdown, built into the element of class prose: in the Chair's panel, the margin's detail, a popover.
+   Sizes are in em, so the prose takes its container's. A container that keeps line breaks (white-space: pre-wrap)
+   does not pass that on: the blocks say their own. */
+.prose, .prose > * { white-space: normal; }
+.prose p { margin: .5em 0; }
+.prose ul, .prose ol { margin: .4em 0; padding-left: 1.5em; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose ul ul { list-style: circle; }
+/* the margin's rule for its own lists is an id's (#margin ul): a list of prose says its bullets and indent again */
+#margin .prose ul { list-style: disc; margin: .4em 0; padding: 0 0 0 1.5em; flex: initial; }
+#margin .prose ul ul { list-style: circle; }
+.prose li { margin: .15em 0; }
+.prose li > p { margin: .3em 0; }
+.prose li > ul, .prose li > ol, #margin .prose li > ul { margin: .15em 0; }
+.prose .md-h { margin: .8em 0 .3em; font-weight: 600; line-height: 1.3; }
+.prose .md-h1 { font-size: 1.15em; }
+.prose .md-h2 { font-size: 1.08em; }
+.prose .md-h3, .prose .md-h4, .prose .md-h5, .prose .md-h6 { font-size: 1em; }
+.prose .md-h5, .prose .md-h6 { color: var(--muted); }
+.prose .md-quote { margin: .5em 0; padding: 1px 0 1px 10px; border-left: 3px solid var(--rule); }
+.prose .md-code { margin: .5em 0; padding: 6px 8px; background: #fff; border: 1px solid var(--rule); border-radius: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: max(11px, .85em); line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; max-height: 320px; overflow: auto; }
+.prose .md-code code { font: inherit; background: none; padding: 0; }
+/* a table wider than its panel scrolls sideways; its words do not break to make it fit */
+.prose .md-table { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin: .5em 0; border-collapse: collapse; font-size: .95em; }
+.prose .md-table th, .prose .md-table td { padding: 2px 8px; border: 1px solid var(--rule); vertical-align: top; text-align: left;
+  overflow-wrap: normal; word-break: normal; }
+.prose .md-table .math:not(.display) { white-space: nowrap; }
+.prose .md-table code.lean-name { overflow-wrap: normal; }
+.prose .md-table th { font-weight: 600; background: rgba(0, 0, 0, .03); }
+.prose .md-table .md-center { text-align: center; }
+.prose .md-table .md-right { text-align: right; }
+.prose .md-rule { margin: .7em 0; border: 0; border-top: 1px solid var(--rule); }
+a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+/* where a link leads, after a link whose words are not its address (client/prose.js) */
+.md-link-host { color: var(--muted); font-size: .9em; overflow-wrap: anywhere; }
+/* the first block has no space above it and the last none below: prose of one paragraph sits as plain text does */
+.prose > :first-child, .prose li > :first-child, .prose .md-quote > :first-child,
+#margin .prose > ul:first-child, #margin .prose :is(li, .md-quote) > ul:first-child { margin-top: 0; }
+.prose > :last-child, .prose li > :last-child, .prose .md-quote > :last-child,
+#margin .prose > ul:last-child, #margin .prose :is(li, .md-quote) > ul:last-child { margin-bottom: 0; }
+/* ---- end of rendered prose ---- */
 
 /* the Genius's reply, the Experimenter's evidence, the Librarian's lookups (Figure 8 of doc/spec/5-agents/genius.md): all open */
 .reply { border-left: 2px solid var(--open, #b07d14); padding-left: 8px; margin: 8px 0; }
@@ -488,6 +535,8 @@ p.breakdown { white-space: pre-line; }
 .sense { color: #555; margin-top: 2px; }
 .sense.disputed { color: #a0321a; }
 .checked { color: #555; margin-top: 2px; font-style: italic; }
+/* emphasis in a line that is italic already stands upright, as in print */
+.checked em, .reply .withdrawn em, .detail .remark .instance em, .detail .section.refresher em, .asked em, #chair .turn.cancelled em { font-style: normal; }
 
 .lemmas .tag{font-style:italic;color:#2c6e49}      /* a candidate that concludes exactly what was signed (Loogle, from the goal) */
 
@@ -537,7 +586,10 @@ p.breakdown { white-space: pre-line; }
 .turn.chair { background: var(--margin-bg); }
 .turn.critic { background: #f6eeee; margin-left: 18px; }
 .turn .who { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
-.turn .body { white-space: pre-wrap; }
+.turn .body { white-space: pre-wrap; }       /* the mathematician's own words keep their line breaks */
+.turn .body.prose { white-space: normal; }   /* an agent's are Markdown: its paragraphs and breaks are elements */
+/* a long fenced block is scrolled by the thread, which the pen drags: no second scroller inside it */
+.turn .body .md-code { max-height: none; overflow: visible; }
 .chair-critic { margin-top: 6px; font-size: 12px; }
 .ref-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
 .chair-status { font-size: 12px; color: var(--muted); padding: 2px 10px 6px; }
@@ -667,6 +719,7 @@ body.reviewing #chair { position: fixed; top: 48px; bottom: 0; right: 0; left: a
 #review .cell { overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
 #review .cell.definition.new { border-color: #d0602a; }
 #review .cell .ref { font-weight: 600; margin-bottom: 4px; }
+#review .cell .readback-text { margin: 1em 0; }      /* the read-back, free prose in a div: a paragraph's place */
 #review .cell { position: relative; }
 #review .cell.clipped::after { content: 'more · drag the divider'; position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 3px;
   font-size: 11px; color: #666; text-align: right; background: linear-gradient(rgba(255,255,255,0), #fff 60%); pointer-events: none; }

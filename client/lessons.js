@@ -1,7 +1,9 @@
 // The gear's Lessons (server/lessons.py): what the Chair proposed and the mathematician kept, on every board.
 // A lesson names whose shortcoming it is and its kind; it is struck here (and brought back), and said when it quotes the
-// mathematics. Whether the agents are given their lessons is one switch.
+// mathematics. Whether the agents are given their lessons is one switch. A lesson's one line and its body are the Chair's
+// prose, shown as the Chair's panel shows them (client/prose.js).
 import { el } from './margin.js';
+import { proseEl, inlineEl } from './prose.js';
 
 export class LessonsPanel {
   /** `els`: list (a div), feed (checkbox), filter (select of agents and statuses). */
@@ -35,10 +37,10 @@ export class LessonsPanel {
       const row = el('div', `lesson ${l.status}`);
       const e = l.evidence || {};
       const day = l.ts ? new Date(l.ts).toISOString().slice(0, 10) : '';
-      row.append(el('div', null, l.summary));
+      row.append(inlineEl('div', null, l.summary));
       row.append(el('div', 'small', `${l.agent} · ${l.kind} · ${e.board || '?'}/${e.page || '?'} · ${day} · ${l.status}`
         + (l.fixedBy ? ` by ${l.fixedBy}` : '') + (l.mathematics ? ' · contains mathematics' : '')));
-      if (l.body) { const more = el('details'); more.append(el('summary', null, 'in full'), el('div', 'small', l.body)); row.append(more); }
+      if (l.body) { const more = el('details'); more.append(el('summary', null, 'in full'), proseEl('div', 'small', l.body)); row.append(more); }
       if (l.status !== 'retired') {
         const b = el('button', null, l.status === 'struck' ? 'Bring back' : 'Strike');
         b.title = l.status === 'struck' ? 'the Chair finds it again and the agent is given it again' : 'no longer found by the Chair nor given to any agent; it stays in the list';

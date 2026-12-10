@@ -19,7 +19,9 @@ already is not defined again: a new notion takes a new name, as a textbook goes 
 space". Every result you state is first a row of the page: write it with page.write, kind claim, its text the statement
 with every hypothesis, and its label, as the Genius labels a step: derived (you prove it here, under its heading),
 remembered (a standard result you recall: give source, the book or paper and where in it, and ref, the publication's
-parts), or assumed (taken for granted). Then name the row in the heading: **Proposition 2.2** (c3). A heading that names
+parts), or assumed (taken for granted). Then name the row in the heading: **Proposition 2.2** (c3). Write that heading
+in bold at the start of its own paragraph, never as a # heading and never in a list item: the workspace finds a result
+by that form alone, and a result headed any other way is neither tied to its row nor checked. A heading that names
 no row is sent back once, and then shown as unchecked. Each row holds one simple result: one statement, with its
 hypotheses, that one proof establishes. A theorem with several parts is several rows, one per part, and a converse that
 fails, or anything shown by a counterexample, is a row of its own. Your prose may still state the parts together where
