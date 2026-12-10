@@ -714,34 +714,17 @@ async def test_no_call_has_a_token_limit_of_its_own_and_a_reply_stopped_at_the_m
         await srv.close()
 
 
-async def test_a_model_that_takes_no_temperature_is_asked_again_without_one_and_never_with_one_again():
-    """OpenAI's own API refuses the whole call when a reasoning model is sent a temperature (OpenRouter drops it):
-    every agent's call failed, and a lasso said "no claim written"."""
+async def test_a_temperature_is_sent_to_openrouter_only():
+    """OpenAI's own API refuses the whole call when a reasoning model is sent a temperature, and Anthropic's current models
+    take none (OpenRouter drops it): every agent's call failed there, and a lasso said "no claim written"."""
     from agents import llm as m
-    refusal = {"error": {"message": "Unsupported value: 'temperature' does not support 0.2 with this model. Only the "
-                                    "default (1) value is supported.", "type": "invalid_request_error",
-                         "param": "temperature", "code": "unsupported_value"}}
-    calls = []
-
-    async def completions(req):
-        body = await req.json()
-        calls.append(body)
-        if "temperature" in body:
-            return web.json_response(refusal, status=400)
-        return web.json_response(_reply("read", completion=10, reasoning=0))
-
-    app = web.Application()
-    app.router.add_post("/chat/completions", completions)
-    srv = TestServer(app)
-    await srv.start_server()
+    srv, calls = await model([_reply("read", completion=10, reasoning=0)])
     try:
-        m._NO_TEMPERATURE.discard("m")
         llm = await llm_for(srv)
-        r = await llm.chat([{"role": "user", "content": "x"}], tag="conjecturer")
-        assert r["content"] == "read"
-        r = await llm.chat([{"role": "user", "content": "y"}], tag="conjecturer")
-        assert r["content"] == "read"
-        assert ["temperature" in c for c in calls] == [True, False, False]   # one refusal, then never sent
+        for kind in ("openrouter", "openai", "anthropic", "vllm"):
+            m._UPSTREAM["m"] = {"upstream": kind, "kind": kind}
+            assert (await llm.chat([{"role": "user", "content": "x"}], tag="conjecturer"))["content"] == "read"
+        assert ["temperature" in c for c in calls] == [True, False, False, False]
     finally:
-        m._NO_TEMPERATURE.discard("m")
+        m._UPSTREAM.pop("m", None)
         await srv.close()
