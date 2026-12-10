@@ -42,5 +42,5 @@ def test_the_librarian_names_the_project_and_the_site_adds_its_contact():
 
 def test_the_welcome_page_s_notice_comes_from_the_site():
     assert "notice" not in tomllib.loads(inst.local(REG, "user1"))["instance"]
-    site = {**REG, "worker": {**REG["worker"], "notice": "/etc/stevin/notice.html"}}
-    assert tomllib.loads(inst.local(site, "user1"))["instance"]["notice"] == "/etc/stevin/notice.html"
+    site = {**REG, "worker": {**REG["worker"], "notice": "/etc/stevin-notice.html"}}
+    assert tomllib.loads(inst.local(site, "user1"))["instance"]["notice"] == "/etc/stevin-notice.html"
