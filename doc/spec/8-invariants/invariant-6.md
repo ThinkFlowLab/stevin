@@ -21,5 +21,5 @@ Data goes to a machine the mathematician does not control only for a component t
    - programs a model wrote have no network wherever they run, Lean included (R-63);
    - no consent changes how a mark is computed (invariant 1, invariant 2).
 9. **A tier sets only the defaults**: Tier 3 none, Tier 2 models, speech and the searches, Tier 1 all but telemetry (`7-platform/tiers-and-install.md`).
-10. **In a hosted installation** each person is the mathematician of their own installation, and the machines are the operator's: the records stay on the operator's machine, which holds them and directs only to services the operator trusts. The welcome page says so before anything else, with the notice that the operator reads and uses the data (R-117).
+10. **In a hosted installation** each person is the mathematician of their own installation, and the machines are the operator's: the records stay on the operator's machine, which holds them and directs only to services the operator trusts. What the operator sees of the data and does with it is theirs to say, in a notice the welcome page shows before anything else (R-117).
 11. **Money and time are not part of this invariant.** Ceilings on spending are money and storage (`6-runtime/money-and-storage.md`) (R-50, R-108).

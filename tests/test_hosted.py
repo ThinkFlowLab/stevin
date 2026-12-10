@@ -50,27 +50,32 @@ async def test_me_and_welcome_or_page(aiohttp_client, tmp_path):
     assert (await (await client.get("/api/me")).json()) == {"author": "farzad"}
     welcome = await (await client.get("/")).text()
     page = await (await client.get("/?board=t&page=1")).text()
-    assert "All data" in welcome and 'href="about"' in welcome           # relative: the front serves it under /<name>/
+    assert 'href="about"' in welcome                                     # relative: the front serves it under /<name>/
     assert 'id="toolbar"' in page and "All data" not in page and 'id="about-open" href="about"' in page
 
 
-async def test_the_notice_names_the_configured_operator(aiohttp_client, tmp_path):
-    client = await aiohttp_client(app_at(tmp_path, author="user2", operator="Ada Lovelace"))
-    assert (await (await client.get("/api/boards")).json())["operator"] == "Ada Lovelace"
-    client = await aiohttp_client(app_at(tmp_path / "x", author="user2"))
-    assert (await (await client.get("/api/boards")).json())["operator"] is None
-    welcome = await (await client.get("/")).text()
-    assert "the operator of this installation" in welcome      # the page's own words until the name comes
+async def test_the_notice_is_the_operator_s_file_read_at_each_visit(aiohttp_client, tmp_path):
+    """R-117: the operator's own HTML fragment, as written, and again after an edit without a restart."""
+    notice = tmp_path / "notice.html"
+    notice.write_text("<strong>All data</strong> is seen by Ada Lovelace.")
+    client = await aiohttp_client(app_at(tmp_path / "pages", author="user2", public_origin="https://front.example",
+                                         notice=str(notice)))
+    assert (await (await client.get("/api/boards")).json())["notice"] == "<strong>All data</strong> is seen by Ada Lovelace."
+    notice.write_text("Nothing is kept.")
+    assert (await (await client.get("/api/boards")).json())["notice"] == "Nothing is kept."
+    notice.unlink()                                               # an unreadable file shows nothing, and the page still opens
+    assert (await (await client.get("/api/boards")).json())["notice"] is None
 
 
-async def test_the_notice_is_shown_by_a_hosted_installation_and_not_by_a_person_s_own(aiohttp_client, tmp_path):
-    """R-117: the notice is the hosted service's; a person's own computer has no operator but them."""
-    hosted = await aiohttp_client(app_at(tmp_path, author="user2", public_origin="https://front.example"))
-    assert (await (await hosted.get("/api/boards")).json())["hosted"] is True
-    own = await aiohttp_client(app_at(tmp_path / "own", author="me"))
-    assert (await (await own.get("/api/boards")).json())["hosted"] is False
-    welcome = await (await own.get("/")).text()
-    assert '<div id="notice" role="note" hidden>' in welcome    # hidden until the server says it is hosted
+async def test_without_a_notice_configured_no_notice_text_is_served_anywhere(aiohttp_client, tmp_path):
+    """R-117: Stevin ships no notice's text; a hosted installation without one and a person's own show none."""
+    for inst in ({"author": "user2", "public_origin": "https://front.example"}, {"author": "me"}):
+        client = await aiohttp_client(app_at(tmp_path / inst["author"], **inst))
+        assert (await (await client.get("/api/boards")).json())["notice"] is None
+        welcome = await (await client.get("/")).text()
+        assert '<div id="notice" role="note" hidden></div>' in welcome
+        for word in ("All data", "visible to"):
+            assert word not in welcome and word not in await (await client.get("/welcome.js")).text()
 
 
 async def test_the_about_page_shows_the_acknowledgements_as_the_repository_has_them(aiohttp_client, tmp_path):

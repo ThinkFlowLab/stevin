@@ -42,8 +42,8 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   `literature_print`); the progress note per lane (`active_notes`, `LANE_ENDS`), the lane of a verb (`lane_of`) and the row's warning sign (`fault_of`: a lane whose last note ended on an `error` and was not tapped since; `record.fault`, not a mark; a region's `error`, `errorBy` recogniser (the reading, which is the Conjecturer's) or conjecturer, and `errorTs`); and the rules
   behind the rows the server writes for a literature find (`literature_key`,
   `literature_row_due`) and the step citations joined to an adopted claim (`step_citations`).
-- `app.py`: routes and the WebSocket. `GET /` is the welcome page (`client/welcome.html`: the boards, the notice that
-  all data is visible to the operator, named by `[instance] operator`, on a hosted installation only (`[instance] public_origin` set), and the link to the About page) unless the address
+- `app.py`: routes and the WebSocket. `GET /` is the welcome page (`client/welcome.html`: the boards, the
+  operator's notice where `[instance] notice` names one, and the link to the About page) unless the address
   names a board; `GET /about` is the About page (`about.py`: the commit and `ACKNOWLEDGEMENTS.md`, rendered with raw HTML
   off); `GET /api/boards` lists the boards
   newest first (a directory with at least one page log), `POST /api/boards/{board}/archive` moves a board whole to `<pages>/.archive/<board>@<stamp>` (its pages closed, its drivers stopped; kept for analysis, out of the list) and `POST /api/archive/{id}/restore` brings it back unless the name is taken, `GET /api/boards?archived=1` lists them; `GET /api/me` says who works here (`[instance] author`, for the

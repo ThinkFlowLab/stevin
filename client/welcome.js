@@ -40,8 +40,8 @@ async function load() {
     archived = (await (await fetch('api/boards?archived=1')).json()).archived || [];
   } catch (err) { say('The server does not answer.'); }
   if (data.author) $('who').textContent = `Your boards, ${data.author}`;
-  $('notice').hidden = !data.hosted;      // R-117: an installation that serves someone else says the operator reads it all
-  if (data.operator) $('operator').textContent = data.operator;         // who runs this installation, from its configuration
+  // R-117: the operator's own notice, an HTML fragment from a file of theirs (`[instance] notice`), shown as written
+  if (data.notice) { $('notice').innerHTML = data.notice; $('notice').hidden = false; }
   const list = $('boards');
   list.replaceChildren();
   for (const b of data.boards || []) {
