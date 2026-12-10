@@ -64,7 +64,7 @@ export function textStrokes(ev) {
 }
 
 export function newId(prefix) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
 /** Outline of a stroke as a closed Path2D, from perfect-freehand's polygon; `ev` picks a figure's even width. */

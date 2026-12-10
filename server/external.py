@@ -87,7 +87,7 @@ def valid_name(s: object) -> bool:
 
 
 def _id(prefix: str) -> str:
-    return f"{prefix}-{int(time.time() * 1000)}-{secrets.token_hex(2)}"
+    return f"{prefix}-{int(time.time() * 1000)}-{secrets.token_hex(6)}"
 
 
 def _bad(reason: str, status: int = 400, **more) -> web.Response:

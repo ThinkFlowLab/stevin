@@ -154,7 +154,7 @@ export class PapersPanel {
   }
 
   event(type, p) {
-    this.send({ type, id: `${type[0]}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`, board: this.board, page: this.page,
+    this.send({ type, id: `${type[0]}-${Date.now()}-${Math.random().toString(16).slice(2, 14)}`, board: this.board, page: this.page,
       author: this.author, t0: Date.now(), paperId: p.id });
   }
 
