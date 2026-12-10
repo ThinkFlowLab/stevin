@@ -1933,8 +1933,7 @@ async def status_route(request: web.Request) -> web.Response:
                   "nanoda": bool((info.get("nanoda") or {}).get("enabled")), "landrun": bool((info.get("landrun") or {}).get("real")),
                   "walls": info.get("sandbox")}       # every Lean run confined, and the verdict of the service's own escape probe
     elif not kernel_url:
-        kernel = {"available": False, "off": True, "reason": str(consent.Off("kernel", "not allowed outside, and nothing on a machine you "
-                                                                              "control is configured"))}
+        kernel = {"available": False, "off": True, "reason": str(consent.Off("kernel"))}
     elif local_kernel_starting(request.app["run_dir"], kernel_url):
         kernel = {"available": False, "starting": True, "reason": "starting: it tests its own walls first", "url": kernel_url}
     else:
@@ -2150,7 +2149,7 @@ async def on_signature(app: web.Application, store: PageStore, ev: dict) -> None
     note = ""
     try:
         if not kernel:                         # no kernel consent allows (invariant 6): the row says so and nothing waits
-            raise consent.NotAllowed(consent.Off("kernel", "not allowed outside, and nothing on a machine you control is configured"))
+            raise consent.NotAllowed(consent.Off("kernel"))
         import aiohttp
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=400)) as s:
             from server import bearer

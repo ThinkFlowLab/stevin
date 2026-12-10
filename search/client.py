@@ -38,7 +38,7 @@ def config(name: str) -> dict:
     table = (load_config(ROOT).get("search") or {}).get(name) or {}
     comp = COMPONENT.get(name, "mathlib_search")
     if table.get("url") and not consent.allowed(table, comp, consent.load()):
-        return {"off": str(consent.Off(comp, "not allowed outside, and nothing on a machine you control is configured"))}
+        return {"off": str(consent.Off(comp))}
     return table
 
 

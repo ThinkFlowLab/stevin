@@ -22,8 +22,8 @@ export default async function (stevin) {
       box('speech').click();
       await waitFor(async () => (await consentOnServer()).speech === false, 'the server to hold the withdrawal');
       await waitFor(() => talk.disabled, 'talk greyed');
-      if (!/^Speech is off/.test(talk.title)) throw new Error(`talk says: ${talk.title}`);
-      if (!/Speech is off/.test(box('speech').parentElement.textContent)) throw new Error('the row does not say it is off');
+      if (!/^No locally hosted speech recognition .* → Speech\.$/.test(talk.title)) throw new Error(`talk says: ${talk.title}`);
+      if (!/off now: nothing runs on a machine you control/.test(box('speech').parentElement.textContent)) throw new Error('the row does not say it is off');
     }],
     ['ticking_it_again_gives_talk_back', async () => {
       box('speech').click();

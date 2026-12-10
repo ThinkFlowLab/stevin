@@ -114,5 +114,5 @@ async def test_without_consent_speech_goes_nowhere_outside_and_says_so(aiohttp_c
     client = await aiohttp_client(app)
     r = await client.post("/api/pages/t/1/speech", data=wav())
     body = await r.json()
-    assert r.status == 503 and body["off"] == "speech" and body["error"].startswith("Speech is off")
+    assert r.status == 503 and body["off"] == "speech" and body["error"].startswith("No locally hosted speech recognition")
     assert not list(tmp_path.rglob("*.wav"))

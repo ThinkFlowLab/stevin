@@ -263,7 +263,7 @@ def make_app(cfg: dict, root: Path = ROOT) -> web.Application:
         now = load_config(root)
         urls = consent.allowed_urls(now, "kernel")
         if not urls:
-            raise tools.Refused(str(consent.Off("kernel", "not allowed outside, and nothing on a machine you control is configured")))
+            raise tools.Refused(str(consent.Off("kernel")))
         url = urls[0] if len(urls) == 1 else (await choose_kernel(urls, mathlib_rev(now)))[0]
         return KernelClient(url, headers=bearer.headers(now.get("kernel", {}), root))
     app["kernel"] = kernel

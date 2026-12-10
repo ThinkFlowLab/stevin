@@ -296,7 +296,7 @@ async def _run(args, report: dict) -> dict:
         kernel_url, passed = args.kernel, []
     else:                                                     # the first kernel fit to use, a server's before the workspace's own,
         urls = consent.allowed_urls(endpoints, "kernel")       # among those consent allows (invariant 6)
-        kernel_url, passed = await choose_kernel(urls, mathlib_rev(endpoints)) if urls else ("", ["kernel checks are off: not allowed outside"])
+        kernel_url, passed = await choose_kernel(urls, mathlib_rev(endpoints)) if urls else ("", [str(consent.Off("kernel"))])
     kernel = KernelClient(kernel_url)
 
     llms: dict = {}
