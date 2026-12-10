@@ -12,7 +12,8 @@ install on.
         LeanSearch and zbMATH through the egress gateway, no Loogle. An existing file is left as it is unless --force.
     python3 -m server.install indexes [--dry-run]
         the index files the Librarian and the Lemma retriever read: downloaded from the release config/indexes.toml
-        names, checked against their sha256, else built here.
+        names, checked against their sha256, else built here. A download, and a build that names its output's
+        `progress`, show a bar on a terminal and a line at every tenth elsewhere; a build first says how long it takes.
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
         local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
@@ -35,6 +36,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 import tomllib
 import urllib.request
 from pathlib import Path
@@ -561,15 +564,94 @@ def install_key(src: str, dest: str) -> str:
 
 def index_plan(spec: dict) -> list[dict]:
     """Each index file with where it goes, where it is downloaded from (None until a release names one, or for a file
-    always built here, `release = false`), its sha256 and the command that builds it."""
+    always built here, `release = false`), its sha256, the command that builds it, and what the build is told and
+    watched by: `takes` (how long, said before it starts), `source` (a file downloaded before the build, with its
+    progress), `progress` and `count` (the files the build writes one line per item to, and how many items there are)."""
     repo, tag = str(spec.get("repo") or ""), str(spec.get("tag") or "")
     out = []
     for name, f in (spec.get("files") or {}).items():
         url = (f"https://github.com/{repo}/releases/download/{tag}/{name}"
                if repo and tag and f.get("release", True) is not False else None)
         out.append({"name": name, "dest": ROOT / str(f["dest"]), "url": url, "sha256": str(f.get("sha256") or ""),
-                    "build": str(f.get("build") or ""), "release": f.get("release", True) is not False})
+                    "build": str(f.get("build") or ""), "release": f.get("release", True) is not False,
+                    "takes": str(f.get("takes") or ""), "source": f.get("source"),
+                    "progress": str(f.get("progress") or ""), "count": int(f.get("count") or 0)})
     return out
+
+
+def _say(line: str) -> None:
+    # flushed at once: a build's own output goes straight to the same place, and the reason for a wait comes before it
+    print(line, flush=True)
+
+
+def _size(n: float) -> str:
+    return f"{n / 1e9:.1f} GB" if n >= 1e9 else f"{n / 1e6:.0f} MB" if n >= 1e6 else f"{n / 1e3:.0f} kB"
+
+
+def _left(seconds: float) -> str:
+    m = round(seconds / 60)
+    if m < 1:
+        return "under a minute left"
+    return f"about {m // 60} h {m % 60} min left" if m >= 60 else f"about {m} min left"
+
+
+class Progress:
+    """A bar on a terminal, redrawn in place; in a file or a pipe, a line at every tenth. The time left is this
+    computer's own rate so far, counted from the first item (a build may spend minutes before its first, loading),
+    and said only once 2 % are done."""
+
+    def __init__(self, label: str, total: int, unit: str = "", *, out=None, tty: bool | None = None, now=time.monotonic):
+        self.label, self.total, self.unit, self.now = label, total, unit, now
+        self.out = out or sys.stdout
+        self.tty = self.out.isatty() if tty is None else tty
+        self.first: tuple[float, int] | None = None
+        self.tenth, self.shown = -1, False
+
+    def _amount(self, n: int) -> str:
+        if self.unit == "bytes":
+            return _size(n) + (f" of {_size(self.total)}" if self.total else "")
+        return f"{n:,}".replace(",", " ") + (f" of {self.total:,}".replace(",", " ") if self.total else "") + \
+            (f" {self.unit}" if self.unit else "")
+
+    def line(self, done: int) -> str:
+        t = self.now()
+        if done and self.first is None:
+            self.first = (t, done)
+        if not self.total:
+            return f"{self.label}: {self._amount(done)}"
+        frac = min(done / self.total, 1.0)
+        bar = "█" * int(frac * 24) + "░" * (24 - int(frac * 24))
+        left = ""
+        if self.first and 0.02 <= frac < 1 and done > self.first[1] and t > self.first[0]:
+            rate = (done - self.first[1]) / (t - self.first[0])
+            left = " · " + _left((self.total - done) / rate)
+        return f"{self.label} ▕{bar}▏ {int(frac * 100):3d} % · {self._amount(done)}{left}"
+
+    def update(self, done: int) -> None:
+        if not done:                                    # nothing yet (a build loading): the line before said what runs
+            return
+        text = self.line(done)
+        if self.tty:
+            self.out.write("\r\033[K" + text)
+            self.shown = True
+        else:
+            tenth = int(10 * done / self.total) if self.total else -1
+            if tenth > self.tenth or (not self.total and self.tenth < 0):
+                self.tenth = tenth
+                self.out.write(text + "\n")
+        self.out.flush()
+
+    def note(self, line: str) -> None:
+        """A line of the build's own, above the bar."""
+        self.out.write(("\r\033[K" if self.tty and self.shown else "") + line.rstrip("\n") + "\n")
+        self.shown = False
+        self.out.flush()
+
+    def end(self) -> None:
+        if self.tty and self.shown:
+            self.out.write("\n")
+            self.out.flush()
+        self.shown = False
 
 
 def sha256(path: Path) -> str:
@@ -580,14 +662,23 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def _download(url: str, dest: Path, want: str) -> str | None:
-    """None when the file came and matched; else why not."""
+def _download(url: str, dest: Path, want: str, *, label: str | None = None) -> str | None:
+    """None when the file came and matched; else why not. Its progress against the server's Content-Length."""
     tmp = dest.with_suffix(dest.suffix + ".part")
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "stevin-setup"}), timeout=60) as r, \
                 open(tmp, "wb") as out:
-            shutil.copyfileobj(r, out, 1 << 20)
+            bar = Progress(f"{label or dest.name}: downloading", int(r.headers.get("Content-Length") or 0), "bytes")
+            done, last = 0, 0.0
+            for block in iter(lambda: r.read(1 << 20), b""):
+                out.write(block)
+                done += len(block)
+                if time.monotonic() - last >= 0.5:
+                    bar.update(done)
+                    last = time.monotonic()
+            bar.update(done)
+            bar.end()
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
         return f"{type(e).__name__}: {e}"
@@ -614,10 +705,11 @@ def _gh_download(repo: str, tag: str, name: str, dest: Path, want: str) -> str |
     return None
 
 
-def indexes(dry: bool = False, *, log=print, build=None) -> int:
+def indexes(dry: bool = False, *, log=_say, build=None) -> int:
     """Every index file in place, in the order config/indexes.toml names them: kept when it is there (a file built here
     has a sha256 of its own: the index's status, server/indexes.py, says when one is stale), else downloaded from the
-    release and checked against its sha256, else through gh, else built here."""
+    release and checked against its sha256, else through gh, else built here: its source downloaded first, how long it
+    takes said before it starts."""
     spec = tomllib.loads(INDEXES.read_text())
     build = build or _build
     failed = 0
@@ -629,23 +721,72 @@ def indexes(dry: bool = False, *, log=print, build=None) -> int:
         if dry:
             log(f"{f['name']}: would download {f['url'] or '(no release named yet)'}, else build it ({f['build']})")
             continue
-        why = _download(f["url"], dest, f["sha256"]) if f["url"] else ("always built here" if f.get("release") is False
-                                                                       else "no release named in config/indexes.toml yet")
+        why = _download(f["url"], dest, f["sha256"], label=f["name"]) if f["url"] else (
+            "always built here" if f.get("release") is False else "no release named in config/indexes.toml yet")
         if why and f["url"]:
             log(f"{f['name']}: not downloaded ({why}); trying gh")
             why = _gh_download(str(spec["repo"]), str(spec["tag"]), f["name"], dest, f["sha256"])
         if why is None:
             log(f"{f['name']}: downloaded and checked ({f['sha256'][:12]}…)")
             continue
-        log(f"{f['name']}: {why}" + ("" if f.get("release") is False else "; building it here") + f" ({f['build']})")
+        log(f"{f['name']}: {why}" + ("" if f.get("release") is False else "; building it here") + f" ({f['build']})"
+            + (f". It takes {f['takes']}." if f.get("takes") else ""))
+        src = f.get("source")
+        if src and not (ROOT / str(src["dest"])).is_file():
+            no = _download(str(src["url"]), ROOT / str(src["dest"]), str(src.get("sha256") or ""),
+                           label=f"{f['name']}: its source")
+            if no:
+                log(f"{f['name']}: its source {src['url']} could not be downloaded ({no}); NOT BUILT")
+                failed += 1
+                continue
         if build(f) != 0 or not dest.exists():
             log(f"{f['name']}: NOT BUILT")
             failed += 1
     return 1 if failed else 0
 
 
-def _build(f: dict) -> int:
-    return subprocess.run(["bash", "-c", f["build"]], cwd=ROOT).returncode
+def _count_lines(files: dict[Path, tuple[int, int]], pattern: str) -> int:
+    """Lines written so far to the files `pattern` matches, read on from where each was last read."""
+    for p in ROOT.glob(pattern):
+        off, n = files.get(p, (0, 0))
+        try:
+            with open(p, "rb") as fh:
+                fh.seek(off)
+                chunk = fh.read()
+        except OSError:
+            continue
+        files[p] = (off + len(chunk), n + chunk.count(b"\n"))
+    return sum(n for _, n in files.values())
+
+
+def _build(f: dict, *, poll: float = 2.0) -> int:
+    """The build command, its own lines passed on as they come; with `progress` and `count`, a bar of the lines its
+    output files have so far."""
+    if not (f.get("progress") and f.get("count")):
+        return subprocess.run(["bash", "-c", f["build"]], cwd=ROOT).returncode
+    p = subprocess.Popen(["bash", "-c", f["build"]], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         bufsize=1)
+    bar = Progress(f"{f['name']}: building", f["count"], "written")
+    lock = threading.Lock()
+
+    def relay():
+        for line in p.stdout:
+            with lock:
+                bar.note(line)
+    t = threading.Thread(target=relay, daemon=True)
+    t.start()
+    seen: dict[Path, tuple[int, int]] = {}
+    while p.poll() is None:
+        n = _count_lines(seen, f["progress"])
+        with lock:
+            if n:
+                bar.update(n)
+        time.sleep(poll)
+    t.join(timeout=5)
+    with lock:
+        bar.update(_count_lines(seen, f["progress"]))   # the last lines, written after the last look
+        bar.end()
+    return p.returncode
 
 
 # ---- a release (scripts/release.sh) ----

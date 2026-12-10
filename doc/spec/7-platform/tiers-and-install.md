@@ -82,7 +82,10 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
 5. **The certificate check's tools** (`kernel/tools/setup.sh`): landrun at its pinned version, the kernel's library.
 6. **The index files** (`config/indexes.toml`): Lean's list of Mathlib's constants and the index of named theorems
    from the release they are attached to, checked against their sha256, else built on the computer; the Lemma
-   retriever's index of Mathlib, always built there.
+   retriever's index of Mathlib, always built there. A build first says how long it takes (the constants: about half
+   an hour of one Lean's work, shared by as many as the computer runs side by side), and a download or a long build
+   shows its progress with the time left at the computer's own rate: a bar in a terminal, a line at every tenth in a
+   file.
 7. **Consent**, as above.
 8. **Start**, and the page's address. The kernel answers once its self-test has run the certificate check on its
    probes: a few minutes on the first start, seconds after.

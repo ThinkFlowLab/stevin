@@ -336,7 +336,7 @@ def test_an_index_is_kept_downloaded_through_gh_or_built_in_that_order(tmp_path,
     (tmp_path / "x").mkdir()
     (tmp_path / "x" / "a").write_text("there")                               # a: in place
     asked = []
-    monkeypatch.setattr(install, "_download", lambda url, dest, want: asked.append(("url", url)) or "HTTP Error 404")
+    monkeypatch.setattr(install, "_download", lambda url, dest, want, **kw: asked.append(("url", url)) or "HTTP Error 404")
     monkeypatch.setattr(install, "_gh_download", lambda repo, tag, name, dest, want: asked.append(("gh", name)) or "not signed in")
     built = []
 
@@ -357,6 +357,90 @@ def test_a_download_whose_sha256_differs_is_not_kept(tmp_path, monkeypatch):
     why = install._download(src.as_uri(), dest, "0" * 64)
     assert "not the 000000000000" in why and not dest.exists()
     assert install._download(src.as_uri(), dest, install.sha256(src)) is None and dest.read_bytes() == b"what came"
+
+
+def test_a_progress_bar_says_the_time_left_at_this_computer_s_own_rate_and_a_pipe_gets_a_line_per_tenth():
+    import io
+    t = [0.0]
+    out = io.StringIO()
+    bar = install.Progress("constants.jsonl.gz: building", 1000, "written", out=out, tty=False, now=lambda: t[0])
+    bar.update(0)                                       # loading: nothing written yet, nothing said
+    t[0] = 300.0
+    bar.update(10)                                      # the first items: the clock of the rate starts here
+    for n in range(100, 1001, 50):
+        t[0] = 300.0 + (n - 10) * 0.6                   # 0.6 s an item from then on
+        bar.update(n)
+    lines = out.getvalue().splitlines()
+    assert len(lines) == 11 and "  1 % · 10 of 1 000 written" in lines[0] and "left" not in lines[0]
+    assert "100 % · 1 000 of 1 000 written" in lines[-1]
+    assert "about 9 min left" in lines[1]               # 900 to go at 0.6 s, the loading not counted
+
+
+def test_on_a_terminal_the_bar_is_redrawn_in_place_and_the_build_s_own_lines_go_above_it():
+    import io
+    out = io.StringIO()
+    bar = install.Progress("x: building", 4, "written", out=out, tty=True, now=lambda: 0.0)
+    bar.update(1)
+    bar.note("constants: 1 Lean side by side")
+    bar.update(4)
+    bar.end()
+    v = out.getvalue()
+    assert v.startswith("\r\033[Kx: building") and "\r\033[Kconstants: 1 Lean side by side\n" in v and v.endswith("\n")
+    assert "100 % · 4 of 4 written" in v
+
+
+def test_a_download_shows_its_progress_against_its_size(tmp_path, capsys):
+    src = tmp_path / "src.bin"
+    src.write_bytes(b"x" * 3_000_000)
+    assert install._download(src.as_uri(), tmp_path / "out" / "f.bin", "", label="names.sqlite: its source") is None
+    said = capsys.readouterr().out
+    assert "names.sqlite: its source: downloading" in said and "100 % · 3 MB of 3 MB" in said
+
+
+def test_a_build_with_progress_counts_the_lines_its_files_have_and_passes_its_own_lines_on(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    f = {"name": "c", "build": "mkdir -p .run/c && echo 'c: 1 Lean side by side' && for i in 1 2 3; do echo {} >> .run/c/p-0.jsonl; "
+                               "sleep 0.2; done", "progress": ".run/c/p-*.jsonl", "count": 3}
+    assert install._build(f, poll=0.05) == 0
+    said = capsys.readouterr().out.splitlines()
+    assert "c: 1 Lean side by side" in said
+    assert said.index("c: 1 Lean side by side") < max(i for i, s in enumerate(said) if "c: building" in s)
+    assert any("100 % · 3 of 3 written" in s for s in said)
+
+
+def test_a_build_says_how_long_it_takes_before_it_starts_and_its_source_comes_first(tmp_path, monkeypatch):
+    spec = tmp_path / "indexes.toml"
+    spec.write_text('[files."n"]\ndest = "x/n"\nbuild = "b-n"\nrelease = false\ntakes = "about a minute"\n'
+                    'source = { url = "https://example.org/src.json", dest = "x/src.json" }\n')
+    monkeypatch.setattr(install, "INDEXES", spec)
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    events = []
+
+    def fetch(url, dest, want, **kw):
+        events.append(("source", url))
+        Path(dest).parent.mkdir(parents=True, exist_ok=True)
+        Path(dest).write_text("{}")
+    monkeypatch.setattr(install, "_download", fetch)
+
+    def build(f):
+        events.append(("build", f["build"]))
+        Path(f["dest"]).write_text("built")
+        return 0
+    assert install.indexes(log=lambda line: events.append(("said", line)), build=build) == 0
+    assert [e[0] for e in events] == ["said", "source", "build"]
+    assert events[0][1].endswith("(b-n). It takes about a minute.")
+
+
+def test_a_source_that_cannot_be_downloaded_is_said_and_nothing_is_built(tmp_path, monkeypatch):
+    spec = tmp_path / "indexes.toml"
+    spec.write_text('[files."n"]\ndest = "x/n"\nbuild = "b-n"\nrelease = false\n'
+                    'source = { url = "https://example.org/src.json", dest = "x/src.json" }\n')
+    monkeypatch.setattr(install, "INDEXES", spec)
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    monkeypatch.setattr(install, "_download", lambda url, dest, want, **kw: "HTTPError: HTTP Error 403: Forbidden")
+    said, built = [], []
+    assert install.indexes(log=said.append, build=built.append) == 1
+    assert not built and "its source https://example.org/src.json could not be downloaded (HTTPError: HTTP Error 403" in said[-1]
 
 
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
