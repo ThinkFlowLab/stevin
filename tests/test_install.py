@@ -576,6 +576,28 @@ def test_a_step_cut_off_leaves_the_terminal_as_setup_found_it_and_the_cursor_sho
     assert out.rindex("\033[?25h") > out.index("\033[?25l")          # the cursor shown again after the step hid it
 
 
+def test_the_key_prompt_shows_a_star_per_character_and_takes_backspace_and_a_bracketed_paste(tmp_path):
+    """A hidden prompt showed nothing at all, not even that a paste had come; a * per character shows that, and only the
+    key's length, which its format gives anyway."""
+    import shutil
+    import subprocess
+    if not shutil.which("script"):
+        pytest.skip("no script (util-linux) on this machine")
+    (tmp_path / "t.sh").write_text(_setup_functions("read_secret") + '\nread_secret key\necho "got <$key>"\n')
+    typed = "sk-ab\x7fc" + "\x1b[200~xyz\x1b[201~" + "\r"                # typed, a backspace, a pasted part, Enter
+    import time
+    (tmp_path / "t.sh").write_text('echo ready\n' + (tmp_path / "t.sh").read_text())
+    p = subprocess.Popen(["script", "-qec", f"bash {tmp_path / 't.sh'}", "/dev/null"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, text=True)
+    assert p.stdout.readline().strip() == "ready"
+    time.sleep(0.5)                                     # typed once the prompt waits, as a person does: echo is off then
+    out, _ = p.communicate(typed, timeout=30)
+    assert "got <sk-acxyz>" in out, out
+    shown = out[:out.index("got <")]
+    assert "sk-" not in shown and "xyz" not in shown                         # nothing of the key itself
+    assert shown.count("*") == 9 and "\b \b" in shown                       # 9 typed, 1 of them taken back on screen
+
+
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
     from server import consent
     monkeypatch.setattr(consent, "consent_path", lambda: tmp_path / "consent.toml")

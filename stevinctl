@@ -355,6 +355,22 @@ case "${1:-}" in
       step_end() { [ -n "$step_now" ] && { step_names+=("$step_now"); step_secs+=($(( SECONDS - step_t0 ))); \
                    printf '%s\n' "== setup: ${step_now%% *} done in $(( SECONDS - step_t0 )) s" >> "$STEVIN_SETUP_LOG"; }; step_now=""; }
       step() { step_end; step_now="$*"; step_t0=$SECONDS; say ""; say "== setup: $*"; }
+      # a key typed or pasted, one * shown per character and nothing else of it: the * say that the paste came (a hidden
+      # prompt shows nothing at all), and only the key's length, which its format gives anyway, can be read from them.
+      # Backspace takes the last character back; Enter ends it. A terminal's bracketed-paste marks are not part of it.
+      read_secret() {
+        local c s=""
+        while IFS= read -r -s -n 1 c; do
+          case "$c" in
+            "") break ;;
+            $'\177'|$'\b') [ -n "$s" ] && { s="${s%?}"; printf '\b \b'; } ;;
+            $'\e') while IFS= read -r -s -n 1 -t 1 c && [[ "$c" != [@-~] || "$c" == "[" ]]; do :; done ;;   # an escape sequence
+            *) s+="$c"; printf '*' ;;
+          esac
+        done
+        echo
+        printf -v "$1" '%s' "$s"
+      }
       setup_finish() {
         local rc=$1
         tty_restore
@@ -417,7 +433,8 @@ case "${1:-}" in
         read -r _ kf _ _ < <(upstream_info)
         if [ "$kf" != - ] && [ ! -s "$kf" ]; then
           if [ -t 0 ]; then
-            read -r -s -p "Paste your key for the model service (it goes to $kf, readable by you alone; input hidden): " key; echo
+            printf '%s' "Paste your key for the model service (it goes to $kf, readable by you alone; shown as *): "
+            read_secret key
             [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
             unset key
           else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
