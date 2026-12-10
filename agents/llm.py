@@ -1084,6 +1084,107 @@ def report_unreadable(messages: list[dict], tag: str, who: str) -> list[str]:
     return bad
 
 
+# ---- a run's model calls recorded, and served back (doc/plan/fast-simple-proofs.md, step 3) ----
+# A replay times what the workspace does around the models without spending a token: each reply comes back after the
+# wait a host at the given latency and output speed would take for its tokens.
+
+REPLY_KEYS = ("content", "tool_calls", "message", "error", "citations", "stop", "reasoning")
+
+
+class Recording:
+    """A model client whose every call is appended whole to a JSONL file: the role, the tag, the request (messages, tool
+    names, reasoning), the reply, its tokens, cost and seconds. Everything else is the client's."""
+
+    def __init__(self, llm, path: Path, role: str):
+        self.llm, self.path, self.role = llm, Path(path), role
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+
+    def __getattr__(self, name):
+        return getattr(self.llm, name)
+
+    async def chat(self, messages, **kw):
+        t0 = time.time()
+        r = await self.llm.chat(messages, **kw)
+        row = {"role": self.role, "tag": kw.get("tag", ""), "t0": round(t0, 3), "model": r.get("model") or getattr(self.llm, "model", None),
+               "seconds": r.get("seconds"), "usage": r.get("usage"), "cost": r.get("cost"), "provider": r.get("provider"),
+               "request": {"messages": messages, "tools": [t.get("function", t).get("name", t.get("type")) for t in kw.get("tools") or []],
+                           "reasoning": kw.get("reasoning")},
+               "reply": {k: r[k] for k in REPLY_KEYS if k in r}}
+        with self.path.open("a") as f:
+            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+        return r
+
+
+def thread(messages) -> str:
+    """A conversation's mark: its first two messages, which a turn's later messages extend and never change."""
+    return hashlib.sha256(json.dumps((messages or [])[:2], sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()[:16]
+
+
+def last_text(messages) -> str:
+    m = (messages or [{}])[-1]
+    c = m.get("content")
+    return c if isinstance(c, str) else json.dumps(c, ensure_ascii=False, default=str)
+
+
+def closeness(recorded: list, asked: list, key: str) -> tuple:
+    """How near a recorded request is to the one asked, for the replay to pick: the same conversation, the same number
+    of messages, the number of leading messages that are the same, then how much of the first that differs is the same
+    at its start and at its end (an id or the clock changed inside it); the earliest wins a tie (`max` keeps the first)."""
+    def texts(ms):
+        return [m.get("content") if isinstance(m.get("content"), str) else json.dumps(m.get("content"), default=str) for m in ms]
+    same, near = 0, 0
+    for a, b in zip(texts(recorded), texts(asked)):
+        a, b = a or "", b or ""
+        if a == b:
+            same += 1
+            continue
+        head = len(os.path.commonprefix([a, b]))
+        near = head + len(os.path.commonprefix([a[head:][::-1], b[head:][::-1]]))
+        break
+    return (thread(recorded) == key, len(recorded) == len(asked), same, near)
+
+
+class Replaying:
+    """A model client that serves a recorded run's replies (`Recording`) instead of calling a host: per role and tag, in
+    the order they were recorded. Each reply waits `latency_s` plus its output tokens (reasoning included) at `tok_s`;
+    a request whose last message differs from the recorded one is counted (`diverged`), since the run around it may have
+    changed, and served all the same. A call with no recorded reply left fails as a host's would."""
+
+    def __init__(self, llm, rows: list[dict], role: str, ledger: Ledger, *, latency_s: float, tok_s: float):
+        self.llm, self.role, self.ledger = llm, role, ledger
+        self.latency_s, self.tok_s = latency_s, tok_s
+        # by conversation (`thread`: the proof search's and the negation's prover calls interleave as the clock has it),
+        # and where none is the same (a prompt that names an id or the clock), by the closest request (`closeness`)
+        self.rows = [r for r in rows if r.get("role") == role]
+        self.served, self.diverged, self.missing = 0, 0, 0
+
+    def __getattr__(self, name):
+        return getattr(self.llm, name)
+
+    def wait(self, usage: dict | None) -> float:
+        out = int((usage or {}).get("completion_tokens") or 0)
+        return self.latency_s + out / self.tok_s
+
+    async def chat(self, messages, **kw):
+        tag = kw.get("tag", "")
+        key = thread(messages)
+        same = [r for r in self.rows if r.get("tag", "") == tag]
+        row = max(same, key=lambda r: closeness(r["request"]["messages"], messages, key), default=None)
+        if row is None:
+            self.missing += 1
+            return {"content": None, "error": f"replay: no recorded reply for {self.role} {tag}", "usage": None, "cost": 0.0,
+                    "seconds": 0.0}
+        self.rows.remove(row)
+        self.served += 1
+        if thread(row["request"]["messages"]) != key or last_text(row["request"]["messages"]) != last_text(messages):
+            self.diverged += 1
+        secs = self.wait(row.get("usage"))
+        await asyncio.sleep(secs)
+        self.ledger.charge(row.get("usage") or {}, tag, 0.0)
+        return {**row["reply"], "usage": row.get("usage"), "cost": 0.0, "seconds": round(secs, 3), "model": row.get("model"),
+                "provider": "replay"}
+
+
 class FakeLLM:
     """Canned replies for tests and the offline replay: a list of {match: substring of the last user
     message or the tag, reply: str}; the first match wins; an unmatched call returns its fallback. An item with `calls`

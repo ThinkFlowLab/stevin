@@ -362,8 +362,10 @@ def test_a_file_with_sorry_is_compiled_its_complete_helpers_cached_and_never_cer
         out = asyncio.run(search.search(bus, llm, kernel, L(), {"id": "p", "short": "p"}, stmt, max_turns=40, log=lambda *a: None, stubs=stubs))
         assert out is None, "neither certified nor conditional"
         assert kernel.names[0] == ["claim_p"] and kernel.own, "the theorem by its name, every helper as Lean reads the file"
-        assert len(kernel.sources) == search.GAVE_UP + 1, "compiled each turn; the first cached a helper (progress), then five without"
         notes = [e["note"] for e in bus.events if e.get("type") == "search"]
+        # the same file each turn: compiled once (`search.Once`), and the search stops as before: the first turn cached a
+        # helper (progress), then five without
+        assert len(kernel.sources) == 1 and len(notes) == search.GAVE_UP + 1, notes
         assert "1 helper(s) cached" in notes[0], notes[0]
         assert not any(e.get("status") == "conditional" for e in bus.events if e.get("type") == "search")
         assert "claim_p_bad, claim_p rest on sorry" in [e for e in bus.events if e.get("type") == "search"][0]["lastMessage"]
@@ -521,7 +523,9 @@ def test_a_provers_own_namespace_page_is_dropped_before_the_compile_and_the_prov
     stmt = {"id": "st", "name": "CQ", "theorem": "claim_q", "lean": lean}
     nested = ("```lean\nimport Mathlib\n\nnamespace Page\n\nlemma claim_q_aux (x : ℝ) : 0 ≤ x ^ 2 := sq_nonneg x\n\nnamespace Page\n\n"
               "theorem claim_q (x : ℝ) : 0 ≤ x ^ 2 := by\n  exact claim_q_aux x\n\nend Page\n```")
-    llm = FakeLLM([{"tag": "prover", "match": "", "reply": nested}], L())
+    # a second file, since the same file is compiled once a search (`search.Once`)
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": nested, "once": True},
+                   {"tag": "prover", "match": "", "reply": nested.replace("sq_nonneg x", "sq_nonneg _")}], L())
     bus, kernel = Bus(), FirstTurnFailsKernel()
     out = asyncio.run(search.search(bus, llm, kernel, L(), {"id": "q", "short": "q"}, stmt, max_turns=5, log=lambda *a: None))
     assert out is not None and out.get("accepted")

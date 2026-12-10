@@ -40,5 +40,19 @@ A program that tries to reach outside fails and its output says so; a run ended 
 
 A certification on `lake comparator` MUST run in walls of a shape of its own: the same unit, limits and namespaces, and in place of the file rules a new root that holds only what those rules would grant (an allow-list), into which the walls pivot before the code runs. The one socket family bwrap needs for its loopback MAY be allowed there, in an empty network namespace where it reaches nothing; sockets to files stay refused. The escapes MUST be sent through that shape at start twice, as a challenge and as a solution, and a write bwrap lets into its own temporary file system MUST NOT be found outside afterwards.
 
+A job's compiles MAY go to a warm Lean of that job alone (R-270); it runs in the shape of a Lean compile like a cold one.
+
 The Chair's Python MUST run here too, over a read-only copy of the page's records sent beside the program, and only in a sandbox on a machine the mathematician controls, whatever the consent for experiments, because the records stay where the workspace runs. At the storage hold a run MUST be frozen, not killed, and its wall clock MUST count only its unfrozen seconds; it finishes after the mathematician says continue.
 
+### R-270 · A job's warm Lean
+
+A compile that names a session MAY go to a warm Lean, a Lean process that imported its first file's imports once and
+elaborates each later file with the same imports against them (`kernel/lean/Warm.lean`): it MUST answer what a cold
+`lean --json` would for the same file, its exit code included, and every file MUST start from the imported environment
+alone. A file whose imports differ MUST be compiled cold, since Lean cannot import twice in one process. A session MUST
+be one job's (a row's formalisation, plan and proof search), never shared between jobs, pages or accounts, since a
+file's code runs in its process and could change what it says of a later file; it MUST run behind the walls of a Lean
+compile (R-63), its standard input and output the kernel's, and MUST be stopped when its process ends, when it prints
+outside a request, when an answer does not end with its request's nonce, when a request runs past its clock, and when
+idle. Its answers are as untrusted as a cold run's (R-253): nothing is accepted on them; a certification stays cold, in
+a project of its own (R-5).

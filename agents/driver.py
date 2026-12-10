@@ -54,7 +54,7 @@ from server.papers import live as page_papers_live, named_results
 from agents.ledger import Ledger
 from server import typed as typed_text
 from agents.told import CostBus, Counting, Told, Via
-from agents.llm import LLM, FakeLLM, seed_hidden
+from agents.llm import LLM, FakeLLM, Recording, Replaying, seed_hidden
 from corpus.egress import Egress
 from sandbox.client import SandboxClient
 from server.marks import (CRITIC_VERBS, EXERCISE_VERBS, VERIFY_VERBS, EXPERIMENTER_VERBS, FIGURE_VERBS, HINT_VERBS, FORMAL_VERBS, GENIUS_VERBS, LIBRARIAN_VERBS, PLAN_VERBS, REQUEST_VERBS_WORKED,
@@ -147,6 +147,13 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
     for key, comp in (("kernel", "kernel"), ("sandbox", "experiments")):
         if ctx.get(key) is not None and comp in dest:
             out[key] = Via(ctx[key], told, comp, *dest[comp])
+    if out.get("kernel") is not None:
+        # the job's warm Lean (kernel/warm.py): one per job, never shared with another job, page or account
+        import hashlib
+        from agents.kernel_client import Warmed
+        bus = ctx["bus"]
+        mark = f"{getattr(bus, 'board', '')}/{getattr(bus, 'page', '')}/{claim['id']}/{told.job}"
+        out["kernel"] = Warmed(out["kernel"], "j" + hashlib.sha256(mark.encode()).hexdigest()[:24])
     set_page_render(out.get("sandbox"))       # paper.look renders a paper's page there (agents/tools.paper_tools)
     if ctx.get("online") is not None and "literature" in dest:
         import dataclasses
@@ -315,7 +322,14 @@ async def _run(args, report: dict) -> dict:
         if key not in llms:
             llms[key] = FakeLLM(json.loads(Path(args.fake).read_text()), ledger) if args.fake \
                 else LLM(cfg, endpoints["proxy"], ledger, name=role, log=log)
+            if getattr(args, "replay", None):            # the recorded replies, at a host's latency and speed (llm.Replaying)
+                llms[key] = Replaying(llms[key], replayed, role, ledger, latency_s=args.replay_latency, tok_s=args.replay_tps)
+            elif getattr(args, "record", None):          # every call written whole (llm.Recording)
+                llms[key] = Recording(llms[key], Path(args.record), role)
         return llms[key]
+
+    replayed = [json.loads(x) for x in Path(args.replay).read_text().splitlines() if x.strip()] \
+        if getattr(args, "replay", None) else []
 
     sandbox = SandboxClient(getattr(args, "sandbox", None) or next(iter(consent.allowed_urls(endpoints, "experiments")), ""))
     # the Chair's Python over the page's records: only a sandbox on a machine the author controls, since the
@@ -396,6 +410,10 @@ async def _run(args, report: dict) -> dict:
     for m in margin:
         print(f"  {(m.get('ref') or ''):4s}{m['prose'][:60]:60s}  {' + '.join(m['marks']):16s} · {m['smallPrint']}")
     report.update(margin=margin, ledger=ledger.summary())
+    played = [x for x in llms.values() if isinstance(x, Replaying)]
+    if played:                                 # how closely the run followed the recording it replayed
+        report["replay"] = {x.role: {"served": x.served, "diverged": x.diverged, "missing": x.missing, "left": len(x.rows)}
+                            for x in played}
     return report
 
 
@@ -4643,6 +4661,10 @@ def main(argv=None) -> int:
     ap.add_argument("--recognitions", help="comma-separated recognition ids to read (default: the maximal lassos)")
     ap.add_argument("--oracle", action="append", help="<claim short or substring>=<lean file with the proof>")
     ap.add_argument("--fake", help="canned LLM replies (json) instead of the proxy")
+    ap.add_argument("--record", help="append every model call, request and reply whole, to this JSONL file")
+    ap.add_argument("--replay", help="serve the model calls a --record run wrote instead of calling a host")
+    ap.add_argument("--replay-latency", type=float, default=0.5, help="seconds before a replayed reply's first token")
+    ap.add_argument("--replay-tps", type=float, default=100.0, help="a replayed reply's output tokens a second")
     ap.add_argument("--dry", action="store_true", help="stop after the Conjecturer")
     ap.add_argument("--server")
     ap.add_argument("--max-usd", type=float, default=None, help="stop every job once this run's model calls cost this much")

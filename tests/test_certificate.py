@@ -90,6 +90,11 @@ def test_lean_json_and_axioms():
     assert msgs[0].line == 3 and "unsolved goals" in msgs[0].text
     assert parse_axioms(msgs) == {"tiny": ["propext", "Classical.choice", "Quot.sound"], "tiny2": []}
     assert parse_axioms([Message("information", 1, 0, "'s' depends on axioms: [sorryAx]")]) == {"s": ["sorryAx"]}
+    # where Lean's span ends is kept when it gives one, and said only then
+    assert "end_line" not in msgs[0].as_dict()
+    spanned = parse_lean_json('{"severity":"error","pos":{"line":47,"column":27},"endPos":{"line":47,"column":34},'
+                              '"data":"No goals to be solved"}')[0]
+    assert (spanned.end_line, spanned.end_col) == (47, 34) and spanned.as_dict()["end_col"] == 34
 
 
 # ---- a checker's failure classified ----

@@ -5,7 +5,8 @@ serves a scratch pages directory holding the page's log up to a line; the driver
 model calls are read back from logs/stevin.jsonl and summed per tag: input, cached, written, dollars, providers.
 
   cache-run.py --log <page.jsonl[.xz]> --until <line> --answers <file> --max-usd 3.8 --out <dir> [--board CacheBench]
-               [--page 2] [--port 8797] [--fake <replies.json>] [--dry-run]
+               [--page 2] [--port 8797] [--fake <replies.json>] [--record <calls.jsonl> | --replay <calls.jsonl>
+               --replay-latency 0.5 --replay-tps 100] [--dry-run]
   cache-run.py --summarise <dir>        (only the summary, from the run's own lines kept in <dir>/calls.jsonl)
 """
 import argparse
@@ -76,7 +77,14 @@ def summary(rows: list[dict]) -> dict:
 async def serve(pages_root: Path, port: int):
     from aiohttp import web
     from server import app as srv
-    app = srv.make_app(pages_root=pages_root, recogniser={}, autostart=False)
+    from server import consent
+    from server.config import load_config
+    cfg = load_config()
+    # the installation's kernel, which consent allows, so that a signature freezes its challenge and a search can run
+    # (with no recogniser make_app reads no configuration: the run would stop at "challenge not ready")
+    app = srv.make_app(pages_root=pages_root, recogniser={}, autostart=False,
+                       kernel_url=next(iter(consent.allowed_urls(cfg, "kernel")), None))
+    app["kernel_cfg"] = cfg.get("kernel", {})              # its token
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", port).start()
@@ -98,11 +106,16 @@ async def run(a) -> int:
     try:
         cmd = [sys.executable, "-m", "agents.driver", "--board", a.board, "--page", a.page, "--answers", a.answers,
                "--server", f"http://127.0.0.1:{a.port}", "--max-usd", str(a.max_usd), "--out", str(out / "report.json"),
-               *(["--fake", a.fake] if a.fake else [])]
+               *(["--fake", a.fake] if a.fake else []),
+               *(["--record", str(Path(a.record).resolve())] if a.record else []),
+               *(["--replay", str(Path(a.replay).resolve()), "--replay-latency", str(a.replay_latency),
+                  "--replay-tps", str(a.replay_tps)] if a.replay else [])]
         proc = await asyncio.create_subprocess_exec(*cmd, cwd=ROOT, env={**os.environ})
         code = await proc.wait()
     finally:
         await runner.cleanup()
+        # the run's page log, whose events time it
+        (out / "page.jsonl").write_text((pages / a.board / f"{a.page}.jsonl").read_text())
     rows = calls_of(a.board, a.page, since)
     (out / "calls.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     (out / "summary.json").write_text(json.dumps(summary(rows), indent=1))
@@ -123,6 +136,10 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8797)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--fake", help="canned replies for the driver (a rehearsal that spends nothing)")
+    ap.add_argument("--record", help="the driver writes every model call whole to this JSONL file (agents/llm.Recording)")
+    ap.add_argument("--replay", help="the driver serves a --record file's replies instead of calling a host (llm.Replaying)")
+    ap.add_argument("--replay-latency", type=float, default=0.5)
+    ap.add_argument("--replay-tps", type=float, default=100.0)
     ap.add_argument("--summarise")
     a = ap.parse_args()
     if a.summarise:

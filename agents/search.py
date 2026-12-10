@@ -487,6 +487,76 @@ def untraced(messages: list[dict], at: int, extra: int) -> list[dict]:
     return [{**m, "line": int(m.get("line") or 0) - extra} if int(m.get("line") or 0) > at + extra else m for m in messages]
 
 
+NO_GOALS = re.compile(r"^no goals to be (?:solved|proved)\b", re.IGNORECASE)
+SEPARATOR = re.compile(r"\s*(?:<;>|;)\s*$")
+
+
+def spanned(m: dict) -> dict:
+    """A message with the width of Lean's span on its line (`width`), when the span starts and ends on one line; taken
+    before the lines are mapped back to the prover's file, which moves `line` and leaves the columns."""
+    line, end = int(m.get("line") or 0), int(m.get("end_line") or 0)
+    col, end_col = int(m.get("col") or 0), int(m.get("end_col") or 0)
+    return {**m, "width": end_col - col} if line and end == line and end_col > col else m
+
+
+def no_goals_repair(text: str, errors: list[dict]) -> tuple[str, list[str]] | None:
+    """The file with every tactic Lean said ran with no goals left deleted, at the span Lean gave (`spanned`), with the
+    `;` or `<;>` that joined it to the tactic before, and its line when nothing else is left on it. Code's repair of a
+    mistake the prover is slow to mend (test2/1: one `ring_nf` after a closed goal, seven turns). None when no error
+    qualifies. Only a proposal: the repaired file is compiled like any other, and Lean judges it."""
+    spans = sorted({(int(e["line"]), int(e["col"]), int(e["width"])) for e in errors
+                    if NO_GOALS.match(str(e.get("text") or "")) and e.get("width") and int(e.get("line") or 0) > 0},
+                   reverse=True)
+    lines = text.split("\n")
+    removed: list[str] = []
+    for line, col, width in spans:
+        if line > len(lines) or col + width > len(lines[line - 1]):
+            return None
+        row = lines[line - 1]
+        gone = row[col:col + width]
+        if not gone.strip():
+            return None
+        before, after = row[:col], row[col + width:]
+        if SEPARATOR.search(before):
+            before = SEPARATOR.sub("", before)
+        elif not before.strip():
+            after = re.sub(r"^\s*(?:<;>|;)\s*", "", after)
+        removed.append(f"`{gone.strip()}` (line {line})")
+        if not before.strip() and not after.strip():
+            del lines[line - 1]
+        else:
+            lines[line - 1] = before + after
+    if not removed:
+        return None
+    return "\n".join(lines), removed[::-1]
+
+
+class Once:
+    """The kernel, with each compile's answer kept for the search: Lean says the same of the same file, so a file sent
+    again is not compiled again. A run that failed on its own (`infra`) is not kept. Everything else is the kernel's."""
+
+    def __init__(self, kernel):
+        self.kernel = kernel
+        self.answers: dict[str, dict] = {}
+
+    def __getattr__(self, name):
+        return getattr(self.kernel, name)
+
+    async def compile(self, source, names=None, *args, **kw):
+        key = json.dumps([source, names, args, kw], sort_keys=True, default=str)
+        if key in self.answers:
+            return self.answers[key]
+        c = await self.kernel.compile(source, names, *args, **kw)
+        if not c.get("infra"):
+            self.answers[key] = c
+        return c
+
+
+def resent_note(turn: int, said: str) -> str:
+    return (f"This file is the same as the one you sent at turn {turn}, so it was not compiled again. What the compiler "
+            f"said of it then:\n\n{said}\n\nChange the file where those errors are; sending it unchanged again gives the same errors.")
+
+
 def format_errors(errors: list[dict]) -> str:
     if not errors:
         return "No errors."
@@ -530,6 +600,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
     if repair is None:
         from agents.lean_tools import repair_names as repair
     theorem = statement["theorem"]
+    kernel = kernel if isinstance(kernel, Once) else Once(kernel)
     stubs = list(stubs or [])
     # the statement and the stubs, read by Lean once: the header, the stubs the prover is shown (`stubs_note`)
     await lean_read.outlines(kernel, [statement["lean"], *assemble.stub_texts(stubs)], log=log)
@@ -650,12 +721,21 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                                 edit_msgs or [{"role": "assistant", "content": r["content"]}])
 
     turn, model_errors = 0, 0
+    sent_files: dict[str, tuple[int, str]] = {}  # every file compiled or refused this search: its turn and what the prover was told
+    repaired: dict | None = None                 # the file code repaired (`no_goals_repair`): the next turn's, with no model call
     try:
         while turn < max_turns:
             ledger.allow_turn(turn_key or claim["id"])
             turn += 1
-            await working(f"proof search · turn {turn} of {max_turns} · writing the next proof")
-            if fresh and briefing and briefing.get("tools"):
+            by_code = repaired is not None
+            if by_code:
+                r, repaired = repaired, None
+                await working(f"proof search · turn {turn} of {max_turns} · code removed a tactic that had no goal left")
+            else:
+                await working(f"proof search · turn {turn} of {max_turns} · writing the next proof")
+            if by_code:
+                pass
+            elif fresh and briefing and briefing.get("tools"):
                 await working(f"proof search · turn {turn} of {max_turns} · looking things up, then writing the proof")
                 r, context = await brief(context)
             else:
@@ -667,7 +747,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                 r = await llm.chat(context, reasoning={"enabled": False}, tag="prover",
                                    **({"tools": [offer]} if offer else {}))
                 _Spent.add(r)
-            fresh = False
+            fresh = fresh and by_code              # a code turn after a restart leaves the briefing to the prover's next turn
             whole_next = False
             edit_msgs, n_edits = None, 0
             if r.get("tool_calls") and edits and mine:
@@ -759,6 +839,8 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                 continue
             cand = extract_lean(r["content"])
             mine = cand                                  # what the model now takes its file to be
+            sent_key = cand.strip()
+            again = sent_files.get(sent_key)         # the same file as an earlier turn's: (that turn, what it was told)
             try:
                 cand, modified = await restore_header(kernel, cand, statement["lean"], theorem,
                                                       preludes=[s["lean"] for s in stubs if s.get("lean")])
@@ -774,7 +856,8 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
             cand, _ = page_lean.restore_page(cand, statement["lean"])     # the page's definitions as signed, put back by code
             # every turn's file kept whole: a turn refused before compiling leaves more than its status, and can be
             # replayed
-            kept = output_event(cand, "prover", claim["id"], tool=f"prover turn {turn}" + (f" ({n_edits} edits)" if n_edits else ""))
+            kept = output_event(cand, "prover", claim["id"], tool=f"prover turn {turn}" + (f" ({n_edits} edits)" if n_edits else "")
+                                + (", code's repair of the turn before" if by_code else ""))
             await bus.append(kept)
             if mine.strip() != cand.strip():             # what the model wrote, beside what code made of it (R-212)
                 await bus.append(output_event(mine.strip(), "source", claim["id"], tool=f"prover turn {turn}, as written"))
@@ -852,7 +935,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                         await progress("stopped", turn, f"the kernel could not check the theorem by its name: {said_k[:150]}",
                                        file=kept["id"])
                         return None
-                msgs = untraced(c["messages"], extra_at, extra)            # lines back to the composed file
+                msgs = untraced([spanned(m) for m in c["messages"]], extra_at, extra)   # lines back to the composed file
                 back = (lambda ms: assemble.map_errors(ms, lmap)) if lmap is not None else (lambda ms: list(ms))
                 errors = back([m for m in msgs if m["severity"] == "error"])
                 said = [m for m in back([m for m in msgs if m["severity"] in ("information", "info")])
@@ -949,6 +1032,12 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                     feedback = "The theorem declaration was modified and has been restored.\n" + feedback
                 if gained:
                     feedback += f"\n\nHelper lemmas now cached: {', '.join(gained)}."
+            sent_files.setdefault(sent_key, (turn, feedback))
+            if again:
+                # compiled again it says the same (test2/1: 5 of 14 turns), and the kernel's answer was reused (`Once`):
+                # the prover is told which turn it repeats, and what it was told then
+                feedback = resent_note(*again)
+                log(f"search: {claim['short']} turn {turn}: the same file as turn {again[0]}")
             if scoped:
                 feedback = scope_note(scoped) + "\n" + feedback
             # a prover that writes `sorry` turn after turn has given up: stopped, said so
@@ -975,13 +1064,20 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
             best = min(best, n_err)
             idle = 0 if improved else idle + 1
             current = cand
-            note = f"{n_err} errors, restart {restarts}, {len(cache)} helper(s) cached"
+            note = f"{n_err} errors, restart {restarts}, {len(cache)} helper(s) cached" + (f", the same file as turn {again[0]}" if again else "")
             log(f"search: {claim['short']} turn {turn}: {note}: {last_msg.splitlines()[0][:80] if last_msg else ''}")
             await progress("running", turn, note, file=kept["id"], **({"names": names_record} if names_record else {}))
             names_record = []
             if on_turn:
                 await on_turn(turn)
-            if idle >= IDLE_RESTART:
+            fix = no_goals_repair(cand, errors) if errors and not bad and not left else None
+            if fix and fix[0].strip() not in sent_files:
+                # code mends what Lean located exactly, and the next turn compiles the result with no model call
+                repaired = {"content": "```lean\n" + fix[0].rstrip("\n") + "\n```", "by_code": True}
+                feedback += ("\n\nCode removed " + ", ".join(fix[1]) + ", where the compiler said no goals were left, and "
+                             "compiles the file again: the reply after this message is that file.")
+                log(f"search: {claim['short']} turn {turn}: code removes {', '.join(fix[1])}")
+            if idle >= IDLE_RESTART and repaired is None:     # a repair pending is tried before any restart
                 first_line = (last_msg.splitlines() or [""])[0]
                 # the same error is the same text at the same place in the prover's file: the text alone repeats ("omega
                 # could not prove the goal:", "unsolved goals") in searches that go on to a proof; an error code made
