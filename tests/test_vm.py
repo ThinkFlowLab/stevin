@@ -248,3 +248,12 @@ def test_go_keeps_its_telemetry_in_a_self_contained_installation(tmp_path):
                               env={"HOME": "/h", "PATH": f"{tmp_path}/bin:/usr/bin:/bin"}).stdout.strip()
     assert run("/c/local/go/bin") == "/c/local/config /h/.config/go/env"
     assert run("/h/go/bin") == ""                                   # an installation configured before: Go's defaults
+
+
+def test_a_first_launch_that_stops_says_how_to_run_it_again_without_installing_again():
+    first = (VM / "wsl" / "first-launch").read_text()
+    name = configparser.ConfigParser(interpolation=None)
+    name.read_string((VM / "wsl" / "wsl-distribution.conf").read_text())
+    assert f"wsl -d {name['oobe']['defaultName']}" in first and "need not be installed again" in first
+    for stop in re.findall(r"\|\| \{ echo.*?exit 1; \}", first):
+        assert "$again" in stop, stop

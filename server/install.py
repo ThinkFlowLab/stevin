@@ -674,8 +674,14 @@ def main(argv: list[str]) -> int:
     if cmd == "mathlib-dir":
         print(mathlib)
         return 0
+    if cmd == "model-services":               # the names setup offers, for its question
+        print(" ".join(UPSTREAMS))
+        return 0
     if cmd == "config":
         upstream = _arg(argv, "--model-service", "openrouter")
+        if upstream not in UPSTREAMS:          # said in one sentence, not as a traceback
+            print(f"setup: Stevin has no model service called {upstream!r} at setup; it offers {', '.join(UPSTREAMS)}")
+            return 2
         key = _arg(argv, "--key-file")
         dest = None
         if key:

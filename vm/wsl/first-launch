@@ -12,6 +12,9 @@
 set -uo pipefail
 U=stevin; H=/home/$U; UID_=1000
 say() { echo; echo "== Stevin: $*"; }
+# a launch that stops says how to run it again: from this distribution, which is installed already, not by installing the
+# .wsl file again (WSL refuses that, in words of its own)
+again="Open Stevin again from the Start menu, or type wsl -d Stevin in a terminal; the .wsl file need not be installed again."
 as_user() { runuser -u "$U" -- env HOME="$H" USER="$U" LOGNAME="$U" LANG=C.UTF-8 TERM="${TERM:-xterm}" \
   XDG_RUNTIME_DIR="/run/user/$UID_" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$UID_/bus" \
   PATH="$H/.elan/bin:$H/go/bin:$H/.local/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
@@ -25,10 +28,10 @@ if [ "$(passwd -S "$U" | awk '{print $2}')" = L ]; then
 fi
 
 # the user manager the kernel confines Lean in (the account lingers, so it is up from boot; started here if not yet)
-systemctl start "user@$UID_.service" || { echo "Stevin: systemd's user manager for $U does not start"; exit 1; }
+systemctl start "user@$UID_.service" || { echo "Stevin: systemd's user manager for $U does not start. $again"; exit 1; }
 
 say "setup"
-as_user bash -c 'cd ~/stevin && ./stevinctl setup --no-start' || { echo; echo "Stevin: setup did not finish; it runs again at the next launch."; exit 1; }
+as_user bash -c 'cd ~/stevin && ./stevinctl setup --no-start' || { echo; echo "Stevin: setup did not finish. $again"; exit 1; }
 
 say "starting (the kernel's first self-test takes a few minutes)"
 as_user systemctl --user daemon-reload
