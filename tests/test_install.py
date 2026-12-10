@@ -495,6 +495,34 @@ def test_setup_keeps_a_log_with_the_computer_each_step_s_time_and_where_it_stopp
     assert "not-a-real-key" not in log and str(home) not in log and "~/stevin" in log
 
 
+def _setup_functions(name: str) -> str:
+    text = (ROOT / "stevinctl").read_text()
+    i = text.index(f"      {name}() {{")
+    j = text.index("\n      }\n", i) + 8 if text[i:].split("\n", 1)[0].endswith("{") else text.index("; }\n", i) + 4
+    return text[i:j]
+
+
+def test_at_a_terminal_a_logged_step_has_one_of_its_own_and_the_log_keeps_each_redrawn_line_s_last_state(tmp_path):
+    """uv, elan and lake draw their progress only on a terminal: behind the log's pipe they would draw none."""
+    import shutil
+    import subprocess
+    if not shutil.which("script"):
+        pytest.skip("no script (util-linux) on this machine")
+    raw = tmp_path / "setup.raw"
+    body = (_setup_functions("logged") + "\n" + _setup_functions("log_clean") + "\n"
+            f'export STEVIN_SETUP_LOG={raw} STEVIN_SETUP_TTY=/dev/tty HOME=/home/someone\n'
+            "logged sh -c '[ -t 1 ] && echo on a terminal; printf \"get 10%%\\rget 50%%\\rget 100%%\\n\\033[32mdone\\033[0m in /home/someone/x\\n\"; exit 3'\n"
+            'echo "rc $?"\nlog_clean < "$STEVIN_SETUP_LOG"\n')
+    script = tmp_path / "t.sh"
+    script.write_text(body)
+    r = subprocess.run(["script", "-qec", f"bash {script}", "/dev/null"], capture_output=True, text=True, timeout=60,
+                       stdin=subprocess.DEVNULL)
+    out = r.stdout.replace("\r\n", "\n")
+    assert "rc 3" in out                                   # the step's own exit code
+    log = out[out.index("rc 3") + 5:].splitlines()
+    assert log == ["on a terminal", "get 100%", "done in ~/x"], log
+
+
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
     from server import consent
     monkeypatch.setattr(consent, "consent_path", lambda: tmp_path / "consent.toml")

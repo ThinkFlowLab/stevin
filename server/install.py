@@ -611,10 +611,12 @@ class Progress:
         self.tty = self.out.isatty() if tty is None else tty
         self.notes, self.log = self.out, None
         if out is None and tty is None and os.environ.get("STEVIN_SETUP_TTY") and os.environ.get("STEVIN_SETUP_LOG"):
-            # under ./stevinctl setup, whose output goes through the setup log: the bar to the terminal itself, its lines
-            # at every tenth into the log, the build's own lines through the log to the screen
+            # under ./stevinctl setup, whose output goes through the setup log: the bar to setup's own terminal (by its
+            # device, past the log's pipe and the terminal a logged step is given), its lines at every tenth into the
+            # log, the build's own lines through the log to the screen
+            dev = os.environ["STEVIN_SETUP_TTY"]
             try:
-                self.out, self.tty = open("/dev/tty", "w"), True
+                self.out, self.tty = open(dev if dev.startswith("/dev/") else "/dev/tty", "w"), True
                 self.log = open(os.environ["STEVIN_SETUP_LOG"], "a")
             except OSError:
                 self.out, self.tty, self.log = sys.stdout, False, None

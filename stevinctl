@@ -325,10 +325,23 @@ case "${1:-}" in
       # progress bars' lines appended by server/install.py), and made the log at the end.
       mkdir -p logs
       SETUP_LOG="$ROOT/logs/setup-$(date +%Y%m%d-%H%M%S).log"; export STEVIN_SETUP_LOG="$SETUP_LOG.raw"
-      if [ -t 1 ]; then export STEVIN_SETUP_TTY=1; else unset STEVIN_SETUP_TTY; fi
+      # the terminal setup writes to, by its device: server/install.py draws its bars there, past the log's pipe
+      if [ -t 1 ]; then export STEVIN_SETUP_TTY="$(readlink /proc/$$/fd/1)"; else unset STEVIN_SETUP_TTY; fi
       : > "$STEVIN_SETUP_LOG"
       say() { echo "$*"; printf '%s\n' "$*" >> "$STEVIN_SETUP_LOG"; }
-      logged() { "$@" 2>&1 | tee -a "$STEVIN_SETUP_LOG"; return "${PIPESTATUS[0]}"; }
+      # uv, elan and lake draw their progress only on a terminal: at one, a logged command gets a terminal of its own
+      # (script, util-linux), and what it draws goes to the screen and into the log, which keeps each redrawn line's last
+      # state (log_clean)
+      logged() {
+        if [ -n "${STEVIN_SETUP_TTY:-}" ] && command -v script >/dev/null; then
+          SHELL=/bin/bash script -qefc "$(printf '%q ' "$@")" /dev/null 2>&1 | tee -a "$STEVIN_SETUP_LOG"
+        else "$@" 2>&1 | tee -a "$STEVIN_SETUP_LOG"; fi
+        return "${PIPESTATUS[0]}"
+      }
+      # a terminal's output as a log: each line's last state where it was redrawn (\r), no colours or cursor movements,
+      # the home folder as ~; byte by byte (LC_ALL=C), since a UTF-8 locale's ranges miss the escapes
+      log_clean() { LC_ALL=C sed -e 's/\r$//' -e 's/.*\r//' -e 's/\x1b\[[0-9;?]*[ -\/]*[@-~]//g' -e 's/\x1b\][^\x07]*\x07//g' \
+                        -e "s#${HOME}#~#g"; }
       step_names=(); step_secs=(); step_t0=$SECONDS; setup_t0=$SECONDS; step_now=""
       step_end() { [ -n "$step_now" ] && { step_names+=("$step_now"); step_secs+=($(( SECONDS - step_t0 ))); \
                    printf '%s\n' "== setup: ${step_now%% *} done in $(( SECONDS - step_t0 )) s" >> "$STEVIN_SETUP_LOG"; }; step_now=""; }
@@ -343,7 +356,7 @@ case "${1:-}" in
           if [ "$rc" = 0 ]; then echo "  ended: completed"
           else echo "  ended: stopped${step_stopped:+ at step $step_stopped} (exit $rc)"; fi
         } | tee -a "$STEVIN_SETUP_LOG"
-        sed -e "s#${HOME}#~#g" "$STEVIN_SETUP_LOG" > "$SETUP_LOG" && rm -f "$STEVIN_SETUP_LOG"
+        log_clean < "$STEVIN_SETUP_LOG" > "$SETUP_LOG" && rm -f "$STEVIN_SETUP_LOG"
         local tilde="~"   # a literal ~: in a replacement, bash would expand it to the home folder again
         echo; echo "The setup log: ${SETUP_LOG/#$HOME/$tilde}"
         if [ -n "${WSL_DISTRO_NAME:-}" ]; then
