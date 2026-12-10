@@ -271,7 +271,7 @@ async def copy_rows(request: web.Request) -> web.Response:
                          renames={str(k): str(v) for k, v in (body.get("renames") or {}).items() if leanid.valid(str(v))},
                          at=(float(at[0]), float(at[1])) if isinstance(at, list) and len(at) == 2 else None,
                          origin={"page": src["page"], "branch": src.get("branch") or history.MAIN, **({"commit": src["commit"]} if src.get("commit") else {})},
-                         tutor=tutor.is_tutor(target), new_id=lambda p: f"{p}-{int(time.time() * 1000)}-{secrets_hex(3)}")
+                         tutor=tutor.is_tutor(target), new_id=lambda p: f"{p}-{int(time.time() * 1000)}-{secrets_hex(6)}")
     if "refused" in got:
         return web.json_response(got, status=409)
     here = None if tb == history.MAIN else tb
@@ -639,14 +639,14 @@ async def reports_route(request: web.Request) -> web.Response:
             return _bad("empty page", 404)
         if current:
             return web.json_response({"error": "a report is being written", "id": current["id"], "status": current["status"]}, status=409)
-        rid = f"rp-{int(time.time() * 1000)}-{secrets_hex(2)}"
+        rid = f"rp-{int(time.time() * 1000)}-{secrets_hex(6)}"
         await append_server(app, board, page, {"type": "report", "id": rid, "reportId": rid, "status": "requested", "author": author})
         await ensure_driver(app, board, page, int(time.time() * 1000))
         return web.json_response({"id": rid}, status=201)
     if action in ("stop", "go"):
         if not current or (action == "go" and current["status"] != "asking"):
             return _bad(f"no report to {action}", 404)
-        await append_server(app, board, page, {"type": "report", "id": f"rq-{int(time.time() * 1000)}-{secrets_hex(2)}", "reportId": current["id"],
+        await append_server(app, board, page, {"type": "report", "id": f"rq-{int(time.time() * 1000)}-{secrets_hex(6)}", "reportId": current["id"],
                                                "status": action, "author": author})
         if action == "go" or current["status"] == "asking":
             await ensure_driver(app, board, page, int(time.time() * 1000))
@@ -915,7 +915,7 @@ async def speech_route(request: web.Request) -> web.Response:
     if len(wav) < 44 or wav[:4] != b"RIFF" or wav[8:12] != b"WAVE" or len(wav) > speech.MAX_BYTES:
         return _bad(f"need a WAV recording of at most {speech.MAX_BYTES} bytes")
     pages: Pages = request.app["pages"]
-    audio_id = f"au-{int(time.time() * 1000)}-{secrets_hex(2)}"
+    audio_id = f"au-{int(time.time() * 1000)}-{secrets_hex(6)}"
     folder = speech.audio_dir(pages.root, board, page)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{audio_id}.wav").write_bytes(wav)
@@ -968,7 +968,7 @@ async def append_server(app: web.Application, board: str, page: str, ev: dict) -
 
 
 def new_paper_id() -> str:
-    return f"pa-{int(time.time() * 1000)}-{secrets_hex(2)}"
+    return f"pa-{int(time.time() * 1000)}-{secrets_hex(6)}"
 
 
 async def attach_file(app: web.Application, board: str, page: str, data: bytes, name: str, source: dict) -> tuple[dict, int]:
@@ -982,7 +982,7 @@ async def attach_file(app: web.Application, board: str, page: str, data: bytes, 
     have = next((p for p in store.state()["papers"] if p.get("sha256") == digest), None)
     if have:
         if have.get("forgotten"):
-            await append_server(app, board, page, {"type": "unforget", "id": f"uf-{int(time.time() * 1000)}-{secrets_hex(2)}", "paperId": have["id"]})
+            await append_server(app, board, page, {"type": "unforget", "id": f"uf-{int(time.time() * 1000)}-{secrets_hex(6)}", "paperId": have["id"]})
         return {"paperId": have["id"], "ref": have["ref"], "duplicate": True}, 200
     ext = page_papers.EXT_OF[fmt]
     folder = page_papers.papers_dir(app["pages"].root, board, page)
@@ -1071,7 +1071,7 @@ async def fetch_paper(app: web.Application, board: str, page: str, paper_id: str
     eg = app["papers_io"].get("egress") or Egress()
 
     def state(**kw):
-        return append_server(app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(2)}", "paperId": paper_id, **kw})
+        return append_server(app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(6)}", "paperId": paper_id, **kw})
     try:
         if source["kind"] == "arxiv":
             r = await asyncio.to_thread(eg.paper, "arxiv", source["value"], "source")
@@ -1117,7 +1117,7 @@ async def fail_cut_fetches(app: web.Application) -> None:
         for p in pages.store(board, page).state().get("papers", []):
             if p.get("state") == "fetching":
                 with contextlib.suppress(Exception):
-                    await append_server(app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(2)}",
+                    await append_server(app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(6)}",
                                                            "paperId": p["id"], "state": "failed",
                                                            "error": "the workspace restarted while it was being fetched; tap Retry"})
 
@@ -1160,7 +1160,7 @@ async def paper_retry(request: web.Request) -> web.Response:
     request.app["checkpoints"].touch()
     acted(request.app)
     fetched = bool(paper.get("sha256"))
-    await append_server(request.app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(2)}",
+    await append_server(request.app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{secrets_hex(6)}",
                                                     "paperId": paper["id"], "state": "queued" if fetched else "fetching"})
     if fetched:
         await ensure_driver(request.app, board, page, int(time.time() * 1000))
@@ -1363,7 +1363,7 @@ async def driver_fell(app: web.Application, board: str, page: str, why: str, tex
         await broadcast(app["pages"], board, page, dict(ev, seq=store.append(ev)))
     for r in st.get("reports") or []:          # a report being written ends failed, and says why
         if r.get("status") == "running":
-            ev = {"type": "report", "id": f"rs-{int(time.time() * 1000)}-{secrets_hex(2)}", "board": board, "page": page, "author": "server",
+            ev = {"type": "report", "id": f"rs-{int(time.time() * 1000)}-{secrets_hex(6)}", "board": board, "page": page, "author": "server",
                   "t0": int(time.time() * 1000), "reportId": r["id"], "status": "failed", "error": f"{why}; tap Report again"[:600]}
             await broadcast(app["pages"], board, page, dict(ev, seq=store.append(ev)))
             notes.append(ev)
@@ -1610,7 +1610,7 @@ async def halt_all(app: web.Application, reason: str) -> int:
     n = 0
     for (board, page) in [k for k in pages.agents if pages.agent_count(*k)]:
         store = pages.store(board, page)
-        ev = {"type": "halt", "id": f"ha-{int(time.time() * 1000)}-{secrets_hex(2)}", "board": board, "page": page,
+        ev = {"type": "halt", "id": f"ha-{int(time.time() * 1000)}-{secrets_hex(6)}", "board": board, "page": page,
               "author": "server", "t0": int(time.time() * 1000), "reason": reason}
         seq = store.append(ev)
         await broadcast(pages, board, page, dict(ev, seq=seq))
@@ -2382,7 +2382,7 @@ async def after_append(app: web.Application, store: PageStore, ev: dict, branch:
             ask = maker.get("type") == "statement" and asked
             up = (int(asked[-1]["seq"]) - 1) if ask else int(maker.get("seq") or store.seq) - 1
             names = ", ".join(f"`{n}`" for n in p["names"])
-            k = {"type": "commit", "id": f"k-{int(time.time() * 1000)}-{secrets_hex(2)}", "board": store.board, "page": store.page,
+            k = {"type": "commit", "id": f"k-{int(time.time() * 1000)}-{secrets_hex(6)}", "board": store.board, "page": store.page,
                  "author": "server", "t0": int(time.time() * 1000), "upTo": max(0, up), "auto": True, "clash": True, "by": "the workspace",
                  "reason": f"before the change of {names}", **({"branch": branch} if here else {})}
             await broadcast(pages, store.board, store.page, dict(k, seq=store.append(k)))
@@ -2414,7 +2414,7 @@ async def fix_forgets(app: web.Application, store: PageStore, reply: dict, branc
         if why:
             log.warning("%s/%s: Fix did not forget %s: %s", store.board, store.page, out["claimId"], why)
             continue
-        out = {"id": f"f-{int(time.time() * 1000)}-{secrets_hex(2)}", "board": store.board, "page": store.page,
+        out = {"id": f"f-{int(time.time() * 1000)}-{secrets_hex(6)}", "board": store.board, "page": store.page,
                "t0": int(time.time() * 1000), **out, **({"branch": branch} if here else {})}
         await broadcast(app["pages"], store.board, store.page, dict(out, seq=store.append(out)), branch=here)
     await push_margin(app, store)
@@ -2908,7 +2908,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if ev.get("via") == "chair" and claim.get("replaces"):
                     old = next((c for c in store.state()["claims"] if c.get("ref") == claim["replaces"]), None)
                     if old is not None:
-                        own.append({"type": "forget", "id": f"f-{int(time.time() * 1000)}-{secrets_hex(2)}", "board": claim["board"],
+                        own.append({"type": "forget", "id": f"f-{int(time.time() * 1000)}-{secrets_hex(6)}", "board": claim["board"],
                                     "page": claim["page"], "author": ev.get("author") or "server", "t0": int(time.time() * 1000),
                                     "claimId": old["id"], "replacedBy": claim["id"]})
             first = []                           # the server's own events that must stand before this one

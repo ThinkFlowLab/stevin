@@ -18,7 +18,9 @@ from server.store import parse_log
 
 
 def new_id(prefix: str) -> str:
-    return f"{prefix}-{int(time.time() * 1000)}-{uuid.uuid4().hex[:4]}"
+    """The millisecond and 48 random bits: a plan makes many nodes and events within one millisecond, and with 16 bits
+    two of 14 shared an id about once in 700 trees."""
+    return f"{prefix}-{int(time.time() * 1000)}-{uuid.uuid4().hex[:12]}"
 
 
 class PageBus:
