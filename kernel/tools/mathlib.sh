@@ -13,7 +13,8 @@
 #      dropped), then `lake build Mathlib` for the trace files the cache leaves unwritten and anything it did not bring.
 #
 # About 6 GB and a quarter of an hour on a good connection. Idempotent: a project whose Mathlib is already built is left
-# as it is. It writes only into a directory that is missing, empty or its own (the marker .stevin-mathlib, or the
+# as it is; one this script made counts as built only once `lake build Mathlib` has passed here (the marker
+# .stevin-mathlib-built), so that a download stopped half-way goes on at the next run. It writes only into a directory that is missing, empty or its own (the marker .stevin-mathlib, or the
 # lakefile it writes): a Lean project of someone else's is never rewritten (`server/install.py` mathlib_problem says
 # before step 1's downloads whether one can be used as it is). hosted/provision-mathlib.sh does the same as root for every account of a hosted worker.
 set -euo pipefail
@@ -25,9 +26,16 @@ export ELAN_HOME="${ELAN_HOME:-$HOME/.elan}"
 export PATH="$ELAN_HOME/bin:$PATH"
 say() { echo "mathlib: $*"; }
 
-# built: its manifest and Mathlib's root module compiled (kernel/tools/setup.sh then checks from kernel/lean that nothing
-# is out of date, with `lake build Mathlib --no-build`; a shared project another account owns cannot be asked here)
-if [ -f "$DIR/lake-manifest.json" ] && [ -f "$DIR/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean" ]; then
+# built: a project this script made, once `lake build Mathlib` passed here and wrote DONE with the tag. Mathlib's root
+# module is no sign of it: the cache unpacks its files in the order they arrive, and Mathlib.olean may come among the
+# first of 9 000, so a download stopped half-way would pass. A project setup did not make (--mathlib, a hosted worker's
+# shared one) is taken as built by its manifest and root module, as before (kernel/tools/setup.sh then checks from
+# kernel/lean that nothing is out of date, with `lake build Mathlib --no-build`; a shared project another account owns
+# cannot be asked here)
+DONE="$DIR/.stevin-mathlib-built"
+if [ -f "$DIR/.stevin-mathlib" ]; then
+  [ "$(cat "$DONE" 2>/dev/null)" = "$TAG" ] && { say "$DIR: Mathlib built"; exit 0; }
+elif [ -f "$DIR/lake-manifest.json" ] && [ -f "$DIR/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean" ]; then
   say "$DIR: Mathlib built"; exit 0
 fi
 say "$DIR: Mathlib $TAG for $TOOLCHAIN (about 6 GB)"
@@ -62,10 +70,12 @@ if [ -f "$DIR/lake-manifest.json" ]; then bash "$ROOT/hosted/lake-prefetch.sh" "
 cd "$DIR"
 [ -f lake-manifest.json ] || lake update
 # 4
+rm -f "$DONE"
 for try in 1 2; do
   lake exe cache get && break
   say "cache get: try $try of 2 left files missing"
 done
 lake build Mathlib
 ls .lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean >/dev/null
+echo "$TAG" > "$DONE"
 say "$DIR: Mathlib $TAG built"
