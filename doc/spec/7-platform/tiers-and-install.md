@@ -117,7 +117,7 @@ Telemetry MUST be off until the mathematician turns it on, and turning it off MU
 ## Not built
 
 - **The basic install's door** (`7-platform/machines-and-processes.md`): a tablet reaches the computer only as before.
-- **macOS and native Windows.** Setup refuses them in one sentence: the kernel and the sandbox are confined by Linux's
-  own means. Windows has the WSL distribution (*The virtual machine*, above); macOS's VM (Lima) is not built.
+- **macOS and native Windows.** Setup refuses them in one sentence, before it writes or downloads anything (a Python
+  included): the kernel and the sandbox are confined by Linux's own means. Windows has the WSL distribution (*The virtual machine*, above); macOS's VM (Lima) is not built.
 - **A telemetry collector.** Until the project runs one, the payload is only written to its file, for the mathematician to send by hand if they choose.
 - **A public Tier 1**: sign-in by e-mail, a budget the project pays per hour or per day, and with them accounts, an allowance per person, storage of pages and their deletion, abuse handling, a privacy policy and terms of use. Neither invariant 5 (`8-invariants/invariant-5.md`) nor invariant 6 (`8-invariants/invariant-6.md`) stands in its way: a mark means the same wherever the kernel ran, every certificate names the environment that graded it so that a mathematician can export a page and re-check it on a machine of their own, and under consent Tier 1 is a set of defaults.

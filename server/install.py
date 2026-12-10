@@ -192,6 +192,7 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
     env = dict(os.environ) if env is None else env
     system = system or platform.system()
     if system != "Linux":
+        system = {"Darwin": "macOS"}.get(system, system)
         return [f"a basic install runs on Linux or on Windows under WSL2, not on {system}: the kernel and the sandbox are "
                 "confined by Linux's own means (bubblewrap, Landlock)"]
     out = []
