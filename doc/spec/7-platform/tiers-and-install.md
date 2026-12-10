@@ -61,7 +61,8 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
 2. **The Python environments**: the workspace's and the sandbox's own.
 3. **The configuration**, `config/endpoints.local.toml`, laid over the committed one: the model service asked for or
    given (`--model-service openrouter|openai|anthropic`) and its key, pasted or given (`--key-file`), kept readable by the
-   account alone; the Mathlib project; the public LeanSearch and zbMATH Open through the egress gateway, no Loogle. An
+   account alone (pasted at systemd's prompt, a mark shown per character and none of the key, even when a paste
+   arrives in pieces; a hidden prompt where systemd is not installed); the Mathlib project; the public LeanSearch and zbMATH Open through the egress gateway, no Loogle. An
    existing file is kept unless `--force-config`. Then the three models pages run on without a choice of their own
    (Agents, Prover, Critic; R-94): given (`--models agents=ID,prover=ID,critic=ID`), or, in a terminal and only when the
    file was just written, chosen from the model service's list (`server/model_picker.py`), which is fetched after its
