@@ -2,10 +2,13 @@
 machine the author controls or it is off, and says why (server/consent.py)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
 from server import consent as cs
+
+ROOT = Path(__file__).resolve().parent.parent
 
 OWN = {"url": "http://127.0.0.1:8506/v1", "controlled": True, "machine": "the author's GPU server"}
 OUT = {"url": "http://127.0.0.1:8402/agents/v1", "controlled": False, "machine": "openrouter.ai"}
@@ -29,12 +32,28 @@ def test_resolve(cands, consent, up, want):
     if want in ("OUT", "OWN"):
         assert r is (OUT if want == "OUT" else OWN)
     else:
-        assert isinstance(r, cs.Off) and want in r.reason and str(r).startswith("Speech is off: ")
+        assert isinstance(r, cs.Off) and want in r.reason
+        assert str(r).startswith("Speech is off: " if r.reason != cs.NOT_CONSENTED else "No locally hosted speech recognition")
 
 
 def test_off_reads_as_plain_words():
     assert str(cs.Off("experiments", "not allowed outside")) == "Experiments are off: not allowed outside"
     assert str(cs.Off("literature", "x")) == "Literature search is off: x"
+
+
+def test_off_without_consent_says_where_the_gear_allows_it():
+    assert str(cs.not_consented("models")) == (
+        "No locally hosted AI models are available and no consent for external AI models was given. Change this in the "
+        "Settings menu: Settings (the gear) → Services → Outside this computer → AI models.")
+    for comp in cs.MISSING:                    # every component a call can be refused for names its own check-mark
+        said = str(cs.not_consented(comp))
+        assert said.startswith("No locally hosted ") and said.endswith(f"→ {cs.COMPONENTS[comp]['label']}.")
+    assert all(f"→ {cs.COMPONENTS[c]['label']}." in str(cs.resolve(c, NONE, [OUT])) for c in cs.MISSING)
+
+
+def test_the_gear_has_the_place_the_refusal_names():
+    html = (ROOT / "client" / "index.html").read_text()
+    assert 'data-tab="services">Services</button>' in html and "<h3>Outside this computer</h3>" in html
 
 
 def test_a_missing_or_broken_file_consents_to_nothing(tmp_path):
@@ -120,7 +139,7 @@ def test_a_role_without_consent_takes_its_local_table_or_says_why():
     genius = CFG["agents"]["genius"]
     assert cs.model_table(genius, ALL)["url"] == genius["url"]
     assert cs.model_table(genius, NONE)["url"] == genius["local"]["url"]          # the author's own model server
-    with pytest.raises(cs.NotAllowed, match="AI models are off: not allowed outside"):
+    with pytest.raises(cs.NotAllowed, match="No locally hosted AI models are available"):
         cs.model_table(CFG["agents"]["critic"], NONE)
 
 
@@ -128,7 +147,7 @@ def test_speech_without_consent_goes_to_the_authors_own_whisper():
     assert cs.speech_table(CFG["speech"], ALL)["url"] == CFG["speech"]["url"]
     assert cs.speech_table(CFG["speech"], NONE)["url"] == "http://127.0.0.1:8506/v1"
     off = cs.speech_table({"url": "x", "controlled": False}, NONE)
-    assert isinstance(off, cs.Off) and str(off).startswith("Speech is off")
+    assert isinstance(off, cs.Off) and str(off).startswith("No locally hosted speech recognition")
 
 
 def test_an_empty_local_speech_table_is_no_whisper():
@@ -136,7 +155,7 @@ def test_an_empty_local_speech_table_is_no_whisper():
     # candidate with no address
     cfg = {"url": "x", "controlled": False, "local": {"url": "", "model": "whisper-large-v3", "controlled": True}}
     off = cs.speech_table(cfg, NONE)
-    assert isinstance(off, cs.Off) and "nothing on a machine you control" in str(off)
+    assert isinstance(off, cs.Off) and "→ Outside this computer → Speech." in str(off)
     assert cs.speech_table(cfg, ALL)["url"] == "x"
 
 
@@ -150,10 +169,10 @@ def test_the_kernels_consent_allows_in_order():
 async def test_a_kernel_or_sandbox_that_is_off_says_so_and_sends_nothing():
     from agents.kernel_client import KernelClient
     from sandbox.client import SandboxClient
-    with pytest.raises(cs.NotAllowed, match="Kernel checks are off"):
+    with pytest.raises(cs.NotAllowed, match="No locally hosted Lean kernel"):
         await KernelClient("").compile("theorem t : True := trivial")
     r = await SandboxClient("").run("print(1)")
-    assert r["exit"] is None and r["error"].startswith("Experiments are off")
+    assert r["exit"] is None and r["error"].startswith("No locally hosted sandbox for experiments")
 
 
 async def test_a_search_service_outside_without_consent_answers_with_the_reason(tmp_path, monkeypatch):
@@ -167,16 +186,16 @@ async def test_a_search_service_outside_without_consent_answers_with_the_reason(
     p.write_text("[consent]\nmathlib_search = false\n")
     monkeypatch.setenv("CONSENT_FILE", str(p))
     r = await client.loogle("Nat.succ", expect_rev=None)
-    assert r["error"].startswith("Mathlib search is off")
+    assert r["error"].startswith("No locally hosted Mathlib search")
 
 
 def test_what_is_off_names_the_verbs_it_greys():
     assert cs.off_states(CFG, ALL) == {} and cs.off_states({}, NONE) == {}           # nothing configured is not consent's to say
     cfg = {**CFG, "agents": {"genius": {"url": "u", "controlled": False}}, "sandbox": {"url": "s", "controlled": False}}
     off = cs.off_states(cfg, NONE)
-    assert set(off) == {"models", "experiments"} and off["models"].startswith("AI models are off")    # speech: the author's Whisper
+    assert set(off) == {"models", "experiments"} and off["models"].startswith("No locally hosted AI models")    # speech: the author's Whisper
     v = cs.verbs_off(off)
-    assert v["prove"].startswith("AI models") and v["test examples"].startswith("AI models")
+    assert v["prove"].startswith("No locally hosted AI models") and v["test examples"].startswith("No locally hosted AI models")
     assert cs.verbs_off({"kernel": "Kernel checks are off: x"}) == {"prove": "Kernel checks are off: x"}
 
 

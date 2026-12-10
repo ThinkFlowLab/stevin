@@ -36,8 +36,8 @@ class SandboxClient:
     async def run(self, code: str, *, language: str = "python", wall_s: float | None = None,
                   files: dict[str, bytes] | None = None) -> dict:
         if not self.url:                       # no sandbox consent allows (invariant 6): errors are values here
-            return {"exit": None, "killed": None, "stdout": "", "stderr": "",
-                    "error": "Experiments are off: not allowed outside, and nothing on a machine you control is configured"}
+            from server import consent
+            return {"exit": None, "killed": None, "stdout": "", "stderr": "", "error": str(consent.not_consented("experiments"))}
         body = {"code": code, "language": language, "wall_s": wall_s,
                 "files": {k: base64.b64encode(v).decode() for k, v in (files or {}).items()}}
         try:

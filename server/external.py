@@ -654,7 +654,7 @@ async def offer_proof(request: web.Request, client: str) -> web.Response:
     # the kernel is asked first: from the read of the page to the write of the offer and its note, and the offer's entry
     # in app["offers"], nothing is awaited, so a second offer or a tap sees this one at work (invariant 9)
     if not await srv.current_kernel(app):
-        return _bad("no kernel may be asked: not allowed outside, and none on a machine the mathematician controls is configured", 409)
+        return _bad(f"no kernel may be asked. {consent.not_consented('kernel')}", 409)
     if app["storage"].held:                     # its Lean run would be frozen, and its text is written (R-112)
         return _bad("a hold is on: the mathematician lifts it on the page", 409, hold=app["storage"].held)
     state = store.state()

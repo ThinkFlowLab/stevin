@@ -271,14 +271,40 @@ class Watched:
         return self.get().get(component) is True
 
 
+# Why a component is off when nothing of it runs on a machine the mathematician controls and it is not allowed outside:
+# the one case the mathematician can change, so its words say where (`not_consented`).
+NOT_CONSENTED = "not allowed outside, and nothing on a machine you control is configured"
+# What is missing in that case, per component: the local service ("… is available"), and the outside one consent allows.
+MISSING = {
+    "models": ("locally hosted AI models are", "external AI models"),
+    "speech": ("locally hosted speech recognition is", "external speech recognition"),
+    "mathlib_search": ("locally hosted Mathlib search is", "an external Mathlib search"),
+    "literature": ("locally hosted literature search is", "an external literature search"),
+    "web": ("locally hosted web search is", "an external web search"),
+    "experiments": ("locally hosted sandbox for experiments is", "running experiments outside this computer"),
+    "kernel": ("locally hosted Lean kernel is", "an external Lean kernel"),
+}
+
+
 @dataclass(frozen=True)
 class Off:
     component: str
     reason: str
 
     def __str__(self) -> str:
-        return f"{COMPONENTS[self.component]['label']} are off: {self.reason}" if self.component in ("models", "experiments", "kernel", "web") \
-            else f"{COMPONENTS[self.component]['label']} is off: {self.reason}"
+        label = COMPONENTS[self.component]["label"]
+        if self.reason == NOT_CONSENTED and self.component in MISSING:
+            local, outside = MISSING[self.component]
+            return (f"No {local} available and no consent for {outside} was given. Change this in the Settings menu: "
+                    f"Settings (the gear) → Services → Outside this computer → {label}.")
+        return f"{label} are off: {self.reason}" if self.component in ("models", "experiments", "kernel", "web") \
+            else f"{label} is off: {self.reason}"
+
+
+def not_consented(component: str) -> Off:
+    """Off because nothing of `component` runs on a machine the mathematician controls and it is not allowed outside:
+    said with where the gear allows it."""
+    return Off(component, NOT_CONSENTED)
 
 
 def allowed(endpoint: dict, component: str, consent: dict[str, bool]) -> bool:
@@ -296,7 +322,7 @@ def resolve(component: str, consent: dict[str, bool], candidates: list[dict],
         return Off(component, "nothing is configured for it")
     ok = [e for e in candidates if allowed(e, component, consent)]
     if not ok:
-        return Off(component, "not allowed outside, and nothing on a machine you control is configured")
+        return not_consented(component)
     for e in ok:
         if up is None or up(e):
             return e
@@ -521,7 +547,11 @@ def panel(cfg: dict, consent: dict[str, bool] | None = None, egress: dict | None
     eg = egress_config() if egress is None else egress
     rows = outside(cfg, c, eg)
     progs = programs()
-    return {"rows": rows, "off": off_states(cfg, c), "since": stamp(), "paperDomains": paper_domains(),
+    off = off_states(cfg, c)
+    # in the panel's own row, the way to allow it is the row's check-mark: said shortly there
+    here = {k: ("off now: nothing runs on a machine you control, and it is not allowed outside"
+                if v == str(not_consented(k)) else v) for k, v in off.items()}
+    return {"rows": rows, "off": off, "rowOff": here, "since": stamp(), "paperDomains": paper_domains(),
             "mcp": {"boards": [{"board": b, "ticked": b in progs["boards"]} for b in boards or []],
                     "allBoards": progs["allBoards"], "newBoards": progs["newBoards"]}}
 

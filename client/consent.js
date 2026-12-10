@@ -58,7 +58,7 @@ export class Consent {
       p.append(yes, no);
       this.box.append(p);
     }
-    for (const row of d.rows || []) this.box.append(this.row(row, (d.off || {})[row.component]));
+    for (const row of d.rows || []) this.box.append(this.row(row, (d.rowOff || d.off || {})[row.component]));
     if (this.mcpBox) this.showMcp(d.mcp || { boards: [], allBoards: false, newBoards: false }, (d.rows || []).find((r) => r.component === 'mcp'));
     this.changed(d);
   }
