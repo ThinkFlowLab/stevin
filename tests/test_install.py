@@ -233,6 +233,31 @@ def a_project(d: Path, toolchain: str, rev: str | None, input_rev: str, *, built
     return d
 
 
+def test_a_mathlib_setup_made_is_built_only_once_lake_build_passed_so_a_stopped_download_goes_on(tmp_path):
+    """The cache unpacks Mathlib's files in the order they arrive: its root module may be among the first, so a download
+    stopped half-way would have passed for a built Mathlib, and step 4 was skipped at the next run."""
+    import subprocess
+    tag = install.toolchain_tag(ROOT)
+    tc = (ROOT / "kernel" / "lean" / "lean-toolchain").read_text().strip()
+
+    def step4(d):
+        r = subprocess.run(["bash", str(ROOT / "kernel" / "tools" / "mathlib.sh"), str(d), "--dry-run"],
+                           capture_output=True, text=True, timeout=30)
+        return r.stdout
+    ours = a_project(tmp_path / "ours", tc, None, tag, built=True)                       # the root module came first
+    (ours / ".stevin-mathlib").write_text("made by Stevin's kernel/tools/mathlib.sh\n")
+    assert "Mathlib built" not in step4(ours) and "would install" in step4(ours)
+    (ours / ".stevin-mathlib-built").write_text("v0.0.0\n")                              # another toolchain's
+    assert "would install" in step4(ours)
+    (ours / ".stevin-mathlib-built").write_text(tag + "\n")                              # lake build passed here
+    assert "Mathlib built" in step4(ours)
+    theirs = a_project(tmp_path / "theirs", tc, None, tag, built=True)                   # --mathlib: as before
+    assert "Mathlib built" in step4(theirs)
+    text = (ROOT / "kernel" / "tools" / "mathlib.sh").read_text()
+    assert text.index('rm -f "$DONE"') < text.index("  lake exe cache get &&") < text.index('echo "$TAG" > "$DONE"')
+    assert text.index("lake build Mathlib\n") < text.index('echo "$TAG" > "$DONE"')
+
+
 def test_setup_uses_a_mathlib_it_did_not_make_only_at_the_kernels_version_and_never_writes_into_it(tmp_path):
     root = a_clone(tmp_path, local=True)
     want = (root / "kernel" / "lean" / "lean-toolchain").read_text().strip()
