@@ -49,8 +49,10 @@ def server(tmp_path_factory):
     loop.run_until_complete(web.TCPSite(asr_runner, "127.0.0.1", asr_port).start())
     app = make_app(pages_root=pages, recogniser={}, speech_cfg={"url": f"http://127.0.0.1:{asr_port}/v1", "model": "fake-whisper"},
                    agent_token=DRIVER_TOKEN)
-    # a hosted installation, whose welcome page has the notice and names the operator (R-117)
-    app["instance"] = {**app["instance"], "operator": "the test operator", "public_origin": "https://front.example"}
+    # a hosted installation whose operator set a notice of their own (R-117)
+    notice = tmp_path_factory.mktemp("site") / "notice.html"
+    notice.write_text("<strong>All data</strong> you put in is visible to the test operator, who <strong>will</strong> use it.")
+    app["instance"] = {**app["instance"], "notice": str(notice), "public_origin": "https://front.example"}
     # a fake metering proxy for the hold: it answers the hold report and takes release and budget
     from server import spending as sp
     hold = {"held": None, "daily": 30.0}

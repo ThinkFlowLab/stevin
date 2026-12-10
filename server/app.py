@@ -336,18 +336,31 @@ def board_list(root: Path) -> list[dict]:
     return out
 
 
+def operator_notice(inst: dict) -> str | None:
+    """The operator's notice for the welcome page (R-117): the HTML fragment in the file `[instance] notice` names
+    (relative to the repository, or absolute), read at each request so that an edit shows without a restart. The
+    operator writes it and the page shows it as it is. None without the setting; an unreadable file is logged and shows
+    nothing."""
+    name = inst.get("notice")
+    if not name:
+        return None
+    path = Path(name) if Path(name).is_absolute() else ROOT / name
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        log.warning("the welcome page's notice %s cannot be read: %s", path, e)
+        return None
+
+
 async def boards_route(request: web.Request) -> web.Response:
-    """Every board, for the welcome page (`board_list`). With ?archived=1, the archived boards instead. `hosted`: this
-    installation serves someone through a hosted front (`[instance] public_origin`, set for every account a worker or a
-    zone runs), so the page shows the notice that the operator reads everything (R-117); a person's own installation
-    has no front and no notice."""
+    """Every board, for the welcome page (`board_list`), with the operator's notice where one is configured
+    (`operator_notice`). With ?archived=1, the archived boards instead."""
     root: Path = request.app["pages"].root
     if request.query.get("archived"):
         return web.json_response({"archived": archived_boards(root)})
     out = board_list(root)
     inst = request.app["instance"]
-    return web.json_response({"boards": out, "author": inst.get("author"), "operator": inst.get("operator"),
-                              "hosted": bool(inst.get("public_origin"))})
+    return web.json_response({"boards": out, "author": inst.get("author"), "notice": operator_notice(inst)})
 
 
 async def archive_board(request: web.Request) -> web.Response:

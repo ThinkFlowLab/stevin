@@ -208,8 +208,8 @@ def local(reg: dict, user: str, *, home: Path | None = None) -> str:
     tables = [
         ("instance", {"port_offset": int(u["offset"]), "author": u.get("author", user), "public_origin": w["public_origin"],
                       **({"worktree_slots": int(u["worktrees"])} if u.get("worktrees") else {}),
-                      # who sees the data, named on the welcome page's notice (R-117); never in the code
-                      **({"operator": str(w["operator"])} if w.get("operator") else {})}),
+                      # the operator's notice on the welcome page, an HTML fragment in a file of the site's (R-117)
+                      **({"notice": str(w["notice"])} if w.get("notice") else {})}),
         ("server", {"host": hosts, "tls": False}),
         ("kernel", {"url": "http://127.0.0.1:8600", "fallback_url": "http://127.0.0.1:8600", "machine": machine,
                     "fallback_machine": machine, "controlled": True, "fallback_controlled": True,

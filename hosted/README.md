@@ -35,7 +35,7 @@ addresses (`tests/test_client_paths.py`), and `tests/test_front_switch.py` (brow
 against a real Caddy (`scripts/caddy-local.sh` fetches the pinned one). Caddy's admin API is a Unix socket only
 Caddy's account may open (`/run/caddy/admin.sock`), not `127.0.0.1:2019`, where any local user could read
 the tokens and change the routes. The page is the welcome
-page (`client/welcome.html`): the boards, the notice that all data is visible to the operator, the credits.
+page (`client/welcome.html`): the boards, the operator's notice where one is set (step 1), the credits.
 
 ## Files
 
@@ -73,8 +73,10 @@ page (`client/welcome.html`): the boards, the notice that all data is visible to
    `sudo bash hosted/provision-worker.sh <your account> https://<front host>`. The tunnel's /24 is `WG_NET` (three
    octets, default `10.87.0`; `bash hosted/wg.sh addresses` prints the two addresses), the Librarian's contact for
    the services that ask for one is `librarian_contact = "<address>"` in `[worker]` of `/etc/stevin/worker.toml`, and
-   the person the welcome page's notice names as seeing every user's data is `operator = "<name>"` there (without it,
-   the notice says "the operator of this installation").
+   a notice of yours on every welcome page, framed above the boards, is `notice = "<file>"` there: an HTML fragment
+   in a file every account can read (say `/etc/stevin/notice.html`, mode 644), shown as written and read again at
+   each visit. Say there what you see of the users' data and what you do with it. Without it, the page shows no
+   notice.
    The worker's WireGuard key is `sudo bash hosted/wg.sh key`, there.
 2. **The provider's firewall**: let 80/tcp, 443/tcp and 51820/udp in to the front, in a security group of its own if
    its other groups are shared with other instances.
