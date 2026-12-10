@@ -52,7 +52,9 @@ body:
       description: |
         The installation (your own computer, or your account on a hosted installation), the board and page, the date and time, the
         rows involved (c1, d2, …). If you can, the events from the page's log (`server/pages/<board>/<page>.jsonl`) or the
-        lines from `logs/stevin.jsonl` or `logs/agents-<board>-<page>.log`.
+        lines from `logs/stevin.jsonl` or `logs/agents-<board>-<page>.log`. For an installation that went wrong, attach the setup
+        log (`logs/setup-<date>-<time>.log`, its path is the last thing setup prints): it describes the computer and every step,
+        holds no key, and writes your home folder as ~.
       placeholder: Hosted trial, board Complex, page 2, 2026-11-16 around 14:20, row c1.
     validations:
       required: true

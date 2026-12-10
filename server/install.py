@@ -14,6 +14,10 @@ install on.
         the index files the Librarian and the Lemma retriever read: downloaded from the release config/indexes.toml
         names, checked against their sha256, else built here. A download, and a build that names its output's
         `progress`, show a bar on a terminal and a line at every tenth elsewhere; a build first says how long it takes.
+    python3 -m server.install diagnose
+        what this computer is and has, for the setup log: the system, processor, memory and disk, the tools' versions,
+        the kernel's settings the sandbox needs, a proxy (its host only), and whether each host setup downloads from
+        answers.
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
         local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
@@ -39,6 +43,7 @@ import sys
 import threading
 import time
 import tomllib
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -604,6 +609,15 @@ class Progress:
         self.label, self.total, self.unit, self.now = label, total, unit, now
         self.out = out or sys.stdout
         self.tty = self.out.isatty() if tty is None else tty
+        self.notes, self.log = self.out, None
+        if out is None and tty is None and os.environ.get("STEVIN_SETUP_TTY") and os.environ.get("STEVIN_SETUP_LOG"):
+            # under ./stevinctl setup, whose output goes through the setup log: the bar to the terminal itself, its lines
+            # at every tenth into the log, the build's own lines through the log to the screen
+            try:
+                self.out, self.tty = open("/dev/tty", "w"), True
+                self.log = open(os.environ["STEVIN_SETUP_LOG"], "a")
+            except OSError:
+                self.out, self.tty, self.log = sys.stdout, False, None
         self.first: tuple[float, int] | None = None
         self.tenth, self.shown = -1, False
 
@@ -631,21 +645,28 @@ class Progress:
         if not done:                                    # nothing yet (a build loading): the line before said what runs
             return
         text = self.line(done)
+        tenth = int(10 * done / self.total) if self.total else -1
+        new_tenth = tenth > self.tenth or (not self.total and self.tenth < 0)
+        if new_tenth:
+            self.tenth = tenth
         if self.tty:
             self.out.write("\r\033[K" + text)
             self.shown = True
-        else:
-            tenth = int(10 * done / self.total) if self.total else -1
-            if tenth > self.tenth or (not self.total and self.tenth < 0):
-                self.tenth = tenth
-                self.out.write(text + "\n")
+            if self.log and new_tenth:
+                self.log.write(text + "\n")
+                self.log.flush()
+        elif new_tenth:
+            self.out.write(text + "\n")
         self.out.flush()
 
     def note(self, line: str) -> None:
         """A line of the build's own, above the bar."""
-        self.out.write(("\r\033[K" if self.tty and self.shown else "") + line.rstrip("\n") + "\n")
+        if self.tty and self.shown:
+            self.out.write("\r\033[K")
+            self.out.flush()
         self.shown = False
-        self.out.flush()
+        self.notes.write(line.rstrip("\n") + "\n")
+        self.notes.flush()
 
     def end(self) -> None:
         if self.tty and self.shown:
@@ -714,7 +735,7 @@ def indexes(dry: bool = False, *, log=_say, build=None) -> int:
     build = build or _build
     failed = 0
     for f in index_plan(spec):
-        dest = f["dest"]
+        dest, t0 = f["dest"], time.monotonic()
         if dest.exists():
             log(f"{f['name']}: in place")
             continue
@@ -727,7 +748,7 @@ def indexes(dry: bool = False, *, log=_say, build=None) -> int:
             log(f"{f['name']}: not downloaded ({why}); trying gh")
             why = _gh_download(str(spec["repo"]), str(spec["tag"]), f["name"], dest, f["sha256"])
         if why is None:
-            log(f"{f['name']}: downloaded and checked ({f['sha256'][:12]}…)")
+            log(f"{f['name']}: downloaded and checked ({f['sha256'][:12]}…) in {time.monotonic() - t0:.0f} s")
             continue
         log(f"{f['name']}: {why}" + ("" if f.get("release") is False else "; building it here") + f" ({f['build']})"
             + (f". It takes {f['takes']}." if f.get("takes") else ""))
@@ -742,6 +763,8 @@ def indexes(dry: bool = False, *, log=_say, build=None) -> int:
         if build(f) != 0 or not dest.exists():
             log(f"{f['name']}: NOT BUILT")
             failed += 1
+        else:
+            log(f"{f['name']}: built in {time.monotonic() - t0:.0f} s")
     return 1 if failed else 0
 
 
@@ -787,6 +810,103 @@ def _build(f: dict, *, poll: float = 2.0) -> int:
         bar.update(_count_lines(seen, f["progress"]))   # the last lines, written after the last look
         bar.end()
     return p.returncode
+
+
+# ---- the setup log's diagnosis ----
+
+# The hosts setup downloads from: GitHub (the clone, the release's files, landrun's source, uv's Pythons), its release
+# files' host, the Python packages, elan and Lean, Mathlib's prebuilt files, Go's modules, and Zenodo (the
+# named-theorem index's source). A host a network blocks is the most common reason an installation stops.
+HOSTS = ("https://github.com", "https://release-assets.githubusercontent.com", "https://pypi.org",
+         "https://files.pythonhosted.org",
+         "https://elan.lean-lang.org", "https://lakecache.blob.core.windows.net", "https://proxy.golang.org",
+         "https://zenodo.org")
+
+
+def _first_line(cmd: list[str]) -> str:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        return ((r.stdout or r.stderr).strip().splitlines() or ["?"])[0].split(" (x86")[0].split(" libcurl/")[0][:120]
+    except (OSError, subprocess.SubprocessError):
+        return "not found"
+
+
+def _reach(url: str, timeout: float = 8.0) -> str:
+    t0 = time.monotonic()
+    try:
+        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "stevin-setup"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            code = r.status
+    except urllib.error.HTTPError as e:
+        code = e.code
+    except Exception as e:  # noqa: BLE001  (the reason is what is reported)
+        return f"not reached ({type(e).__name__}: {str(e)[:100]})"
+    # any answer is the host reached (a site's root page may well be a 404); these three are a refusal
+    if code in (403, 407, 429):
+        return f"refused, HTTP {code} in {time.monotonic() - t0:.1f} s: this network may be blocked"
+    return f"answers, HTTP {code} in {time.monotonic() - t0:.1f} s"
+
+
+def _proxy(value: str) -> str:
+    """A proxy setting as its scheme, host and port: a user name or a password in it never goes into a log."""
+    from urllib.parse import urlsplit
+    try:
+        u = urlsplit(value if "://" in value else "http://" + value)
+        return f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port else "")
+    except ValueError:
+        return "set (unreadable)"
+
+
+def diagnose(*, read=_read, env: dict | None = None, reach=_reach, run=_first_line) -> list[str]:
+    """What a maintainer needs to know of this computer to diagnose a failed installation: the system, the processor,
+    memory and disk, the tools' versions, the kernel's settings the sandbox depends on, the user manager, a proxy, and
+    whether each host setup downloads from answers. Nothing personal: no key, no user name in a path (the setup log
+    writes the home folder as ~), a proxy as its host."""
+    env = dict(os.environ) if env is None else env
+    out = []
+    say = lambda k, v: out.append(f"{k + ':':<22}{v}")
+    osr = {}
+    for line in (read("/etc/os-release") or "").splitlines():
+        k, _, v = line.partition("=")
+        osr[k] = v.strip().strip('"')
+    version = (read("/proc/version") or "").lower()
+    u = platform.uname()
+    say("system", f"{osr.get('PRETTY_NAME') or u.system}, kernel {u.release}, {u.machine}")
+    say("under", "WSL2" if "microsoft" in version else ("a container" if Path("/.dockerenv").exists() else "no WSL"))
+    cpu = next((ln.split(":", 1)[1].strip() for ln in (read("/proc/cpuinfo") or "").splitlines()
+                if ln.startswith("model name")), u.processor or "?")
+    usable = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    say("processor", f"{cpu}, {os.cpu_count()} cores ({usable} usable)")
+    mem = {ln.split(":")[0]: int(ln.split()[1]) for ln in (read("/proc/meminfo") or "").splitlines() if ln.split()[1:2]
+           and ln.split()[1].isdigit()}
+    if mem:
+        say("memory", f"{mem.get('MemTotal', 0) / 1048576:.1f} GB, {mem.get('MemAvailable', 0) / 1048576:.1f} GB available, "
+                      f"swap {mem.get('SwapTotal', 0) / 1048576:.1f} GB")
+    for where in (ROOT, Path.home()):
+        try:
+            say("disk free", f"{shutil.disk_usage(where).free / 1e9:.0f} GB at {'the clone' if where == ROOT else '~'}")
+        except OSError:
+            pass
+    say("python3", sys.version.split()[0])
+    for tool, cmd in (("uv", ["uv", "--version"]), ("git", ["git", "--version"]), ("curl", ["curl", "--version"]),
+                      ("bwrap", ["bwrap", "--version"]), ("elan", ["elan", "--version"]), ("go", ["go", "version"]),
+                      ("gh", ["gh", "--version"]), ("systemd user manager", ["systemctl", "--user", "is-system-running"])):
+        say(tool, run(cmd) if shutil.which(cmd[0]) else "not found")
+    for key, path in (("userns clone", "/proc/sys/kernel/unprivileged_userns_clone"),
+                      ("userns max", "/proc/sys/user/max_user_namespaces"),
+                      ("apparmor userns", "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"),
+                      ("lsm", "/sys/kernel/security/lsm")):
+        v = read(path)
+        if v is not None:
+            say(key, v.strip())
+    say("locale", env.get("LC_ALL") or env.get("LANG") or "unset")
+    proxies = {k.lower(): v for k, v in env.items() if k.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy") and v}
+    say("proxy", ", ".join(f"{k}={_proxy(v) if k != 'no_proxy' else v[:80]}" for k, v in sorted(proxies.items())) or "none")
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(len(HOSTS)) as pool:
+        for url, got in zip(HOSTS, pool.map(reach, HOSTS)):
+            say("reaches", f"{url.split('//', 1)[1]}: {got}")
+    return out
 
 
 # ---- a release (scripts/release.sh) ----
@@ -856,6 +976,10 @@ def main(argv: list[str]) -> int:
         print(write_config(upstream, mathlib, key_file=None, force="--force" in argv, dry="--dry-run" in argv))
         if key and "--dry-run" not in argv:
             print(install_key(key, dest))
+        return 0
+    if cmd == "diagnose":
+        for line in diagnose():
+            print(line)
         return 0
     if cmd == "indexes":
         return indexes(dry="--dry-run" in argv)
