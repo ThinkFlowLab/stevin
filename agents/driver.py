@@ -362,7 +362,8 @@ async def _run(args, report: dict) -> dict:
         for r in recs:
             if r["id"] in read_ids:
                 continue
-            claims += await read_lasso(ctx, r, (await bus.state())["claims"])     # the fold's claims carry their refs
+            # each reading's own faults, so that one whose call failed says so on its row, as a tap's does below
+            claims += await read_lasso({**ctx, "faults": faults.collect()}, r, (await bus.state())["claims"])   # the fold's claims carry their refs
         if args.dry:
             state = await bus.state()
             report.update(ledger=ledger.summary(),

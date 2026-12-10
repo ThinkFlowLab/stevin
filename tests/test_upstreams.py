@@ -140,6 +140,28 @@ def test_adapt_leaves_openrouter_as_it_is_and_strips_a_self_hosted_servers_reque
     assert out["chat_template_kwargs"] == {"thinking": False}           # the endpoint's own reasoning_off_body stays
 
 
+def test_a_temperature_reaches_openrouter_only():
+    """OpenAI's and Anthropic's own APIs refuse the whole call when a current model is sent a temperature (OpenRouter
+    drops it): every agent's call failed there, and a lasso said "no claim written"."""
+    u = ups.Upstreams([ups.Upstream("openrouter", "https://openrouter.ai/api/v1", "k", default=True),
+                       ups.Upstream("oai", "https://api.openai.com/v1", "k2", kind="openai"),
+                       ups.Upstream("ant", "https://api.anthropic.com/v1", "k3", kind="anthropic"),
+                       ups.Upstream("local", "http://10.0.0.5:8000/v1", "", kind="vllm", controlled=True)])
+    body = {"model": "m", "messages": [], "temperature": 0.2}
+    assert ups.adapt(u.default, body, "m")["temperature"] == 0.2
+    for name in ("oai", "ant", "local"):
+        assert "temperature" not in ups.adapt(u.by_name[name], body, "m"), name
+
+
+def test_the_model_list_is_asked_for_with_the_header_each_kind_reads():
+    """Anthropic's model list refuses a bearer token (HTTP 401) though its chat endpoint takes one: the proxy's catalogue
+    was empty for it, so the page showed its calls at $0 and took its models for OpenRouter's."""
+    assert ups.list_headers("anthropic", "k") == {"x-api-key": "k", "anthropic-version": "2023-06-01"}
+    assert ups.list_headers("openai", "k") == {"Authorization": "Bearer k"}
+    assert ups.list_headers("openrouter", "k") == {"Authorization": "Bearer k"}
+    assert ups.list_headers("vllm", "") == {}
+
+
 def test_what_an_upstream_cannot_do_is_said_not_done_without():
     u = mk()
     assert "web search is not available" in ups.refusal(u.by_name["local"], {"plugins": [{"id": "web"}]}, "v1/chat/completions")

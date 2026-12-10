@@ -65,6 +65,7 @@ except ImportError:
 STATE_PATH = os.environ.get("STATE_PATH", "/state/broker-state.json")
 PROXY_PORT = int(os.environ.get("PROXY_PORT", "8080"))
 ADMIN_PORT = int(os.environ.get("ADMIN_PORT", "8081"))
+ADMIN_TOKEN_GIVEN = bool(os.environ.get("ADMIN_TOKEN"))
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "") or secrets.token_urlsafe(18)
 UPSTREAM_TIMEOUT = float(os.environ.get("UPSTREAM_TIMEOUT", "600"))
 CROWD_WAIT_S = 120.0                # the longest a call waits for those ahead of it near the day's limit
@@ -769,7 +770,9 @@ def catalogue(up):
     entries = []
     try:
         conn = connect(up, 20)
-        conn.request("GET", f"{up.prefix}/v1/models", headers={**({"Authorization": "Bearer " + up.token} if up.token else {}), "Host": up.host})
+        # Anthropic's list comes in pages of 20 unless a limit is asked for
+        query = "?limit=1000" if up.kind == "anthropic" else ""
+        conn.request("GET", f"{up.prefix}/v1/models{query}", headers={**_ups.list_headers(up.kind, up.token), "Host": up.host})
         r = conn.getresponse()
         data = json.loads(r.read() or b"{}") if r.status == 200 else {}
         entries = [m for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")]
@@ -1413,13 +1416,21 @@ def main():
         print(f"broker: model service {up.name} ({up.kind}{', default' if up.default else ''}"
               f"{', on the author’s machines' if up.controlled else ''}): {up.url}", flush=True)
     print(f"broker: proxy on :{PROXY_PORT}, admin on :{ADMIN_PORT}", flush=True)
-    print(f"broker: admin token {ADMIN_TOKEN}", flush=True)
+    # a token never goes into the log, which a person may attach to an issue: only where it is kept
+    if ADMIN_TOKEN_GIVEN:
+        print("broker: admin token as given (ADMIN_TOKEN)", flush=True)
+    else:
+        held = os.path.join(os.path.dirname(STATE_PATH) or ".", "admin-token")
+        os.makedirs(os.path.dirname(held), exist_ok=True)
+        with os.fdopen(os.open(held, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(ADMIN_TOKEN + "\n")
+        print(f"broker: admin token made for this run, in {held} (mode 600)", flush=True)
     if CONFINED_CIDRS:
         print("broker: admin refused from " +
               ", ".join(str(c) for c in CONFINED_CIDRS), flush=True)
     with STATE.lock:
         for name, app in STATE.apps.items():
-            print(f"broker: app {name} token {app['token']}", flush=True)
+            print(f"broker: app {name}, its token in {STATE_PATH}", flush=True)
 
     threading.Thread(target=admin.serve_forever, daemon=True).start()
     if os.environ.get("KEY_BUDGET", "1") != "0":   # an upstream other than OpenRouter has no key to read (./stevinctl)

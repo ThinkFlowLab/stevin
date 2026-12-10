@@ -806,3 +806,55 @@ def test_setup_asks_for_the_model_service_again_until_it_is_one_it_offers(answer
     lines = r.stdout.splitlines()
     assert lines[-1] == f"chosen={chosen}"
     assert sum("Stevin has no model service called" in line for line in lines) == refused
+
+
+def test_stevinctl_finds_uv_where_its_installer_puts_it_without_the_profile_line(tmp_path):
+    """The WSL distribution installs uv into ~/.local/bin with no profile line: `./stevinctl models` in a shell of the
+    distribution said "uv: command not found"."""
+    import subprocess
+    home = tmp_path / "home"
+    (home / ".local" / "bin").mkdir(parents=True)
+    uv = home / ".local" / "bin" / "uv"
+    uv.write_text('#!/bin/sh\necho "uv ran: $*"\n')
+    uv.chmod(0o755)
+    r = subprocess.run(["bash", str(ROOT / "stevinctl"), "models", "--help"], cwd=ROOT, capture_output=True, text=True,
+                       env={"HOME": str(home), "PATH": "/usr/bin:/bin"}, timeout=60)
+    assert "uv ran: run python -m server.model_picker --help" in r.stdout, r.stdout + r.stderr
+
+
+def test_a_key_is_taken_refused_or_not_checked_by_what_the_service_answers():
+    """Setup checks a pasted key with its own service at once: a wrong key found later meant editing a file by hand."""
+    import io
+    import urllib.error
+    from server import catalogue
+
+    def answering(code):
+        def opener(req, timeout):
+            opener.req = req
+            if code == 200:
+                return io.BytesIO(b"{}")
+            if code is None:
+                raise urllib.error.URLError("no route to host")
+            raise urllib.error.HTTPError(req.full_url, code, "no", {}, None)
+        return opener
+
+    o = answering(200)
+    assert catalogue.check_key("https://openrouter.ai/api/v1", "openrouter", "k", opener=o) == (True, "")
+    assert o.req.full_url == "https://openrouter.ai/api/v1/key" and o.req.get_header("Authorization") == "Bearer k"
+    o = answering(401)
+    assert catalogue.check_key("https://api.anthropic.com/v1", "anthropic", "k", opener=o) == (False, "HTTP 401")
+    assert o.req.full_url == "https://api.anthropic.com/v1/models" and o.req.get_header("X-api-key") == "k"
+    assert catalogue.check_key("https://api.openai.com/v1", "openai", "k", opener=answering(403))[0] is False
+    assert catalogue.check_key("https://api.openai.com/v1", "openai", "k", opener=answering(500))[0] is None
+    assert catalogue.check_key("https://api.openai.com/v1", "openai", "k", opener=answering(None))[0] is None
+
+
+def test_models_left_in_place_that_the_service_does_not_offer_are_said():
+    from server.model_picker import foreign
+    openrouter_ids = {"model": "openai/gpt-6.1-terra", "prover_model": "deepseek/deepseek-v4.1-flash-1017",
+                      "critic_model": "anthropic/claude-sonnet-5.5"}
+    said = foreign("anthropic", "anthropic", openrouter_ids)
+    assert "cannot work yet" in said and "openai/gpt-6.1-terra" in said and "./stevinctl models" in said
+    assert foreign("openrouter", "openrouter", openrouter_ids) == ""
+    assert foreign("anthropic", "anthropic", {"model": "claude-sonnet-5-5", "prover_model": "claude-sonnet-5-5",
+                                             "critic_model": "claude-opus-5-5"}) == ""

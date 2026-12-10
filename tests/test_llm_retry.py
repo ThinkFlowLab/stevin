@@ -712,3 +712,4 @@ async def test_no_call_has_a_token_limit_of_its_own_and_a_reply_stopped_at_the_m
         assert calls[0]["max_tokens"] == MOST and any(f"stopped at the limit of {MOST} tokens" in line for line in lines)
     finally:
         await srv.close()
+

@@ -76,6 +76,11 @@ fi
 # there, since the shell that ran setup has not read the profile line elan's installer may have written
 elan_bin() { local b="${ELAN_HOME:-$HOME/.elan}/bin"; case ":$PATH:" in *":$b:"*) ;; *) [ -d "$b" ] && PATH="$b:$PATH" ;; esac; export PATH; }
 elan_bin
+# uv where its installer puts it, for a shell that has not read the profile line it may write or was told not to write
+# (the WSL distribution's installs it with UV_NO_MODIFY_PATH): every command that runs `uv run` finds it
+if ! command -v uv >/dev/null; then
+  for b in "${XDG_BIN_HOME:-$HOME/.local/bin}" "$HOME/.cargo/bin"; do [ -x "$b/uv" ] && { PATH="$b:$PATH"; export PATH; break; }; done
+fi
 
 # A python3 of 3.11 or later (tomllib) before anything reads the configuration: the computer's own, else one uv has or
 # installs (`uv python install`, at setup only), put first on PATH as .run/bin/python3 for this script and every
@@ -428,11 +433,27 @@ case "${1:-}" in
         say "model service: ${upstream:-openrouter}"
         logged python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
         read -r _ kf _ _ < <(upstream_info)
+        # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,
+        # said as such. Through uv: the check imports the workspace's modules, which the computer's python3 has not
+        check_key() {
+          out="$(uv run --quiet python -m server.install check-key --drop-refused 2>&1)"; rc=$?
+          case "$rc" in 0|3|4) say "$out" ;; *) say "key: it could not be checked (exit $rc): ${out##*$'\n'}" ;; esac
+        }
+        # the key is checked with the service it belongs to as soon as it is there, and a refused one is asked again at
+        # once: found out later, it means editing a file by hand. One already in place is checked too (setup run again
+        # after a wrong paste); a service that cannot be asked leaves the key as it is.
+        if [ "$kf" != - ] && [ -s "$kf" ] && [ -t 0 ]; then
+          check_key
+        fi
         if [ "$kf" != - ] && [ ! -s "$kf" ]; then
           if [ -t 0 ]; then
-            read_secret key "Paste your key for the model service (it goes to $kf, readable by you alone):"
-            [ -n "$key" ] && (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
-            unset key
+            for _ in 1 2 3; do
+              read_secret key "Paste your key for the model service (it goes to $kf, readable by you alone, and is checked with that service; Enter alone to skip):"
+              [ -n "$key" ] || { say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again"; break; }
+              (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
+              unset key
+              check_key; [ "$rc" = 3 ] || break
+            done
           else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
         fi
         # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the

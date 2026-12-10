@@ -267,6 +267,18 @@ def service(cfg: dict) -> tuple[str, str, str, str | None]:
     return u["name"], str(u["url"]), str(u.get("kind") or "openrouter"), key
 
 
+def foreign(name: str, kind: str, now: dict) -> str:
+    """The sentence that says the models left in place cannot run here: OpenRouter's ids (maker/model) where the service
+    is OpenAI's or Anthropic's own, whose ids have no maker in front. Empty when they may run."""
+    if kind not in ("openai", "anthropic"):
+        return ""
+    theirs = [now[k] for k in ("model", "prover_model", "critic_model") if "/" in str(now[k])]
+    if not theirs:
+        return ""
+    return (f" Stevin's agents cannot work yet: {', '.join(dict.fromkeys(theirs))} {'is' if len(set(theirs)) == 1 else 'are'} "
+            f"OpenRouter's, which {name} does not offer. Choose {name}'s models with ./stevinctl models.")
+
+
 def reports_cost(kind: str) -> bool:
     """Whether the service's replies report their cost (OpenRouter's do); otherwise the metering proxy charges each reply at
     a price the configuration states, and refuses a model without one (proxy/broker.unpriced)."""
@@ -363,7 +375,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
                  "gear's Models tab; as the defaults, with ./stevinctl models.")
         if catalogue.sends_key(kind) and not key:
             say(f"There is no key for {name} yet, so its list of models cannot be retrieved. Stevin's agents use the "
-                f"models as they are: {defaults}. {later}")
+                f"models as they are: {defaults}. {later}" + foreign(name, kind, now))
             return 0
         # R-96: the address, and what goes with the request, before the yes; Enter is the yes, so that a setup asks
         # nothing but the password and the key of a person who takes every default
@@ -377,10 +389,11 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
         try:
             rows = catalogue.trim((fetch or catalogue.fetch)(url, kind, key))
         except (OSError, ValueError) as e:
-            say(f"The list could not be retrieved ({e}). The models are unchanged; run ./stevinctl models to try again.")
+            say(f"The list could not be retrieved ({e}). The models are unchanged; run ./stevinctl models to try again."
+                + foreign(name, kind, now))
             return 1
         if not rows:
-            say("The service returned an empty list. The models are unchanged.")
+            say("The service returned an empty list. The models are unchanged." + foreign(name, kind, now))
             return 1
         if page:
             try:
