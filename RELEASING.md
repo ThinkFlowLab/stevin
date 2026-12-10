@@ -41,7 +41,7 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 - [ ] **Linux desktop** (Ubuntu LTS or similar). `git clone`, then `./stevinctl setup` answered interactively:
   - it names what the computer lacks, with the command for each;
-  - it asks for the model service, and the key, pasted hidden, is stored with mode 600;
+  - it asks for the model service, and the key, pasted with a * shown per character, is stored with mode 600;
   - it shows the consent preview and turns consent on only on a yes;
   - it ends with Stevin running and the page's address.
 - [ ] **WSL2 on Windows 11**, the same.
