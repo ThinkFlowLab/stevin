@@ -359,6 +359,12 @@ def test_a_download_whose_sha256_differs_is_not_kept(tmp_path, monkeypatch):
     assert install._download(src.as_uri(), dest, install.sha256(src)) is None and dest.read_bytes() == b"what came"
 
 
+def test_a_download_that_fails_says_its_url(tmp_path):
+    url = (tmp_path / "missing.bin").as_uri()
+    why = install._download(url, tmp_path / "out" / "f.bin", "")
+    assert why.startswith(url + ": ") and "Error" in why
+
+
 def test_a_progress_bar_says_the_time_left_at_this_computer_s_own_rate_and_a_pipe_gets_a_line_per_tenth():
     import io
     t = [0.0]
@@ -437,25 +443,24 @@ def test_a_source_that_cannot_be_downloaded_is_said_and_nothing_is_built(tmp_pat
                     'source = { url = "https://example.org/src.json", dest = "x/src.json" }\n')
     monkeypatch.setattr(install, "INDEXES", spec)
     monkeypatch.setattr(install, "ROOT", tmp_path)
-    monkeypatch.setattr(install, "_download", lambda url, dest, want, **kw: "HTTPError: HTTP Error 403: Forbidden")
+    monkeypatch.setattr(install, "_download", lambda url, dest, want, **kw: f"{url}: HTTPError: HTTP Error 403: Forbidden")
     said, built = [], []
     assert install.indexes(log=said.append, build=built.append) == 1
-    assert not built and "its source https://example.org/src.json could not be downloaded (HTTPError: HTTP Error 403" in said[-1]
+    assert not built and "its source could not be downloaded (https://example.org/src.json: HTTPError: HTTP Error 403" in said[-1]
 
 
 def test_the_diagnosis_says_the_computer_and_keeps_a_proxy_s_credentials_out():
+    """And no host is checked from a list: which one a network refused is in the failing download's own line."""
     files = {"/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.5 LTS"', "/proc/version": "Linux 6.6.87.2-microsoft-standard-WSL2",
              "/proc/cpuinfo": "model name\t: Some CPU 9000", "/proc/meminfo": "MemTotal: 16777216 kB\nMemAvailable: 8388608 kB",
              "/proc/sys/kernel/apparmor_restrict_unprivileged_userns": "1"}
     env = {"HTTPS_PROXY": "http://alice:s3cret@proxy.example.org:3128", "LANG": "C.UTF-8"}
-    lines = install.diagnose(read=files.get, env=env, run=lambda cmd: f"{cmd[0]} 1.0",
-                             reach=lambda url: "refused, HTTP 403" if "zenodo" in url else "answers, HTTP 200")
+    lines = install.diagnose(read=files.get, env=env, run=lambda cmd: f"{cmd[0]} 1.0")
     text = "\n".join(lines)
     assert "Ubuntu 24.04.5 LTS" in text and "WSL2" in text and "Some CPU 9000" in text and "16.0 GB" in text
     assert "apparmor userns:      1" in text and "C.UTF-8" in text
     assert "https_proxy=http://proxy.example.org:3128" in text and "alice" not in text and "s3cret" not in text
-    assert any(line.startswith("reaches:") and "zenodo.org: refused, HTTP 403" in line for line in lines)
-    assert len([x for x in lines if x.startswith("reaches:")]) == len(install.HOSTS)
+    assert not any(line.startswith("reaches") for line in lines)          # no list of hosts guessed beforehand
 
 
 def test_setup_keeps_a_log_with_the_computer_each_step_s_time_and_where_it_stopped_and_never_the_key(tmp_path):
@@ -487,7 +492,7 @@ def test_setup_keeps_a_log_with_the_computer_each_step_s_time_and_where_it_stopp
     assert len(logs) == 1 and not list((clone / "logs").glob("*.raw"))
     log = logs[0].read_text()
     assert "The setup log: ~/stevin/logs/setup-" in r.stdout
-    assert "processor:" in log and "reaches:" in log and "setup arguments:" in log
+    assert "processor:" in log and "setup arguments:" in log
     assert "== setup: 1/8 done in " in log and "== setup: 3/8 done in " in log
     assert "model service: openrouter" in log and "uv: sync" in log and "mathlib: no network here" in log
     summary = log[log.index("== setup: summary"):]

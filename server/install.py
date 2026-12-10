@@ -16,8 +16,7 @@ install on.
         `progress`, show a bar on a terminal and a line at every tenth elsewhere; a build first says how long it takes.
     python3 -m server.install diagnose
         what this computer is and has, for the setup log: the system, processor, memory and disk, the tools' versions,
-        the kernel's settings the sandbox needs, a proxy (its host only), and whether each host setup downloads from
-        answers.
+        the kernel's settings the sandbox needs, and a proxy (its host only).
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
         local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
@@ -43,7 +42,6 @@ import sys
 import threading
 import time
 import tomllib
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -704,7 +702,7 @@ def _download(url: str, dest: Path, want: str, *, label: str | None = None) -> s
             bar.end()
     except Exception as e:  # noqa: BLE001
         tmp.unlink(missing_ok=True)
-        return f"{type(e).__name__}: {e}"
+        return f"{url}: {type(e).__name__}: {e}"         # the URL: a network that refuses a host is told by it
     got = sha256(tmp)
     if want and got != want:
         tmp.unlink(missing_ok=True)
@@ -759,7 +757,7 @@ def indexes(dry: bool = False, *, log=_say, build=None) -> int:
             no = _download(str(src["url"]), ROOT / str(src["dest"]), str(src.get("sha256") or ""),
                            label=f"{f['name']}: its source")
             if no:
-                log(f"{f['name']}: its source {src['url']} could not be downloaded ({no}); NOT BUILT")
+                log(f"{f['name']}: its source could not be downloaded ({no}); NOT BUILT")
                 failed += 1
                 continue
         if build(f) != 0 or not dest.exists():
@@ -816,37 +814,12 @@ def _build(f: dict, *, poll: float = 2.0) -> int:
 
 # ---- the setup log's diagnosis ----
 
-# The hosts setup downloads from: GitHub (the clone, the release's files, landrun's source, uv's Pythons), its release
-# files' host, the Python packages, elan and Lean, Mathlib's prebuilt files, Go's modules, and Zenodo (the
-# named-theorem index's source). A host a network blocks is the most common reason an installation stops.
-HOSTS = ("https://github.com", "https://release-assets.githubusercontent.com", "https://pypi.org",
-         "https://files.pythonhosted.org",
-         "https://elan.lean-lang.org", "https://lakecache.blob.core.windows.net", "https://proxy.golang.org",
-         "https://zenodo.org")
-
-
 def _first_line(cmd: list[str]) -> str:
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
         return ((r.stdout or r.stderr).strip().splitlines() or ["?"])[0].split(" (x86")[0].split(" libcurl/")[0][:120]
     except (OSError, subprocess.SubprocessError):
         return "not found"
-
-
-def _reach(url: str, timeout: float = 8.0) -> str:
-    t0 = time.monotonic()
-    try:
-        req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "stevin-setup"})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            code = r.status
-    except urllib.error.HTTPError as e:
-        code = e.code
-    except Exception as e:  # noqa: BLE001  (the reason is what is reported)
-        return f"not reached ({type(e).__name__}: {str(e)[:100]})"
-    # any answer is the host reached (a site's root page may well be a 404); these three are a refusal
-    if code in (403, 407, 429):
-        return f"refused, HTTP {code} in {time.monotonic() - t0:.1f} s: this network may be blocked"
-    return f"answers, HTTP {code} in {time.monotonic() - t0:.1f} s"
 
 
 def _proxy(value: str) -> str:
@@ -859,11 +832,12 @@ def _proxy(value: str) -> str:
         return "set (unreadable)"
 
 
-def diagnose(*, read=_read, env: dict | None = None, reach=_reach, run=_first_line) -> list[str]:
+def diagnose(*, read=_read, env: dict | None = None, run=_first_line) -> list[str]:
     """What a maintainer needs to know of this computer to diagnose a failed installation: the system, the processor,
-    memory and disk, the tools' versions, the kernel's settings the sandbox depends on, the user manager, a proxy, and
-    whether each host setup downloads from answers. Nothing personal: no key, no user name in a path (the setup log
-    writes the home folder as ~), a proxy as its host."""
+    memory and disk, the tools' versions, the kernel's settings the sandbox depends on, the user manager and a proxy.
+    Which host a network refused is not guessed here from a list: each download says its URL when it fails, in the
+    step's own output in the log. Nothing personal: no key, no user name in a path (the setup log writes the home
+    folder as ~), a proxy as its host."""
     env = dict(os.environ) if env is None else env
     out = []
     say = lambda k, v: out.append(f"{k + ':':<22}{v}")
@@ -904,10 +878,6 @@ def diagnose(*, read=_read, env: dict | None = None, reach=_reach, run=_first_li
     say("locale", env.get("LC_ALL") or env.get("LANG") or "unset")
     proxies = {k.lower(): v for k, v in env.items() if k.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy") and v}
     say("proxy", ", ".join(f"{k}={_proxy(v) if k != 'no_proxy' else v[:80]}" for k, v in sorted(proxies.items())) or "none")
-    import concurrent.futures
-    with concurrent.futures.ThreadPoolExecutor(len(HOSTS)) as pool:
-        for url, got in zip(HOSTS, pool.map(reach, HOSTS)):
-            say("reaches", f"{url.split('//', 1)[1]}: {got}")
     return out
 
 

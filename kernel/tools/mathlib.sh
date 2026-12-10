@@ -44,7 +44,10 @@ fi
 # 1, 2
 if ! command -v elan >/dev/null; then
   say "elan, from elan.lean-lang.org, into $ELAN_HOME"
-  curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none --no-modify-path
+  # fetched before it runs, so that a refusal says the URL (curl alone gives only the status)
+  init="$(mktemp)"; u=https://elan.lean-lang.org/elan-init.sh
+  curl -sSf -o "$init" "$u" || { say "elan: $u could not be downloaded (curl exit $?)"; rm -f "$init"; exit 1; }
+  sh "$init" -y --default-toolchain none --no-modify-path; rm -f "$init"
 fi
 elan toolchain install "$TOOLCHAIN" >/dev/null
 # 3

@@ -92,8 +92,8 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
 
 Every setup keeps a log, `logs/setup-<date>-<time>.log`, enough to diagnose an installation that failed on a computer
 nobody else has seen, and to measure one that did not: what the computer is (system, processor, memory, disk, the tools'
-versions, the kernel's settings the sandbox needs, a proxy as its host, whether each host setup downloads from answers),
-every step's output and time, the outcome of what was asked (never what was typed), and at the end every step's time or
+versions, the kernel's settings the sandbox needs, a proxy as its host), every step's output and time (a download that
+fails says its URL), the outcome of what was asked (never what was typed), and at the end every step's time or
 the step that stopped it. It holds no key and writes the home folder as `~`, so that it can be attached to a public
 issue; setup ends with its path, and under WSL with the path from Windows.
 
