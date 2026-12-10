@@ -27,6 +27,10 @@ The Chair's opens beside it, towards the edge (R-270): a conversation of its own
 about the lesson, the page or the workspace without interrupting the tutor. The paper and the margin are as on any
 page: the tutor's rows and their ink, the learner's own writing, and the answers to the exercises.
 
+<figure class="shot-taken"><img src="../figures/fig-22-tutor-lesson.webp" alt="Figure 22"><figcaption>Figure 22. The Tutor's panel: the lesson as a text under the syllabus's sections, its outline open, the learner's replies folded, and the newest step's choices. <i>Shown: a sample lesson on congruences, served without its kernel, sandbox or agents, so the status strip reads them as unreachable.</i></figcaption></figure>
+
+<figure class="shot-taken"><img src="../figures/fig-23-chair-beside-the-lesson.webp" alt="Figure 23"><figcaption>Figure 23. The Chair's panel beside the lesson, with a conversation of its own. <i>Shown: a sample lesson on congruences, served without its kernel, sandbox or agents, so the status strip reads them as unreachable.</i></figcaption></figure>
+
 <figure class="shot-taken"><img src="../figures/fig-17-tutor-page.webp" alt="Figure 17"><figcaption>Figure 17. A tutor page: the syllabus, the tutor's results as rows, and an exercise with its answer, hints and mark. <i>Shown: Algebra page 4, a tutor page, with the Chair's panel on its last lesson; the exercise w1 shows a gap in the answer, not yet <code>answered</code>. The page was served without its kernel, sandbox or agents, so the status strip, where it shows, reads them as unreachable.</i></figcaption></figure>
 
 A definition the tutor writes is formalised on its own row and is not signed: the Critic's reading of its Lean against
