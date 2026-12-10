@@ -69,8 +69,10 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
    one, and the three are shown together with their prices and confirmed before they are written; a no chooses again.
    A model service whose replies report no cost (OpenAI, Anthropic) MUST have each chosen model's price stated, or the
    daily limit cannot count its calls (R-50): it is read from the service's own price page, fetched after the same yes,
-   or asked when the page does not have it, and written as `[upstream.<name>.prices]`. `./stevinctl models` chooses
-   them again later.
+   or asked when the page does not have it, and written as `[upstream.<name>.prices]`. A page that comes but yields
+   no price is said to have changed, and every price is asked. The pages are checked as setup reads them every night
+   (`tests/test_price_pages.py`), since a service may change its page under a release already out. `./stevinctl
+   models` chooses them again later.
 4. **Lean and Mathlib** (`kernel/tools/mathlib.sh`): elan, the kernel's toolchain, a Lake project requiring Mathlib at
    that toolchain's tag with its packages at the commits of the manifest kept for it, and Mathlib's prebuilt files
    from its cache, in `local/mathlib-<tag>` unless `--mathlib DIR`. elan only when there is none; an elan of the

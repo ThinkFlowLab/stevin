@@ -1,0 +1,42 @@
+# Every night: the model services' price pages still read as setup reads them (tests/test_price_pages.py). A service
+# may change its page at any time, and a release already out then asks for every price at setup; this finds it the
+# next morning. A failure opens an issue, or comments on the one already open, so that it is seen without anyone
+# watching the runs; nothing else is written.
+name: price-pages
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+concurrency:
+  group: price-pages
+jobs:
+  pages:
+    name: price pages
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.14"
+          enable-cache: auto   # GitHub's cache on GitHub's runners; a runner of our own keeps uv's cache on its disk
+      - run: uv sync --locked
+      - name: the price pages as setup reads them
+        id: pages
+        run: uv run pytest -q -m net tests/test_price_pages.py 2>&1 | tee pages.log; exit "${PIPESTATUS[0]}"
+        shell: bash
+      - name: an issue when they no longer read
+        if: failure() && steps.pages.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          title="[Defect] A model service's price page no longer reads as setup reads it"
+          { echo "The nightly check of the price pages failed: $RUN"; echo; echo '```'; grep -E "FAILED|AssertionError|Error" pages.log | head -20; echo '```'; echo
+            echo "Until it is fixed, setup asks for the price of every model of that service. A fix to server/catalogue.py goes into the next release, and into a patch release when the current one is affected."; } > body.md
+          n=$(gh issue list --state open --search "in:title \"$title\"" --json number -q '.[0].number')
+          if [ -n "$n" ]; then gh issue comment "$n" --body-file body.md; else gh issue create --title "$title" --label bug --body-file body.md; fi

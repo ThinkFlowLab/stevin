@@ -467,6 +467,20 @@ def test_a_model_without_a_price_is_asked_for_one_until_two_numbers_come(tmp_pat
     assert prices["claude-sonnet-9"] == [3.0, 15.0]
 
 
+def test_a_price_page_that_has_changed_is_said_and_its_prices_are_asked_for(tmp_path):
+    """The page comes, but its section has another name: setup says the page may have changed, and asks."""
+    root = anthropic_root(tmp_path)
+    said = []
+    asked = iter(["", "", "4 20", "0.1 0.5"])
+    answers = iter(["claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-5-5"])
+    moved = ANTHROPIC_PAGE.replace("## Model pricing", "## Prices per model")
+    assert model_picker.main([], root=root, ask=lambda _q: next(asked), say=said.append, fetch=lambda *a: ANTHROPIC_LIST,
+                             fetch_page=lambda u: moved, picker=lambda p: next(answers)) == 0
+    assert any("No prices could be read from" in s and "the page may have changed" in s for s in said)
+    assert load_config(root)["upstream"]["anthropic"]["prices"] == {"claude-opus-5-5": [4.0, 20.0],
+                                                                     "claude-haiku-5-5": [0.1, 0.5]}
+
+
 def test_set_keys_writes_a_list_and_a_key_that_needs_quotes():
     out = install.set_keys("[upstream.openai]\nurl = \"x\"\n", {"upstream.openai.prices": {"gpt-5.5": [5.0, 30.0]}})
     assert tomllib.loads(out)["upstream"]["openai"]["prices"] == {"gpt-5.5": [5.0, 30.0]}

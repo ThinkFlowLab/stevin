@@ -384,10 +384,16 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
             return 1
         if page:
             try:
-                rows = catalogue.with_page_prices(rows, catalogue.page_prices((fetch_page or catalogue.fetch_page)(page[0]), page[1]))
+                prices = catalogue.page_prices((fetch_page or catalogue.fetch_page)(page[0]), page[1])
             except OSError as e:
                 say(f"The prices could not be read from {page[0]} ({e}); you will be asked for the prices of the models "
                     "you select.")
+            else:
+                if not prices:
+                    # the page came, but its section or its columns are not where they were: said, never guessed
+                    say(f"No prices could be read from {page[0]}; the page may have changed. You will be asked for the "
+                        "prices of the models you select.")
+                rows = catalogue.with_page_prices(rows, prices)
     was = {"agents": now["model"], "prover": now["prover_model"], "critic": now["critic_model"]}
     chosen = choose(rows, given, was, picker, ask=ask, say=say)
     if chosen == was and not any(given.values()):
