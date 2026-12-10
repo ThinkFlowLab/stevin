@@ -5,6 +5,7 @@ the prover laid over the Formaliser's table, the gear's shortlist."""
 
 import io
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -101,14 +102,17 @@ def test_typing_narrows_the_list_and_enter_chooses_the_highlighted():
     assert p.key("enter") == "chosen" and p.highlighted() == "anthropic/claude-opus-5.5"
 
 
-def test_esc_keeps_and_enter_on_nothing_does_not_choose():
-    p = Picker(ROWS, "Critic", "x", current="qwen/qwen3.8-27b")
+def test_esc_goes_back_where_there_is_a_previous_model_and_enter_on_nothing_does_not_choose():
+    p = Picker(ROWS, "Critic", "x", current="qwen/qwen3.8-27b", can_go_back=True)
     for ch in "zzz":
         p.key(ch)
     assert p.shown == [] and p.key("enter") is None
     p.key("backspace")
     p.key("clear")
-    assert len(p.shown) == len(ROWS) and p.key("esc") == "kept"
+    assert len(p.shown) == len(ROWS) and p.key("esc") == "back"
+    assert "Esc goes back to the previous model" in p.view(120, 30)[0][1]
+    first = Picker(ROWS, "Agents", "x", current="qwen/qwen3.8-27b")          # the first model: Esc does nothing
+    assert first.key("esc") is None and "Esc" not in first.view(120, 30)[0][1]
 
 
 def test_paging_keeps_the_highlight_on_the_screen_past_either_end():
@@ -317,10 +321,168 @@ def test_a_list_that_does_not_come_changes_nothing(tmp_path):
     assert (root / "config" / "endpoints.local.toml").read_text() == before and "could not be retrieved" in said[-1]
 
 
-def test_esc_on_all_three_writes_nothing(tmp_path):
+def test_keeping_all_three_writes_nothing(tmp_path):
     root = install_root(tmp_path)
     before = (root / "config" / "endpoints.local.toml").read_text()
     said = []
     assert model_picker.main([], root=root, ask=lambda _q: "y", say=said.append, fetch=lambda *a: RAW, picker=lambda p: None) == 0
     assert (root / "config" / "endpoints.local.toml").read_text() == before and not (root / "config" / "models.local.toml").exists()
     assert "unchanged" in said[-1]
+
+
+# ---- Esc back, the summary, and the prices of a service whose replies report no cost ----
+
+def test_esc_goes_back_to_the_previous_model_and_the_choice_is_made_again(tmp_path):
+    root = install_root(tmp_path)
+    answers = iter(["anthropic/claude-opus-5.5", model_picker.BACK, "anthropic/claude-haiku-5.5", None, "qwen/qwen3.8-27b"])
+    seen = []
+
+    def picker(p):
+        seen.append((p.title, p.current, p.can_go_back))
+        return next(answers)
+    assert model_picker.main([], root=root, ask=lambda _q: "", say=lambda *_: None, fetch=lambda *a: RAW, picker=picker) == 0
+    assert [(t, b) for t, _c, b in seen] == [("Agents", False), ("Prover", True), ("Agents", False), ("Prover", True),
+                                            ("Critic", True)]
+    assert seen[2][1] == "anthropic/claude-opus-5.5"                   # back at the Agents, on the model chosen before
+    assert role_config(load_config(root)["agents"], "genius")["model"] == "anthropic/claude-haiku-5.5"
+
+
+def test_the_three_are_shown_with_their_prices_and_a_no_chooses_again_from_them(tmp_path):
+    root = install_root(tmp_path)
+    answers = iter(["anthropic/claude-opus-5.5", "deepseek/deepseek-v4.1-flash", "qwen/qwen3.8-27b",
+                    "anthropic/claude-haiku-5.5", None, None])
+    seen, said = [], []
+    asked = iter(["", "n", ""])                                         # the list: yes; the three: no, then yes
+
+    def picker(p):
+        seen.append((p.title, p.current))
+        return next(answers)
+    assert model_picker.main([], root=root, ask=lambda _q: next(asked), say=said.append, fetch=lambda *a: RAW,
+                             picker=picker) == 0
+    assert seen[3:] == [("Agents", "anthropic/claude-opus-5.5"), ("Prover", "deepseek/deepseek-v4.1-flash"),
+                        ("Critic", "qwen/qwen3.8-27b")]
+    shown = said[said.index("The models selected:") + 1: said.index("The models selected:") + 4]
+    assert shown[0].split() == ["Agents:", "anthropic/claude-opus-5.5", "$5.00/25.00", "per", "million", "tokens", "in/out"]
+    agents = load_config(root)["agents"]
+    assert role_config(agents, "genius")["model"] == "anthropic/claude-haiku-5.5"
+    assert role_config(agents, "critic")["model"] == "qwen/qwen3.8-27b"
+
+
+ANTHROPIC_LIST = {"data": [{"id": "claude-opus-5-5", "display_name": "Claude Opus 5.5", "type": "model"},
+                           {"id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5", "type": "model"},
+                           {"id": "claude-sonnet-9", "display_name": "Claude Sonnet 9", "type": "model"}]}
+# written for these tests in the shape of the services' own pages: a heading, then tables with their columns named
+ANTHROPIC_PAGE = """# Pricing
+
+## Model pricing
+
+| Model | Base input tokens | 5m cache writes | 1h cache writes | Cache hits and refreshes | Output tokens |
+| :---- | :---- | :---- | :---- | :---- | :---- |
+| Claude Opus 5.5 | $4 / MTok | $5 / MTok | $8 / MTok | $0.20 / MTok<sup>2</sup> | $20 / MTok |
+| Claude Haiku 5.5 (for prompts up to 100,000 tokens) | $0.10 / MTok | $0.125 / MTok | $0.20 / MTok | $0.01 / MTok | $0.50 / MTok |
+| Claude Haiku 5.5 (for prompts over 100,000 tokens) | $0.50 / MTok | $0.625 / MTok | $1 / MTok | $0.05 / MTok | $2.50 / MTok |
+
+## Batch processing
+
+| Model | Batch input | Batch output |
+| ----- | ----- | ----- |
+| Claude Opus 5.5 | $2 / MTok | $10 / MTok |
+"""
+OPENAI_PAGE = """### Standard pricing data
+
+| Model | Short context input | Short context output | Short context cached input | Long context input | Long context output |
+| --- | --- | --- | --- | --- | --- |
+| gpt-5.5 (<272K context length) | $5.00 | $30.00 | $0.50 | $10.00 | $45.00 |
+| gpt-5.4-pro (<272K context length) | $30.00 | $180.00 | - | $60.00 | $270.00 |
+
+| Model | Input | Output | Cached input |
+| --- | --- | --- | --- |
+| gpt-5.4-mini | $0.75 | $4.50 | $0.075 |
+| [gpt-5.2](https://example.org/gpt-5.2) | $1.75 | $14.00 | $0.175 |
+
+### Batch pricing data
+
+| Model | Input | Output |
+| --- | --- | --- |
+| gpt-5.4-mini | $0.375 | $2.25 |
+"""
+
+
+def test_a_price_page_s_standard_table_by_its_columns_names():
+    a = catalogue.page_prices(ANTHROPIC_PAGE, "Model pricing")
+    assert a == {"claude opus 5.5": (4.0, 20.0), "claude haiku 5.5": (0.10, 0.50)}     # the first tier; no batch prices
+    o = catalogue.page_prices(OPENAI_PAGE, "Standard pricing data")
+    assert o == {"gpt-5.5": (5.0, 30.0), "gpt-5.4-pro": (30.0, 180.0), "gpt-5.4-mini": (0.75, 4.5), "gpt-5.2": (1.75, 14.0)}
+    assert catalogue.page_prices(OPENAI_PAGE, "No such section") == {}
+
+
+def test_rows_take_the_page_s_prices_by_id_or_by_name():
+    rows = catalogue.trim(ANTHROPIC_LIST)
+    got = {r["id"]: (r["in"], r["out"]) for r in catalogue.with_page_prices(rows, catalogue.page_prices(ANTHROPIC_PAGE, "Model pricing"))}
+    assert got == {"claude-opus-5-5": (4.0, 20.0), "claude-haiku-5-5": (0.1, 0.5), "claude-sonnet-9": (None, None)}
+    rows = catalogue.trim({"data": [{"id": "gpt-5.4-mini-2026-03-05"}, {"id": "gpt-5.5"}]})
+    got = {r["id"]: r["in"] for r in catalogue.with_page_prices(rows, catalogue.page_prices(OPENAI_PAGE, "Standard pricing data"))}
+    assert got == {"gpt-5.4-mini-2026-03-05": 0.75, "gpt-5.5": 5.0}
+
+
+def anthropic_root(tmp_path) -> Path:
+    (tmp_path / "key").write_text("sk-test\n")
+    local = re.sub(r'(?m)^api_key_file = .*$', f'api_key_file = "{tmp_path / "key"}"', install.basic_config("anthropic", Path("/m")))
+    return install_root(tmp_path, local)
+
+
+def test_anthropic_s_prices_come_from_its_page_are_shown_and_saved_for_the_meter(tmp_path):
+    root = anthropic_root(tmp_path)
+    said, pages = [], []
+    answers = iter(["claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-5-5"])
+    shown = []
+
+    def picker(p):
+        shown.append({r["id"]: (r["in"], r["out"]) for r in p.rows})
+        return next(answers)
+    assert model_picker.main([], root=root, ask=lambda _q: "", say=said.append, fetch=lambda *a: ANTHROPIC_LIST,
+                             fetch_page=lambda u: pages.append(u) or ANTHROPIC_PAGE, picker=picker) == 0
+    assert pages == [catalogue.PRICE_PAGES["anthropic"][0]]
+    assert any(f"Its prices are read from {pages[0]}" in s for s in said)                # said before the yes
+    assert shown[0]["claude-opus-5-5"] == (4.0, 20.0)
+    cfg = load_config(root)
+    assert cfg["upstream"]["anthropic"]["prices"] == {"claude-opus-5-5": [4.0, 20.0], "claude-haiku-5-5": [0.1, 0.5]}
+    from proxy.upstreams import Upstream
+    up = Upstream("anthropic", "https://api.anthropic.com/v1", kind="anthropic", prices=cfg["upstream"]["anthropic"]["prices"])
+    assert up.stated_price("claude-opus-5-5") == (4e-6, 20e-6)                           # what the meter charges
+
+
+def test_a_model_without_a_price_is_asked_for_one_until_two_numbers_come(tmp_path):
+    root = anthropic_root(tmp_path)
+    said = []
+    asked = iter(["", "", "a lot", "$3 / $15"])                          # the list; the three; then the price, twice
+
+    def down(url):
+        raise OSError("unreachable")
+    answers = iter(["claude-sonnet-9"] * 3)                             # one model for all three: its price asked once
+    assert model_picker.main([], root=root, ask=lambda _q: next(asked), say=said.append, fetch=lambda *a: ANTHROPIC_LIST,
+                             fetch_page=down, picker=lambda p: next(answers)) == 0
+    assert any("could not be read" in s for s in said) and any("Type two numbers" in s for s in said)
+    prices = load_config(root)["upstream"]["anthropic"]["prices"]
+    assert prices["claude-sonnet-9"] == [3.0, 15.0]
+
+
+def test_a_price_page_that_has_changed_is_said_and_its_prices_are_asked_for(tmp_path):
+    """The page comes, but its section has another name: setup says the page may have changed, and asks."""
+    root = anthropic_root(tmp_path)
+    said = []
+    asked = iter(["", "", "4 20", "0.1 0.5"])
+    answers = iter(["claude-opus-5-5", "claude-haiku-5-5", "claude-haiku-5-5"])
+    moved = ANTHROPIC_PAGE.replace("## Model pricing", "## Prices per model")
+    assert model_picker.main([], root=root, ask=lambda _q: next(asked), say=said.append, fetch=lambda *a: ANTHROPIC_LIST,
+                             fetch_page=lambda u: moved, picker=lambda p: next(answers)) == 0
+    assert any("No prices could be read from" in s and "the page may have changed" in s for s in said)
+    assert load_config(root)["upstream"]["anthropic"]["prices"] == {"claude-opus-5-5": [4.0, 20.0],
+                                                                     "claude-haiku-5-5": [0.1, 0.5]}
+
+
+def test_set_keys_writes_a_list_and_a_key_that_needs_quotes():
+    out = install.set_keys("[upstream.openai]\nurl = \"x\"\n", {"upstream.openai.prices": {"gpt-5.5": [5.0, 30.0]}})
+    assert tomllib.loads(out)["upstream"]["openai"]["prices"] == {"gpt-5.5": [5.0, 30.0]}
+    again = install.set_keys(out, {"upstream.openai.prices": {"gpt-5.5": [6.0, 31.0]}})
+    assert again.count("gpt-5.5") == 1 and tomllib.loads(again)["upstream"]["openai"]["prices"]["gpt-5.5"] == [6.0, 31.0]

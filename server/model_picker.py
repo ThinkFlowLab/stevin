@@ -9,15 +9,20 @@ page without a choice of its own runs on, and put at the head of the gear's shor
 The list is fetched from the model service itself, before the proxy runs: the request and what it sends are shown and
 asked first (R-96; OpenRouter's list is public and is asked without the key). A catalogue of hundreds of models is
 filtered as one types, paged, and sorted by name, price or context. Without a terminal, or where curses cannot draw,
-the same choice is made line by line.
+the same choice is made line by line. Esc goes back to the previous model's choice; the three are then shown with their
+prices and confirmed. OpenAI's and Anthropic's lists carry no prices and their replies report no cost, so the chosen
+models' prices are read from the service's own price page (server/catalogue.PRICE_PAGES), or asked, and written for the
+metering proxy, which refuses a call it cannot count (R-50).
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +34,7 @@ ROLES = (("agents", "Agents", "pick a model with good mathematical insight; it r
          ("critic", "Critic", "pick a model of another family than the Agents' model, for a critical reading; it writes "
                               "the Critic's breakdowns and checks the Genius"))
 SORTS = ("name", "price", "context")
+BACK = "<back>"                   # a picker's answer for Esc: to the previous model's choice
 LIST_MAX = 20                     # the line-by-line choice shows at most this many matches at once
 
 
@@ -70,11 +76,12 @@ def matches(rows: list[dict], text: str, sort: str = "name") -> list[dict]:
 class Picker:
     """One model's choice: `key(name)` moves it, `view(width, height)` is what the screen shows. Keys by name: a
     printable character, "backspace", "clear" (Ctrl-U), "up", "down", "pgup", "pgdn", "home", "end", "tab" (the next
-    sort), "enter" (choose the highlighted model), "esc" (keep the current one)."""
+    sort), "enter" (choose the highlighted model), "esc" (back to the previous model's choice, where there is one)."""
     rows: list[dict]
     title: str
     what: str
     current: str | None = None
+    can_go_back: bool = False
     text: str = ""
     sort: str = "name"
     cursor: int = 0
@@ -95,12 +102,12 @@ class Picker:
         return self.shown[self.cursor]["id"] if self.shown else None
 
     def key(self, k: str) -> str | None:
-        """None while the choice goes on; "chosen" or "kept" when it ends."""
+        """None while the choice goes on; "chosen" or "back" when it ends."""
         n = len(self.shown)
         if k == "enter":
             return "chosen" if n else None
         if k == "esc":
-            return "kept"
+            return "back" if self.can_go_back else None
         if k == "tab":
             self.sort = SORTS[(SORTS.index(self.sort) + 1) % len(SORTS)]
             self.refresh(keep=self.highlighted())
@@ -125,7 +132,8 @@ class Picker:
         go, the flags first and the price last, when the screen is too narrow for them."""
         width = max(width, 20)
         head = [f"{self.title}: {self.what}",
-                f"Current model: {self.current or 'none'} (marked ●). Enter selects, Esc keeps the current model.",
+                f"Current model: {self.current or 'none'} (marked ●). Enter selects"
+                + (", Esc goes back to the previous model." if self.can_go_back else "."),
                 f"Showing {len(self.shown)} of {len(self.rows)} models, sorted by {self.sort} (Tab changes the order).",
                 f"Search: {self.text}_"]
         self.page = max(1, height - len(head) - 1)
@@ -164,7 +172,7 @@ def _curses_name(ch) -> str | None:
 
 
 def pick_curses(p: Picker) -> str | None:
-    """The choice on a full screen; the model chosen, or None when kept."""
+    """The choice on a full screen; the model chosen, or BACK."""
     import curses
 
     def run(scr) -> str | None:
@@ -193,20 +201,23 @@ def pick_curses(p: Picker) -> str | None:
             got = p.key(name) if name else None
             if got == "chosen":
                 return p.highlighted()
-            if got == "kept":
-                return None
+            if got == "back":
+                return BACK
     os.environ.setdefault("ESCDELAY", "25")          # Esc answers at once, not after curses' second
     return curses.wrapper(run)
 
 
 def pick_lines(p: Picker, ask=input, say=print) -> str | None:
     """The same choice line by line, where no screen can be drawn: a filter, then a number from at most LIST_MAX
-    matches; an empty answer keeps the current model."""
+    matches; an empty answer keeps the current model, and `<` goes back to the previous model's choice."""
     say(f"{p.title}: {p.what}")
     while True:
-        got = ask(f"Search {len(p.rows)} models (press Enter to keep {p.current or 'the current model'}): ").strip()
+        got = ask(f"Search {len(p.rows)} models (press Enter to keep {p.current or 'the current model'}"
+                  + (", or type < to go back" if p.can_go_back else "") + "): ").strip()
         if not got:
             return None
+        if got == "<" and p.can_go_back:
+            return BACK
         hits = matches(p.rows, got, p.sort)
         if not hits:
             say("  No model matches.")
@@ -256,7 +267,75 @@ def service(cfg: dict) -> tuple[str, str, str, str | None]:
     return u["name"], str(u["url"]), str(u.get("kind") or "openrouter"), key
 
 
-def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=print, fetch=None, picker=pick) -> int:
+def reports_cost(kind: str) -> bool:
+    """Whether the service's replies report their cost (OpenRouter's do); otherwise the metering proxy charges each reply at
+    a price the configuration states, and refuses a model without one (proxy/broker.unpriced)."""
+    from proxy.upstreams import KINDS
+    return bool(KINDS.get(kind, KINDS["generic"])["cost"])
+
+
+def summary(chosen: dict[str, str], rows: list[dict]) -> list[str]:
+    by = {r["id"]: r for r in rows}
+    return [f"  {title + ':':8s} {chosen[k]}" + (f"  {price(by[chosen[k]])} per million tokens in/out" if chosen[k] in by else "")
+            for k, title, _w in ROLES]
+
+
+def choose(rows: list[dict], given: dict, was: dict, picker, *, ask=input, say=print) -> dict[str, str]:
+    """The three models: a picker per model not given, Esc back to the previous one, then the three shown with their
+    prices and confirmed (Enter is the yes); a no goes through the three again, each starting at the model chosen."""
+    chosen: dict[str, str] = {}
+    start = dict(was)
+    while True:
+        todo = [(k, t, w) for k, t, w in ROLES if not given[k]]
+        i = 0
+        while i < len(todo):
+            k, title, what = todo[i]
+            cur = chosen.get(k) or start[k]
+            if k == "prover" and was["prover"] == was["agents"] and "prover" not in chosen:
+                cur = chosen.get("agents", cur)      # the prover ran on the Agents' model: it follows the new one
+            got = picker(Picker(rows, title, what, current=cur, can_go_back=i > 0))
+            if got == BACK:
+                i -= 1
+                continue
+            chosen[k] = got or cur
+            say(f"{title}: {chosen[k]}" + ("" if got else " (kept)"))
+            i += 1
+        chosen |= {k: v for k, v in given.items() if v}
+        if not todo:
+            return chosen
+        say("The models selected:")
+        for line in summary(chosen, rows):
+            say(line)
+        if ask("Use these models? [Y/n] ").strip().lower() in ("", "y", "yes"):
+            return chosen
+        start = dict(chosen)
+
+
+def prices_for(chosen: dict[str, str], rows: list[dict], service_name: str, page: str | None, *, ask=input,
+               say=print) -> dict[str, tuple[float, float]]:
+    """The chosen models' prices for a service whose replies report no cost: from the list where it had them, else asked,
+    in dollars per million tokens, input and output, until two numbers are given."""
+    by = {r["id"]: r for r in rows}
+    out: dict[str, tuple[float, float]] = {}
+    for m in dict.fromkeys(chosen.values()):
+        r = by.get(m) or {}
+        if r.get("in") is not None and r.get("out") is not None:
+            out[m] = (r["in"], r["out"])
+            continue
+        say(f"The price of {m} is not known, and {service_name} does not report the cost of a reply: without a price, "
+            "Stevin cannot count its calls against the daily limit and refuses them."
+            + (f" Its price is on {page.removesuffix('.md')}." if page else ""))
+        while True:
+            nums = re.findall(r"[0-9]+(?:\.[0-9]+)?", ask(f"Price of {m} in dollars per million tokens, input and output (for example 3 15): "))
+            if len(nums) == 2:
+                out[m] = (float(nums[0]), float(nums[1]))
+                break
+            say("Type two numbers: the input price and the output price.")
+    return out
+
+
+def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=print, fetch=None, picker=pick,
+         fetch_page=None) -> int:
     from server import catalogue, install
     from server.config import load_config, model_defaults, quick_models, save_quick_models
     from server.store import MODEL_ID
@@ -288,8 +367,10 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
             return 0
         # R-96: the address, and what goes with the request, before the yes; Enter is the yes, so that a setup asks
         # nothing but the password and the key of a person who takes every default
+        page = catalogue.PRICE_PAGES.get(kind)
         say(f"The list of models is retrieved from {url.rstrip('/')}/models"
-            + (", with your key for this service." if catalogue.sends_key(kind) else "; nothing is sent with the request."))
+            + (", with your key for this service." if catalogue.sends_key(kind) else "; nothing is sent with the request.")
+            + (f" Its prices are read from {page[0]}; nothing is sent with that request." if page else ""))
         if not a.yes and ask("Select the models to use for Stevin's agents? [Y/n] ").strip().lower() not in ("", "y", "yes"):
             say(f"Stevin's agents use the default models: {defaults}. {later}")
             return 0
@@ -301,18 +382,20 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
         if not rows:
             say("The service returned an empty list. The models are unchanged.")
             return 1
-    chosen: dict[str, str] = {}
-    for k, title, what in ROLES:
-        if given[k]:
-            chosen[k] = given[k]
-            continue
-        cur = {"agents": now["model"], "prover": now["prover_model"], "critic": now["critic_model"]}[k]
-        if k == "prover" and now["prover_model"] == now["model"]:
-            cur = chosen["agents"]                 # the prover ran on the Agents' model: it follows the new one
-        got = picker(Picker(rows, title, what, current=cur))
-        chosen[k] = got or cur
-        say(f"{title}: {chosen[k]}" + ("" if got else " (kept)"))
+        if page:
+            try:
+                prices = catalogue.page_prices((fetch_page or catalogue.fetch_page)(page[0]), page[1])
+            except OSError as e:
+                say(f"The prices could not be read from {page[0]} ({e}); you will be asked for the prices of the models "
+                    "you select.")
+            else:
+                if not prices:
+                    # the page came, but its section or its columns are not where they were: said, never guessed
+                    say(f"No prices could be read from {page[0]}; the page may have changed. You will be asked for the "
+                        "prices of the models you select.")
+                rows = catalogue.with_page_prices(rows, prices)
     was = {"agents": now["model"], "prover": now["prover_model"], "critic": now["critic_model"]}
+    chosen = choose(rows, given, was, picker, ask=ask, say=say)
     if chosen == was and not any(given.values()):
         say("The models are unchanged.")
         return 0
@@ -325,6 +408,10 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
             "as a model of its own family, so a Critic from another maker checks better (R-57). The selection is kept.")
     path = root / "config" / "endpoints.local.toml"
     say(install.write_models(chosen["agents"], chosen["prover"], chosen["critic"], vision=vision, path=path))
+    if rows and not reports_cost(kind):
+        prices = prices_for(chosen, rows, name, page[0] if page else None, ask=ask, say=say)
+        source = (f"read from {page[0]} on {date.today().isoformat()}" if page else "typed at setup") + "; ./stevinctl models asks again"
+        say(install.write_prices(name, prices, source=source, path=path))
     save_quick_models(shortlist([chosen["agents"], chosen["prover"], chosen["critic"]], quick_models(root)), root)
     say("The default model selection has been updated.")
     return 0
