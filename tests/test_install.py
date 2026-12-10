@@ -553,6 +553,29 @@ def test_at_a_terminal_a_logged_step_has_one_of_its_own_and_the_log_keeps_each_r
     assert log == ["on a terminal", "get 100%", "done in ~/x"], log
 
 
+def test_a_step_cut_off_leaves_the_terminal_as_setup_found_it_and_the_cursor_shown(tmp_path):
+    """A tool drawing its progress hides the cursor, and cut off it never shows it again: the person had to type `reset`
+    to see the cursor. (script puts the terminal's settings back itself when its step ends; setup puts them back too,
+    for a script that is killed.)"""
+    import shutil
+    import subprocess
+    if not shutil.which("script"):
+        pytest.skip("no script (util-linux) on this machine")
+    text = (ROOT / "stevinctl").read_text()
+    saved = next(line for line in text.splitlines() if line.strip().startswith('setup_stty="$('))
+    body = (f"export STEVIN_SETUP_LOG={tmp_path / 'raw'} STEVIN_SETUP_TTY=$(readlink /proc/$$/fd/1)\n" + saved + "\n"
+            + _setup_functions("tty_restore") + "\n" + _setup_functions("logged") + "\n"
+            "before=$(stty -g)\n"
+            "logged sh -c 'stty raw -echo; printf \"\\033[?25l\"; kill -INT $$'\n"
+            'echo "rc $?"\n[ "$(stty -g)" = "$before" ] && echo "terminal as before" || echo "terminal changed"\n')
+    (tmp_path / "t.sh").write_text(body)
+    r = subprocess.run(["script", "-qec", f"bash {tmp_path / 't.sh'}", "/dev/null"], capture_output=True, text=True,
+                       timeout=60, stdin=subprocess.DEVNULL)
+    out = r.stdout
+    assert "terminal as before" in out, out
+    assert out.rindex("\033[?25h") > out.index("\033[?25l")          # the cursor shown again after the step hid it
+
+
 def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_nothing(tmp_path, monkeypatch, capsys):
     from server import consent
     monkeypatch.setattr(consent, "consent_path", lambda: tmp_path / "consent.toml")

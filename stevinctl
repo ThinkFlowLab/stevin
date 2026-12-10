@@ -327,6 +327,14 @@ case "${1:-}" in
       SETUP_LOG="$ROOT/logs/setup-$(date +%Y%m%d-%H%M%S).log"; export STEVIN_SETUP_LOG="$SETUP_LOG.raw"
       # the terminal setup writes to, by its device: server/install.py draws its bars there, past the log's pipe
       if [ -t 1 ]; then export STEVIN_SETUP_TTY="$(readlink /proc/$$/fd/1)"; else unset STEVIN_SETUP_TTY; fi
+      # the terminal as setup found it: a tool drawing its progress hides the cursor, and cut off (Ctrl-C, an error) it
+      # never shows it again; script, killed itself, would leave the terminal raw. tty_restore shows the cursor and puts
+      # the terminal's settings back, after each logged step and at the end
+      setup_stty="$( { [ -n "${STEVIN_SETUP_TTY:-}" ] && stty -g < "$STEVIN_SETUP_TTY"; } 2>/dev/null || true)"
+      tty_restore() {
+        [ -n "${STEVIN_SETUP_TTY:-}" ] || return 0
+        { [ -n "$setup_stty" ] && stty "$setup_stty" < "$STEVIN_SETUP_TTY"; printf '\033[?25h' > "$STEVIN_SETUP_TTY"; } 2>/dev/null || true
+      }
       : > "$STEVIN_SETUP_LOG"
       say() { echo "$*"; printf '%s\n' "$*" >> "$STEVIN_SETUP_LOG"; }
       # uv, elan and lake draw their progress only on a terminal: at one, a logged command gets a terminal of its own
@@ -335,6 +343,7 @@ case "${1:-}" in
       logged() {
         if [ -n "${STEVIN_SETUP_TTY:-}" ] && command -v script >/dev/null; then
           SHELL=/bin/bash script -qefc "$(printf '%q ' "$@")" /dev/null 2>&1 | tee -a "$STEVIN_SETUP_LOG"
+          local rc="${PIPESTATUS[0]}"; tty_restore; return "$rc"
         else "$@" 2>&1 | tee -a "$STEVIN_SETUP_LOG"; fi
         return "${PIPESTATUS[0]}"
       }
@@ -348,6 +357,7 @@ case "${1:-}" in
       step() { step_end; step_now="$*"; step_t0=$SECONDS; say ""; say "== setup: $*"; }
       setup_finish() {
         local rc=$1
+        tty_restore
         step_end
         {
           echo; echo "== setup: summary"
