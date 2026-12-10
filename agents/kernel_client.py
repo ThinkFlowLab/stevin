@@ -96,8 +96,8 @@ class KernelClient:
                     "infra": "service", "status": status}
         return d
 
-    async def add_challenge(self, name: str, source: str) -> tuple[int, dict]:
-        return await self._post("/challenges", {"name": name, "source": source})
+    async def add_challenge(self, name: str, source: str, session: str | None = None) -> tuple[int, dict]:
+        return await self._post("/challenges", {"name": name, "source": source, **({"session": session} if session else {})})
 
     async def frozen_as(self, name: str, challenge: str) -> tuple[str, int, dict]:
         """The name under which this kernel holds `challenge`, freezing it if it holds it under none: its own name, or,
@@ -129,8 +129,9 @@ class KernelClient:
 
 class Warmed:
     """A job's kernel: every compile names the job's warm Lean (`session`, kernel/warm.py), so that the formalisation's
-    checks, the planner's tries and the proof search's turns of one job import Mathlib once. A compile with stub modules,
-    and a kernel that takes no session (a test's), are left as they are. Everything else is the kernel's."""
+    checks, the planner's tries and the proof search's turns of one job import Mathlib once; a freeze (`add_challenge`)
+    is checked there too. A compile with stub modules, and a kernel that takes no session (a test's), are left as they
+    are. Everything else is the kernel's."""
 
     def __init__(self, kernel, session: str):
         self.kernel, self.session = kernel, session
@@ -142,3 +143,9 @@ class Warmed:
         if "session" not in kw and not kw.get("modules") and getattr(self.kernel, "warm_sessions", False) is True:
             kw = {**kw, "session": self.session}
         return await self.kernel.compile(source, names, *args, **kw)
+
+    async def add_challenge(self, name, source, **kw):
+        """A freeze in the job's warm Lean, as its compiles are (R-14)."""
+        if "session" not in kw and getattr(self.kernel, "warm_sessions", False) is True:
+            kw = {**kw, "session": self.session}
+        return await self.kernel.add_challenge(name, source, **kw)

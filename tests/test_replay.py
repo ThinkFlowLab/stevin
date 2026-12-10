@@ -46,6 +46,10 @@ class Kernel:
         self.kw.append(kw)
         return {"ok": True}
 
+    async def add_challenge(self, name, source, **kw):
+        self.kw.append({"freeze": name, **kw})
+        return 200, {"built": True}
+
 
 class OldKernel(Kernel):
     warm_sessions = False
@@ -61,3 +65,10 @@ def test_every_compile_of_a_job_names_its_warm_session_but_one_with_stub_modules
     asyncio.run(go())
     assert [kw.get("session") for kw in k.kw] == ["j1", None]
     assert old.kw == [{}], "a kernel that takes no session is asked as before"
+
+
+def test_a_job_s_freeze_names_its_warm_session_too():
+    k, old = Kernel(), OldKernel()
+    asyncio.run(Warmed(k, "j1").add_challenge("CFooV1", "import Mathlib"))
+    asyncio.run(Warmed(old, "j1").add_challenge("CFooV1", "import Mathlib"))
+    assert k.kw == [{"freeze": "CFooV1", "session": "j1"}] and old.kw == [{"freeze": "CFooV1"}]
