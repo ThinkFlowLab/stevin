@@ -591,12 +591,22 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .lesson .turn.step { background: none; padding: 0; border-radius: 0; }
 .lesson .turn.step > .body { line-height: 1.55; }
 .lesson .turn.step .about { margin-top: 6px; color: var(--muted); }
-.lesson .turn.step .about summary { cursor: pointer; font-size: 11px; }
 .lesson .turn.say { max-width: 80%; font-size: 13px; }
 .lesson .chair-proposal.next:not(.done) { background: var(--accent); color: #fff; border-color: var(--accent); }
 .lesson-section { font-weight: 600; font-size: 15px; margin-top: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
 .lesson-section:first-child { margin-top: 0; }
-.lesson-section.before { font-weight: 400; font-size: 12px; color: var(--muted); }
+.lesson-said, .lesson-before { font-size: 12px; color: var(--muted); }
+.lesson-said > summary, .lesson-before > summary, .lesson .turn.step .about > summary { cursor: pointer; list-style: none; }
+.lesson-said > summary::-webkit-details-marker, .lesson-before > summary::-webkit-details-marker, .lesson .turn.step .about > summary::-webkit-details-marker { display: none; }
+.lesson-said > summary { text-align: right; opacity: 0.75; }
+.lesson-said > summary::before, .lesson-before > summary::before { content: "▸ "; }
+.lesson-said[open] > summary::before, .lesson-before[open] > summary::before { content: "▾ "; }
+.lesson-said[open], .lesson-before[open] { display: flex; flex-direction: column; gap: 8px; }
+.lesson-said .turn.say { align-self: flex-end; color: var(--ink, #222); }
+.lesson-before { padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.lesson-before .turn { color: var(--ink, #222); font-size: 14px; }
+.lesson .turn.step .about > summary { text-align: right; opacity: 0.6; line-height: 1; }
+.lesson .turn.step .about[open] > summary { opacity: 1; }
 .lesson-section.lit, .lesson .turn.lit { animation: lesson-lit 1.6s ease-out; }
 @keyframes lesson-lit { from { background: rgba(27, 94, 156, 0.18); } to { background: transparent; } }
 @media (prefers-reduced-motion: reduce) { .lesson-section.lit, .lesson .turn.lit { animation: none; outline: 2px solid var(--accent); } }

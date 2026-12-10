@@ -235,11 +235,13 @@ open when the page is first opened and closed and opened like the Chair's (R-102
 The panel shows the lesson as a text and not as an exchange of messages:
 
 - A reply of the tutor's is a step: its words set as prose (R-43), then the Critic's reading (R-145). Who wrote it,
-  its model, seconds and cost, a task's steps and the Critic's button are folded under it.
+  its model, seconds and cost, a task's steps and the Critic's button are folded under it, behind a mark.
 - The steps stand under the syllabus's sections, in the order they were given. A step's section is the one its rows
-  name; else the section of the "Teach me this" it answers; else the section of the step before it. What came before
-  the first section, the intake, stands under "Before the lesson". A message of the learner's stands with the reply
-  that answers it. A section the tutor comes back to is headed again, marked as such.
+  name; else the section of the "Teach me this" it answers; else the section of the step before it. A section the
+  tutor comes back to is headed again, marked as such.
+- What the learner answered or chose stands with the reply that answers it, and is folded to one line, "your reply",
+  once the tutor has gone on; until then, and when it failed to send, it shows. What came before the first section,
+  the intake, is folded to one line over the lesson once the syllabus is written. Either opens at a tap.
 - Only the newest step offers its next-step choices (R-145), the tutor's next step first and set apart from the
   alternatives, in the tutor's words. A choice of an earlier step is no longer offered; what an earlier step offers to
   forget, to keep or to sign stays.

@@ -7,7 +7,8 @@
 //
 // A tutor page has two such panels (doc/spec/5-agents/tutor.md, R-269, R-270). The Tutor's is the lesson: the tutor's own
 // conversation laid out as a text, under the syllabus's sections with an outline that leads back to each and to the
-// step that wrote a row, a step's particulars folded under it and only the newest step's choices to tap. The Chair's
+// step that wrote a row, a step's particulars folded under it and only the newest step's choices to tap; what the learner
+// answered or chose between two steps is folded to a line once the tutor has gone on, and the intake to one. The Chair's
 // stands beside it, towards the edge, and holds the page's other conversation, with the Chair as on any page.
 
 import { newId } from './ink.js';
@@ -551,7 +552,10 @@ export class ChairPanel {
     const about = step ? el('details', 'small about') : item;        // a step's particulars fold under it
     if (step) {
       item.classList.add('step');
-      about.append(el('summary', null, [who, e.seconds != null ? `${e.seconds} s` : null].filter(Boolean).join(' · ')));
+      const mark = el('summary', null, '⋯');
+      mark.title = 'who wrote this step and what it took';
+      mark.setAttribute('aria-label', mark.title);
+      about.append(mark);
     }
     about.append(el('div', 'who', meta));
     // the Chair's and the Critic's words are Markdown (R-43); the mathematician's own, above, are shown as written
@@ -591,6 +595,26 @@ export class ChairPanel {
     }
     if (step) item.append(about);
     return item;
+  }
+
+  /** What the learner wrote between two steps of a lesson, as one element: shown while the tutor has not gone on, and
+   *  folded to a line once it has, so that the lesson reads as its text and an answer or a choice is a tap away. */
+  saidEl(run, answered, live) {
+    const key = `said:${run[0].id}`;
+    const sig = run.map(e => [e.id, e.text, e.pending ? 1 : 0, e.error || ''].join('\u0001')).join('\u0002') + (answered ? '+' : '-');
+    let hit = this.cache.get(key);
+    if (!hit || hit.sig !== sig) {
+      const node = el('details', 'lesson-said');
+      node.dataset.says = run.map(e => e.id).join(' ');
+      node.open = !answered || run.some(e => e.error);
+      const mark = el('summary', null, run.length === 1 ? 'your reply' : `your ${run.length} replies`);
+      mark.title = 'what you answered or chose here';
+      node.append(mark, ...run.map(e => this.turnEl(e, {})));
+      hit = { sig, node };
+      this.cache.set(key, hit);
+    }
+    live.add(key);
+    return hit.node;
   }
 
   /** After the thread's items: the question why a turn was stopped, and, while a message is worked on, a bubble that
@@ -651,22 +675,45 @@ export class ChairPanel {
     const c = { ...this.critics(thread), newest: plan.newest };
     const list = this.list, following = this.atEnd(), top = list.scrollTop;
     const nodes = [], live = new Set(), met = new Set();
+    // the tutor has gone on from a message once a reply of its that stands comes after it
+    const went = thread.reduce((at, e, i) => (e.type === 'chair' && (e.role || 'reply') === 'reply' && !e.cancelled ? i : at), -1);
+    const place = new Map(thread.map((e, i) => [e.id, i]));
     for (const g of plan.groups) {
+      const part = [];
+      let run = [];
+      const fold = () => {
+        if (run.length) part.push(this.saidEl(run, place.get(run[run.length - 1].id) < went, live));
+        run = [];
+      };
+      for (const e of g.items) {
+        if (e.type === 'say' && !e.critic) { run.push(e); continue; }
+        fold();
+        const sig = [e.text, e.error || '', (e.taken || []).join(','), e.id === c.newest ? 1 : 0, c.checked.has(e.id) ? 1 : 0,
+          c.asked.has(e.id) ? 1 : 0, e.checked ? 1 : 0, e.cancelled ? 1 : 0].join('\u0001');
+        let hit = this.cache.get(e.id);
+        if (!hit || hit.sig !== sig) { hit = { sig, node: this.turnEl(e, c) }; this.cache.set(e.id, hit); }
+        if (hit.node) part.push(hit.node);
+        live.add(e.id);
+      }
+      fold();
       if (g.section) {
         const h = inlineEl('div', 'lesson-section', `${g.section}. ${plan.titles[g.section - 1]}`);
         if (met.has(g.section)) h.append(el('span', 'small', ' · again'));
         else h.dataset.section = g.section;
         met.add(g.section);
-        nodes.push(h);
-      } else if (plan.titles.length) nodes.push(el('div', 'lesson-section before', 'Before the lesson'));
-      for (const e of g.items) {
-        const sig = [e.text, e.pending ? 1 : 0, e.error || '', (e.taken || []).join(','), e.id === c.newest ? 1 : 0, c.checked.has(e.id) ? 1 : 0,
-          c.asked.has(e.id) ? 1 : 0, e.checked ? 1 : 0, e.cancelled ? 1 : 0].join('\u0001');
-        let hit = this.cache.get(e.id);
-        if (!hit || hit.sig !== sig) { hit = { sig, node: this.turnEl(e, c) }; this.cache.set(e.id, hit); }
-        if (hit.node) nodes.push(hit.node);
-        live.add(e.id);
-      }
+        nodes.push(h, ...part);
+      } else if (plan.titles.length) {
+        // the intake, once the syllabus is written, is one line over the lesson: what was asked and answered is a tap away
+        let box = this.cache.get('intake');
+        if (!box) {
+          box = { sig: '', node: el('details', 'lesson-before') };
+          box.node.append(el('summary', null, 'Before the lesson: what the tutor asked and you answered'));
+          this.cache.set('intake', box);
+        }
+        box.node.replaceChildren(box.node.firstChild, ...part);
+        live.add('intake');
+        nodes.push(box.node);
+      } else nodes.push(...part);
     }
     for (const id of [...this.cache.keys()]) if (!live.has(id)) this.cache.delete(id);
     list.replaceChildren(...nodes);

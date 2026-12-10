@@ -33,7 +33,7 @@ export default async function (stevin) {
   const reply = (id, sayIds, text, more = {}) => asAgents({ type: 'chair', id, author: 'chair', role: 'reply', sayIds, text, ...more });
   const row = (id, chairId, rowKind, source, more = {}) => asAgents({ type: 'text', id, via: 'chair-ask', chairId, author: 'chair', source, rowKind, ...more });
   const long = (head) => [head, ...Array.from({ length: 30 }, (_, i) => `A paragraph of the lesson, number ${i + 1}, with $x_${i}$ in it.`)].join('\n\n');
-  const shown = (panel) => [...panel.querySelectorAll('.chair-thread > .turn:not(.thinking)')].map(n => n.dataset.id || n.textContent);
+  const shown = (panel) => [...panel.querySelectorAll('.chair-thread .turn:not(.thinking)')].map(n => n.dataset.id || n.textContent);
   let opening = null;
 
   await run([
@@ -60,11 +60,14 @@ export default async function (stevin) {
         { model: 'test/m', seconds: 12, cost: 0.01, proposals: [{ id: 'p1', kind: 'task', text: 'Go on: subgroups' }] });
       await waitFor(() => tutor.querySelector('[data-id="ch-2"]'), 'the step shown');
       const heads = [...tutor.querySelectorAll('.lesson-section')].map(h => h.textContent);
-      eq(heads, ['Before the lesson', '1. Groups'], 'the sections');
+      eq(heads, ['1. Groups'], 'the sections');
+      const before = tutor.querySelector('details.lesson-before');
+      eq([before.open, /^Before the lesson/.test(before.querySelector('summary').textContent), !!before.querySelector('[data-id="ch-1"]'), before.nextElementSibling.textContent],
+        [false, true, true, '1. Groups'], 'the intake folded to one line over the lesson');
       const step = tutor.querySelector('[data-id="ch-2"]');
       eq([step.classList.contains('step'), step.querySelectorAll('.body strong').length > 0, step.querySelector('.ref-link').textContent], [true, true, 'd1'], 'prose, its row a link');
       const about = step.querySelector('details.about');
-      eq([about.open, about.querySelector('summary').textContent, about.querySelector('.who').textContent], [false, 'The Tutor · 12 s', 'The Tutor · test/m · 12 s · $0.010'], 'who and what it took, folded');
+      eq([about.open, about.querySelector('summary').textContent, about.querySelector('.who').textContent], [false, '⋯', 'The Tutor · test/m · 12 s · $0.010'], 'who and what it took, folded');
       eq([tutor.querySelectorAll('[data-id="ch-1"] .chair-proposal').length, [...step.querySelectorAll('.chair-proposal')].map(b => b.textContent)],
         [0, ['Go on: subgroups']], 'only the newest step offers the next, in the tutor\'s words');
       eq(step.querySelector('.chair-proposal').classList.contains('next'), true, 'the tutor\'s next step stands out');
@@ -75,11 +78,16 @@ export default async function (stevin) {
       const said = (await thread()).slice(-1)[0];
       eq([said.type, said.text, said.aside === undefined], ['say', 'Go on', true], 'a message of the lesson');
       await waitFor(() => tutor.querySelector('.turn.thinking'), 'the tutor at work');
+      const mine = tutor.querySelector(`details.lesson-said[data-says="${said.id}"]`);
+      eq([mine.open, mine.querySelector('.turn.say .body').textContent], [true, 'Go on'], 'what was just written shows while the tutor has not gone on');
       await row('t-d2', 'ch-3', 'definition', 'A subgroup is a subset closed under the operation and inverses.', { section: 2 });
       await reply('ch-3', [said.id], long('**Definition 2.1** (d2). A *subgroup* of $G$ is a subset closed under both.'));
       await waitFor(() => tutor.querySelector('[data-id="ch-3"]'), 'the next step');
-      const order = [...list.children].map(n => (n.classList.contains('lesson-section') ? n.textContent : n.dataset.id));
+      const order = [...list.children].map(n => (n.classList.contains('lesson-section') ? n.textContent : n.dataset.says || n.dataset.id));
       eq(order.slice(-3), ['2. Subgroups', said.id, 'ch-3'], 'a message stands with its answer, under that answer\'s section');
+      const folded = tutor.querySelector(`details.lesson-said[data-says="${said.id}"]`);
+      eq([folded.open, folded.querySelector('summary').textContent], [false, 'your reply'], 'folded to a line once the tutor has gone on');
+      eq([...list.children].filter(n => n.matches('.turn.say')).length, 0, 'the lesson\'s text holds no message of the learner\'s in the open');
     }],
     ['a_new_step_is_read_from_its_top_by_a_reader_at_the_end', async () => {
       const step = tutor.querySelector('[data-id="ch-3"]');
