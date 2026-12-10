@@ -76,6 +76,7 @@ def main() -> int:
     ap.add_argument("--wall", type=float, required=True)
     ap.add_argument("--output-kb", type=int, default=64)
     ap.add_argument("--stdin")
+    ap.add_argument("--pipe", action="store_true", help="the payload's stdin and stdout are this process's (no output kept)")
     ap.add_argument("--scratch", help="the run's directory, looked at every half second (2026-10-07)")
     ap.add_argument("--scratch-mb", type=int, default=0)
     ap.add_argument("cmd", nargs=argparse.REMAINDER)
@@ -83,15 +84,16 @@ def main() -> int:
     cmd = a.cmd[1:] if a.cmd[:1] == ["--"] else a.cmd
     report: dict = {"killed": None}
     t0 = time.monotonic()
-    stdin = open(a.stdin, "rb") if a.stdin else subprocess.DEVNULL
+    stdin = None if a.pipe else open(a.stdin, "rb") if a.stdin else subprocess.DEVNULL
     try:
-        proc = subprocess.Popen(cmd, stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        proc = subprocess.Popen(cmd, stdin=stdin, stdout=None if a.pipe else subprocess.PIPE, stderr=subprocess.PIPE,
+                                start_new_session=True)
     except OSError as e:
         report.update(exit=127, error=f"{type(e).__name__}: {e}", wallS=0.0)
         Path(a.meta).write_text(json.dumps(report))
         return 0
     keep = a.output_kb * 1024
-    threads = [threading.Thread(target=pump, args=(proc.stdout, keep, report, "stdout"), daemon=True),
+    threads = [*([] if a.pipe else [threading.Thread(target=pump, args=(proc.stdout, keep, report, "stdout"), daemon=True)]),
                threading.Thread(target=pump, args=(proc.stderr, keep, report, "stderr"), daemon=True)]
     for t in threads:
         t.start()

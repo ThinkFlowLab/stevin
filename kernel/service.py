@@ -28,6 +28,7 @@ answers 503 and runs nothing (fail closed).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import contextlib
 import hashlib
 import json
@@ -47,6 +48,7 @@ from aiohttp import web
 
 from kernel.pool import LeanPool
 from kernel import confine, decls as inspection, env as grading, leanid
+from kernel.warm import LIFETIME_S, Warm
 from kernel.certificate import (CompileResult, Message, Step, certificate_accepted, classify_failure, comparator_config, compile_ok,
                                 parse_lake_comparator,
                                 parse_axioms, parse_comparator, parse_lean_json, valid_decl_name,
@@ -173,6 +175,20 @@ class Kernel:
         self.limits = confine.lean_limits(wall_s=self.timeout, memory_mb=int(cfg.get("memory_max_mb", 6144)), data_mb=None)
         self.lenv: confine.LeanEnv | None = None
         self.info_cache = self._info()
+        # a warm Lean per search (kernel/warm.py): a compile that names its `session` goes to it; on by default where the
+        # walls are, since a warm Lean runs behind them like a cold one
+        self.warm = Warm(self.native, self.warm_spec, max_sessions=int(cfg.get("warm_sessions", 8)), log=log.info) \
+            if self.sandbox_on and cfg.get("warm", True) else None
+
+    def warm_spec(self, unit: str):
+        """The walls of a warm session: a cold compile's (`read`), its stdin and stdout the kernel's, its clock a session's."""
+        if self.lenv is None:
+            self.lenv = confine.lean_env(self.lean)
+        limits = confine.lean_limits(wall_s=LIFETIME_S, memory_mb=self.limits.memory_mb, data_mb=None)
+        spec = confine.spec("read", [self._lean_bin(), "--run", "Warm.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
+                            packages=self.packages, tools=[self.comparator.parents[3], self.nanoda.parent, self.landrun.parent],
+                            meta=ROOT / ".run" / "kernel" / f"{unit}.json", limits=limits)
+        return dataclasses.replace(spec, pipe=True)
 
     def grading_env(self) -> dict:
         """The environment that grades here (kernel/env.py, invariant 5): read at each check, so a Mathlib bump between
@@ -448,7 +464,7 @@ class Kernel:
 
     async def compile(self, source: str, names: list[str], timeout: float | None = None, *,
                       inspect: bool = False, modules: dict[str, str] | None = None, key: str | None = None,
-                      own: bool = False) -> CompileResult:
+                      own: bool = False, session: str | None = None) -> CompileResult:
         """`timeout`: this run's wall clock, at most `max_timeout_s` (`clock`); the default's `timeout_s` without one.
         A caller that must not hold a Lean slot long asks for a short one (the Lemma retriever's `exact?`). `inspect`: also report what the file
         declares in `Page` (kernel/decls.py), its output kept out of the messages. `own`: every declaration the file adds,
@@ -471,16 +487,40 @@ class Kernel:
         sent, back = leanid.qualified(source, names)
         text = (source.rstrip() + "\n" + (inspection.snippet(source) if inspect else "") + (inspection.own_snippet() if own else "")
                 + "".join(f"\n#print axioms {n}" for n in sent) + "\n")
-        path.write_text(text, encoding="utf-8")
-        try:
+        how = None
+        if session and self.warm is not None and not modules:
+            # the job's warm Lean (kernel/warm.py): the same text and the same answer, the imports not elaborated again;
+            # a file whose imports are not the session's ("other") is compiled cold below
             async with self.slot():
-                lean = self._lean_bin() if self.sandbox_on else "lean"
-                # autoImplicit off, as the package intends: `lean` under `lake env` does not
-                # read the lakefile's leanOptions, and `theorem t (h : 0 < n) : n ≠ 0` would compile with `n` bound out of sight
-                rc, out, secs = await self.exec("read", [lean, "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
-                                                lake_env=True, timeout=timeout, project=project)
-        finally:
-            path.unlink(missing_ok=True)
+                rc, out, secs, how = await self.warm.elaborate(session, text, timeout or self.timeout)
+            if how != "other" and self.cfg.get("warm_verify"):
+                # a bench's check that the warm answer is the cold one: both kept where they differ
+                path.write_text(text, encoding="utf-8")
+                try:
+                    async with self.slot():
+                        rc2, out2, _ = await self.exec("read", [self._lean_bin(), "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
+                                                       lake_env=True, timeout=timeout, project=project)
+                finally:
+                    path.unlink(missing_ok=True)
+                a, b = [m.as_dict() for m in parse_lean_json(out)], [m.as_dict() for m in parse_lean_json(out2)]
+                if a != b or rc != rc2:
+                    d = ROOT / "logs" / "warm-diff"
+                    d.mkdir(parents=True, exist_ok=True)
+                    stem = d / f"{time.strftime('%H%M%S')}-{uuid.uuid4().hex[:6]}"
+                    stem.with_suffix(".lean").write_text(text, encoding="utf-8")
+                    stem.with_suffix(".json").write_text(json.dumps({"warm": [rc, a], "cold": [rc2, b]}, indent=1))
+                    log.warning(f"warm: {session}: the warm answer differs from the cold one ({stem.name})")
+        if how in (None, "other"):
+            path.write_text(text, encoding="utf-8")
+            try:
+                async with self.slot():
+                    lean = self._lean_bin() if self.sandbox_on else "lean"
+                    # autoImplicit off, as the package intends: `lean` under `lake env` does not read the lakefile's
+                    # leanOptions, and `theorem t (h : 0 < n) : n ≠ 0` would compile with `n` bound out of sight
+                    rc, out, secs = await self.exec("read", [lean, "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
+                                                    lake_env=True, timeout=timeout, project=project)
+            finally:
+                path.unlink(missing_ok=True)
         msgs = parse_lean_json(out)
         infra = None
         if rc == 124:
@@ -821,8 +861,11 @@ async def compile_(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="modules must be {Parts.<Name>.<Name>: source}")
     if key is not None and not (isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key)):
         raise web.HTTPBadRequest(text="key must be [A-Za-z0-9_-]{1,64}")
+    session = body.get("session")
+    if session is not None and not (isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", session)):
+        raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
     res = await k.compile(body["source"], names, timeout=limit, inspect=body.get("inspect") is True, modules=modules, key=key,
-                          own=body.get("own") is True)
+                          own=body.get("own") is True, session=session)
     # `wall_s`: the clock the run had, so that a caller whose file needs more than the kernel allows can say so
     return web.json_response({**res.as_dict(), "machine": k.machine, "wall_s": k.clock(limit) or k.timeout})
 
@@ -868,6 +911,11 @@ def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     cfg = cfg or load_config()
     app = web.Application(client_max_size=REQUEST_MAX_BYTES, middlewares=[bearer.middleware(cfg)])
     app["kernel"] = Kernel(cfg, lean_dir)
+
+    async def stop_warm(app: web.Application) -> None:           # no warm Lean outlives the kernel
+        if app["kernel"].warm is not None:
+            await app["kernel"].warm.close()
+    app.on_cleanup.append(stop_warm)
 
     async def start(app_: web.Application) -> None:
         await app_["kernel"].self_test()
