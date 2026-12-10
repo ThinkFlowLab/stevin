@@ -51,6 +51,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `citation` | A verbatim passage with its locator, which states or negates a row. | agents, server | `claimId`, `paperId`, `passage`, `polarity`, `verified` | R-7 |
 | `claim` | A row: a claim, question, example, note, definition, assumption or diagram, standing on its ink. | page, agents, server | `strokeIds`, `prose`, `short` | R-9 |
 | `commit` | A named state of the page's history. | page, agents, server | — | R-156 |
+| `computed` | A computed proof tried on a signed statement: its steps, SymPy's values, how many code closed. | agents | `claimId`, `statementId`, `closed` | R-271 |
 | `draft` | The Genius's answer as written, shown unchecked while the Critic's checks run; the reply it names replaces it. | agents | `claimId`, `replyId`, `mode`, `outcome`, `restated`, `short`, `steps`, `further`, `round` | R-56, R-233 |
 | `equivalence` | Whether a changed definition says the same as the signed one, by the kernel. | agents | `claimId` | R-160, R-162 |
 | `erase` | Strokes taken out by the eraser; the log keeps them and a restore brings them back. | page | `strokeIds` | R-34 |

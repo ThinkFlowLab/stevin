@@ -34,7 +34,7 @@ import tomllib
 from pathlib import Path
 
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
-from agents import assemble, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
+from agents import assemble, cas_route, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import fix as fix_round
 from agents import plan_edits
@@ -986,6 +986,13 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                             search.proved_on_page(await portable.usable(ctx, (await bus.state())["claims"]),
                                                                   exclude=claim["id"], limit=None),
                                             progress=progress, log=log)
+    computed = None
+    if not cert and not oracle and verb == "prove" and ctx["budgets"].get("session", {}).get("computed_proof", True) \
+            and not cas_route.tried(await _events(bus, "computed"), statement["id"]):
+        # a proof's structure from a model once, its values from SymPy, its routine steps closed by code (R-271)
+        got = await cas_route.attempt(bus, llm_for("formaliser"), kernel, ctx.get("sandbox"), claim, statement,
+                                      progress=progress, log=log)
+        cert, computed = got["cert"], got["lead"]
     if cert:
         pass                                    # Mathlib or the page had it: the breakdown below says whose theorem it is
     elif oracle:
@@ -1091,6 +1098,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
             first = None if whole else await old_proof_start(bus, cur_now, statement)
             if first:
                 log(f"{name(claim)}: proved before under a definition since replaced; the old proof is the first file")
+            if not whole and not first and computed:
+                first = computed["file"]            # the computed proof's file, its open steps `sorry` (R-271)
+                log(f"{name(claim)}: the search starts from the computed proof's file")
             run = new_id("se")                  # 40 turns per search, not per row
 
             await since.enrich(bus, [cur_now, *now], now=now)     # the route's answers, then and now (R-221)
@@ -1107,7 +1117,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                         bus, llm_for("prover"), kernel, ledger, claim, statement,
                         max_turns=ledger.max_turns_per_claim, log=log, lemmas=retriever.prompt_block(cands, purpose="prove"),
                         proved=search.proved_block(siblings, left=left_out),
-                        notes="\n\n".join(x for x in (row_notes(ctx, cur_now, now), papers_block(whole=True), before) if x), route=route_block(cur_now, now),
+                        notes="\n\n".join(x for x in (row_notes(ctx, cur_now, now), papers_block(whole=True), before,
+                                                         (computed or {}).get("note") if first == (computed or {}).get("file") else "") if x),
+                        route=route_block(cur_now, now),
                         stubs=[] if whole else use, own_names=in_plan or bool(use), start=whole or first, on_turn=on_turn,
                         turn_key=f"{claim['id']}#{run}", briefing=prover_briefing(ctx, bus, kernel),
                         left_out=[] if whole else [{"ref": s.get("ref") or s["theorem"], "names": s["names"]} for s in clashing],
