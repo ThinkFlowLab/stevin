@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the page's ids (client/ids.js): ids made within one millisecond are all different, and none comes from
+     Math.random. Run in headless Chrome by tests/test_ids_browser.py. -->
+<body>
+<script type="module">
+import { newId } from '../ids.js';
+import { newId as inkNewId } from '../ink.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+
+await check('a_thousand_ids_made_within_one_millisecond_are_all_different', () => {
+  const now = Date.now; Date.now = () => 1796902159292;
+  try {
+    const ids = Array.from({ length: 1000 }, () => newId('s'));
+    ok(new Set(ids.map(i => i.split('-')[1])).size === 1, 'not all in one millisecond');
+    ok(new Set(ids).size === ids.length, `${ids.length - new Set(ids).size} ids repeated`);
+    ok(ids.every(i => /^s-\d+-[0-9a-f]{12}$/.test(i)), `shape: ${ids[0]}`);
+  } finally { Date.now = now; }
+});
+await check('no_id_comes_from_math_random', () => {
+  const r = Math.random; Math.random = () => { throw new Error('Math.random was called'); };
+  try { newId('s'); inkNewId('s'); } finally { Math.random = r; }
+});
+document.title = JSON.stringify({ check: Object.values(out).some(v => typeof v === 'string') ? 'failed' : null, ...out });
+</script>

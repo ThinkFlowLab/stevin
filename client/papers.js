@@ -5,6 +5,7 @@
 
 import { el } from './margin.js';
 import { mathEl } from './math.js';
+import { newId } from './ids.js';
 
 const ACCEPT = '.pdf,.ps,.html,.htm,.docx,.tex,.gz,.tgz,.tar,image/jpeg,image/png,image/*';
 const STATE_WORDS = { fetching: 'being fetched', queued: 'waiting to be read', reading: 'being read', ready: 'read', failed: 'not read' };
@@ -154,7 +155,7 @@ export class PapersPanel {
   }
 
   event(type, p) {
-    this.send({ type, id: `${type[0]}-${Date.now()}-${Math.random().toString(16).slice(2, 14)}`, board: this.board, page: this.page,
+    this.send({ type, id: newId(type[0]), board: this.board, page: this.page,
       author: this.author, t0: Date.now(), paperId: p.id });
   }
 
