@@ -49,6 +49,13 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
+# Setup refuses a system other than Linux before it writes or downloads anything, a Python included: the kernel and the
+# sandbox are confined by Linux's own means (R-96). Git Bash, MSYS2 and Cygwin on Windows name themselves in uname.
+if [ "${1:-}" = setup ] && [ "$(uname -s)" != Linux ]; then
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sys=Windows ;; Darwin) sys=macOS ;; *) sys="$(uname -s)" ;; esac
+  echo "setup: a basic install runs on Linux or on Windows under WSL2, not on $sys: the kernel and the sandbox are confined by Linux's own means (bubblewrap, Landlock)"
+  exit 1
+fi
 mkdir -p logs .run
 # A self-contained installation keeps what setup installs in local/ of this folder (git-ignored), so that deleting the
 # folder removes Stevin: Lean (local/elan, unless an elan of the person's own is there already), Mathlib

@@ -32,7 +32,7 @@ def test_a_computer_with_everything_passes(monkeypatch):
 
 def test_another_system_is_refused_in_one_sentence():
     out = install.check(system="Darwin", env=ALL_TOOLS)
-    assert len(out) == 1 and "Linux or on Windows under WSL2, not on Darwin" in out[0]
+    assert len(out) == 1 and "Linux or on Windows under WSL2, not on macOS" in out[0]
 
 
 def test_each_missing_tool_says_how_to_get_it(monkeypatch):
@@ -495,3 +495,23 @@ def test_a_computer_without_which_is_told_to_install_it_since_lakes_comparator_f
     assert len(out) == 1 and "sudo zypper install which" in out[0] and "bwrap" in out[0]
     assert install.check(system="Linux", env=ALL_TOOLS, read=suse, prefetch=True) == []
 
+
+
+@pytest.mark.parametrize("uname,said", [("MINGW64_NT-10.0-26100", "Windows"), ("MSYS_NT-10.0-26100", "Windows"),
+                                        ("CYGWIN_NT-10.0-26100", "Windows"), ("Darwin", "macOS")])
+def test_setup_refuses_a_system_other_than_linux_before_it_writes_or_fetches_anything(tmp_path, uname, said):
+    import shutil
+    import subprocess
+    clone, fake = tmp_path / "clone", tmp_path / "bin"
+    clone.mkdir(); fake.mkdir()
+    shutil.copy(ROOT / "stevinctl", clone / "stevinctl")
+    for tool, body in [("uname", f"echo {uname}"), ("python3", f"touch {tmp_path}/python-ran; exit 1"),
+                       ("uv", f"touch {tmp_path}/uv-ran; exit 1")]:
+        (fake / tool).write_text(f"#!/bin/sh\n{body}\n"); (fake / tool).chmod(0o755)
+    r = subprocess.run(["bash", str(clone / "stevinctl"), "setup"], capture_output=True, text=True, timeout=30,
+                       env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path)})
+    assert r.returncode == 1
+    assert r.stdout.strip().splitlines() == [f"setup: a basic install runs on Linux or on Windows under WSL2, not on {said}: "
+                                             "the kernel and the sandbox are confined by Linux's own means (bubblewrap, Landlock)"]
+    assert sorted(p.name for p in clone.iterdir()) == ["stevinctl"]
+    assert not (tmp_path / "python-ran").exists() and not (tmp_path / "uv-ran").exists()
