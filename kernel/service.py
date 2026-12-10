@@ -4,7 +4,7 @@
   POST /compile              {source, names?, inspect?, own?} -> compile result, messages, #print axioms, seconds; with
                              inspect, what the file declares in `Page` (kernel/decls.py); with own, every
                              declaration the file adds and its axioms
-  POST /challenges           {name, source}   -> write the signed statement read-only and build it
+  POST /challenges           {name, source, session?} -> write the signed statement read-only and check it elaborates
   POST /certify              {name, solution_source, theorem_names} -> the certificate check (R-5)
 
 The certificate check is leanprover/comparator at the tag of the pinned toolchain: challenge and
@@ -581,7 +581,10 @@ class Kernel:
     def name_lock(self, name: str) -> asyncio.Lock:
         return self.names.setdefault(name, asyncio.Lock())
 
-    async def add_challenge(self, name: str, source: str) -> dict:
+    async def add_challenge(self, name: str, source: str, session: str | None = None) -> dict:
+        """The signed statement written read-only (R-14), and checked: it elaborates. With a job's `session` the job's
+        warm Lean checks it (kernel/warm.py), as it compiles the job's files; otherwise `lake build`. Nothing reads the
+        build's .olean: a certification copies the .lean into a project of its own and builds it there (R-5)."""
         if not valid_module_name(name):
             raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         async with self.name_lock(name):
@@ -590,15 +593,21 @@ class Kernel:
                 held = grading.sha16(path.read_text(encoding="utf-8"))
                 raise web.HTTPConflict(text=json.dumps({"error": f"challenge {name} already exists; signed statements are frozen (R-14)",
                                                         "challengeSha": held}), content_type="application/json")
-            path.write_text(source.rstrip() + "\n", encoding="utf-8")
+            text = source.rstrip() + "\n"
+            path.write_text(text, encoding="utf-8")
             path.chmod(0o444)
-            async with self.slot():
-                rc, out, secs = await self.exec("build", ["lake", "build", f"Challenges.{name}"])
+            how = None
+            if session and self.warm is not None:
+                async with self.slot():
+                    rc, out, secs, how = await self.warm.elaborate(session, text, self.timeout)
+            if how in (None, "other"):
+                async with self.slot():
+                    rc, out, secs = await self.exec("build", ["lake", "build", f"Challenges.{name}"])
             if rc != 0:
                 path.chmod(0o644)
                 path.unlink()
         return {"name": name, "module": f"Challenges.{name}", "built": rc == 0, "log": out[-4000:],
-                "seconds": round(secs, 3), "machine": self.machine}
+                "seconds": round(secs, 3), "machine": self.machine, "warm": how not in (None, "other")}
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
                       parts: dict[str, str] | None = None) -> dict:
@@ -879,8 +888,11 @@ async def challenges(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="need name: Module and source: str")
     if "sorry" not in source:
         raise web.HTTPBadRequest(text="a challenge states a theorem with sorry for its proof")
+    session = body.get("session")
+    if session is not None and not (isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", session)):
+        raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
     _kernel(request).refuse_if_unsafe()
-    return web.json_response(await _kernel(request).add_challenge(name, source))
+    return web.json_response(await _kernel(request).add_challenge(name, source, session=session))
 
 
 async def certify(request: web.Request) -> web.Response:

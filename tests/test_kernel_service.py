@@ -174,6 +174,41 @@ async def test_challenge_frozen(client, tmp_path):
             path.chmod(0o644); path.unlink()
 
 
+async def test_a_freeze_in_a_job_s_warm_lean_elaborates_there_and_certifies_without_a_build(client):
+    """R-14: with a job's session the signed statement is checked by the job's warm Lean, not `lake build`; a statement
+    that does not elaborate is refused and removed as before; and the certification, which builds the challenge in a
+    project of its own (R-5), accepts a proof of a challenge that was never built in the kernel's project."""
+    names = ("WarmFrozen", "WarmBroken")
+    for n in names:
+        if (p := LEAN / "Challenges" / f"{n}.lean").exists():
+            p.chmod(0o644); p.unlink()
+    good = "import Mathlib\n\ntheorem warm_frozen (x : ℝ) : x + 0 = x := by\n  sorry\n"
+    try:
+        compiled = await (await client.post("/compile", json={"source": "import Mathlib\n\nexample : 1 = 1 := rfl\n",
+                                                               "names": [], "session": "freeze-test"})).json()
+        assert compiled["ok"], compiled
+        t = time.monotonic()
+        d = await (await client.post("/challenges", json={"name": names[0], "source": good, "session": "freeze-test"})).json()
+        assert d["built"] and d["warm"], d
+        assert time.monotonic() - t < 5, "the job's Lean has Mathlib imported already"
+        assert not list((LEAN / ".lake" / "build" / "lib" / "lean" / "Challenges").glob(f"{names[0]}.olean")) if \
+            (LEAN / ".lake" / "build" / "lib" / "lean" / "Challenges").exists() else True
+        bad = good.replace("warm_frozen", "warm_broken").replace("x + 0 = x", "x + undefined_thing = x")
+        d = await (await client.post("/challenges", json={"name": names[1], "source": bad, "session": "freeze-test"})).json()
+        assert not d["built"] and d["warm"] and "undefined_thing" in d["log"], d
+        assert not (LEAN / "Challenges" / f"{names[1]}.lean").exists()
+        r = await client.post("/certify", json={"name": names[0], "theorem_names": ["warm_frozen"],
+                                                "solution_source": good.replace("sorry", "simp")})
+        c = await r.json()
+        assert r.status == 200 and c["accepted"], c.get("log", "")[-2000:]
+        r = await client.post("/challenges", json={"name": "WarmX", "source": good, "session": "no spaces"})
+        assert r.status == 400
+    finally:
+        for n in names:
+            if (p := LEAN / "Challenges" / f"{n}.lean").exists():
+                p.chmod(0o644); p.unlink()
+
+
 async def certify(client, name, fixture, theorem):
     r = await client.post("/certify", json={"name": name, "solution_source": (FIX / fixture).read_text(),
                                              "theorem_names": [theorem]})
