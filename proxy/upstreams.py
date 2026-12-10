@@ -51,8 +51,10 @@ KINDS = {
 # SGLang speaks what vLLM speaks
 KINDS["sglang"] = KINDS["vllm"]
 
-# The request fields only OpenRouter reads, removed for every other kind
-OPENROUTER_ONLY = ("provider", "plugins", "session_id", "transforms", "models", "route", "usage")
+# The request fields only OpenRouter reads, removed for every other kind. `temperature` among them: OpenRouter drops it
+# for a model that takes none, where OpenAI's and Anthropic's own APIs refuse the whole call for their current models
+# (HTTP 400: "Unsupported value: 'temperature'", "`temperature` is deprecated for this model")
+OPENROUTER_ONLY = ("provider", "plugins", "session_id", "transforms", "models", "route", "usage", "temperature")
 # OpenAI's effort names; OpenRouter's `{enabled: true}` without an effort is taken as medium
 EFFORTS = ("minimal", "low", "medium", "high")
 
@@ -63,6 +65,16 @@ def kind_of(table: dict) -> str:
     if k:
         return k if k in KINDS else "generic"
     return "openrouter" if "openrouter.ai" in str(table.get("url") or "") else "generic"
+
+
+def list_headers(kind: str, token: str) -> dict:
+    """The headers of a GET of the upstream's model list. Anthropic's list reads its key from `x-api-key` with a version
+    and refuses a bearer token (HTTP 401), though its chat endpoint takes one; every other kind reads the bearer token."""
+    if not token:
+        return {}
+    if kind == "anthropic":
+        return {"x-api-key": token, "anthropic-version": "2023-06-01"}
+    return {"Authorization": "Bearer " + token}
 
 
 def name_ok(name: str) -> bool:

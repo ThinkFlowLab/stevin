@@ -433,11 +433,17 @@ case "${1:-}" in
         say "model service: ${upstream:-openrouter}"
         logged python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
         read -r _ kf _ _ < <(upstream_info)
+        # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,
+        # said as such. Through uv: the check imports the workspace's modules, which the computer's python3 has not
+        check_key() {
+          out="$(uv run --quiet python -m server.install check-key --drop-refused 2>&1)"; rc=$?
+          case "$rc" in 0|3|4) say "$out" ;; *) say "key: it could not be checked (exit $rc): ${out##*$'\n'}" ;; esac
+        }
         # the key is checked with the service it belongs to as soon as it is there, and a refused one is asked again at
         # once: found out later, it means editing a file by hand. One already in place is checked too (setup run again
         # after a wrong paste); a service that cannot be asked leaves the key as it is.
         if [ "$kf" != - ] && [ -s "$kf" ] && [ -t 0 ]; then
-          out="$(python3 -m server.install check-key --drop-refused 2>&1)"; say "$out"
+          check_key
         fi
         if [ "$kf" != - ] && [ ! -s "$kf" ]; then
           if [ -t 0 ]; then
@@ -446,8 +452,7 @@ case "${1:-}" in
               [ -n "$key" ] || { say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again"; break; }
               (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
               unset key
-              out="$(python3 -m server.install check-key --drop-refused 2>&1)"; rc=$?; say "$out"
-              [ "$rc" = 3 ] || break
+              check_key; [ "$rc" = 3 ] || break
             done
           else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
         fi

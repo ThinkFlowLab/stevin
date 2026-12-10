@@ -770,7 +770,9 @@ def catalogue(up):
     entries = []
     try:
         conn = connect(up, 20)
-        conn.request("GET", f"{up.prefix}/v1/models", headers={**({"Authorization": "Bearer " + up.token} if up.token else {}), "Host": up.host})
+        # Anthropic's list comes in pages of 20 unless a limit is asked for
+        query = "?limit=1000" if up.kind == "anthropic" else ""
+        conn.request("GET", f"{up.prefix}/v1/models{query}", headers={**_ups.list_headers(up.kind, up.token), "Host": up.host})
         r = conn.getresponse()
         data = json.loads(r.read() or b"{}") if r.status == 200 else {}
         entries = [m for m in (data.get("data") or []) if isinstance(m, dict) and m.get("id")]

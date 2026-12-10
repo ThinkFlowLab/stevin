@@ -713,18 +713,3 @@ async def test_no_call_has_a_token_limit_of_its_own_and_a_reply_stopped_at_the_m
     finally:
         await srv.close()
 
-
-async def test_a_temperature_is_sent_to_openrouter_only():
-    """OpenAI's own API refuses the whole call when a reasoning model is sent a temperature, and Anthropic's current models
-    take none (OpenRouter drops it): every agent's call failed there, and a lasso said "no claim written"."""
-    from agents import llm as m
-    srv, calls = await model([_reply("read", completion=10, reasoning=0)])
-    try:
-        llm = await llm_for(srv)
-        for kind in ("openrouter", "openai", "anthropic", "vllm"):
-            m._UPSTREAM["m"] = {"upstream": kind, "kind": kind}
-            assert (await llm.chat([{"role": "user", "content": "x"}], tag="conjecturer"))["content"] == "read"
-        assert ["temperature" in c for c in calls] == [True, False, False, False]
-    finally:
-        m._UPSTREAM.pop("m", None)
-        await srv.close()

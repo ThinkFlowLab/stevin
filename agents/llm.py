@@ -647,10 +647,6 @@ class LLM:
         if sent != asked and not _retry:
             self.log(f"{self.name} {tag}: {self.model} does not offer {asked}; asking for effort {sent.get('effort')}")
         body = {"model": self.model, "messages": msgs, "max_tokens": max_tokens, "temperature": temperature, "reasoning": sent}
-        if (_UPSTREAM.get(self.model) or {}).get("kind", "openrouter") != "openrouter":
-            # a temperature only to OpenRouter, which drops it for a model that takes none; OpenAI's and Anthropic's own
-            # APIs refuse the whole call for their reasoning models (HTTP 400), and a server of one's own may too
-            del body["temperature"]
         if self.reasoning_off_body and isinstance(sent, dict) and sent.get("enabled") is False:
             body.update(self.reasoning_off_body)
         if tools and _TOOLS.get(self.model, True):
