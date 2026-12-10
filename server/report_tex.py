@@ -20,10 +20,12 @@ was covered, what the exercises showed and the sources (`LEARNING_SECTIONS`), wi
     \\exercise{w2}     an exercise: its words, its mark (`answered` or `open`), its level and section, the hints taken and
                       the Critic's remarks on the answer (each a gap or a nitpick); its Lean, unsigned, in the appendix
 
-`check_prose` refuses everything else that could say more than the record: an unknown row or key, a theorem-like
-environment written by hand, a mark word set as one, and every command that reads or writes a file or redefines one.
-Every `proved`, `refuted` and `known` in the PDF therefore comes from `server/marks.py` through the fold (invariants 1
-and 2). The compile runs confined and offline as well (server/report_build.py); the gates are for what the report says.
+`check_prose` refuses what else it can name that would say more than the record: an unknown row or key, a theorem-like
+environment written by hand, a mark word alone in a styling command (`MARK_LIKE`), and the commands of `FORBIDDEN`
+(they read or write a file, redefine a command, call one by a name they build, make a link, end the document), as
+control words or as environments. Every mark the report typesets is code's, from `server/marks.py` through the fold
+(invariants 1 and 2). The compile runs confined and offline as well (server/report_build.py); the gates are for what
+the report says.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from server import prose
 from server.marks import axioms_said
 from server.store import fold
 
@@ -63,8 +66,10 @@ def facts_section(p) -> str:
     return "exercises" if learning(p) else "results"
 
 # Commands a page's text or the writer's prose may not use: they read or write files, run programs, change how TeX reads
-# its input, or redefine what the style defines. The compile's walls stop the first two anyway (no shell escape,
-# openin_any=p, no network); a hit here is a refusal with a reason, so the writer can repair it.
+# its input, redefine what the style defines or call a command by a name they build, make a link or write into the
+# PDF's own objects, or end the document. The compile's walls stop the first two anyway (no shell escape, openin_any=p,
+# no network); a hit here is a refusal with a reason, so the writer can repair it. The list names what is refused: a
+# command of TeX that is not on it is not refused.
 FORBIDDEN = ("input", "include", "includeonly", "InputIfFileExists", "openin", "openout", "read", "readline", "write",
              "immediate", "special", "directlua", "latelua", "catcode", "lccode", "uccode", "def", "edef", "gdef", "xdef",
              "let", "futurelet", "newcommand", "renewcommand", "providecommand", "DeclareRobustCommand", "newenvironment",
@@ -72,7 +77,15 @@ FORBIDDEN = ("input", "include", "includeonly", "InputIfFileExists", "openin", "
              "RequirePackage", "documentclass", "includegraphics", "pdfximage",
              "pdfobj", "pdfliteral", "pdfinclude", "scantokens", "everyjob", "everypar", "output", "jobname", "endinput",
              "lowercase", "uppercase", "newread", "newwrite", "closein", "closeout", "shipout", "bibliography",
-             "bibliographystyle", "nocite", "addcontentsline", "label", "url", "href", "stevinmark")
+             "bibliographystyle", "nocite", "addcontentsline", "label", "url", "href", "stevinmark",
+             "global", "chardef", "mathchardef", "UseName", "ExpandArgs", "ExplSyntaxOn", "AddToHook", "AddToHookNext",
+             "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand",
+             "NewDocumentEnvironment", "RenewDocumentEnvironment", "ProvideDocumentEnvironment",
+             "DeclareDocumentEnvironment", "NewCommandCopy", "RenewCommandCopy", "DeclareCommandCopy", "NewEnvironmentCopy",
+             "RenewEnvironmentCopy", "DeclareEnvironmentCopy",
+             "hyperref", "hyperimage", "hyperlink", "hypertarget", "hyperbaseurl", "hyperdef", "Acrobatmenu",
+             "pdfstartlink", "pdfendlink", "pdfannot", "pdfcatalog", "pdfinfo", "pdfnames", "pdfoutline", "pdfdest",
+             "pdfthread", "stop", "enddocument")
 HAND_ENVS = ("theorem", "lemma", "proposition", "corollary", "proof", "claim", "conjecture", "definition", "example")
 
 # Unicode the page's text uses that pdflatex's utf8 does not know: declared in the style (\DeclareUnicodeCharacter), so it
@@ -109,7 +122,9 @@ TEXT_OK = set("—–“”‘’«»°§¶£€")          # utf8.def knows the
 
 
 def known_char(ch: str) -> bool:
-    if ord(ch) < 128 or ch in UNICODE or ch in TEXT_OK:
+    if ord(ch) < 128:
+        return " " <= ch < "\x7f" or ch in "\n\t\r"                     # a control character is not text: TeX reads some as commands
+    if ch in UNICODE or ch in TEXT_OK:
         return True
     return unicodedata.category(ch).startswith("L") and ord(ch) < 0x180      # Latin letters with accents (T1 fonts)
 
@@ -128,18 +143,34 @@ def esc(s) -> str:
     return "".join(TEXT_ESC.get(ch, ch) for ch in unknown_chars(str(s or "")))
 
 
-MATH = re.compile(r"(\$\$.+?\$\$|\$[^$]+?\$|\\\(.+?\\\)|\\\[.+?\\\])", re.S)
-CODE = re.compile(r"`([^`\n]+)`")
-BOLD = re.compile(r"\*\*([^*\n]+)\*\*")
-CS = re.compile(r"\\([A-Za-z@]+|.)")
+MATH = re.compile(r"(\$\$.+?\$\$|\$[^$]+?\$|\\\(.+?\\\)|\\\[.+?\\\])", re.S)       # the formulas of LaTeX source (`sentences`)
+CS = re.compile(r"\\([A-Za-z]+|.)")                 # a control sequence as TeX reads it in the report's body: @ is no letter there
+EDGE = re.compile(CS.pattern + "|&")                # a control sequence, or a column sign of its own
+ENV_NAME = re.compile(r"\s*\{([^{}]*)\}")            # TeX skips the white space between \begin or \end and the brace
+
+
+def environment_edges(s: str):
+    """Every \\begin and \\end of LaTeX text and every column sign of its own, in order, read by one tokeniser:
+    ("begin" or "end", the name, where it starts, where it ends), the name None when no {name} follows; and
+    ("&", None, where it starts, where it ends). It reads LaTeX, not Lean."""
+    for m in EDGE.finditer(s):
+        if m.group(0) == "&":
+            yield "&", None, m.start(), m.end()
+        elif m.group(1) in ("begin", "end"):
+            named = ENV_NAME.match(s, m.end())
+            yield m.group(1), named.group(1) if named else None, m.start(), named.end() if named else m.end()
 
 
 def forbidden_in(s: str) -> list[str]:
-    found = []
-    for m in CS.finditer(s):
-        name = m.group(1)
-        if name in FORBIDDEN or (name in ("begin", "end") and s[m.end():m.end() + 10].startswith("{document}")):
-            found.append("\\" + name)
+    """The forbidden commands of LaTeX text, each as written: a control word of FORBIDDEN, and a \\begin{X} or \\end{X}
+    that would run one. LaTeX's \\begin{X} runs \\X and \\end{X} runs \\endX whatever X names, so X is not `document`, not
+    a name of FORBIDDEN, not a name whose \\end is one (\\end{input} is \\endinput), and holds no command, which could
+    expand to any of them."""
+    found = ["\\" + name for name in CS.findall(s) if name in FORBIDDEN]
+    for which, name, _, _ in environment_edges(s):
+        inner = (name or "").strip()
+        if inner == "document" or inner in FORBIDDEN or "end" + inner in FORBIDDEN or "\\" in inner:
+            found.append(f"\\{which}{{{name}}}")
     if "^^" in s:
         found.append("^^")
     return found
@@ -158,36 +189,399 @@ def balanced(s: str) -> bool:
     return depth == 0
 
 
-def math_ok(m: str) -> str:
-    """A formula from the page, as LaTeX; one that could do harm or would not compile is set as text instead."""
-    body = unknown_chars(m)
-    if forbidden_in(body) or not balanced(body) or "\n\n" in body:
-        return r"\texttt{" + esc(m) + "}"
-    if body.startswith("$$") or body.startswith(r"\["):
-        inner = body[2:-2]
-        return r"\[" + inner + r"\]"
-    if body.startswith(r"\("):
-        return "$" + body[2:-2] + "$"
-    return body
+# ---- the page's text ----
+# Three readings. Whatever the text, each gives LaTeX in which:
+#   - the braces balance, and every environment is closed in order;
+#   - no command of FORBIDDEN stands, as a control word or as the name of an environment (`forbidden_in`);
+#   - no command has `color` in its name, which every command of LaTeX and xcolor that sets or defines a colour has: so
+#     no word is in a mark's colour;
+#   - an environment is one this module writes (itemize, enumerate, quote, leancode) or, in a formula, one of
+#     MATH_ENVIRONMENTS;
+#   - a mark word alone in bold, emphasis, typewriter or an underline (Markdown, a text command, a backtick span) is set
+#     plain, and so is one alone in a command of MARK_STYLES in a formula.
+# Not searched: a mark word spelt in several elements or commands, one a formula sets in bold by a font switch, and a
+# command of TeX that none of these rules names. A mark itself is typeset by code, from the fold (invariants 1 and 2).
+#
+#   tex_text    one field of a record written by an agent: Markdown read inline (server/prose.py, R-43)
+#   tex_prose   free prose of an agent (a signed statement's read-back, the Critic's breakdown, a turn of the Chair):
+#               Markdown read in blocks
+#   tex_plain   text that is not Markdown: the mathematician's own words (a learner's quoted in a remark too), a passage
+#               quoted word for word, a note code wrote
+# A formula is what `prose.math_at` reads as one, in all three, and passes `math_ok`.
+
+BLANK_LINE = re.compile(r"\n[ \t]*\n")
+LINE_ENDS = re.compile(r"[\r\n]+")                              # in a text token: only a character reference puts one there
+BARE = re.compile(r"(?<!\\)(?:\\\\)*([%$])")                   # a comment sign or a dollar with no backslash of its own
+ENDS_OPEN = re.compile(r"(?<!\\)(?:\\\\)*\\\Z")                # a last backslash that would take the closing delimiter
+CLOSER = {"$": "$", "$$": "$$", r"\(": r"\)", r"\[": r"\]"}     # a bare environment is written whole
+# The environments a formula of the page may hold, a fixed list: amsmath's displays, each with its starred form, and
+# the environments of amsmath and LaTeX that stand inside mathematics, none of which has one.
+DISPLAY_ENVIRONMENTS = frozenset(name + star for name in prose.ENVIRONMENTS.split("|") for star in ("", "*"))
+MATH_ENVIRONMENTS = DISPLAY_ENVIRONMENTS | frozenset((
+    "aligned", "alignedat", "gathered", "split", "cases", "matrix", "pmatrix", "bmatrix", "Bmatrix", "vmatrix", "Vmatrix",
+    "smallmatrix", "subarray", "array"))
+MARK_PLAIN = ("proved", "refuted", "known", "answered")        # the words of MARK_LIKE
+MARK_WORD = re.compile(r"\s*(?:" + "|".join(MARK_PLAIN) + r")\s*", re.I)
+# The commands that set a word of a formula as the style sets a mark, or near it: bold, sans serif, typewriter, small
+# capitals, emphasis, an underline, a box.
+MARK_STYLES = frozenset(("textsf", "texttt", "textbf", "textsc", "textit", "emph", "underline", "fbox", "boxed", "mathsf",
+                         "mathbf", "mathtt", "boldsymbol", "bm", "pmb"))
+AROUND_A_WORD = re.compile(CS.pattern + r"|[{}]|\s+")           # what `marks_plain` looks through: commands, braces, white space
+BLANKS = re.compile(r"\s*")
 
 
-def tex_text(s) -> str:
-    """Text the page carries (a row's prose, a read-back, a breakdown): mathematics between dollars kept as LaTeX, the rest
-    escaped; `code` in typewriter, **bold** in bold, blank lines as paragraphs."""
-    s = str(s or "")
-    out = []
-    for i, part in enumerate(MATH.split(s)):
-        if i % 2:
-            out.append(math_ok(part))
+def formula_shape(body: str) -> bool | None:
+    """Whether a formula is one displayed environment of amsmath alone. None when its environments are not a formula's:
+    a \\begin or \\end with no name or with one outside MATH_ENVIRONMENTS, one that does not close the last opened, a
+    displayed environment that is not the whole formula, a column sign outside every environment. So a formula closes
+    no environment but its own, calls no command as an environment and ends no cell of a table it is set in. Decided
+    from the edges `environment_edges` reads: alone means the nesting returns to zero once, at the formula's end."""
+    stack, closed, alone = [], [], False
+    for which, name, start, end in environment_edges(body):
+        if which == "&":
+            if not stack:
+                return None
             continue
-        pos, chunk = 0, []
-        for m in re.finditer(r"`([^`\n]+)`|\*\*([^*\n]+)\*\*", part):
-            chunk.append(esc(part[pos:m.start()]))
-            chunk.append(r"\texttt{" + esc(m.group(1)) + "}" if m.group(1) is not None else r"\textbf{" + esc(m.group(2)) + "}")
-            pos = m.end()
-        chunk.append(esc(part[pos:]))
-        out.append("".join(chunk))
-    return "".join(out).replace("\n\n", "\n\n\\noindent ").strip()
+        if name not in MATH_ENVIRONMENTS:
+            return None
+        if which == "begin":
+            if name in DISPLAY_ENVIRONMENTS:
+                if stack or start:
+                    return None
+                alone = True
+            stack.append(name)
+        elif not stack or stack.pop() != name:
+            return None
+        if not stack:
+            closed.append(end)
+    if stack or (alone and closed != [len(body)]):
+        return None
+    return alone
+
+
+def beyond_a_formula(body: str) -> bool:
+    """A command no formula of the page holds. One with `color` in its name (\\color, \\textcolor, \\mathcolor,
+    \\colorbox, \\definecolor, \\colorlet, \\pagecolor, \\pdfcolorstack and the rest of xcolor): a word in a mark's colour
+    is a mark to the eye, and a colour defined again changes the marks code sets. And a control word that starts with
+    `end` other than \\end itself (\\enditemize, \\endgroup), which ends an environment with no \\begin to check it
+    against. No command of mathematics has either name."""
+    return any("color" in name.lower() or (name.startswith("end") and name != "end") for name in set(CS.findall(body)))
+
+
+def marks_plain(body: str) -> str:
+    """A formula whose braces balance, with every mark word that stands alone in a command of MARK_STYLES set plain:
+    \\textbf{proved}, \\textsf {\\textbf{proved}} and \\mathbf{pro{}ved} each become {proved}. Alone: nothing else in
+    the command's argument but braces, white space and other commands. One pass, whatever the nesting."""
+    letters, opened, group = [], [], {}             # group: an opening brace -> (after its closing brace, its letters' span)
+    pos = 0
+    for m in AROUND_A_WORD.finditer(body):
+        letters += body[pos:m.start()]
+        pos = m.end()
+        if m.group(0) == "{":
+            opened.append((m.start(), len(letters)))
+        elif m.group(0) == "}" and opened:
+            at, first = opened.pop()
+            group[at] = (m.end(), first, len(letters))
+    out, pos = [], 0
+    for m in CS.finditer(body):
+        if m.start() < pos or m.group(1) not in MARK_STYLES:
+            continue
+        end, first, last = group.get(BLANKS.match(body, m.end()).end(), (0, 0, 0))
+        word = "".join(letters[first:last]) if 0 < last - first <= max(map(len, MARK_PLAIN)) else ""
+        if MARK_WORD.fullmatch(word):
+            out.append(body[pos:m.start()] + "{" + word + "}")
+            pos = end
+    return "".join(out) + body[pos:]
+
+
+def math_ok(m: str, *, inline: bool = False) -> str:
+    """A formula from the page, with its delimiters, as LaTeX; one that could do harm or would not compile is set as text
+    instead: a forbidden command, a command of colour or the bare end of an environment (`beyond_a_formula`), unbalanced
+    braces, environments that are not a formula's (`formula_shape`), a blank line, a comment sign or a lone dollar that
+    no backslash escapes, a backslash that would take the closing delimiter. A displayed environment of amsmath alone
+    stands as it is, with no \\[ \\] around it. A mark word alone in a styling command is set plain (`marks_plain`).
+    `inline` sets a displayed formula in the line: a caption, a title and an underline hold none."""
+    m, display = str(m), True
+    if m.startswith("$$") or m.startswith(r"\["):
+        tex = m[2:-2]
+    elif m.startswith(r"\("):
+        tex, display = m[2:-2], False
+    elif m.startswith("$"):
+        tex, display = m[1:-1], False
+    else:
+        tex = m
+    body = unknown_chars(tex).strip()
+    bare = [b.group(1) for b in BARE.finditer(body)]
+    environment = formula_shape(body)
+    if (not body or environment is None or forbidden_in(body) or beyond_a_formula(body) or not balanced(body)
+            or BLANK_LINE.search(body) or ENDS_OPEN.search(body) or "%" in bare or len(bare) % 2 or (environment and inline)):
+        return r"\texttt{" + esc(" ".join(m.split())) + "}"
+    if not MARK_STYLES.isdisjoint(CS.findall(body)):
+        body = marks_plain(body)
+    if environment:
+        return body
+    return r"\[" + body + r"\]" if display and not inline else "$" + body + "$"
+
+
+def _styled(command: str, inner: str) -> str:
+    """\\command{inner}. A mark word alone is left plain, in any case of its letters that MARK_LIKE reads as the word: a
+    mark is typeset by code, from the fold (invariants 1 and 2)."""
+    return inner if not inner.strip() or MARK_WORD.fullmatch(inner) else "\\" + command + "{" + inner + "}"
+
+
+class _Frame:
+    """An element of inline prose that is open: what opened it, the LaTeX inside it so far, its text as written."""
+    __slots__ = ("kind", "token", "parts", "plain")
+
+    def __init__(self, kind: str = "", token=None):
+        self.kind, self.token, self.parts, self.plain = kind, token, [], []
+
+
+OPENED_BY = {"em_close": "em_open", "strong_close": "strong_open", "link_close": "link_open", "textcmd_close": "textcmd_open"}
+TEXT_COMMAND = {"b": "textbf", "i": "emph", "u": "underline", "code": "texttt"}       # any other: its argument, plain
+
+
+def _closed(frame: _Frame, flat: bool) -> str:
+    inner, kind = "".join(frame.parts), frame.kind
+    if kind == "em_open":
+        return _styled("emph", inner)
+    if kind == "strong_open":
+        return _styled("textbf", inner)
+    if kind == "textcmd_open":
+        command = TEXT_COMMAND.get(frame.token.tag)
+        return _styled(command, inner) if command else inner
+    # a link: its text, then its address when the text does not show it; never a command that opens anything
+    href, text = str(frame.token.attrs.get("href") or ""), "".join(frame.plain).strip()
+    if not href or href in (text, "mailto:" + text):
+        return inner
+    return (inner + " " if inner else "") + "(" + (r"\texttt{" + esc(href) + "}" if flat else path_tex(href)) + ")"
+
+
+def _inline_tex(tokens: list, flat: bool = False) -> str:
+    """Inline tokens (server/prose.py) as LaTeX. Every element that opens is closed, so the braces balance whatever
+    the tokens are; a token of a type not named here is its text, escaped. One line break is a space; two or more start
+    a paragraph, outside every element only. A line end inside a text (a character reference gives one) is a space, so
+    only the breaks end a line. `flat` is for a caption, a title, a heading, a cell: one paragraph, a displayed formula
+    set in the line."""
+    frames, breaks, started = [_Frame()], 0, False
+
+    def separate() -> None:
+        nonlocal breaks
+        if breaks and started:
+            frames[-1].parts.append("\n\n\\noindent " if breaks > 1 and len(frames) == 1 and not flat else "\n")
+        breaks = 0
+
+    def put(tex: str, plain: str) -> None:
+        nonlocal started
+        separate()
+        started = True
+        frames[-1].parts.append(tex)
+        frames[-1].plain.append(plain)
+
+    def close() -> None:
+        frame = frames.pop()
+        frames[-1].parts.append(_closed(frame, flat))
+        frames[-1].plain += frame.plain
+
+    for t in tokens:
+        kind = t.type
+        if kind in ("softbreak", "hardbreak"):
+            breaks += 1
+        elif kind in ("math_inline", "math_display"):
+            held = flat or any(f.kind == "textcmd_open" and f.token.tag == "u" for f in frames)
+            put(math_ok(t.markup + t.content + CLOSER[t.markup] if t.markup in CLOSER else t.content, inline=held), t.content)
+        elif kind == "code_inline":
+            put(_styled("texttt", esc(t.content)), t.content)
+        elif kind in OPENED_BY.values():
+            separate()
+            frames.append(_Frame(kind, t))
+        elif kind in OPENED_BY:
+            if any(f.kind == OPENED_BY[kind] for f in frames):
+                while frames[-1].kind != OPENED_BY[kind]:
+                    close()
+                close()
+        elif t.content:
+            text = LINE_ENDS.sub(" ", t.content)
+            if text.strip(" \t") or not breaks:                  # blanks alone after a break would leave a blank line
+                put(esc(text), t.content)
+    while len(frames) > 1:
+        close()
+    return _trimmed("".join(frames[0].parts))
+
+
+def _trimmed(tex: str) -> str:
+    """Without the white space around it, and without a paragraph opened at its end for nothing."""
+    tex = tex.strip()
+    return tex[:-len("\\noindent")].rstrip() if tex.endswith("\n\n\\noindent") else tex
+
+
+def tex_text(s, *, flat: bool = False) -> str:
+    """One field of a record an agent wrote (a row's prose, a step, a remark, a read-back quoted in a line), read as
+    inline Markdown: mathematics between dollars kept as LaTeX, `code` in typewriter, **bold** and *emphasis*, a link
+    as its text and its address, the rest escaped, blank lines as paragraphs. A line that looks like a heading or a
+    list item stays text. `flat` for a caption or a title: one paragraph, and no displayed formula."""
+    return _inline_tex(prose.inline_tokens(str(s or "")), flat)
+
+
+PARAGRAPH = re.compile(r"(?<![ \t])[ \t]*\n[ \t]*\n\s*")     # tried once per run of blanks, at its start: linear in a long run
+
+
+def tex_plain(s) -> str:
+    """Text that is not Markdown (the mathematician's own words, a passage quoted word for word, a note that code
+    wrote): its formulas kept as LaTeX, a `backtick span` of one line in typewriter, the rest escaped as written, stars
+    and underscores included; blank lines as paragraphs."""
+    s = str(s or "").replace("\r\n", "\n").replace("\r", "\n")
+    out, pos = [], 0
+
+    def text(part: str) -> str:
+        return PARAGRAPH.sub(lambda _: "\n\n\\noindent ", esc(part))
+    for start, end, formula in prose.plain_spans(s):
+        out.append(text(s[pos:start]))
+        span = s[start:end]
+        if formula is None:
+            n = len(span) - len(span.lstrip("`"))
+            out.append(_styled("texttt", esc(" ".join(span[n:-n].split()))))
+        else:
+            out.append(math_ok(span))
+        pos = end
+    out.append(text(s[pos:]))
+    return _trimmed("".join(out))
+
+
+LIST_DEPTH = 3      # LaTeX nests four lists of a kind and six in all; three leaves room for a list the fact stands in
+
+
+class _Cut:
+    """`tex_prose`'s limit: the characters still to take, whether the limit is passed, whether a block was left out."""
+
+    def __init__(self, limit: int | None):
+        self.left, self.over, self.dropped = limit, False, False
+
+    def take(self, n: int) -> None:
+        if self.left is not None:
+            self.left -= n
+            self.over = self.left < 0
+
+
+def _tree(tokens: list) -> list:
+    """Block tokens as a tree: (token, its children) for one that opens, (token, None) for a leaf."""
+    root: list = []
+    stack = [root]
+    for t in tokens:
+        if t.nesting == 1:
+            kids: list = []
+            stack[-1].append((t, kids))
+            stack.append(kids)
+        elif t.nesting == -1:
+            if len(stack) > 1:
+                stack.pop()
+        else:
+            stack[-1].append((t, None))
+    return root
+
+
+def _line(kids: list, cut: _Cut, flat: bool = False) -> str:
+    """The inline content of a block (a paragraph, a heading, a cell) as LaTeX."""
+    inlines = [t for t, _ in kids if t.type == "inline"]
+    cut.take(sum(len(t.content) for t in inlines))
+    return _inline_tex([c for t in inlines for c in t.children or []], flat)
+
+
+STANDS_ALONE = ("\\begin{", "\\par")          # how a block that is not a paragraph of text starts: an environment, a heading, a rule
+
+
+def _under(blocks: list[str]) -> str:
+    """Blocks one under another: a blank line between two, and no indent on a paragraph that follows one."""
+    return "\n\n".join(b if i == 0 or b.startswith(STANDS_ALONE) else "\\noindent " + b for i, b in enumerate(blocks))
+
+
+def _item(body: str, label: str = "") -> str:
+    """\\item with its text; a text that starts with a bracket would be read as the item's label."""
+    return "\\item" + label + " " + ("{}" if body.startswith("[") and not label else "") + body
+
+
+def _list(t, items: list, depth: int, cut: _Cut) -> list[str]:
+    """A list as itemize or enumerate. One that does not start at 1 is an itemize whose labels are its numbers: the
+    counter to set depends on the lists around, which this text does not know. Past LIST_DEPTH a list is lines of
+    text, each with its mark."""
+    ordered = t.type == "ordered_list_open"
+    try:
+        first = int(t.attrs.get("start", 1))
+    except (TypeError, ValueError):
+        first = 1
+    nested, done = depth < LIST_DEPTH, []
+    for n, (_, kids) in enumerate(items):
+        if cut.over:
+            cut.dropped = True
+            break
+        blocks = _blocks(kids or [], depth + 1, cut)
+        if nested:
+            done.append(_item(_under(blocks), f"[{first + n}.]" if ordered and first != 1 else ""))
+            continue
+        mark = (rf"\hspace*{{{depth - LIST_DEPTH}em}}" if depth > LIST_DEPTH else "") + (f"{first + n}. " if ordered else "- ")
+        if blocks and not blocks[0].startswith(STANDS_ALONE):
+            done.append(mark + blocks[0])
+            done += blocks[1:]
+        else:
+            done += [mark.rstrip(), *blocks]
+    if not nested or not done:
+        return done
+    env = "enumerate" if ordered and first == 1 else "itemize"
+    return [f"\\begin{{{env}}}\n" + "\n".join(done) + f"\n\\end{{{env}}}"]
+
+
+def _rows(kids: list):
+    for t, inner in kids:
+        if t.type == "tr_open":
+            yield inner
+        elif inner:
+            yield from _rows(inner)
+
+
+def _blocks(nodes: list, depth: int, cut: _Cut) -> list[str]:
+    """The blocks of free prose as LaTeX, each closed: a paragraph, a heading as a bold line (never a section of the
+    report), a list, a quote, fenced code as a listing, a rule as a space, a table as its rows, one a line, the cells
+    apart by bars. Past the limit the blocks that follow are left out (`cut`)."""
+    out: list[str] = []
+    for t, kids in nodes:
+        if cut.over:
+            cut.dropped = True
+            break
+        kind = t.type
+        if kind == "paragraph_open":
+            out.append(_line(kids, cut))
+        elif kind == "heading_open":
+            out.append(r"\par\noindent " + _styled("textbf", _line(kids, cut, flat=True)) + r"\par")
+        elif kind in ("bullet_list_open", "ordered_list_open"):
+            out += _list(t, [k for k in kids if k[0].type == "list_item_open"], depth, cut)
+        elif kind == "blockquote_open":
+            inner = _blocks(kids, depth + 1, cut)
+            out += ["\\begin{quote}\n" + _under(inner) + "\n\\end{quote}"] if depth < LIST_DEPTH and inner else inner
+        elif kind == "fence":
+            cut.take(len(t.content))
+            out.append(lean_tex(t.content) if t.content.strip() else "")
+        elif kind == "hr":
+            out.append(r"\par\medskip")
+        elif kind == "table_open":
+            out += [esc(" | ").join(_line(cell, cut, flat=True) for _, cell in row if cell is not None) for row in _rows(kids)]
+        elif kids is not None:
+            out += _blocks(kids, depth, cut)
+        else:
+            cut.take(len(t.content))
+            out.append(esc(t.content))
+    return [b for b in out if b]
+
+
+def tex_prose(s, limit: int | None = None, *, depth: int = 0) -> str:
+    """Free prose of an agent (a read-back, the Critic's breakdown, a turn of the Chair), read as block Markdown:
+    paragraphs, bold lines for headings, itemize and enumerate, quote, a listing for fenced code, and the inline marks
+    of `tex_text`.
+    `depth`: the lists the text stands in already (a turn of the thread is an item of one); a list that would nest past
+    what LaTeX takes is set as lines. `limit`: once that many characters are passed the blocks that follow are left out
+    and an ellipsis says so; the cut is between two blocks, so no formula and no environment is cut."""
+    cut = _Cut(limit)
+    blocks = _blocks(_tree(prose.block_tokens(str(s or ""))), depth, cut)
+    return _under(blocks + ["…"] if cut.dropped else blocks)
 
 
 def clip(s, n: int) -> str:
@@ -196,9 +590,10 @@ def clip(s, n: int) -> str:
     if len(s) <= n:
         return s
     cut = n - 1
-    for m in MATH.finditer(s):
-        if m.start() < cut < m.end():
-            cut = m.start()
+    for start, end in prose.formulas(s):
+        if start < cut < end:
+            cut = start
+        if end > cut:
             break
     return s[:cut].rstrip() + "…"
 
@@ -217,12 +612,15 @@ def path_tex(path: str) -> str:
 
 
 def lean_tex(code: str) -> str:
-    """Lean source as typewriter text that keeps its indentation and breaks only at spaces; Unicode as declared."""
+    """Lean source as typewriter text that keeps its indentation and breaks only at spaces; Unicode as declared. A tab
+    is the spaces to the next fourth column: TeX would drop it at the start of a line and look past it for the line
+    break's argument."""
     lines = []
-    for line in (code or "").rstrip().splitlines():
+    for line in (code or "").rstrip().expandtabs(4).splitlines():
         lead = len(line) - len(line.lstrip(" "))
         body = esc(line.lstrip(" ")).replace(" ", r"\ ")
-        lines.append((rf"\hspace*{{{lead * 0.5:g}em}}" if lead else "") + (body or r"\mbox{}"))
+        guard = "{}" if body[:1] in ("[", "*") else ""             # after \\ a line's own [ or * would be read as its argument
+        lines.append((rf"\hspace*{{{lead * 0.5:g}em}}" if lead else guard) + (body or r"\mbox{}"))
     return "\\begin{leancode}\n" + "\\\\\n".join(lines) + "\n\\end{leancode}"
 
 
@@ -416,7 +814,7 @@ def result_tex(p: Page, ref: str, lean_no: dict[str, int]) -> str:
     kind = {"example": "Example", "definition": "Definition", "assumption": "Assumption", "question": "Question"}.get(c.get("kind"), "Claim")
     lines = [rf"\begin{{stevinresult}}{{{kind} {ref}}}{{{mark_tex(p, ref)}}}\label{{res-{ref}}}"]
     if st:
-        lines.append(tex_text(st.get("readback")))
+        lines.append(tex_prose(st.get("readback")))
         lines.append(rf"\par\smallskip{{\footnotesize Read back from the signed Lean statement \texttt{{{esc(st.get('name'))}}}, "
                      rf"Appendix~\ref{{lean-{ref}}}. As written on the page: {tex_text(clip(c.get('prose'), 600))}}}")
     else:
@@ -433,12 +831,12 @@ def result_tex(p: Page, ref: str, lean_no: dict[str, int]) -> str:
             envnote = (rf"\footnote{{Kernel-checked under {esc(env.get('toolchain'))}, Mathlib {esc(str(env.get('mathlib') or '')[:12])}; "
                        rf"axioms {esc(axioms_said(ce or {}))}; the proof is "
                        rf"\texttt{{lean/Solutions/{esc(st.get('name') if st else '?')}.lean}} in the bundle.}}")
-        lines.append(rf"\begin{{proofsketch}}{envnote}" + "\n" + tex_text(bd.get("text")) + "\n" + r"\end{proofsketch}")
+        lines.append(rf"\begin{{proofsketch}}{envnote}" + "\n" + tex_prose(bd.get("text")) + "\n" + r"\end{proofsketch}")
     for ci in rec.get("citations") or []:
         if ci.get("passage") and "known" in marks:
             loc = ci.get("locator") or {}
             where = (f", p.~{loc.get('page')}" if loc.get("page") is not None else "")
-            lines.append(r"\begin{quote}\small ``" + tex_text(clip(ci.get("passage"), 900)) + "''" + esc(where) + r"\end{quote}")
+            lines.append(r"\begin{quote}\small ``" + tex_plain(clip(ci.get("passage"), 900)) + "''" + esc(where) + r"\end{quote}")
     return "\n".join(lines)
 
 
@@ -477,7 +875,7 @@ def experiment_tex(p: Page, ref: str, files: dict[str, dict]) -> str:
         e = f["event"]
         sb = e.get("sandbox") or {}
         rows.append(rf"{path_tex(path.split('/', 1)[1])} & {esc(e.get('purpose'))} & {esc(e.get('status'))} & "
-                    rf"{tex_text(clip(e.get('text'), 260))} & {esc(sb.get('wallS'))} \\")
+                    rf"{tex_text(clip(e.get('text'), 260), flat=True)} & {esc(sb.get('wallS'))} \\")
     return longtable(r"p{0.25\linewidth}p{0.09\linewidth}p{0.13\linewidth}p{0.38\linewidth}r",
                      r"program & purpose & outcome & what it found & s", "\n".join(rows),
                      rf"Experiments on \textsf{{{ref}}}: every program the Experimenter ran on it, in order. Each file is in the bundle; "
@@ -496,7 +894,7 @@ def fig_tex(p: Page, ref: str, figure_files: dict[str, str]) -> str:
     how = (" Drawn again for this report by its program, which the bundle carries." if name.startswith("plot-")
            else " Its ink as the page shows it." if c.get("figureId") else " The mathematician's sketch.")
     return ("\\begin{figure}[htbp]\\centering\n" + rf"\includegraphics[width=0.85\linewidth,height=0.45\textheight,keepaspectratio]{{{name}}}" + "\n"
-            + rf"\caption{{\textsf{{{ref}}}: {tex_text(clip(c.get('prose'), 400))} Drawn by the {by}"
+            + rf"\caption{{\textsf{{{ref}}}: {tex_text(clip(c.get('prose'), 400), flat=True)} Drawn by the {by}"
             + (rf" for \textsf{{{src}}}" if src else "") + "." + how + rf"}}\label{{fig-{ref}}}" + "\n\\end{figure}")
 
 
@@ -513,7 +911,7 @@ def syllabus_tex(p: Page, ref: str) -> str:
     """`\\syllabus{y1}`: the tutor's sections in order, each that a reply taught ticked (server/tutor.taught)."""
     c = p.by_ref[ref]
     done = set(c.get("taught") or [])
-    items = "\n".join((r"\item " + (r"$\checkmark$ " if i in done else "") + tex_text(s)) for i, s in enumerate(c.get("sections") or []))
+    items = "\n".join(_item((r"$\checkmark$ " if i in done else "") + tex_text(s)) for i, s in enumerate(c.get("sections") or []))
     return (rf"\begin{{rowquote}}\textsf{{{ref}}} \textsf{{syllabus}}\par" + "\n\\begin{enumerate}\n" + (items or r"\item (no sections)")
             + "\n\\end{enumerate}" + rf"{{\footnotesize\itshape {len(done)} of {len(c.get('sections') or [])} sections taught.}}" + "\n\\end{rowquote}")
 
@@ -539,7 +937,7 @@ def exercise_tex(p: Page, ref: str) -> str:
                      else "the proof the kernel accepted")
             lines.append(rf"\par\noindent{{\small The Critic, comparing the answer with {basis}:}}" + "\n" + r"\begin{itemize}\small")
             for it in rest:       # the record is redacted (server/tutor.redacted): a gap's step only when it was revealed
-                at = rf" at ``{tex_text(it.get('where'))}''" + (f" ({esc(it['note'])})" if it.get("note") else "") if it.get("where") else ""
+                at = rf" at ``{tex_plain(it.get('where'))}''" + (f" ({esc(it['note'])})" if it.get("note") else "") if it.get("where") else ""
                 lines.append(rf"\item \emph{{{esc(it.get('label'))}}}{at}: {tex_text(it.get('text'))}"
                              + (rf" \emph{{Instance:}} {tex_text(it.get('counterexample'))}" if it.get("counterexample") else "")
                              + (rf" \emph{{The missing step:}} {tex_text(it.get('step'))}" if it.get("revealed") and it.get("step") else "")
@@ -554,14 +952,13 @@ def exercise_tex(p: Page, ref: str) -> str:
     hints = rec.get("hints") or []
     if hints:
         lines.append(r"\par\noindent{\small Hints taken:}" + "\n" + r"\begin{enumerate}\small")
-        lines += [rf"\item {tex_text(h.get('text'))}" for h in hints]
+        lines += [_item(tex_text(h.get("text"))) for h in hints]
         lines.append(r"\end{enumerate}")
     return "\n".join(lines)
 
 
 MACRO = re.compile(r"\\(row|rowtext|result|answer|experiment|fig|ink|syllabus|exercise)\{([^}]*)\}")
 CITE = re.compile(r"\\cite[tp]?\{([^}]*)\}")
-BEGIN = re.compile(r"\\begin\{([^}]*)\}")
 MARK_LIKE = re.compile(r"\\(?:textsf|texttt|textbf|textsc|emph|underline|fbox|colorbox)\{\s*(proved|refuted|known|answered)\s*\}", re.I)
 
 
@@ -590,9 +987,9 @@ def check_prose(text: str, p: Page, bib: dict, section: str | None = None) -> li
         for k in (x.strip() for x in m.group(1).split(",")):
             if k not in bib:
                 why.append(f"\\cite{{{k}}}: not in the bibliography (keys: {', '.join(bib)})")
-    for m in BEGIN.finditer(text):
-        if m.group(1).rstrip("*") in HAND_ENVS:
-            why.append(f"\\begin{{{m.group(1)}}}: results are typeset by \\result{{ref}}, never by hand")
+    for which, name, _, _ in environment_edges(text):
+        if which == "begin" and (name or "").strip().rstrip("*") in HAND_ENVS:
+            why.append(f"\\begin{{{name}}}: results are typeset by \\result{{ref}}, never by hand")
     for f in sorted(set(forbidden_in(text))):
         why.append(f"{f}: not allowed in the report's prose")
     for m in MARK_LIKE.finditer(text):
@@ -738,7 +1135,7 @@ def default_prose_learning(p: Page, bib: dict) -> dict[str, str]:
     said = first_answers(p)
     if said:
         why.append("Asked what they already knew and what they wanted it for, the mathematician said:\n\\begin{quote}\\small\n"
-                   + "\\par\n".join(tex_text(clip(s, 600)) for s in said) + "\n\\end{quote}")
+                   + "\\par\n".join(tex_plain(clip(s, 600)) for s in said) + "\n\\end{quote}")
     pro["why"] = "\n\n".join(why)
     cov = [rf"\syllabus{{{r}}}" for r in syl] or ["The tutor wrote no syllabus."]
     if defs:
@@ -837,7 +1234,7 @@ def results_table(p: Page) -> str:
             behind.append(f"{len(rec['hints'])} hints")
         if rec.get("citations"):
             behind.append("cited passage")
-        rows.append(rf"\textsf{{{c['ref']}}} & {esc(c.get('kind'))} & {mark_tex(p, c['ref'])} & {tex_text(clip(c.get('prose'), 110))} & {esc(', '.join(behind))} \\")
+        rows.append(rf"\textsf{{{c['ref']}}} & {esc(c.get('kind'))} & {mark_tex(p, c['ref'])} & {tex_text(clip(c.get('prose'), 110), flat=True)} & {esc(', '.join(behind))} \\")
     return longtable(r"lllp{0.42\linewidth}p{0.2\linewidth}", r"row & kind & mark & as written & behind it", "\n".join(rows),
                      "Every row of the page in reading order (notes to the agents left out), with its mark as the workspace computes "
                      "it and what stands behind it.")
@@ -894,15 +1291,18 @@ def how_worked(p: Page, figure_files: dict[str, str] | None = None) -> str:
 
 
 def chair_appendix(p: Page) -> str:
+    """The conversation, turn by turn: the mathematician's words as written, a turn of the Chair or of the Critic as
+    the Markdown it is, cut after the block that passes 1500 characters."""
     items = []
     for m in p.thread:
         if m.get("type") == "say":
-            who = esc(m.get("author") or "The mathematician")
+            who, said = esc(m.get("author") or "The mathematician"), tex_plain(clip(m.get("text"), 1500))
         elif m.get("type") == "chair":
             who = "The Critic, on the Chair's reply" if m.get("role") == "critic" else "The Chair"
+            said = tex_prose(m.get("text"), limit=1500, depth=1)             # an item of the description list
         else:
             continue
-        items.append(rf"\item[{who}] {tex_text(clip(m.get('text'), 1500))}")
+        items.append(rf"\item[{{{who}}}] {said}")
     if not items:
         return "The page has no conversation with the Chair."
     return "\\begin{description}\\small\n" + "\n".join(items) + "\n\\end{description}"
@@ -965,7 +1365,7 @@ def document(p: Page, prose: dict[str, str], *, title: str, author: str, date: s
     seen: set = set()
 
     def noted(sec: str) -> str:
-        return "".join("\n\n" + r"\noindent{\small\itshape " + tex_text(n) + "}" for n in notes.get(sec) or [])
+        return "".join("\n\n" + r"\noindent{\small\itshape " + tex_plain(n) + "}" for n in notes.get(sec) or [])
     abstract = expand(prose.get("abstract") or "", p, lean_no, files, figure_files, seen) + noted("abstract")
     body = []
     page = p.state.get("page") or {}
@@ -979,7 +1379,7 @@ def document(p: Page, prose: dict[str, str], *, title: str, author: str, date: s
         body.append(rf"\section{{{headings_of(p)[sec]}}}{label}" + "\n" + text + noted(sec))
     return "\n".join([
         r"\documentclass[11pt,a4paper]{article}", r"\usepackage{stevin}",
-        rf"\title{{{tex_text(title)}}}", rf"\author{{{esc(author)}}}",
+        rf"\title{{{tex_text(title, flat=True)}}}", rf"\author{{{esc(author)}}}",
         rf"\date{{{esc(date)}\\[2pt]\small Written with Stevin {esc(commit)} from page {esc(p.board)}/{esc(p.page)} at event {p.seq}}}",
         r"\begin{document}", r"\maketitle",
         r"\begin{abstract}", abstract, r"\end{abstract}",

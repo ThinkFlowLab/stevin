@@ -2,11 +2,12 @@
 // read its whole history. Hidden by default; opened from the toolbar, by the ? button, or by a pen or mouse drag from the
 // grip at the edge opposite the margin. The panel takes no touch at all, so a resting palm does nothing there (R-85): it is
 // fed by the keyboard (Lean's input method, client/leaninput.js) and, where the page may use the microphone, by voice (client/voice.js). The pen and the mouse tap the
-// Critic choice and the rows named in a reply, and the pen's drag or the wheel scrolls the thread.
+// Critic choice, the rows named in a reply, its links and its folds, and the pen's drag or the wheel scrolls the thread.
 // What is said and answered is the page's record (`say` and `chair` events, server/store.py), folded into `state.thread`.
 
 import { newId } from './ink.js';
 import { mathEl } from './math.js';
+import { proseEl, inlineEl } from './prose.js';
 
 export const LEARN = '(learn from this)';
 const LEARN_TITLE = 'learn from this: the Chair looks back at what it had to do and proposes lessons; tap Keep on those you want';
@@ -16,10 +17,25 @@ const OPEN_DRAG = 40;                  // CSS px a drag from the grip must trave
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-/** Rows named in a reply become links: text nodes outside typeset formulas, matched against the page's identifiers. */
+const NOT_LINKED = '.katex, pre, a';           // where an identifier is no row link: a typeset formula, a fenced block, a link's own text
+const ROW = /^(?:p[A-Za-z0-9._-]+\/)?[acdqenfoyw][1-9][0-9]*$/;       // REF, alone
+
+/** Whether a text node may hold row links. In a code span it may only when the span's whole text is one row of the
+ *  page: `c3` names the row, while the c1 of `Foo.c1` or of `c1 + d1` is part of a name or an expression. */
+function linkable(n, known) {
+  const p = n.parentElement;
+  if (!p || p.closest(NOT_LINKED)) return false;
+  const code = p.closest('code');
+  return !code || (ROW.test(code.textContent) && known(code.textContent.toLowerCase()));
+}
+
+/** Rows named in a reply become links (R-102): text nodes matched against the page's identifiers, wherever the
+ *  rendered prose has them (a paragraph, a list item, bold, a table's cell, a heading, a code span that is one
+ *  identifier), except in a typeset formula, in a fenced block and in a link, where a row link would stand inside
+ *  what is not prose. */
 export function linkify(root, known, onRef) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement && n.parentElement.closest('.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => (linkable(n, known) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -58,7 +74,7 @@ export function checkedBlock(c, known, onRef) {
   const head = objs.length ? `The Critic, before you saw this${c.revised ? ' (and after one revision)' : ''}, still objects:`
     : `The Critic read this before you saw it${c.revised ? ', after one revision,' : ''} and agrees.`;
   d.append(el('div', 'who', head));
-  for (const o of objs) d.append(mathEl('div', `objection ${o.severity || ''}`, `${o.severity ? `(${o.severity}) ` : ''}${o.text}`));
+  for (const o of objs) d.append(inlineEl('div', `objection ${o.severity || ''}`, `${o.severity ? `(${o.severity}) ` : ''}${o.text}`));
   if (known) linkify(d, known, onRef);
   return d;
 }
@@ -152,15 +168,22 @@ export class ChairPanel {
     if (lastInput === 'mouse') this.input.focus();
   }
 
-  /** The pen's drag scrolls the thread (touch-action is off, so the browser does not); the wheel scrolls natively. */
+  /** The pen's drag scrolls the thread (touch-action is off, so the browser does not), and sideways what is wider
+   *  than the panel under it: a table, a displayed formula. The wheel scrolls natively. The pen on a button, a row's
+   *  link, a link or a fold's summary is a tap: a captured pointer's click would go to the thread, not to them. */
   penScroll() {
     let drag = null;
     this.list.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'pen' || e.target.closest('button, .ref-link')) return;
-      drag = { id: e.pointerId, y: e.clientY, top: this.list.scrollTop };
+      if (e.pointerType !== 'pen' || e.target.closest('button, .ref-link, a, summary')) return;
+      const inner = e.target.closest('.md-table, .math.display');
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, top: this.list.scrollTop, inner, left: inner ? inner.scrollLeft : 0 };
       this.list.setPointerCapture(e.pointerId);
     });
-    this.list.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) this.list.scrollTop = drag.top - (e.clientY - drag.y); });
+    this.list.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      this.list.scrollTop = drag.top - (e.clientY - drag.y);
+      if (drag.inner) drag.inner.scrollLeft = drag.left - (e.clientX - drag.x);
+    });
     for (const t of ['pointerup', 'pointercancel']) this.list.addEventListener(t, () => { drag = null; });
   }
 
@@ -287,7 +310,10 @@ export class ChairPanel {
     this.renderStatus();
   }
 
-  /** One proposal as a tap: nothing happens until it is tapped; a taken one stays, marked done. */
+  /** One proposal as a tap: nothing happens until it is tapped; a taken one stays, marked done. A row or ink to write
+   *  is shown as it will be typed on the page, its formulas typeset and nothing read as Markdown; the Chair's own
+   *  sentence is one field of Markdown (R-43). The button holds no link: a tap on it does what it says and opens
+   *  nothing, so a link in its text is shown as the link's words. */
   proposal(reply, p, done) {
     if (p.kind === 'show') {               // the way to a statement to sign: not an event, never "taken"
       const b = el('button', 'chair-proposal show', `Read ${p.row}'s statement and sign it if it is what you mean`);
@@ -304,7 +330,10 @@ export class ChairPanel {
       : p.kind === 'ink' ? `Put on the page under ${p.beside}: ${p.text}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');
-    b.append(mathEl('span', null, label));
+    const words = (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
+    for (const host of words.querySelectorAll('.md-link-host')) host.remove();
+    for (const a of words.querySelectorAll('a')) a.replaceWith(...a.childNodes);
+    b.append(words);
     b.title = done ? 'done' : 'tap to do this; the Chair only proposes';
     if (done) { b.disabled = true; b.classList.add('done'); b.prepend('✓ '); }
     b.addEventListener('click', async (ev) => {
@@ -321,12 +350,12 @@ export class ChairPanel {
   lessonProposal(reply, p, done) {
     const d = el('div', 'chair-lesson');
     const head = el('div', 'chair-lesson-head');
-    head.append(el('b', null, '⚡ '), mathEl('span', null, p.summary), el('span', 'small', ` · ${p.agent} · ${p.lessonKind}`));
+    head.append(el('b', null, '⚡ '), inlineEl('span', null, p.summary), el('span', 'small', ` · ${p.agent} · ${p.lessonKind}`));
     if (p.mathematics) head.append(el('span', 'small lesson-maths', ' · contains mathematics from this page'));
     d.append(head);
     if (p.body) {
       const more = el('details', 'chair-lesson-body');
-      more.append(el('summary', null, 'the lesson in full'), mathEl('div', null, p.body));
+      more.append(el('summary', null, 'the lesson in full'), proseEl('div', null, p.body));
       d.append(more);
     }
     const b = el('button', 'chair-proposal');
@@ -400,7 +429,8 @@ export class ChairPanel {
         if (e.cancelled) item.classList.add('cancelled');
         const meta = [who, e.model, e.seconds != null ? `${e.seconds} s` : null, e.cost ? `$${Number(e.cost).toFixed(3)}` : null].filter(Boolean).join(' · ');
         item.append(el('div', 'who', meta));
-        const body = mathEl('div', 'body', e.text || '');
+        // the Chair's and the Critic's words are Markdown (R-43); the mathematician's own, above, are shown as written
+        const body = proseEl('div', 'body', e.text || '');
         linkify(body, this.known, this.onRef);
         item.append(body);
         // a tutor reply that states a result was read by the Critic before it was shown (R-145)

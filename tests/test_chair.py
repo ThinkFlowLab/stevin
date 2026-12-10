@@ -47,9 +47,18 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert re.search(r"^c17 \[open\] claim: ", user, re.M)                           # the rows as they stand
     assert re.search(r"^n6 \[open\] note: .* applies to c16", user, re.M)
     assert user.rstrip().endswith(say["text"])
-    # the prompt measures about 73 850 characters; the bound sits just above it and grows only with the text on how the
-    # workspace works, each new paragraph raising it by what it adds
-    assert len(system) + len(user) < 74_000
+    # the prompt measures about 74 160 characters; the bound sits just above it and grows only with what the Chair is
+    # told (its prompt, the text on how the workspace works), each new sentence raising it by what it adds
+    assert len(system) + len(user) < 74_200
+
+
+def test_free_prose_is_asked_for_as_markdown_with_latex_between_dollars():
+    """The Chair is asked for Markdown in its replies and the Critic in the breakdown, each with LaTeX between dollars
+    (R-43); other free prose is read as Markdown without its writer being asked for it."""
+    from agents import prompts
+    assert "in Markdown with mathematics in LaTeX between dollars (single dollars in a line, double dollars for a displayed formula)" in prompts.CHAIR
+    assert "your answer in words (Markdown, not JSON)" in prompts.CHAIR
+    assert "Markdown prose, mathematics in LaTeX between dollars" in prompts.CRITIC
 
 
 def test_every_turn_is_whole():

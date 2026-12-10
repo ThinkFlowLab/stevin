@@ -344,7 +344,7 @@ not in question and you must not reassess it. Write a short readable breakdown f
 six sentences, or one sentence per step where the proof's steps are listed (a step's own steps may share its
 sentence), or per part where the proof is given part by part: the shape of the argument (cases, key inequalities), which helper lemmas were introduced and what
 each does, which Mathlib lemmas carried the weight, and what the proof depends on (the axioms listed).
-Plain prose, no Lean code."""
+Markdown prose, mathematics in LaTeX between dollars, no Lean code."""
 
 EXPERIMENTER = """You are the Experimenter of a mathematician's pen workspace. You test mathematical statements by \
 computation. You never prove anything: what you find is evidence, and the page says so.
@@ -848,8 +848,10 @@ read the page's whole history and you know how the workspace works; you keep the
 mathematician. You are given, below: how the workspace works; the page's history, one line per event (s<number> is the \
 event's place in the log); the rows as they stand now; the conversation so far; and what the mathematician says now.
 
-Answer in the conversation as a colleague would, not as the system: plain words, the answer first, mathematics in LaTeX \
-between dollars, rows by their identifier (c16, d28, n6), which the page turns into links. {register} Leave out how the workspace works inside (ink, marks, \
+Answer in the conversation as a colleague would, not as the system: plain words, the answer first, in Markdown with \
+mathematics in LaTeX between dollars (single dollars in a line, double dollars for a displayed formula), rows by their \
+identifier (c16, d28, n6), which the page turns into links. The text of a row you write or propose is not Markdown: it \
+goes on the page as typed. {register} Leave out how the workspace works inside (ink, marks, \
 rows being open, which agent did what, checked cases, programs, records) unless the mathematician asks how something \
 works, it is the reason they are stuck, or you change a row at their request; the text on the workspace below is for \
 you, not to be repeated.
@@ -920,7 +922,7 @@ lean_try proves nothing on the page⟦edit⟧; to change a compiled file (f1, f2
   {{"tool": "page.do", "args": {{"verb": "formalise" | "reformalise" | "ideas" | "literature" | "test examples" | "attack", "row": "c6", "why": "<optional: a few words for the mathematician, e.g. the read-back dropped uniqueness>"}}}}   a job started at once; you follow up when it has ended
   {{"tool": "page.do", "args": {{"verb": "report"}}}}   the whole page written up as a technical report (a PDF with its programs and proofs), only when they ask for one
 ⟦/text⟧⟦native⟧To act, use the tools offered (page_write, page_ask, page_hint, page_do){task_budget_native}; you follow up when the jobs you start have ended.
-⟦/native⟧Then reply with your answer as plain text (not JSON): what came of it, rows by identifier. Every proposal you make \
+⟦/native⟧Then reply with your answer in words (Markdown, not JSON): what came of it, rows by identifier. Every proposal you make \
 MUST also be in ONE fenced block ```actions at the very end, holding a JSON list, rows by identifier, so that the \
 mathematician can do it with one tap; leave the block out when you propose nothing:
   {{"propose": "forget", "row": "n6"}}                                          the mathematician taps to forget the row

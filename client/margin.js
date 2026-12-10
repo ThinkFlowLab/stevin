@@ -11,6 +11,7 @@ import { newId } from './ink.js';
 import { ICONS } from './icons.js';
 import { openLog, openOutputs } from './logview.js';
 import { mathEl, passageEl } from './math.js';
+import { proseEl, inlineEl } from './prose.js';
 import { preambleIndicator } from './preamble.js';
 
 /** A helper claim (R-115): a lemma of a stuck search's plan, with no words of its own. It shows what it is a
@@ -21,7 +22,7 @@ export function helperText(c, claims) {
   const st = (c.record || {}).statement;
   const d = el('div', 'text helper');
   d.append(el('span', 'kind', `helper of ${parent ? parent.ref : 'a row'}`), ' ');
-  if (st && st.readback) d.append(mathEl('span', null, st.readback));
+  if (st && st.readback) d.append(inlineEl('span', null, st.readback));
   else d.append(el('code', null, ((c.lean || '').split('\n').find(l => /^\s*theorem\s/.test(l)) || '').trim()));
   return d;
 }
@@ -109,6 +110,16 @@ export function el(tag, cls, text) {
   return e;
 }
 
+/** Whether a click was on a link of the rendered text (a Markdown link, a Mathlib name, a source): the link opens,
+ *  and the row or fold it stands in does not also take the tap. */
+const onLink = (e) => !!e.target.closest('a[href]');
+
+/** A statement's read-back: the Formaliser's prose, which may hold paragraphs, a list and displayed formulas (R-43).
+ *  Without one, `none` in its place. */
+export function readbackEl(text, none = '') {
+  return text ? proseEl('div', 'readback-text', text) : el('p', null, none);
+}
+
 /** One swatch per mark, drawn as in the specification's mockups; a proved mark without its breakdown is dashed (R-8),
  *  and a `known` from a preprint is dashed with "(preprint)" beside it. */
 export function swatches(marks, complete = true, preprint = false) {
@@ -194,14 +205,17 @@ export function marker(claim) {
   return frag;
 }
 
-/** A question as tap choices (R-31). `answer(questionId, choice)` returns the send promise. */
+/** A question as tap choices (R-31). `answer(questionId, choice)` returns the send promise. The question is one field
+ *  of an agent's prose; an option holds a reading of the ink, shown as written with its formulas typeset (R-43), and
+ *  no link: a tap on an option answers and opens nothing. */
 export function questionBlock(q, answer) {
   const d = el('div', 'question');
   d.append(el('div', 'who', `${q.author || 'agent'} asks${q.reason ? ` · ${q.reason}` : ''}`));
-  d.append(mathEl('p', null, q.text));
+  d.append(inlineEl('p', null, q.text));
   const row = el('div', 'choices');
   (q.options || []).forEach((o, i) => {
-    const b = el('button', null, o);
+    const b = mathEl('button', null, o);
+    for (const a of b.querySelectorAll('a')) a.replaceWith(...a.childNodes);
     b.addEventListener('click', () => {
       for (const x of row.children) x.disabled = true;
       answer(q.id, i).catch((err) => { for (const x of row.children) x.disabled = false; console.warn('answer refused', err.message); });
@@ -586,7 +600,7 @@ export class Margin {
     const fold = (key, head, body) => this.foldEl(key, head, body);
     const statement = (n, b) => {
       // the read-back first, generated from the Lean as the node was stated, then the Lean
-      b.append(n.readback ? mathEl('div', 'readback', n.readback)
+      b.append(n.readback ? proseEl('div', 'readback', n.readback)
         : el('div', 'small', n.lean ? 'no read-back: stated before 2026-10-23, or still being read back' : ''));
       b.append(el('pre', 'lean', n.lean || '(not stated)'));
       // the capable model's cheat sheet for a cheaper prover
@@ -618,7 +632,7 @@ export class Margin {
       const same = n.sameRef ? el('span', 'same', ` · ${n.sameAs && n.gives ? '=' : n.sameAs ? 'follows from' : 'gives'} ${n.sameRef}`) : null;
       if (same) same.title = n.sameAs && n.gives ? `says what ${n.sameRef} says: ready when ${n.sameRef} is proved, and its proof goes to ${n.sameRef} when it compiles first`
         : n.sameAs ? `follows from ${n.sameRef}: ready when ${n.sameRef} is proved` : `its proof goes to ${n.sameRef} when it compiles`;
-      head.push(mathEl('span', 'title', n.title || n.theorem), ...(same ? [same] : []), ' ', el('span', `state ${n.state}`, `· ${words(n)}`),
+      head.push(inlineEl('span', 'title', n.title || n.theorem), ...(same ? [same] : []), ' ', el('span', `state ${n.state}`, `· ${words(n)}`),
         el('span', 'cost', `${below.length ? ` · ${below.length} lemma${below.length === 1 ? '' : 's'}, ${below.filter(k => k.state === 'closed').length} compile` : ''}`
           + `${n.seconds != null ? ` · ${Math.round(n.seconds)} s` : ''}${n.cost != null ? ` · $${Number(n.cost).toFixed(3)}` : ''}`));
       return fold(`${c.id}#${n.node}`, head, (b) => {
@@ -676,7 +690,7 @@ export class Margin {
     box.append(this.foldEl(key, [el('span', null, head)], (b) => {
       b.append(el('div', null, 'the steps left open, which the Genius was told:'));
       const ul = el('ul');
-      for (const f of asked.failed) ul.append(mathEl('li', null, f));
+      for (const f of asked.failed) ul.append(inlineEl('li', null, f));
       b.append(ul);
     }));
     return box;
@@ -688,7 +702,7 @@ export class Margin {
     const h = el('div', 'fold-head');
     h.style.cursor = 'pointer';
     h.append(el('span', 'tw', open ? '▾ ' : '▸ '), ...head);
-    h.addEventListener('click', () => { if (open) this.openNodes.delete(key); else this.openNodes.add(key); this.render(); });
+    h.addEventListener('click', (e) => { if (onLink(e)) return; if (open) this.openNodes.delete(key); else this.openNodes.add(key); this.render(); });
     box.append(h);
     if (open) { const b = el('div', 'fold-body'); b.style.marginLeft = '14px'; body(b); box.append(b); }
     return box;
@@ -790,7 +804,7 @@ export class Margin {
       const small = el('div', 'small', `on the lassoed ink (${(r.strokeIds || []).length} strokes) · read as: `);
       small.append(mathEl('span', null, reading(r)));
       block.prepend(small);
-      block.addEventListener('click', (e) => { if (!e.target.closest('button')) this.onReveal({ recognition: r }); });
+      block.addEventListener('click', (e) => { if (!e.target.closest('button') && !onLink(e)) this.onReveal({ recognition: r }); });
       this.questions.append(block);
     }
     this.list.replaceChildren();
@@ -824,7 +838,9 @@ export class Margin {
     li.dataset.id = c.id;
     li.dataset.key = row.key;
     const marks = el('span', 'marks'); marks.append(marker(c));
-    const text = c.helper && !c.prose ? helperText(c, this.claims) : mathEl('div', 'text', c.prose);
+    const text = c.helper && !c.prose ? helperText(c, this.claims) : inlineEl('div', 'text', c.prose);
+    // cut to two lines, a row is running text: its line breaks are spaces until it is selected
+    if (row.key !== this.selected) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
     if (c.ref) text.prepend(el('span', 'ref', c.ref), ' ');          // c3, d1, q2: the fold's identifier, how rows are referred to
     if (c.kind && c.kind !== 'claim') text.append(' ', el('span', 'kind', c.kind));
     const fault = c.record && c.record.fault;
@@ -899,7 +915,7 @@ export class Margin {
     if (slot) li.append(slot);
     if (row.key === this.selected) { li.classList.add('selected'); li.append(this.detail(c)); }
     li.addEventListener('click', (e) => {
-      if (e.target.closest('.detail') || e.target.closest('.row-tools')) return;
+      if (e.target.closest('.detail') || e.target.closest('.row-tools') || onLink(e)) return;
       if (this.selected === row.key) { this.selected = null; this.render(); } else this.select(row.key);
     });
     return li;
@@ -910,10 +926,9 @@ export class Margin {
   syllabusDetail(d, c) {
     d.append(el('h4', null, 'Syllabus'));
     const plan = c.plan || {};
-    const lines = [plan.goal ? `Goal: ${plan.goal}` : 'No goal set',
-      `pace ${PLAN_WORDS.pace[plan.pace || 'step']} · ${PLAN_WORDS.proofs[plan.proofs || 'sketch']} · ${PLAN_WORDS.exercises[plan.exercises || 'section']}`];
     const box = el('div', 'plan');
-    for (const l of lines) box.append(mathEl('div', 'small', l));
+    box.append(plan.goal ? inlineEl('div', 'small', `Goal: ${plan.goal}`) : el('div', 'small', 'No goal set'),
+      el('div', 'small', `pace ${PLAN_WORDS.pace[plan.pace || 'step']} · ${PLAN_WORDS.proofs[plan.proofs || 'sketch']} · ${PLAN_WORDS.exercises[plan.exercises || 'section']}`));
     const change = el('button', null, 'Change the plan');
     change.title = 'tell the tutor how you would like to be taught: pace, proofs, exercises, or the goal';
     change.addEventListener('click', (e) => {
@@ -926,7 +941,7 @@ export class Margin {
     (c.sections || []).forEach((s, i) => {
       const refresher = /^Refresher:/i.test(s);
       const row = el('div', `section${done.has(i) ? ' taught' : ''}${refresher ? ' refresher' : ''}`);
-      row.append(mathEl('span', null, `${done.has(i) ? '✓ ' : ''}${i + 1}. ${s}`));
+      row.append(inlineEl('span', null, `${done.has(i) ? '✓ ' : ''}${i + 1}. ${s}`));
       for (const [ask, label] of [['teach', 'Teach me this'], ['exercise', 'An exercise on this']]) {
         const b = el('button', null, label);
         b.addEventListener('click', (e) => {
@@ -971,12 +986,12 @@ export class Margin {
     const st = r.statement;
     if (st) {
       d.append(el('h4', null, 'The exercise in Lean (not signed: the Critic reads it against the exercise)'));
-      if (st.readback) d.append(mathEl('p', null, st.readback));
+      if (st.readback) d.append(readbackEl(st.readback));
       if (st.lean) d.append(el('pre', 'lean', st.lean));
     }
     for (const ck of r.checks || []) {
       if (ck.stage === 'statement') {
-        d.append(el('div', `small check ${ck.agree ? 'agrees' : 'objects'}`, `${ck.agree ? 'The Critic agrees the Lean says what the exercise says' : 'The Critic refused the Lean'}: ${ck.why || ''}`));
+        d.append(inlineEl('div', `small check ${ck.agree ? 'agrees' : 'objects'}`, `${ck.agree ? 'The Critic agrees the Lean says what the exercise says' : 'The Critic refused the Lean'}: ${ck.why || ''}`));
       } else {
         const items = ck.items || [];
         const bad = items.filter(it => it.label !== 'holds').length;
@@ -993,7 +1008,7 @@ export class Margin {
     }
     if ((r.hints || []).length) {
       d.append(el('h4', null, 'Hints'));
-      for (const h of r.hints) d.append(mathEl('p', 'hint', `${h.n}. ${h.text}`));
+      for (const h of r.hints) d.append(inlineEl('p', 'hint', `${h.n}. ${h.text}`));
     }
     return d;
   }
@@ -1005,16 +1020,16 @@ export class Margin {
     const box = el('div', `remark ${it.label}`);
     const legacy = !('where' in it) && !('step' in it) && !it.hidden && !it.revealed;
     if (legacy) {
-      box.append(mathEl('p', null, `${it.label === 'gap' ? 'Gap' : 'Nitpick'}: ${it.text}${it.improve ? ` — ${it.improve}` : ''}`));
+      box.append(inlineEl('p', null, `${it.label === 'gap' ? 'Gap' : 'Nitpick'}: ${it.text}${it.improve ? ` — ${it.improve}` : ''}`));
       return box;
     }
     const name = it.label === 'gap' ? `Gap ${n}` : it.label === 'nitpick' ? 'Nitpick' : 'Holds';
     const at = it.where ? ` · ${it.note ? `in your note ${it.note}` : 'in your answer'}: “${it.where}”`
       : it.label === 'gap' ? (it.unplaced ? ' · the Critic named no place your answer holds' : ' · no words of yours for this part') : '';
-    box.append(mathEl('p', 'where', `${name}${at}`));
-    if (it.text) box.append(mathEl('p', null, it.text));
-    if (it.counterexample) box.append(mathEl('p', 'instance', `Instance (the Critic's, not checked by a program): ${it.counterexample}`));
-    if (it.label === 'nitpick' && it.improve) box.append(mathEl('p', 'small', `To mend: ${it.improve}`));
+    box.append(mathEl('p', 'where', `${name}${at}`));          // the learner's own words, quoted: shown as written
+    if (it.text) box.append(inlineEl('p', null, it.text));
+    if (it.counterexample) box.append(inlineEl('p', 'instance', `Instance (the Critic's, not checked by a program): ${it.counterexample}`));
+    if (it.label === 'nitpick' && it.improve) box.append(inlineEl('p', 'small', `To mend: ${it.improve}`));
     if (it.label !== 'gap') return box;
     if (it.hidden) {
       box.append(el('p', 'small', 'Take your time: the missing step is hidden until you ask. Hints aims at this place; mend your answer and Check answer again.'));
@@ -1026,8 +1041,8 @@ export class Margin {
       });
       box.append(b);
     } else if (it.revealed) {
-      box.append(mathEl('p', 'step', `The missing step: ${it.step || '(the Critic wrote none)'}`));
-      if (it.improve) box.append(mathEl('p', 'small', `To mend your answer: ${it.improve}`));
+      box.append(inlineEl('p', 'step', `The missing step: ${it.step || '(the Critic wrote none)'}`));
+      if (it.improve) box.append(inlineEl('p', 'small', `To mend your answer: ${it.improve}`));
     }
     return box;
   }
@@ -1055,7 +1070,7 @@ export class Margin {
     li.append(marks, text, ...this.tools(row), small);
     if (row.key === this.selected) li.classList.add('selected');
     li.addEventListener('click', (e) => {
-      if (e.target.closest('.row-tools')) return;
+      if (e.target.closest('.row-tools') || onLink(e)) return;
       if (this.selected === row.key) { this.selected = null; this.render(); } else this.select(row.key);
     });
     return li;
@@ -1081,7 +1096,7 @@ export class Margin {
     li.append(marks, text, ...this.tools(row), small);
     if (row.key === this.selected) li.classList.add('selected');
     li.addEventListener('click', (e) => {
-      if (e.target.closest('.row-tools')) return;
+      if (e.target.closest('.row-tools') || onLink(e)) return;
       if (this.selected === row.key) { this.selected = null; this.render(); } else this.select(row.key);
     });
     return li;
@@ -1137,7 +1152,7 @@ export class Margin {
     box.append(el('summary', null, `${notes.length} note${notes.length === 1 ? '' : 's'} to the agents`));
     for (const n of notes) {
       const line = el('div', 'detail-note');
-      line.append(mathEl('span', null, n.prose || ''), ' ');
+      line.append(inlineEl('span', null, n.prose || ''), ' ');
       const others = Array.isArray(n.appliesTo) ? n.appliesTo : n.about || [];
       if (others.length > 1) line.append(el('span', 'small', ` (on ${others.join(', ')}) `));
       const bin = el('button', 'link', 'forget');
@@ -1180,9 +1195,9 @@ export class Margin {
         `steps: ${(ce.steps || []).map(s => s.name).join(', ')}`].filter(Boolean).join(' · ')));
       // a proof taken from a closed hidden step that says the same (R-188): said, so that a Prove ending in
       // seconds is not taken for a fault
-      if (ce.fromTree) d.append(el('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
+      if (ce.fromTree) d.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       d.append(el('h4', null, 'Breakdown, by the Critic'));
-      d.append(r.breakdown ? mathEl('p', 'breakdown', r.breakdown.text) : el('p', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
+      d.append(r.breakdown ? proseEl('div', 'breakdown', r.breakdown.text) : el('p', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
       if (ce.solution) { d.append(el('h4', null, 'Lean, as the kernel accepted it')); d.append(el('pre', 'lean', ce.solution)); }
     }
     if (marks.includes('known')) {
@@ -1227,9 +1242,9 @@ export class Margin {
       d.append(el('h4', null, 'Figures'));
       for (const f of r.figures) {
         const a = el('div', 'lit-row');
-        a.append(el('span', 'small', `📐 ${f.ref} · ${f.caption}`));
+        a.append(inlineEl('span', 'small', `📐 ${f.ref} · ${f.caption}`));
         a.style.cursor = 'pointer';
-        a.addEventListener('click', () => this.select(f.claimId));
+        a.addEventListener('click', (e) => { if (!onLink(e)) this.select(f.claimId); });
         d.append(a);
       }
     }
@@ -1313,7 +1328,7 @@ export class Margin {
       // a Re-formalize takes the signature back from the row's point of view: the old statement is shown as replaced
       d.append(el('h4', null, redoing ? 'Being formalised again · the signed statement below will be replaced'
         : `Signed statement${r.signature ? ` · ${r.signature.signer}` : ''}`));
-      d.append(mathEl('p', null, r.statement.readback || ''));
+      d.append(readbackEl(r.statement.readback));
       d.append(this.assumptionsUsed(c, r.statement)[0]);     // what it is under, and its drift, kept after the signature
       d.append(el('pre', 'lean', r.statement.lean || ''));
       d.append(this.lemmas(c));
@@ -1437,7 +1452,7 @@ export class Margin {
     const n = r.gap.version || 1;
     d.append(el('h4', null, `Not formalised · attempt ${n}${r.gap.temperature != null ? ` at temperature ${r.gap.temperature}` : ''} found nothing`));
     const w = el('div', 'ind gap', '⚠ Mathlib lacks: ');
-    w.append(mathEl('span', null, r.gap.text || ''));
+    w.append(inlineEl('span', null, r.gap.text || ''));
     d.append(w);
     const st = r.statement;
     d.append(el('div', 'small', (st
@@ -1470,7 +1485,7 @@ export class Margin {
     const names = (st.decls || []).map(n => `\`${n}\``).join(', ');
     d.append(el('h4', null, signed ? `Signed definition of ${names}${r.signature ? ` · ${r.signature.signer}` : ''}${redoing ? ' · being formalised again' : ''}`
       : `What the Lean definition says${st.version > 1 ? ` · version ${st.version}` : ''}${view.signed ? ' · replaces the signed one once you sign it' : ''}`));
-    d.append(mathEl('p', null, st.readback || '(no read-back)'));
+    d.append(readbackEl(st.readback, '(no read-back)'));
     this.appendAudit(d, c, st);
     for (const n of st.shadows || []) d.append(el('div', 'ind gap', `ⓘ \`${n}\` here is the page's; Mathlib's \`${n}\` stays reachable as \`_root_.${n}\` (or in its namespace)`));
     for (const n of st.tokens || []) d.append(el('div', 'ind gap', `⚠ \`${n}\` is also notation where a file opens a namespace (\`π\` under \`open Real\` is \`Real.pi\`): a bare \`${n}\` there means the notation. Another name, such as \`${n}ₚ\`, avoids it.`));
@@ -1529,8 +1544,8 @@ export class Margin {
       const signedView = ((row && row.record) || {}).definition || {};
       const now = signedView.signed || {};
       const two = el('div', 'offer-sides');
-      const left = el('div', 'side'); left.append(el('div', 'small', `${ref} as signed`), mathEl('p', null, now.readback || ''), el('pre', 'lean', now.decl || ''));
-      const right = el('div', 'side'); right.append(el('div', 'small', 'as proposed'), mathEl('p', null, o.readback || ''), el('pre', 'lean', o.decl || ''));
+      const left = el('div', 'side'); left.append(el('div', 'small', `${ref} as signed`), readbackEl(now.readback), el('pre', 'lean', now.decl || ''));
+      const right = el('div', 'side'); right.append(el('div', 'small', 'as proposed'), readbackEl(o.readback), el('pre', 'lean', o.decl || ''));
       two.append(left, right);
       box.append(two);
       if (o.state === 'offered') {
@@ -1565,7 +1580,7 @@ export class Margin {
       const a = el('a', 'ref', `${row.ref || row.short} ${names}`); a.href = '#';
       a.addEventListener('click', (e) => { e.preventDefault(); this.select(row.id); });
       h.append(a);
-      box.append(h, mathEl('p', null, st.readback || '(no read-back)'));
+      box.append(h, readbackEl(st.readback, '(no read-back)'));
       for (const dup of st.duplicates || []) {
         const w = el('div', 'ind gap', `⚠ Looks like ${dup.ref} \`${dup.name}\` (${dup.how}): `);
         const u = el('a', 'ref', `use ${dup.ref}`); u.href = '#';
@@ -1626,7 +1641,7 @@ export class Margin {
     if (!audit.length && !notation.length) return;
     d.append(el('h4', null, 'Definitions audit'));
     const t = el('table', 'audit');
-    for (const a of audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), mathEl('td', null, a.meaning)); t.append(tr); }
+    for (const a of audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), inlineEl('td', null, a.meaning)); t.append(tr); }
     for (const [lean, written, ref] of notation) {
       const tr = el('tr', 'notation');
       const td = mathEl('td', null, written);
@@ -1741,7 +1756,7 @@ export class Margin {
     const of = this.claims.find(x => x.id === c.residueOf);
     d.append(el('h4', null, `The residue of ${of ? of.ref : 'a row'} · derived by code, not signed`));
     if ((st.underAssumptions || []).length) d.append(el('div', 'small', `Under ${st.underAssumptions.join(', ')}: every leaf assumes exactly what ${st.underAssumptions.join(', ')} assumes`));
-    d.append(mathEl('p', null, st.readback || '(no read-back)'));
+    d.append(readbackEl(st.readback, '(no read-back)'));
     d.append(el('div', 'small', `the open leaves of ${of ? of.ref : 'its'} tree, each as it was stated, in one statement; once it is proved, ${of ? of.ref : 'that row'}'s proof is put together from it and certified against ${of ? of.ref : 'its'} own signed statement`));
     d.append(el('h4', null, 'Lean statement, read-only'));
     d.append(el('pre', 'lean', st.lean || ''));
@@ -1758,10 +1773,10 @@ export class Margin {
     const fixes = (st.vars || []).map(v => `\`${v.name}\``).join(', ');
     d.append(el('h4', null, signed ? `Signed assumption${fixes ? ` fixing ${fixes}` : ''}${r.signature ? ` · ${r.signature.signer}` : ''}${redoing ? ' · being formalised again' : ''}`
       : `What the Lean assumption says${st.version > 1 ? ` · version ${st.version}` : ''}${view.signed ? ' · replaces the signed one once you sign it' : ''}`));
-    d.append(mathEl('p', null, st.readback || '(no read-back)'));
+    d.append(readbackEl(st.readback, '(no read-back)'));
     if (st.audit && st.audit.length) {
       const t = el('table', 'audit');
-      for (const a of st.audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), mathEl('td', null, a.meaning)); t.append(tr); }
+      for (const a of st.audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), inlineEl('td', null, a.meaning)); t.append(tr); }
       d.append(t);
     }
     const users = this.claims.filter(x => (((x.record || {}).statement || {}).assumptions || []).some(w => w.claimId === c.id));
@@ -1798,7 +1813,7 @@ export class Margin {
   readback(c, st) {
     const d = el('div', 'readback');
     d.append(el('h4', null, 'What the Lean statement says'));
-    d.append(mathEl('p', null, st.readback || '(no read-back)'));
+    d.append(readbackEl(st.readback, '(no read-back)'));
     this.appendAudit(d, c, st);
     d.append(preambleIndicator(st));
     const [used, unsigned0] = this.definitionsUsed(st);
@@ -1819,7 +1834,7 @@ export class Margin {
     }
     for (const g of st.gaps || []) {                // a notion Mathlib has only approximately: seen before signing
       const w = el('div', 'ind gap', '⚠ Not in Mathlib as such: ');
-      w.append(mathEl('span', null, g));
+      w.append(inlineEl('span', null, g));
       d.append(w);
     }
     d.append(this.lemmas(c));
@@ -1831,7 +1846,7 @@ export class Margin {
     if (tutorDerived(c)) {                        // the Critic reads it in place of a signature (R-153): nothing to sign here
       d.append(el('p', 'small', 'Not signed: the Critic reads this Lean against the tutor\'s words, and the prover proves it from the tutor\'s proof.'));
       const ck = (record.checks || []).filter(k => k.stage === 'statement' && k.statementId === st.id).slice(-1)[0];
-      if (ck) d.append(el('div', `small check ${ck.agree ? 'agrees' : 'objects'}`,
+      if (ck) d.append(inlineEl('div', `small check ${ck.agree ? 'agrees' : 'objects'}`,
         `${ck.agree ? 'Critic agrees with self-signed tutor claim' : 'Critic rejects self-signed tutor claim'}${ck.why ? `: ${ck.why}` : ''}`));
       return d;
     }

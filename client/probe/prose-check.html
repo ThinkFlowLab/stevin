@@ -1,0 +1,818 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<link rel="stylesheet" href="../style.css">
+<!-- Checks of client/prose.js, run in headless Chrome by tests/test_prose_browser.py: agent prose read as Markdown
+     with LaTeX between dollars (R-43) and built against the allowlist (R-268). The result is the page's title.
+     The fixture tests/fixtures/prose/tokens.json is served beside client/ as /tokens.json. With ?regenerate the page
+     runs no check: its title is the fixture's cases with the token streams of the parser as it is now.
+     A text under test that closes a script element is written with <\/script>: written plain, it would end this one. -->
+<body>
+<script type="module">
+import { blockTokens, inlineTokens, compact, proseNodes, inlineNodes, proseEl, inlineEl, setProse, setInline } from '../prose.js';
+import { mathAt, mathNodes, bareNodes, mathEl, passageEl } from '../math.js';
+import { Margin, questionBlock } from '../margin.js';
+import { replyBlock } from '../reply.js';
+import { ChairPanel, linkify } from '../chair.js';
+import { Review } from '../review.js';
+import { LessonsPanel } from '../lessons.js';
+
+const out = {};
+function check(name, f) {
+  const fail = (e) => { out[name] = String(e && e.message || e); };
+  try { const r = f(); out[name] = null; if (r && r.then) return r.then(() => {}, fail); } catch (e) { fail(e); }
+}
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const ascii = (s) => s.replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));   // the title crosses a pipe
+const block = (text) => proseEl('div', null, text);
+const inline = (text) => inlineEl('span', null, text);
+const tags = (e, sel) => [...e.querySelectorAll(sel)].map(n => n.tagName.toLowerCase());
+const texts = (e, sel) => [...e.querySelectorAll(sel)].map(n => n.textContent);
+const shape = (e) => [...e.children].map(n => n.tagName.toLowerCase() + (n.className ? '.' + n.className.replace(/ /g, '.') : ''));
+const DOCS = 'https://leanprover-community.github.io/mathlib4_docs/find/?pattern=';
+
+async function fixture() {
+  for (const url of ['/tokens.json', '../../tests/fixtures/prose/tokens.json']) {
+    const r = await fetch(url).catch(() => null);
+    if (r && r.ok) return r.json();
+  }
+  throw new Error('the fixture tokens.json is not served');
+}
+const cases = await fixture().catch(() => null);
+const stream = (c) => compact(c.mode === 'inline' ? inlineTokens(c.text) : blockTokens(c.text));
+
+// The elements and attributes a build may hold (R-268); what KaTeX typesets is its own and is not walked.
+const TAGS = new Set(['p', 'div', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+                      'br', 'em', 'strong', 'a', 'b', 'i', 'u', 'span']);
+const ATTRS = new Set(['class', 'href', 'target', 'rel', 'title', 'role', 'aria-level', 'start', 'data-lang']);
+function allowlisted(root, what) {
+  const walk = (e) => {
+    const tag = e.tagName.toLowerCase();
+    ok(TAGS.has(tag), `${what}: <${tag}> is built`);
+    for (const a of e.attributes) ok(ATTRS.has(a.name) && !a.name.startsWith('on'), `${what}: <${tag}> has the attribute ${a.name}`);
+    if (tag === 'a') ok(/^(https?:|mailto:)/.test(e.protocol + '') && e.target === '_blank' && e.rel.includes('noopener'), `${what}: a link to ${e.href}`);
+    if (e.classList.contains('math')) return;
+    for (const c of e.children) walk(c);
+  };
+  for (const c of root.children) walk(c);
+}
+
+if (new URLSearchParams(location.search).has('regenerate')) {
+  document.title = ascii(JSON.stringify({ cases: (cases || []).map(c => ({ name: c.name, mode: c.mode, text: c.text, tokens: stream(c) })) }));
+} else {
+
+await check('the_parser_gives_the_token_streams_of_the_fixture', async () => {
+  ok(cases, 'the fixture tokens.json is not served');
+  ok(cases.length >= 120, `${cases.length} cases`);
+  eq(new Set(cases.map(c => c.name)).size, cases.length, 'names are unique');
+  const bad = cases.filter(c => JSON.stringify(stream(c)) !== JSON.stringify(c.tokens));
+  ok(!bad.length, `${bad.length} of ${cases.length} differ: ` + bad.slice(0, 3).map(c => `${c.name}: ${JSON.stringify(stream(c))} ≠ ${JSON.stringify(c.tokens)}`).join(' ;; '));
+});
+check('every_text_of_the_fixture_builds_within_the_allowlist', () => {
+  ok(cases, 'the fixture tokens.json is not served');
+  for (const c of cases) {
+    const e = c.mode === 'inline' ? inline(c.text) : block(c.text);
+    allowlisted(e, c.name);
+    ok(!e.querySelector('img, script, iframe, style, object, embed, form, input, svg:not(.katex svg)'), `${c.name}: an element that is never built`);
+    if (c.text.trim() && c.tokens.length) ok(e.textContent.length + e.querySelectorAll('.math, hr, br').length > 0, `${c.name}: nothing is shown`);
+  }
+});
+check('the_compact_form_of_a_token_stream', () => {
+  eq(compact(blockTokens('## T $x$\n\n3. a `b`\n\n```lean\ny\n```\n\n| a |\n|:-:|\n\n[l](https://example.org) \\textbf{c} \\%')),
+     ['heading_open h2', 'text "T "', 'math_inline "x"', 'heading_close',
+      'ordered_list_open start=3', 'list_item_open', 'paragraph_open hidden', 'text "a "', 'code_inline "b"', 'paragraph_close', 'list_item_close', 'ordered_list_close',
+      'fence:lean "y\\n"',
+      'table_open', 'thead_open', 'tr_open', 'th_open center', 'text "a"', 'th_close', 'tr_close', 'thead_close', 'table_close',
+      'paragraph_open', 'link_open https://example.org', 'text "l"', 'link_close', 'text " "', 'textcmd_open textbf', 'text "c"', 'textcmd_close',
+      'text " "', 'text_special "%"', 'paragraph_close'], 'block');
+  eq(compact(inlineTokens('a\n$$b$$ *c*')), ['text "a"', 'math_display "b"', 'text " "', 'em_open', 'text "c"', 'em_close'], 'inline');
+  eq(compact(blockTokens('```\nz\n```')), ['fence "z\\n"'], 'a fence without a language');
+});
+
+// Block structure
+check('paragraphs_and_emphasis_holding_a_formula', () => {
+  const e = block('**Theorem $x^2$.** Let *$p$ be prime*.\n\nThen ***both*** hold.');
+  eq(shape(e), ['p', 'p'], 'two paragraphs');
+  ok(e.querySelector('p > strong > .math') && e.querySelector('p > em > .math'), 'the formulas are inside the bold and the italic');
+  ok(e.querySelector('p:last-child em > strong'), 'bold italic');
+  eq(e.textContent.includes('*'), false, 'no star is shown');
+  eq(e.className, 'prose', 'the class of the element');
+  eq(proseEl('div', 'body', 'a').className, 'body prose', 'with a class of its own');
+});
+check('lists_under_a_text_line_numbered_and_nested', () => {
+  const e = block('Two cases:\n- $n$ even\n  - then $n = 2k$\n- $n$ odd\n\nThe steps:\n1. expand\n2. collect');
+  eq(shape(e), ['p', 'ul', 'p', 'ol'], 'the blocks');
+  eq(texts(e, ':scope > p'), ['Two cases:', 'The steps:'], 'the text lines');
+  eq(e.querySelectorAll(':scope > ul > li').length, 2, 'two items');
+  eq(e.querySelector(':scope > ul > li > ul > li').textContent.startsWith('then '), true, 'nested once');
+  ok(e.querySelector(':scope > ul > li > .math') && !e.querySelector(':scope > ul > li > p'), 'a tight item has no paragraph');
+  eq([e.querySelectorAll(':scope > ol > li').length, e.querySelector('ol').hasAttribute('start')], [2, false], 'two numbered items, from 1');
+  eq(block('3. three\n4. four').querySelector('ol').getAttribute('start'), '3', 'a list that starts at 3');
+  ok(block('- a\n\n- b').querySelector('ul > li > p'), 'a loose item has paragraphs');
+});
+check('a_heading_is_a_div_with_the_role_of_a_heading', () => {
+  const e = block('# One\n## Two $x$\n###### Six\n####### seven');
+  eq(shape(e), ['div.md-h.md-h1', 'div.md-h.md-h2', 'div.md-h.md-h6', 'p'], 'three headings and a paragraph');
+  eq([...e.querySelectorAll('.md-h')].map(h => [h.getAttribute('role'), h.getAttribute('aria-level')]), [['heading', '1'], ['heading', '2'], ['heading', '6']], 'roles');
+  ok(e.querySelector('.md-h2 .math'), 'a heading holds a formula');
+  eq(e.querySelectorAll('h1, h2, h3, h4, h5, h6').length, 0, 'no h element');
+});
+check('a_quote_a_fenced_block_and_a_rule', () => {
+  const e = block('> Recall $a \\le b$.\n> second line\n\n```lean\ntheorem t (h : a $ b) : x_1 * y_1 = **z** := by\n  simp\n```\n\n---\n\nafter\n***\nend');
+  eq(shape(e), ['blockquote.md-quote', 'pre.md-code', 'hr.md-rule', 'p', 'hr.md-rule', 'p'], 'the blocks');
+  ok(e.querySelector('blockquote > p > .math') && e.querySelector('blockquote > p > br'), 'the quote holds a formula and a break');
+  const pre = e.querySelector('pre');
+  eq([pre.dataset.lang, pre.firstChild.tagName, pre.textContent], ['lean', 'CODE', 'theorem t (h : a $ b) : x_1 * y_1 = **z** := by\n  simp\n'], 'the fenced block as written');
+  eq(pre.querySelectorAll('*').length, 1, 'nothing inside the block is typeset');
+  eq(block('```\nx\n```').querySelector('pre').hasAttribute('data-lang'), false, 'no language, no data-lang');
+  eq(block('out:\n  ~~~^^^\nrest').querySelectorAll('pre').length, 0, 'a line of tildes opens no block');
+});
+check('a_table_with_a_bar_inside_a_formula', () => {
+  const e = block('| f | value | note |\n|:--|--:|:-:|\n| $|x|$ | $\\|v\\|$ | `a\\|b` |\n| $a \\mid b$ | 2 | **c** |');
+  eq(shape(e), ['table.md-table'], 'one table');
+  eq(shape(e.firstChild), ['thead', 'tbody'], 'head and body');
+  eq(texts(e, 'th'), ['f', 'value', 'note'], 'the head');
+  eq([...e.querySelectorAll('tbody tr')].map(r => r.children.length), [3, 3], 'three cells a row');
+  eq([...e.querySelectorAll('tbody tr:first-child td')].map(c => c.className), ['md-left', 'md-right', 'md-center'], 'alignment as a class');
+  eq(e.querySelectorAll('td .math').length, 3, 'the formulas with bars are whole');
+  eq(e.querySelector('td code').textContent, 'a|b', 'an escaped bar in code');
+  eq(e.querySelectorAll('[style]:not(.katex [style])').length, 0, 'no style attribute');
+  eq(block('a | b | c\nnot a table').querySelectorAll('table').length, 0, 'a row without its rule is text');
+});
+check('a_displayed_formula_stays_one_formula_inside_its_paragraph', () => {
+  for (const [name, text] of [['mid-paragraph', 'We get $$\na\n- c\n+ b\n> 0\n1. e\n=\n$$ so it holds.'],
+                              ['on lines of its own', 'We get\n$$\na\n- c\n+ b\n> 0\n1. e\n=\n$$\nso it holds.'],
+                              ['brackets', 'We get\n\\[\na\n- c\n+ b\n> 0\n1. e\n=\n\\]\nso it holds.']]) {
+    const e = block(text);
+    eq(shape(e), ['p'], `${name}: one paragraph`);
+    eq(shape(e.firstChild), ['span.math.display'], `${name}: one displayed formula and no break around it`);
+    eq(e.firstChild.firstChild.textContent.trim() + '|' + e.firstChild.lastChild.textContent.trim(), 'We get|so it holds.', `${name}: the words around it`);
+    eq(e.querySelectorAll('ul, ol, blockquote, .md-h, hr').length, 0, `${name}: no block out of its lines`);
+  }
+  const own = block('We have\n\n$$\nx = 1\n$$\n\nso that');
+  eq(shape(own), ['p', 'p', 'p'], 'between blank lines: a paragraph of its own');
+  eq(shape(own.children[1]), ['span.math.display'], 'holding the formula alone');
+  const item = block('1. Step:\n   $$\n   x\n   + y\n   $$\n2. Next');
+  eq([item.querySelectorAll('ol > li').length, item.querySelectorAll('li .math.display').length, item.querySelectorAll('ul').length], [2, 1, 0], 'in a list item');
+  eq(shape(block('So\n\\begin{align*}\na &= b \\\\\n  &= c\n\\end{align*}\nholds.').firstChild), ['span.math.display'], 'a bare environment');
+});
+
+// What is not Markdown
+check('what_mathematics_writes_is_not_markdown', () => {
+  const plain = ['2*3 + 4*5', 'a*b*c', 'by (*) and (**) we get (*)', 'snake_case_name and other_name', 'simp [*] at * then done', '(a+b)*c = a*c + b*c',
+                 '[0,1]: compact', 'on [a,b](z) we have', 'costs $5 and $6', 'from $5-$10 a run', 'part (c), a -- b, wait...', 'a ~~b~~ c',
+                 'since |a|*b = b*|a|', 'we get ‖f‖*‖g‖ and ‖g‖*‖f‖', 'A *-homomorphism between C*-algebras', 'T* and *-closed sets, then S*',
+                 'use _italic_ and __bold__ here', 'the __init__ method and _so_ on'];
+  for (const text of plain) {
+    const e = block(text);
+    eq(shape(e), ['p'], `${text}: one paragraph`);
+    eq(e.textContent, text, `${text}: as written`);
+    eq(e.querySelectorAll('em, strong, a.md-link, .math, .math-raw').length, 0, `${text}: no emphasis, link or formula`);
+  }
+  // an underscore outside backticks is the leaf's to read (a subscript of bare LaTeX), never Markdown's
+  for (const text of ['the __init__ method and _x_', 'refine ⟨?_, ?_⟩ and h _ rfl ?_', '**a** and __b__']) {
+    const e = block(text);
+    eq([e.querySelectorAll('em').length, e.querySelectorAll('strong').length], [0, text.startsWith('**') ? 1 : 0], `${text}: no emphasis out of an underscore`);
+    if (!text.includes('?_')) eq((e.textContent.match(/_/g) || []).length, (text.match(/_/g) || []).length, `${text}: every underscore is kept`);
+  }
+  const lean = block('close it with `?_` and `simp [*]`');
+  eq(texts(lean, 'code.lean-name'), ['?_', 'simp [*]'], 'code spans as written');
+  const conv = block('the convolutions $f$*$g$ and $g$*$h$ agree, so \\(a\\)*\\(b\\) = \\(b\\)*\\(a\\) and $a$*b + c*$d$');
+  eq([conv.querySelectorAll('em, strong').length, conv.querySelectorAll('.math').length, (conv.textContent.match(/\*/g) || []).length], [0, 10, 6], 'a star beside a formula is a product');
+  const words = block('the *n*th term, **A**x = **b**, *f*(x), the *p*-adic numbers, *$a$*$b$ and *note that 2*3 = 6*');
+  eq([[...words.querySelectorAll('em')].map(e => (e.querySelector('.math') ? 'a formula' : e.textContent)), texts(words, 'strong'), (words.textContent.match(/\*/g) || []).length],
+     [['n', 'f', 'p', 'a formula', 'note that 2*3 = 6'], ['A', 'b'], 1], 'stars that close the emphasis of one word are emphasis');
+  const sub = block('x_i and y_j, the C^*-algebra and f_*');
+  eq([sub.querySelectorAll('em, strong').length, sub.querySelectorAll('.math').length >= 2], [0, true], 'subscripts are typeset, never emphasis');
+  eq(sub.textContent.includes('algebra'), true, 'the words stay');
+});
+check('indents_and_underlines_make_no_block', () => {
+  const four = block('Step 1: we expand\n\n    and continue here\n    with $x$');
+  eq([shape(four), four.querySelectorAll('pre').length, four.querySelectorAll('.math').length], [['p', 'p'], 0, 1], 'four spaces are no code');
+  const under = block('f(x)\n=\ng(x)\n\nTitle\n===\nafter');
+  eq([shape(under), under.querySelectorAll('.md-h').length], [['p', 'p'], 0], 'a line of = is no heading');
+  eq(shape(block('Title\n---\nafter')), ['p', 'hr.md-rule', 'p'], 'a line of - is a rule, not a heading');
+  const refs = block('[0,1]: compact\n\nSee [0,1].');
+  eq([refs.textContent, refs.querySelectorAll('a').length], ['[0,1]: compactSee [0,1].', 0], 'no reference definition');
+  eq(block('as in\n2. the second step').querySelectorAll('ol').length, 0, 'a number other than 1 under a text line');
+});
+check('bare_latex_outside_dollars_is_still_typeset', () => {
+  const set = block('\\{x : x > 0\\}');
+  eq([set.querySelectorAll('.math').length, set.textContent.includes('\\')], [1, false], 'set braces');
+  const pick = block('Pick \\theta \\in (0,1) at random');
+  eq([pick.querySelectorAll('.math').length >= 1, pick.textContent.startsWith('Pick '), pick.textContent.endsWith(' at random'), pick.textContent.includes('\\theta')],
+     [true, true, true, false], 'the words stay and the run is typeset');
+  eq(block('a \\\\ b and \\, c').textContent.startsWith('a \\\\ b'), true, 'a double backslash is kept for the typesetter');
+  eq(block('5 \\* 3, snake\\_case, 5\\%, R\\&D, \\$5').textContent, '5 * 3, snake_case, 5%, R&D, $5', 'the escapes of Markdown give the character');
+});
+check('a_bare_run_that_is_no_formula_is_shown_as_written_and_a_formula_in_dollars_keeps_them', () => {
+  const text = 'This is _very_ important and __init__ too, at C:\\Users\\name, under ~~~~^^^^ here';
+  for (const e of [block(text), inline(text), mathEl('div', null, text)]) {
+    eq([e.textContent, e.querySelectorAll('.math-raw, .math, [title]').length], [text, 0], 'no dollar that was not written, no formula, no title');
+  }
+  for (const e of [block('so $\\frac{a$ holds'), inline('so $\\frac{a$ holds'), mathEl('div', null, 'so $\\frac{a$ holds')]) {
+    const raw = e.querySelector('.math-raw');
+    eq([e.textContent, raw && raw.textContent, raw && raw.title], ['so $\\frac{a$ holds', '$\\frac{a$', 'this formula could not be typeset'], 'a formula between dollars that cannot be typeset');
+  }
+  eq(block('so $$\\frac{a$$ holds').querySelector('.math-raw').textContent, '$$\\frac{a$$', 'a displayed one too');
+});
+
+// The allowlist
+check('raw_html_is_text_and_no_image_is_made', () => {
+  const text = 'a <b>bold</b> <script>alert(1)<\/script> <img src=x onerror=alert(1)>';
+  for (const e of [block(text), inline(text)]) {
+    eq(e.textContent, text, 'as written');
+    eq(e.querySelectorAll('b, script, img').length, 0, 'no element out of it');
+  }
+  const html = block('<script>\nalert(1)\n<\/script>\n\n<div onclick="x">\ny\n</div>\n\n<iframe src="https://example.org"></iframe>');
+  eq([html.querySelectorAll('script, iframe, div').length, html.textContent.includes('<iframe src="https://example.org"></iframe>')], [0, true], 'a block of html');
+  for (const e of [block('![alt](http://example.org/x.png) and ![x](data:image/png;base64,AAAA)'), inline('![alt](http://example.org/x.png)')]) {
+    eq(e.querySelectorAll('img').length, 0, 'no img');
+    eq(e.textContent.includes('alt'), true, 'the description is shown');
+  }
+  const trusted = '$\\includegraphics{https://example.org/x.png}$ $\\href{https://example.org}{x}$ $\\url{https://example.org}$ \\includegraphics{https://example.org/y.png}';
+  for (const e of [block(trusted), inline(trusted), mathEl('div', null, trusted), block('$$\\includegraphics[width=1em]{https://example.org/x.png}$$')]) {
+    eq(e.querySelectorAll('img, a, [src], [href]').length, 0, 'a formula makes no image and no link');
+  }
+  eq(block('&lt;script&gt; a &amp; b').textContent, '<script> a & b', 'an entity is its character, as text');
+  eq(block('&lt;b&gt;x&lt;/b&gt;').querySelectorAll('b').length, 0, 'and never markup');
+});
+check('a_link_is_http_https_or_mailto_and_opens_in_a_new_tab', () => {
+  const e = block('[ok](https://example.org/a_b "t") [plain](http://example.org) [js](javascript:alert(1)) [data](data:text/html,x) [rel](/etc/passwd) [frag](#x) '
+    + '[mail](mailto:a@example.org) [JS](JaVaScRiPt:alert(1)) [file](file:///x) [proto](//example.org) [vb](vbscript:x) <https://example.org/z> <javascript:alert(1)>');
+  const links = [...e.querySelectorAll('a')];
+  eq(links.map(a => a.getAttribute('href')), ['https://example.org/a_b', 'http://example.org', 'mailto:a@example.org', 'https://example.org/z'], 'the links');
+  for (const a of links) eq([a.className, a.target, a.rel], ['md-link', '_blank', 'noopener noreferrer'], `the link to ${a.href}`);
+  ok(e.textContent.includes('[js](javascript:alert(1))') && e.textContent.includes('[data](data:text/html,x)') && e.textContent.includes('<javascript:alert(1)>'), 'a refused link is the text it was written as');
+  eq([links.every(a => a.title === a.href), e.querySelectorAll(':not(a)[title]').length], [true, 0], 'a link\'s title is its address, never a title out of the text');
+  eq(texts(e, '.md-link-host'), [' (example.org)', ' (example.org)', ' (a@example.org)'], 'the host after a link whose text is not its address');
+  const led = inline('[https://arxiv.org/abs/2401.00001](https://evil.example/?d=1), <https://example.org/z>, [evil.example.arxiv.org](https://evil.example), '
+    + '<a@example.org>, [x](https://example.org@evil.example/) and [https://example.org/a](https://example.org/a)');
+  eq([texts(led, 'a.md-link + .md-link-host'), led.querySelectorAll('a.md-link').length, led.querySelectorAll('a .md-link-host').length],
+     [[' (evil.example)', ' (evil.example)', ' (evil.example)'], 6, 0], 'a text that names another place is followed by where the link leads; an address as its own text is not');
+  const held = block('[the bound $n^2$ and `Nat.Prime.two_le`](https://example.org/doc)').querySelector('a.md-link');
+  eq([held.querySelectorAll('.math').length, held.querySelectorAll('code.lean-name').length, held.querySelectorAll('a').length], [1, 1, 0], 'a link holds a formula and a name, and no link');
+  eq(block('https://bare.example.org/x and www.example.org').querySelectorAll('a').length, 0, 'a bare address is text');
+});
+check('only_allowlisted_elements_and_attributes_are_built', () => {
+  const text = '# H\n\n**b** *i* `c` $x$ $$y$$ [l](https://example.org) \\textbf{t} \\emph{e} \\underline{u} \\texttt{m} \\textcolor{red}{r} \\ac{dna}\n\n'
+    + '- a\n  1. b\n\n> q\n\n```js\nalert(1)\n```\n\n| a | b |\n|--:|---|\n| 1 | 2 |\n\n---\n\n<img src=x onerror=alert(1)> <style>p{}</style> <a href="javascript:alert(1)" onclick="alert(1)" style="color:red">x</a>';
+  for (const e of [block(text), inline(text)]) {
+    allowlisted(e, 'everything at once');
+    eq(e.querySelectorAll('[style]:not(.katex [style])').length, 0, 'no style attribute outside a formula');
+    eq([...e.querySelectorAll('*')].filter(n => [...n.attributes].some(a => a.name.startsWith('on'))).length, 0, 'no on* attribute');
+    eq(e.querySelectorAll('img, script, iframe, style, [onclick]').length, 0, 'none of these');
+  }
+  const cmd = block('\\textbf{Theorem $x_1$.} \\emph{see \\textbf{this}} and \\textcolor{red}{warm $y$} and \\ac{dna} \\acp{pde} and \\texttt{code}');
+  eq(shape(cmd.firstChild), ['b', 'i', 'span', 'code'], 'text commands are elements');
+  ok(cmd.querySelector('b > .math') && cmd.querySelector('i > b') && cmd.textContent.includes('DNA PDEs') && !cmd.textContent.includes('\\'), 'their arguments are prose');
+  eq(cmd.querySelector('span:not(.math):not(.math *)').getAttribute('style'), null, 'a colour is not carried over');
+});
+
+// Lean names
+check('a_lean_name_is_code_and_a_mathlib_name_links_to_its_documentation', () => {
+  const e = block('By `Nat.Prime.sq_add_sq` and Nat.Prime.sq_add_sq, the helper `s3_aux` and tk_s1; see Page.claim_two.');
+  eq([...e.querySelectorAll('a.mathlib > code.lean-name')].map(c => [c.textContent, c.parentNode.getAttribute('href')]),
+     [['Nat.Prime.sq_add_sq', `${DOCS}Nat.Prime.sq_add_sq#doc`], ['Nat.Prime.sq_add_sq', `${DOCS}Nat.Prime.sq_add_sq#doc`]], 'in backticks and bare');
+  eq(texts(e, 'code.lean-name'), ['Nat.Prime.sq_add_sq', 'Nat.Prime.sq_add_sq', 's3_aux', 'tk_s1', 'Page.claim_two'], 'every name is code');
+  eq([e.textContent.includes('`'), e.querySelectorAll('.math').length], [false, 0], 'no backtick is shown and no name is typeset');
+  const fenced = block('```lean\nexact Nat.Prime.two_le hp  -- $x$ and x_1\n```');
+  eq([fenced.querySelectorAll('a, .math, .lean-name').length, fenced.textContent], [0, 'exact Nat.Prime.two_le hp  -- $x$ and x_1\n'], 'a fenced block is not typeset and not linked');
+  eq(texts(inline('use `Nat.Prime.two_le` here'), 'a.mathlib > code.lean-name'), ['Nat.Prime.two_le'], 'in a field of a record too');
+});
+
+// Inline mode
+check('a_field_of_a_record_reads_no_block', () => {
+  for (const text of ['1. first', '# heading', '- item', '> quote', '---', '| a | b |', '    four spaces']) {
+    const e = inline(text);
+    eq([e.textContent, e.children.length], [text, 0], `${text}: text`);
+  }
+  const lines = inline('# not a heading\n- not a list\n> not a quote');
+  eq([shape(lines), lines.textContent], [['br', 'br'], '# not a heading- not a list> not a quote'], 'three lines, two breaks');
+  eq(inlineEl('span', 'title', 'a').className, 'title', 'the class as given, and no other');
+  eq(inlineEl('p', null, 'a').hasAttribute('class'), false, 'no class when none is given');
+});
+check('a_field_of_a_record_reads_emphasis_code_formulas_and_breaks', () => {
+  const e = inline('**bold** and *italic* and `s3_aux` and $x^2$ and [a note](https://example.org/n)');
+  eq(shape(e), ['strong', 'em', 'code.lean-name', 'span.math', 'a.md-link', 'span.md-link-host'], 'the elements');
+  eq(e.textContent.includes('*'), false, 'no star is shown');
+  eq(shape(inline('first\nsecond')), ['br'], 'a newline is a break');
+  eq(shape(inline('first  \nsecond\\\nthird')), ['br', 'br'], 'a hard break too');
+  eq(shape(inline('area $$A = \\pi r^2$$ done')), ['span.math.display'], 'a displayed formula');
+  eq(shape(inline('so\n$$\nx = 1\n$$\nholds')), ['span.math.display'], 'on lines of its own: no break around it');
+  eq(shape(inline('costs $5 and $6, x_i * y_i')).includes('em'), false, 'prices and products as in free prose');
+  const span = document.createElement('span');
+  eq(setInline(span, '*a*') === span && span.className === '' && shape(span).join() === 'em', true, 'setInline fills the element it is given');
+});
+check('a_single_newline_is_a_break_and_two_are_two_paragraphs', () => {
+  const one = block('first line\nsecond line');
+  eq([shape(one), shape(one.firstChild), one.textContent], [['p'], ['br'], 'first linesecond line'], 'one newline');
+  eq(shape(block('first paragraph\n\nsecond paragraph')), ['p', 'p'], 'two newlines');
+  eq(shape(block('one  \ntwo\\\nthree\nfour').firstChild), ['br', 'br', 'br'], 'hard breaks are breaks as well');
+  eq(shape(block('one\n\n\n\ntwo')), ['p', 'p'], 'more blank lines add nothing');
+  const div = document.createElement('div');
+  div.className = 'body';
+  div.textContent = 'old';
+  eq(setProse(div, 'a\n\nb') === div && div.className === 'body prose' && shape(div).join() === 'p,p', true, 'setProse fills the element it is given');
+});
+
+// Robustness
+check('empty_and_odd_texts_build', () => {
+  for (const text of ['', null, undefined, '  \n\t\n   ']) {
+    eq([proseNodes(text).length, block(text).childNodes.length, blockTokens(text).length], [0, 0, 0], `${JSON.stringify(text)}: nothing`);
+    eq([inline(text).textContent.trim(), inline(text).querySelectorAll(':not(br)').length], ['', 0], `${JSON.stringify(text)}: nothing in a field but a break`);
+  }
+  eq(block(0).textContent, '0', 'a number is its text');
+  const crlf = block('one $x$\r\ntwo\r\n\r\n$$\r\ny\r\n$$\r\n');
+  eq([shape(crlf), crlf.querySelectorAll('.math').length, crlf.textContent.includes('\r')], [['p', 'p'], 2, false], 'CRLF');
+  const open = block('start $$ x = 1 and no end\n\nnext $y$ para');
+  eq([shape(open), open.firstChild.textContent, open.querySelectorAll('.math').length], [['p', 'p'], 'start $$ x = 1 and no end', 1], 'an unclosed $$ is text and the next formula is read');
+  const fence = block('a\n```\ncode $x$\nmore');
+  eq([shape(fence), fence.querySelector('pre').textContent], [['p', 'pre.md-code'], 'code $x$\nmore'], 'an unclosed fence runs to the end');
+  eq(block('\\textbf{open and $x$').querySelectorAll('.math').length, 1, 'an unclosed text command');
+  eq(block('a\tb\u0000c').textContent.length, 5, 'a tab and a NUL');
+  eq(block('ends with a backslash \\').textContent, 'ends with a backslash \\', 'a backslash at the end');
+});
+check('a_half_surrogate_and_a_command_named_after_a_member_of_every_object_build', () => {
+  const half = '`Nat.\ud800x` and `Nat.Prime.two_le`';
+  for (const e of [block(half), inline(half), mathEl('div', null, half)]) {
+    eq([texts(e, 'code.lean-name'), texts(e, 'a.mathlib')], [['Nat.\ud800x', 'Nat.Prime.two_le'], ['Nat.Prime.two_le']], 'a name that cannot be written in an address is code without a link');
+  }
+  const members = 'a \\constructor{x} b \\toString{y} \\valueOf{z} \\hasOwnProperty{w} \\__proto__{v} c';
+  for (const e of [block(members), inline(members), mathEl('div', null, members)]) {
+    eq([e.textContent.startsWith('a \\constructor{x} b \\toString{y} ') && e.textContent.endsWith(' c'), e.querySelectorAll('b, i, u, code, em, strong, a, .math').length], [true, 0], 'no element out of such a command');
+  }
+  eq(mathEl('div', null, members).textContent, members, 'as written where it is not Markdown');
+});
+check('a_blank_line_is_searched_once_for_the_openers_before_it', () => {
+  // many \( before a blank line and one \) after it: every opener finds the closer, and the blank line refuses each
+  const src = '\\(a '.repeat(50) + '\n \t\n\\) and \\(b\\)', memo = Object.create(null);
+  eq([mathAt(src, 0, src.length, memo), memo.blank], [null, [2, 200, 204]], 'refused, and the blank line kept');
+  const kept = memo.blank;
+  eq([mathAt(src, 40, src.length, memo), memo.blank === kept], [null, true], 'answered, not searched again');
+  eq([mathAt(src, src.lastIndexOf('\\('), src.length, memo).tex, memo.blank === kept], ['b', false], 'after it a search of its own');
+  const slow = [], text = '\\(a '.repeat(80000) + '\n\n\\)';
+  for (const [name, read] of [['proseNodes', proseNodes], ['inlineNodes', inlineNodes], ['mathNodes', mathNodes]]) {
+    const t0 = performance.now();
+    read(text);
+    if (performance.now() - t0 > 3000) slow.push(`${name}: ${Math.round(performance.now() - t0)} ms`);
+  }
+  ok(!slow.length, slow.join(', '));
+});
+check('a_text_of_twenty_thousand_marks_builds_quickly', () => {
+  const slow = [];
+  const formulas = ['$', '$a ', '$$', '\\[ a ', '\\( a ', '\\begin{align} ', '$$\n\n', '\\$'];        // what client/math.js reads too
+  for (const unit of [...formulas, '\\textbf{', '`', '*a ', '_', '[', '| a $|$ ']) {
+    const text = unit.repeat(20000), t0 = performance.now();
+    proseNodes(text); inlineNodes(text);
+    if (formulas.includes(unit)) mathNodes(text);
+    const ms = performance.now() - t0;
+    if (ms > 3000) slow.push(`${JSON.stringify(unit)}: ${Math.round(ms)} ms`);
+  }
+  ok(!slow.length, slow.join(', '));
+});
+check('deep_nesting_is_built', () => {
+  const lists = block(Array.from({ length: 30 }, (_, i) => '  '.repeat(i) + '- level ' + (i + 1)).join('\n'));
+  let depth = 0;
+  for (let e = lists.querySelector('ul'); e; e = e.querySelector(':scope > li > ul')) depth++;
+  eq([depth, lists.textContent.includes('level 30')], [30, true], 'thirty lists, one in the other');
+  const quotes = block('>'.repeat(25) + ' deep');
+  eq([quotes.querySelectorAll('blockquote').length, quotes.textContent], [25, 'deep'], 'twenty-five quotes');
+  const mixed = block('> - a\n>   > inner $x$\n> - b');
+  ok(mixed.querySelector('blockquote > ul > li > blockquote > p > .math'), 'a quote in a list in a quote');
+  ok(block('*'.repeat(400) + 'a' + '*'.repeat(400)).textContent.includes('a'), 'four hundred stars a side');
+  eq(block('['.repeat(300) + 'a' + ']'.repeat(300) + '(https://example.org)').textContent.includes('a'), true, 'three hundred brackets');
+});
+check('a_text_that_cannot_be_read_as_markdown_is_shown_as_math_js_reads_it', () => {
+  const once = () => ({ n: 0, toString() { if (this.n++ === 0) throw new Error('not a text yet'); return 'a $x$ and **b**'; } });
+  for (const nodes of [proseNodes(once()), inlineNodes(once())]) {
+    const e = document.createElement('div');
+    e.append(...nodes);
+    eq([e.textContent.includes('**b**'), e.querySelectorAll('.math').length], [true, 1], 'the text with its formula');
+  }
+  const twice = () => ({ n: 0, toString() { if (this.n++ < 2) throw new Error('not a text yet'); return 'a $x$ and **b**'; } });
+  for (const nodes of [proseNodes(twice()), inlineNodes(twice())]) {
+    eq(nodes.map(n => [n.nodeType, n.textContent]), [[3, 'a $x$ and **b**']], 'and as it was written when math.js cannot read it either');
+  }
+});
+
+// The formula grammar, which client/math.js holds for both
+check('math_js_reads_the_same_formulas', () => {
+  const kinds = (text) => mathNodes(text).filter(n => n.className).map(n => n.className);
+  eq(kinds('It costs $5 and $6 a day, about $2.40 more; then $x$ holds'), ['math'], 'a price is no formula and the formula after it is read');
+  eq(mathNodes('It costs $5 and $6 a day.').map(n => n.textContent).join(''), 'It costs $5 and $6 a day.', 'the prices as written');
+  eq(kinds('from $5-$10 a run and the $2$-form and $n$th'), ['math', 'math'], 'a digit after the closing dollar');
+  eq(kinds('old style $ x + y $ here, $ x$ and $n \\geq 2 $ too'), ['math', 'math', 'math'], 'white space inside a dollar');
+  eq(kinds('set $HOME and $PATH now, then $x$'), ['math'], 'a closing dollar with white space before it that opens a word is no formula');
+  eq(kinds('pays 5$ and 6$ more than $x$'), ['math'], 'an opening dollar with white space after it that ends a word is no formula');
+  eq(kinds('It costs \\$5 and \\$6, then $\\text{cost} = \\$5$ today'), ['math'], 'an escaped dollar, outside a formula and inside one');
+  eq(kinds('Then\n\\[\n\\sum_{k} a_k \\\\[2mm] b\n\\]\nwhere'), ['math display'], 'a line break with a length opens no formula');
+  eq(kinds('so \\(a\n\nb\\) no, but \\[a\n\nb\\] yes and $$c\n\nd$$'), ['math display', 'math display'], 'only a displayed formula runs over a blank line');
+  eq(kinds('use `$x$` and $`x`$'), ['math', 'math'], 'in math.js a formula wins over backticks');
+  eq(mathNodes('a\n$$x$$\nb').map(n => n.textContent.length ? n.nodeType : 0), [3, 1, 3], 'a displayed formula drops the newline before and after it');
+  const memo = Object.create(null);
+  eq(mathAt('a $x^2$ b', 2, 9, memo), { end: 7, tex: 'x^2', display: false, open: '$' }, 'mathAt: a formula in dollars');
+  eq(mathAt('\\begin{align*} a \\end{align*}', 0, 29, Object.create(null)).display, true, 'mathAt: an environment');
+  eq([mathAt('a $x^2$ b', 0, 9, memo), mathAt('a $x^2$ b', 2, 5, memo), mathAt('$5 and $6', 0, 9, Object.create(null)), mathAt('\\begin{cases} a \\end{cases}', 0, 27, Object.create(null))],
+     [null, null, null, null], 'mathAt: no formula, one that ends after the limit, a price, another environment');
+  const bare = document.createElement('div');
+  bare.append(...bareNodes('Pick \\theta at random\nby Nat.Prime.two_le and `x` $5'));
+  eq([bare.querySelectorAll('.math').length, bare.querySelectorAll('a.mathlib').length, bare.textContent.includes('`x` $5'), bare.textContent.includes('\n')], [1, 1, true, true],
+     'bareNodes: bare LaTeX and names, no delimiter read, the newline kept');
+});
+
+// What is not an agent's prose is not Markdown: the mathematician's words and the reading of the ink (mathEl), a
+// verbatim passage (passageEl)
+check('the_mathematicians_words_and_a_passage_are_not_read_as_markdown', () => {
+  const text = 'I *think* **this** holds, see [here](https://example.org) and <https://example.org>:\n# no heading\n- no item\n> no quote, 1. no list';
+  const none = 'em, strong, a, p, br, ul, ol, li, blockquote, table, pre, hr, .md-h, .md-link-host';
+  const said = mathEl('div', 'body', text);
+  eq([said.textContent, said.children.length, said.className], [text, 0, 'body'], 'the words as written');
+  const withFormula = mathEl('div', null, '*so* $x^2$ **holds**');
+  eq([withFormula.querySelectorAll(none).length, withFormula.querySelectorAll('.math').length, withFormula.firstChild.textContent, withFormula.lastChild.textContent], [0, 1, '*so* ', ' **holds**'],
+     'their formula typeset, their stars kept');
+  const typeset = passageEl({ passage: text, sourceFormat: 'latex' });
+  eq([typeset.tagName, typeset.textContent, typeset.children.length], ['BLOCKQUOTE', text, 0], 'a passage from LaTeX source');
+  eq(passageEl({ passage: '*so* $x^2$ **holds**', sourceFormat: 'latex' }).querySelectorAll(none).length, 0, 'its formula typeset, nothing else built');
+  const review = passageEl({ passage: text, sourceKind: 'review' });
+  eq([review.textContent, review.querySelectorAll(none).length], [text, 0], 'a review\'s passage');
+  const pdf = passageEl({ passage: text, sourceFormat: 'pdf' });
+  eq([pdf.textContent, pdf.children.length], [text.replace(/\s+/g, ' '), 0], 'a passage from a PDF: its characters and nothing else');
+});
+
+// The stylesheet's rules for .prose
+check('prose_wraps_in_the_chair_panel_and_keeps_its_bullets_in_the_margin', () => {
+  const text = 'First paragraph.\n\n- one\n- two\n  - inner\n\n1. first\n\n> quoted\n\n```lean\nx\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nLast paragraph.';
+  const chair = document.createElement('div'); chair.id = 'chair';
+  chair.innerHTML = '<div class="chair-thread"><div class="turn chair"><div class="who">Chair</div></div></div>';
+  const body = proseEl('div', 'body', text);
+  chair.querySelector('.turn').append(body);
+  const margin = document.createElement('div'); margin.id = 'margin';
+  margin.innerHTML = '<ul id="claims"><li class="claim selected"><div class="detail"></div></li></ul>';
+  const detail = proseEl('div', null, text);
+  margin.querySelector('.detail').append(detail);
+  document.body.append(chair, margin);
+  const css = (e, p) => getComputedStyle(e)[p];
+  try {
+    for (const [where, e] of [['the Chair panel', body], ['the margin', detail]]) {
+      eq([css(e.querySelector('p'), 'whiteSpace'), css(e.querySelector('li'), 'whiteSpace')], ['normal', 'normal'], `${where}: the blocks wrap`);
+      eq([css(e.firstElementChild, 'marginTop'), css(e.lastElementChild, 'marginBottom')], ['0px', '0px'], `${where}: no space above the first block or below the last`);
+      eq([css(e.querySelector(':scope > ul'), 'listStyleType'), css(e.querySelector(':scope > ul ul'), 'listStyleType'), css(e.querySelector('ol'), 'listStyleType')],
+         ['disc', 'circle', 'decimal'], `${where}: bullets and numbers`);
+      ok(parseFloat(css(e.querySelector(':scope > ul'), 'paddingLeft')) >= 12 && parseFloat(css(e.querySelector(':scope > ul'), 'marginTop')) > 0, `${where}: a list is indented and set apart`);
+      eq(css(e.querySelector('li'), 'display'), 'list-item', `${where}: an item is a list item`);
+      eq([css(e.querySelector('pre'), 'whiteSpace'), css(e.querySelector('pre'), 'overflowX'), css(e.querySelector('pre'), 'maxHeight')],
+         ['pre-wrap', ...(e === body ? ['visible', 'none'] : ['auto', '320px'])], `${where}: a fenced block keeps its lines; the thread scrolls a long one, the margin's scrolls in itself`);
+      eq([css(e.querySelector('table'), 'overflowX'), css(e.querySelector('td'), 'borderTopStyle')], ['auto', 'solid'], `${where}: a table scrolls and has borders`);
+      ok(parseFloat(css(e.querySelector('blockquote'), 'borderLeftWidth')) > 0, `${where}: a quote has its rule`);
+    }
+    const one = proseEl('div', 'body', 'One paragraph only.');
+    chair.querySelector('.turn').append(one);
+    eq([css(one.firstChild, 'marginTop'), css(one.firstChild, 'marginBottom')], ['0px', '0px'], 'prose of one paragraph sits as plain text does');
+    const wide = proseEl('div', 'body', '| ' + 'a long heading of a column | '.repeat(12) + '\n|' + '---|'.repeat(12));
+    chair.querySelector('.turn').append(wide);
+    ok(wide.querySelector('table').scrollWidth > wide.querySelector('table').clientWidth && wide.scrollWidth <= wide.clientWidth + 1, 'a wide table scrolls inside the panel');
+    const h = proseEl('div', 'body', '# One\n\ntext\n\n## Two\n\n### Three');
+    chair.querySelector('.turn').append(h);
+    const size = (sel) => parseFloat(css(h.querySelector(sel), 'fontSize')), base = parseFloat(css(h.querySelector('p'), 'fontSize'));
+    ok(size('.md-h1') > size('.md-h2') && size('.md-h2') > size('.md-h3') && size('.md-h3') === base && size('.md-h1') <= base * 1.2, 'headings are modest');
+    eq(css(h.querySelector('.md-h3'), 'fontWeight') >= 600, true, 'and bold');
+  } finally { chair.remove(); margin.remove(); }
+});
+
+// The places that show it (client/margin.js, client/reply.js): free prose where an agent writes at length, one field
+// elsewhere, and what the mathematician wrote as it was written.
+check('the_margin_builds_what_an_agent_wrote_and_shows_the_reading_of_the_ink_as_written', () => {
+  const host = document.createElement('div'); host.id = 'margin';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const css = (e, p) => getComputedStyle(e)[p];
+  const row = (id, ref, prose, record, more = {}) => ({ id, ref, kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], prose, record: { requests: [], ...record }, ...more });
+  const proved = row('k2', 'c2', 'Short.', { statement: { id: 'st2', readback: 'Let $n \\ge 1$. Then\n$$n^2 \\ge n.$$\n\n**Hypotheses.**\n- $n$ is natural;\n- $n \\ge 1$.', lean: 'theorem t : True' },
+    signature: { signer: 'me' }, certificate: { statementId: 'st2', steps: [] },
+    breakdown: { text: 'By `Nat.le_mul_self`.  \nThen an **induction** on \\(n\\).\n\nNo axiom is used.' } }, { marks: ['proved'], statementId: 'st2', signedStatementId: 'st2' });
+  const long = row('k1', 'c1', 'A **bold** start, then *many* words: ' + 'and more words of the row, '.repeat(12) + 'the end.\nA second line.', {});
+  const bare = row('k3', 'c3', 'No words yet.', { statement: { id: 'st3', lean: 'theorem u : True' } }, { statementId: 'st3' });
+  const reading = { id: 'rg', strokeIds: ['s1'], text: 'Show that **b** and *i*\n1) a * b * c = c * b * a', openQuestion: { id: 'q1', author: 'conjecturer', text: 'Is this **one** claim\nor two?', options: ['one', 'two'] } };
+  try {
+    const mg = new Margin(list, questions, { send: async () => ({}), strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+    mg.update({ claims: [long, proved, bare], recognitions: [reading], regions: [], order: ['k1', 'k2', 'k3'] });
+    mg.select('k2');
+    const text = list.querySelector('li[data-id="k1"] div.text');
+    eq([text.classList.contains('prose'), tags(text, 'strong, em, br, p'), css(text, 'webkitLineClamp'), text.scrollHeight > text.clientHeight + 4], [false, ['strong', 'em'], '2', true],
+       'a row\'s text is one field: emphasis, no block, cut to two lines of running text until it is selected');
+    const b = list.querySelector('.detail div.breakdown.prose');
+    ok(b, 'the breakdown is free prose in a div');
+    eq([tags(b, 'p, br, strong, code'), b.querySelectorAll('.math').length, /\*\*|`/.test(b.textContent), css(b.querySelector('p'), 'whiteSpace')], [['p', 'code', 'br', 'strong', 'p'], 1, false, 'normal'],
+       'the breakdown: two paragraphs, a break, bold, a name, a formula');
+    const rb = list.querySelector('.detail div.readback-text.prose');
+    ok(rb, 'the read-back is free prose in a div');
+    eq([shape(rb), rb.querySelectorAll('.math.display').length, css(rb.querySelector('ul'), 'listStyleType')], [['p', 'p', 'ul'], 1, 'disc'], 'the read-back: paragraphs, a displayed formula, a list with its bullets');
+    const p = document.createElement('p'); list.querySelector('.detail').append(p);
+    for (const e of [b, rb]) eq([css(e, 'marginTop'), css(e, 'marginBottom')], [css(p, 'marginTop'), css(p, 'marginBottom')], 'it stands where a paragraph of the detail stood');
+    mg.select('k3');
+    eq(texts(list, '.detail .readback > p'), ['(no read-back)'], 'a statement without a read-back says so');
+    const q = questions.querySelector('.question');
+    eq([tags(q, 'p strong, p br'), q.querySelector('.small span').textContent, q.querySelectorAll('.small em, .small strong').length], [['strong', 'br'], 'Show that **b** and *i*\n1) a * b * c = c * b * a', 0],
+       'a question is one field; the reading of the ink is shown as written');
+    const exercise = { id: 'k4', ref: 'w3', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'], strokeIds: ['s1'], prose: 'Show it.',
+      record: { requests: [], brief: [{ ref: 'n4', prose: 'so **x** is *nilpotent*, see [this](https://example.org)' }],
+                checks: [{ id: 'ck', stage: 'comparison', items: [{ label: 'gap', where: 'so **x** is *nilpotent*', note: 'n4', text: 'The exponent is **not** given.', hidden: true }] }] } };
+    const answer = mg.exerciseDetail(document.createElement('div'), exercise);
+    const note = [...answer.querySelectorAll('p')].find(e => e.textContent.startsWith('n4: ')), where = answer.querySelector('p.where');
+    eq([note.firstChild.textContent, note.querySelectorAll('em, strong, a').length], ['n4: so **x** is *nilpotent*, see [this](https://example.org)', 0], 'a learner\'s note is shown as written');
+    eq([where.textContent, where.querySelectorAll('em, strong').length], ['Gap 1 · in your note n4: “so **x** is *nilpotent*”', 0], 'the words a remark quotes are shown as written');
+    eq(texts(answer, '.remark p:not(.where) strong'), ['not'], 'and the Critic\'s remark on them is one field');
+    const reply = replyBlock({ id: 'r1', mode: 'answer', stage: 'full', outcome: 'answered', restated: 'Is $n^2 \\ge n$?', short: 'Yes, by **induction**.', objections: [{ text: 'Step 1 needs *n* positive.' }],
+      resolved: [{ text: 'an open **mark' }, { text: 'a second text' }], further: [],
+      steps: [{ item: 's1', kind: 'claim', label: 'derived', title: 'The *base* case', text: '1. For $n = 1$:\n$$1^2 \\ge 1.$$\n- no list here', hypotheses: ['$n \\ge 1$', 'a * b'] }] }, async () => ({}));
+    const step = reply.querySelector('.step .body');
+    eq([tags(step, 'p, ul, ol, li'), tags(step.children[0], 'em'), step.children[1].querySelectorAll('.math.display').length, step.children[1].textContent.startsWith('1. For'), step.children[1].textContent.includes('- no list here')],
+       [[], ['em'], 1, true, true], 'a step\'s title and text are one field each: its number and a dash stay text, a displayed formula is typeset');
+    eq([reply.querySelector('p.short strong').textContent, tags(reply.querySelector('.objection'), 'span em'), step.children[2].textContent], ['induction', ['em'], 'hypotheses: n≥1; a * b'],
+       'the short answer, an objection, the hypotheses');
+    ok([...reply.querySelectorAll('.small')].some(e => e.textContent === 'met in revision: an open **mark · a second text'), 'texts joined in one line are read each on its own');
+  } finally { host.remove(); }
+});
+
+// A row cut to two lines is running text: its line breaks are spaces until it is selected
+check('a_row_cut_to_two_lines_shows_two_lines_of_words_and_its_line_breaks_once_it_is_selected', () => {
+  const host = document.createElement('div'); host.id = 'margin'; host.style.width = '400px';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const words = 'Second paragraph, ' + 'with words enough to fill more than the rest of two lines, '.repeat(4) + 'the end.';
+  const row = (id, ref, prose, more = {}) => ({ id, ref, kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], prose, record: { requests: [] }, ...more });
+  const claims = [row('k1', 'c1', `First paragraph.\n\n${words}`), row('k2', 'y1', 'Syllabus\n1. Open sets\n2. Closed sets\n3. Compactness'),
+    row('k3', 'c3', '', { helper: 'k1', lean: 'theorem h : True', record: { requests: [], statement: { id: 'st3', readback: `Let $n$ be odd.\n\n${words}` } } })];
+  // the lines of words inside the box of a row's text: its text's rectangles that the cut leaves in sight, one line
+  // for those that overlap in height (the row's identifier is set smaller than its words)
+  const lines = (text) => {
+    const box = text.getBoundingClientRect(), rects = [];
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!walker.currentNode.nodeValue.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(walker.currentNode);
+      for (const r of range.getClientRects()) if (r.width > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1) rects.push(r);
+    }
+    let n = 0, bottom = -Infinity;
+    for (const r of rects.sort((a, b) => a.top - b.top)) { if ((r.top + r.bottom) / 2 > bottom) n += 1; bottom = Math.max(bottom, r.bottom); }
+    return n;
+  };
+  try {
+    const mg = new Margin(list, questions, { send: async () => ({}), strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+    mg.update({ claims, recognitions: [], regions: [], order: ['k1', 'k2', 'k3'] });
+    const text = (id) => list.querySelector(`li[data-id="${id}"] div.text`);
+    for (const id of ['k1', 'k3']) {
+      eq([text(id).querySelectorAll('br').length, lines(text(id)), text(id).scrollHeight > text(id).clientHeight + 4, text(id).textContent.includes('. Second paragraph')], [0, 2, true, false],
+         `${id}: two lines of words and no blank line, the paragraphs a space apart`);
+      ok(/(First paragraph|be odd)\.\s+Second paragraph/.test(text(id).textContent), `${id}: a space where the break was: ${text(id).textContent.slice(0, 60)}`);
+    }
+    eq([text('k2').querySelectorAll('br').length, text('k2').textContent], [0, 'y1 Syllabus 1. Open sets 2. Closed sets 3. Compactness'], 'a row of short lines is running text');
+    eq(text('k3').querySelectorAll('.math').length, 1, 'a helper\'s read-back keeps its formula');
+    mg.select('k1');
+    eq([text('k1').querySelectorAll('br').length, text('k2').querySelectorAll('br').length, lines(text('k1')) > 3], [2, 0, true], 'the selected row shows its breaks, the others stay cut');
+    mg.select('k2');
+    eq([text('k1').querySelectorAll('br').length, text('k2').querySelectorAll('br').length], [0, 3], 'and loses them when another is selected');
+  } finally { host.remove(); }
+});
+
+// The Chair's panel (client/chair.js)
+function chairPanel(thread, rows = []) {
+  const sheet = document.createElement('div'); sheet.id = 'sheet';
+  sheet.style.width = '900px'; sheet.style.height = '500px';
+  const paper = document.createElement('div'); paper.id = 'paper';
+  const aside = document.createElement('aside'); aside.id = 'chair';
+  const grip = document.createElement('div'); grip.id = 'chair-grip';
+  paper.append(aside, grip); sheet.append(paper); document.body.append(sheet);
+  const acted = [], shown = [];
+  const panel = new ChairPanel({ panel: aside, grip, sheet }, { send: async () => ({ seq: 1 }), board: 'b', page: '1', author: 'me',
+    known: (r) => rows.includes(r), onRef: (r) => shown.push(r), act: async (reply, p) => { acted.push(p.id); } });
+  panel.setThread(thread);
+  panel.setOpen(true);
+  return { sheet, panel, list: panel.list, acted, shown };
+}
+check('a_row_named_in_a_code_span_is_a_link_when_the_span_is_that_row_alone', () => {
+  const rows = new Set(['c1', 'c2', 'c3', 'd1', 'p2/c1']), shown = [];
+  const linked = (text) => { const e = block(text); linkify(e, (r) => rows.has(r), (r) => shown.push(r)); return e; };
+  const links = (text) => [...linked(text).querySelectorAll('.ref-link')].map(a => `${a.parentElement.tagName.toLowerCase()} ${a.textContent}`);
+  eq(links('see `c1` and c2'), ['code c1', 'p c2'], 'in backticks and bare');
+  eq(links('row `c3`, `d1`, **`c1`** and `p2/c1`.\n\n| row |\n|---|\n| `c2` |'), ['code c3', 'code d1', 'code c1', 'code p2/c1', 'code c2'], 'in bold, with its page, in a table\'s cell');
+  eq(links('the names `Foo.c1`, `Nat.c1` and `c1_aux`, the sum `c1 + d1`, `c1, c2`, `c1:`, the unknown `q9` and `Nat.Prime.two_le`'), [], 'a name, an expression, two rows, a row that is not on the page');
+  eq(links('[the page on `c1` and c2](https://example.org/c1), $c1$ and\n\n```lean\ntheorem c1 : True := trivial\n```'), [], 'no row link in a link, a formula or a fenced block');
+  eq(links('## About c1\n\n- **c1** and *c2*\n\n> d1'), ['div c1', 'strong c1', 'em c2', 'p d1'], 'in a heading, bold, emphasis, a quote');
+  const e = linked('tap `c3`');
+  e.querySelector('code .ref-link').click();
+  eq(shown, ['c3'], 'a tap on it shows the row');
+});
+await check('a_proposal_shows_what_a_tap_writes_as_it_will_be_typed_and_its_button_holds_no_link', async () => {
+  const proposals = [
+    { id: 'p1', kind: 'row', rowKind: 'claim', beside: 'c1', text: 'the map f *is* open, the product a*b*c and $x^2$, by `Nat.Prime.two_le`' },
+    { id: 'p2', kind: 'ink', beside: 'c1', text: 'Every *-homomorphism of C*-algebras is **contractive**, see [this](https://a.example/)' },
+    { id: 'p3', kind: 'row', rowKind: 'note', beside: 'c1', replaces: 'c2', text: '1. *first* and __second__' },
+    { id: 'p4', kind: 'task', text: 'Formalise **c1** with $n = 2$, as [the note](https://a.example/?q=1) and `Nat.Prime.two_le` say' },
+    { id: 'p5', kind: 'tutor', subject: 'the *p*-adic numbers, from <https://a.example/p>' },
+    { id: 'p6', kind: 'offer', row: 'c1', ref: 'd1', name: 'Nat.Prime' },
+    { id: 'p7', kind: 'forget', row: 'c1' }, { id: 'p8', kind: 'order', rows: ['c2', 'c1'] }];
+  const { sheet, list, acted } = chairPanel([{ type: 'chair', id: 'h1', role: 'reply', text: 'Some things to do.', proposals }], ['c1', 'c2', 'd1']);
+  try {
+    const b = [...list.querySelectorAll('button.chair-proposal')];
+    eq(b.length, 8, 'a button each');
+    eq(b.map(x => x.querySelectorAll('a, [href], .md-link-host').length), [0, 0, 0, 0, 0, 0, 0, 0], 'no link in a button, nor where one leads');
+    // a row or ink to write: what will be typed, its formulas typeset and its marks kept
+    eq([b[0].querySelectorAll('em, strong').length, b[0].querySelectorAll('.math').length, b[0].textContent.startsWith('Write a claim with c1: the map f *is* open, the product a*b*c and '), texts(b[0], 'code.lean-name')],
+       [0, 1, true, ['Nat.Prime.two_le']], 'a row to write');
+    eq([b[1].querySelectorAll('em, strong').length, b[1].textContent], [0, 'Put on the page under c1: Every *-homomorphism of C*-algebras is **contractive**, see [this](https://a.example/)'], 'ink to put on the page');
+    eq([b[2].querySelectorAll('em, strong').length, b[2].textContent], [0, 'Replace c2 by a note: 1. *first* and __second__'], 'a row that replaces another');
+    // the Chair's own sentence: one field of Markdown, a link shown as its words
+    eq([texts(b[3], 'strong'), b[3].querySelectorAll('.math').length, texts(b[3], 'code.lean-name'), b[3].textContent.startsWith('Do it: Formalise c1 with '), b[3].textContent.endsWith(', as the note and Nat.Prime.two_le say')],
+       [['c1'], 1, ['Nat.Prime.two_le'], true, true], 'an offer of a task');
+    eq([texts(b[4], 'em'), b[4].textContent], [['p'], 'Open a tutor page: the p-adic numbers, from https://a.example/p'], 'a tutor page');
+    eq([texts(b[5], 'code.lean-name'), b[5].textContent], [['Nat.Prime'], 'Review c1\'s change of d1 Nat.Prime'], 'a change of a definition');
+    eq([b[6].textContent, b[7].textContent], ['Forget c1', 'Order the rows: c2, c1'], 'the others');
+    b[3].querySelector('span').click();
+    await new Promise(r => setTimeout(r, 0));
+    eq([acted, b[3].disabled, b[3].textContent.startsWith('✓ ')], [['p4'], true, true], 'a tap anywhere on the button takes the proposal, once');
+  } finally { sheet.remove(); }
+});
+check('the_mathematicians_turn_and_a_learners_note_are_shown_as_typed', () => {
+  const said = '1. **a** and *b*\n2. # c, see [d](https://example.org) and <https://example.org>\n- e\n> f';
+  const { sheet, list } = chairPanel([{ type: 'say', id: 's1', text: said, source: 'keyboard' },
+    { type: 'chair', id: 'h1', role: 'reply', text: said },
+    { type: 'say', id: 's2', text: 'so that is it', transcript: 'so *that* is **it**', source: 'voice' },
+    { type: 'stop', id: 'x1', sayIds: ['s2'] },
+    { type: 'say', id: 's3', text: '*too* slow', source: 'keyboard', stopReason: 'x1' }]);
+  const none = 'em, strong, a, p, br, ul, ol, li, blockquote, .md-h, .md-link-host';
+  try {
+    const [typed, spoken, reason] = list.querySelectorAll('.turn.say .body');
+    eq([typed.textContent, typed.children.length, typed.className, getComputedStyle(typed).whiteSpace], [said, 0, 'body', 'pre-wrap'], 'the words typed: every mark and the leading 1. as typed');
+    eq([spoken.textContent, spoken.querySelectorAll(none).length], ['so *that* is **it**', 0], 'the words spoken');
+    eq([reason.textContent, reason.querySelectorAll(none).length], ['Why I stopped you: *too* slow', 0], 'the reason for a stop');
+    const reply = list.querySelector('.turn.chair .body');
+    eq([reply.className, reply.querySelectorAll('ol > li').length, texts(reply, 'strong'), texts(reply, 'em'), reply.querySelectorAll('a.md-link').length], ['body prose', 2, ['a'], ['b'], 2],
+       'the same words from the Chair are Markdown');
+  } finally { sheet.remove(); }
+  const host = document.createElement('div'); host.id = 'margin';
+  const ul = document.createElement('ul'); ul.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, ul); document.body.append(host);
+  try {
+    const mg = new Margin(ul, questions, { send: async () => ({}), strokes: () => new Map() });
+    const answer = '1. *first* I expand\n2. **then** 2xy is even, by [this](https://example.org)\n- so it holds';
+    const exercise = { id: 'k4', ref: 'w3', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'], strokeIds: [], prose: 'Show it.',
+      record: { requests: [], brief: [{ ref: 'n4', prose: answer }] } };
+    const note = [...mg.exerciseDetail(document.createElement('div'), exercise).querySelectorAll('p')].find(e => e.textContent.startsWith('n4: '));
+    eq([note.textContent, note.querySelectorAll(none).length], [`n4: ${answer}`, 0], 'a learner\'s note: every mark and the leading 1. as typed');
+  } finally { host.remove(); }
+});
+await check('the_pen_taps_a_link_and_a_summary_and_drags_a_wide_table_sideways', async () => {
+  // with KaTeX's stylesheet, as on the page: a displayed formula is one line, wider than the panel when it is long
+  const katexCss = document.createElement('link');
+  katexCss.rel = 'stylesheet'; katexCss.href = '../vendor/katex/katex.min.css';
+  await new Promise((done) => { katexCss.onload = katexCss.onerror = done; document.head.append(katexCss); });
+  const text = 'See [the overview](https://example.org/x), `Nat.Prime.two_le` and c1.\n\n| ' + 'a long heading of a column | '.repeat(12) + '\n|' + '---|'.repeat(12)
+    + '\n\n$$' + 'a_1 + b_2 + c_3 + d_4 + '.repeat(12) + 'e = 0$$\n\n```lean\n' + 'theorem a_long_line_of_lean_that_goes_on : True := trivial\n'.repeat(60) + '```';
+  const { sheet, list } = chairPanel([{ type: 'chair', id: 'h1', role: 'reply', text, steps: ['wrote c1'],
+    proposals: [{ id: 'p1', kind: 'lesson', summary: 'A lesson', agent: 'chair', lessonKind: 'habit', body: 'Its body.' }] }], ['c1']);
+  try {
+    const captured = [];
+    list.setPointerCapture = (id) => captured.push(id);         // a pointer made in the page cannot be captured
+    const pen = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 5, pointerType: 'pen', clientX: x, clientY: y }));
+    const tapped = (sel) => { captured.length = 0; const e = list.querySelector(sel); ok(e, `no ${sel}`); pen(e, 'pointerdown', 10, 10); pen(e, 'pointerup', 10, 10); return captured.length; };
+    // the thread captures the pen to scroll, and a captured pointer's click goes to the thread: not on what is tapped
+    eq(['a.md-link', 'a.mathlib code', 'details.steps summary', '.chair-lesson-body summary', '.ref-link', 'button.chair-critic', 'button.chair-proposal'].map(tapped), [0, 0, 0, 0, 0, 0, 0],
+       'the pen on a link, a summary, a row, a button is a tap');
+    eq(['.body p', '.md-table th', 'pre.md-code', '.who'].map(tapped), [1, 1, 1, 1], 'elsewhere it scrolls');
+    const drag = (e, dx, dy) => { pen(e, 'pointerdown', 300, 200); pen(list, 'pointermove', 300 + dx, 200 + dy); const at = [e.scrollLeft, list.scrollTop]; pen(list, 'pointerup', 300 + dx, 200 + dy); return at; };
+    list.scrollTop = 40;
+    const table = list.querySelector('.md-table'), formula = list.querySelector('.math.display'), code = list.querySelector('pre.md-code');
+    ok(table.scrollWidth > table.clientWidth + 200 && formula.scrollWidth > formula.clientWidth + 200, `a table and a formula wider than the panel: ${[table.scrollWidth, table.clientWidth, formula.scrollWidth, formula.clientWidth]}`);
+    eq(drag(table, -150, 0), [150, 40], 'a drag to the left on a wide table scrolls it sideways');
+    eq(drag(table, 60, -30), [90, 70], 'and back, the thread up and down with it');
+    eq(drag(formula, -120, 0), [120, 70], 'a displayed formula too');
+    eq(drag(list.querySelector('.body p'), -100, -50), [0, 120], 'on a paragraph only the thread moves');
+    eq([table.scrollLeft, formula.scrollLeft], [90, 120], 'each keeps its place');
+    eq([code.scrollHeight <= code.clientHeight + 1, code.scrollWidth <= code.clientWidth + 1, code.clientHeight > 320], [true, true, true], 'a long fenced block is scrolled by the thread, not in itself');
+  } finally { sheet.remove(); katexCss.remove(); }
+});
+
+// The other fields an agent wrote, and where prose stands in the review and in the Lessons list
+check('a_question_option_is_typeset_as_written_and_a_title_and_a_caption_are_one_field', () => {
+  const host = document.createElement('div'); host.id = 'margin';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const answered = [];
+  try {
+    const q = questionBlock({ id: 'q1', author: 'conjecturer', reason: 'two readings', text: 'Which **one**?',
+      options: ['the transcription: a *-algebra $A$ with x*y*z in it\nby `Nat.Prime.two_le`', 'the Conjecturer\'s reading: a **-algebra', 'neither'] }, async (id, i) => { answered.push([id, i]); });
+    questions.append(q);
+    const o = [...q.querySelectorAll('.choices button')];
+    eq([o[0].querySelectorAll('.math').length, o[0].querySelectorAll('em, strong, a, br').length, o[0].textContent.startsWith('the transcription: a *-algebra '), o[0].textContent.includes(' with x*y*z in it\nby '),
+        getComputedStyle(o[0]).whiteSpace, o[1].textContent],
+       [1, 0, true, true, 'pre-line', 'the Conjecturer\'s reading: a **-algebra'], 'an option holds the reading of the ink: typeset, its stars and its line break kept, no link');
+    o[0].querySelector('code').click();
+    eq([answered, o.map(x => x.disabled)], [[['q1', 0]], [true, true, true]], 'a tap anywhere on an option answers');
+    const mg = new Margin(list, questions, { send: async () => ({}), strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+    const proved = { id: 'k1', ref: 'c1', kind: 'claim', marks: ['proved'], buttons: [], strokeIds: ['s1'], prose: 'Short.', statementId: 'st1', signedStatementId: 'st1',
+      record: { requests: [], statement: { id: 'st1', readback: 'It holds.', lean: 'theorem t : True' }, signature: { signer: 'me' },
+        certificate: { statementId: 'st1', steps: [], fromTree: { ref: 'c2', title: 'The **base** case $n = 1$' } },
+        figures: [{ claimId: 'k9', ref: 'g1', caption: 'the graph of $x^2$, *not* to scale, from [a note](https://example.org/n)' }] } };
+    mg.update({ claims: [proved], recognitions: [], regions: [], order: ['k1'] });
+    mg.select('k1');
+    const from = [...list.querySelectorAll('.detail .small')].find(e => e.textContent.startsWith('from c2\'s tree: '));
+    ok(from, 'the step the proof was taken from is named');
+    eq([texts(from, 'strong'), from.querySelectorAll('.math').length, from.textContent.endsWith(', which says the same, closed by the kernel · no search')], [['base'], 1, true], 'a step\'s title is one field');
+    const figure = [...list.querySelectorAll('.detail .lit-row')].find(e => e.textContent.includes('g1'));
+    eq([texts(figure, 'em'), figure.querySelectorAll('.math').length, figure.querySelectorAll('a.md-link').length], [['not'], 1, 1], 'a figure\'s caption is one field');
+    const chosen = [];
+    mg.select = (id) => chosen.push(id);
+    figure.querySelector('a.md-link').addEventListener('click', (e) => e.preventDefault());       // no tab is opened here
+    figure.querySelector('a.md-link').click();
+    figure.querySelector('em').click();
+    eq(chosen, ['k9'], 'a tap on its link opens the link only; a tap on its words shows the figure\'s row');
+  } finally { host.remove(); }
+});
+check('a_tap_on_a_link_in_a_row_does_not_select_the_row', () => {
+  const host = document.createElement('div'); host.id = 'margin';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const row = (id, ref, prose, record = {}) => ({ id, ref, kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], prose, record: { requests: [], ...record } });
+  const tree = { replyId: 'r1', nodes: [{ node: 'n1', level: 1, item: 's1', origin: 'answer', title: 'By `Nat.Prime.two_le`', theorem: 'c_s1', state: 'open', lean: 'theorem c_s1 : True := by sorry' }] };
+  const reading = { id: 'rg', strokeIds: ['s1'], text: 'by Nat.Prime.two_le', openQuestion: { id: 'q1', author: 'conjecturer', text: 'See [this](https://example.org/q)?', options: ['one', 'two'] } };
+  try {
+    const revealed = [];
+    const mg = new Margin(list, questions, { send: async () => ({}), strokes: () => new Map([['s1', { bbox: { y0: 10 } }]]) });
+    mg.onReveal = (x) => revealed.push(x);
+    mg.update({ claims: [row('k1', 'c1', 'See [the paper](https://example.org/p) and `Nat.Prime.two_le`.'), row('k2', 'c2', 'A tree.', { tree })],
+      recognitions: [reading], regions: [], order: ['k1', 'k2'] });
+    const tap = (sel) => { const a = list.parentNode.querySelector(sel); ok(a, `no ${sel}`); a.addEventListener('click', (e) => e.preventDefault()); a.click(); };   // no tab is opened here
+    tap('li[data-id="k1"] div.text a.md-link');
+    eq(mg.selected, null, 'a link in a row\'s text');
+    tap('li[data-id="k1"] div.text a.mathlib');
+    eq(mg.selected, null, 'a Mathlib name in a row\'s text');
+    list.querySelector('li[data-id="k1"] div.text').click();
+    eq(mg.selected, 'k1', 'its words select it');
+    tap('li[data-id="k1"] div.text a.md-link');
+    eq(mg.selected, 'k1', 'and a link does not close it again');
+    mg.select('k2');
+    const open = () => [...mg.openNodes].join();
+    const before = open();
+    tap('li[data-id="k2"] .fold-head a.mathlib');
+    eq(open(), before, 'a link in a step\'s title does not open the step');
+    list.querySelector('li[data-id="k2"] .fold-head .title').click();
+    ok(open() !== before, 'its words do');
+    const shown = revealed.length;
+    tap('#questions .question a.md-link');
+    eq(revealed.length, shown, 'a link in a question does not show its ink');
+    questions.querySelector('.question p').click();
+    eq(revealed.length, shown + 1, 'its words do');
+  } finally { host.remove(); }
+});
+check('a_review_cell_and_the_lessons_list_show_prose_where_plain_text_stood', () => {
+  const root = document.createElement('div'); root.id = 'review';
+  document.body.append(root);
+  const css = (e, p) => getComputedStyle(e)[p];
+  try {
+    const st = (readback) => ({ id: 'st', lean: 'theorem t : True', readback });
+    const r = new Review(root, {});
+    r.now = { claims: [], pending: {} };
+    const one = r.cell({ id: 'k1', ref: 'c1', record: { statement: st('For every $n$, $n^2 \\ge n$.') } }, null, false, 'reached');
+    const two = r.cell({ id: 'k2', ref: 'c2', record: { statement: st('Let $n \\ge 1$. Then\n$$n^2 \\ge n.$$\n\n**Hypotheses.**\n- $n$ is natural.') } }, null, false, 'reached');
+    const none = r.cell({ id: 'k3', ref: 'c3', prose: 'The **square** of $n$\nis at least *n*.', record: {} }, null, false, 'added');
+    root.append(one, two, none);
+    const rb = one.querySelector('div.readback-text.prose'), p = document.createElement('p');
+    one.append(p);
+    ok(rb && rb.children.length === 1, 'a read-back of one line is one paragraph');
+    eq([css(rb, 'marginTop'), css(rb, 'marginBottom'), css(rb.firstChild, 'marginTop'), css(rb.firstChild, 'marginBottom')], [css(p, 'marginTop'), css(p, 'marginBottom'), '0px', '0px'],
+       'it stands where a paragraph of the cell stood');
+    eq([shape(two.querySelector('div.readback-text.prose')), two.querySelectorAll('.math.display').length], [['p', 'p', 'ul'], 1], 'a read-back is free prose: paragraphs, a displayed formula, a list');
+    const words = none.querySelector('p');
+    eq([tags(words, 'strong, em, br'), words.querySelectorAll('.math').length, none.querySelectorAll('.prose').length], [['strong', 'br', 'em'], 1, 0], 'a row without a read-back shows its words, one field');
+  } finally { root.remove(); }
+  const box = document.createElement('div'); box.className = 'lessons';
+  const feed = document.createElement('input'); feed.type = 'checkbox';
+  document.body.append(box);
+  try {
+    const panel = new LessonsPanel({ list: box, feed });
+    panel.data = { feed: true, lessons: [
+      { lesson: 'l1', status: 'active', agent: 'chair', kind: 'habit', summary: 'State the radius as *positive* before taking $\\min$', body: 'One line of it.' },
+      { lesson: 'l2', status: 'struck', agent: 'critic', kind: 'gap', summary: '1. not a list', body: 'When a proof takes a minimum:\n\n- say each $r_i > 0$;\n- say the family is **finite**.' }] };
+    panel.render();
+    const rows = [...box.querySelectorAll('.lesson')];
+    eq([rows.length, tags(rows[0].firstChild, '*:not(.math *)'), rows[0].firstChild.classList.contains('prose'), rows[1].firstChild.textContent, rows[1].firstChild.children.length],
+       [2, ['em', 'span'], false, '1. not a list', 0], 'a lesson\'s one line is one field');
+    for (const d of box.querySelectorAll('details')) d.open = true;
+    const body = rows[0].querySelector('details > div.small.prose'), plain = document.createElement('div');
+    plain.className = 'small'; plain.textContent = 'One line of it.';
+    rows[0].querySelector('details').append(plain);
+    eq([shape(body), Math.round(body.getBoundingClientRect().height)], [['p'], Math.round(plain.getBoundingClientRect().height)], 'a body of one line sits as plain text does');
+    eq([shape(rows[1].querySelector('details > div.prose')), texts(rows[1], 'details strong'), css(rows[1].querySelector('details ul'), 'listStyleType')], [['p', 'ul'], ['finite'], 'disc'], 'a body is free prose');
+    eq([...box.querySelectorAll('button')].map(b => b.textContent), ['Strike', 'Bring back'], 'each with its tap');
+  } finally { box.remove(); }
+});
+
+document.title = ascii(JSON.stringify(out));
+}
+</script>

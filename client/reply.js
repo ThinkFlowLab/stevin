@@ -4,7 +4,8 @@
 // by one tap on "adopt", a row of the step's own kind (claim, definition, example; an idea may be a question); from then on
 // the step shows the mark of the row it became.
 
-import { mathEl, passageEl } from './math.js';
+import { passageEl } from './math.js';
+import { inlineEl, inlineNodes } from './prose.js';
 import { ICONS } from './icons.js';
 
 const MARK_CLASS = { proved: 'p', known: 'k', open: 'o', refuted: 'r', answered: 'a' };
@@ -63,6 +64,14 @@ const ADOPT_TITLE = {
   question: 'make this a question of your own in the margin: the Genius answers it',
 };
 
+/** Several texts of an agent's in one line, after `head` and with `sep` between them: each is read on its own, so a
+ *  mark left open in one does not reach the next. */
+function joined(tag, cls, head, texts, sep) {
+  const e = el(tag, cls, head);
+  texts.forEach((t, i) => e.append(...(i ? [sep] : []), ...inlineNodes(t)));
+  return e;
+}
+
 function part(p, label, number, reply, adopt) {
   label = label || 'lemma';         // a plan's lemmas carry no label: one still to be proved, not "assumed"
   const row = el('div', 'step');
@@ -77,10 +86,10 @@ function part(p, label, number, reply, adopt) {
   }
   row.append(tag);
   const body = el('div', 'body');
-  if (p.title) body.append(mathEl('div', 'step-title', p.title));
-  body.append(mathEl('div', null, p.text));
-  if (p.hypotheses && p.hypotheses.length) body.append(mathEl('div', 'small', `hypotheses: ${p.hypotheses.join('; ')}`));
-  for (const n of p.notes || []) body.append(mathEl('div', 'small step-note', `${n.ref}: ${n.prose}`));     // a note on this step
+  if (p.title) body.append(inlineEl('div', 'step-title', p.title));
+  body.append(inlineEl('div', null, p.text));
+  if (p.hypotheses && p.hypotheses.length) body.append(joined('div', 'small', 'hypotheses: ', p.hypotheses, '; '));
+  for (const n of p.notes || []) body.append(inlineEl('div', 'small step-note', `${n.ref}: ${n.prose}`));     // a note on this step
   if (p.citation) {
     const loc = p.citation.locator || {};
     // a passage the Critic reads differently was still found: it is shown, and its own note says it gives no mark.
@@ -167,7 +176,7 @@ export function senseNote(citation) {
   const s = citation.sense;
   if (!s) return null;
   const how = s.read ? ` (${s.read})` : '';
-  return mathEl('div', `small sense${s.agreed ? '' : ' disputed'}`, s.agreed
+  return inlineEl('div', `small sense${s.agreed ? '' : ' disputed'}`, s.agreed
     ? `read the same way by the Critic${how}${s.why || s.second ? `: ${s.why || s.second}` : ''}`
     : `the Librarian read it as “${s.first}”, the Critic as “${s.second}”${how}: ${s.why || ''} · it gives no mark`);
 }
@@ -198,7 +207,7 @@ export function referenceNote(ref, source, alone) {
 export function sameResultNote(same) {
   const said = { same: 'the same result, written differently', 'not the same': 'two different statements',
     undecided: 'could not settle it' }[same.verdict] || same.verdict;
-  return mathEl('div', 'small checked', `the Experimenter compared the two forms by computer algebra: ${said}`
+  return inlineEl('div', 'small checked', `the Experimenter compared the two forms by computer algebra: ${said}`
     + `${same.why ? ` · ${same.why}` : ''} · it grants no mark`);
 }
 
@@ -247,7 +256,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
     // the planning stage of a stuck proof search (R-115): lemmas that compile with the signed theorem proved
     // from them, each tried by automation (a status, not a proof); each is a helper row, signed together below
     d.append(el('h4', null, reply.outcome === 'answered' ? 'Plan, by the Formaliser · open' : 'No plan, by the Formaliser · open'));
-    d.append(mathEl('p', 'short', reply.short || ''));
+    d.append(inlineEl('p', 'short', reply.short || ''));
     const rows = plan ? plan.rows : [];
     (reply.steps || []).forEach((s, i) => {
       const row = rows.find(x => x.item === `s${i + 1}`);
@@ -262,10 +271,10 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
   }
   if (reply.mode === 'attack') {
     d.append(el('h4', null, `${ATTACK_HEADS[reply.outcome] || 'Attack, by the Critic'} · open`));
-    d.append(mathEl('div', 'small', `Read as: ${reply.restated || ''}`));
-    d.append(mathEl('p', 'short', reply.short || ''));
+    d.append(inlineEl('div', 'small', `Read as: ${reply.restated || ''}`));
+    d.append(inlineEl('p', 'short', reply.short || ''));
     const w = reply.witness;
-    if (w) d.append(mathEl('div', `small witness ${w.verdict === 'confirmed' ? 'ok' : 'no'}`,
+    if (w) d.append(inlineEl('div', `small witness ${w.verdict === 'confirmed' ? 'ok' : 'no'}`,
       `witness: ${w.text} · second program: ${w.verdict}${w.why ? ` · ${w.why}` : ''}`));
     (reply.steps || []).forEach((s, i) => d.append(part(s, s.label, String(i + 1), reply, adopt)));
     if ((reply.further || []).length) {
@@ -282,12 +291,12 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
     'ill-posed': 'The Genius: the question is ill-posed' }[reply.outcome] || 'The Genius';
   d.append(el('h4', null, `${head} · open`));
   if (reply.drafted) {                           // what the unchecked draft said, withdrawn by the checks (R-233)
-    d.append(mathEl('div', 'small withdrawn', `the unchecked draft said: ${reply.drafted.short || ''} (${reply.drafted.outcome}) · withdrawn after the checks${(reply.objections || []).length ? ', for the objections below' : ''}`));
+    d.append(inlineEl('div', 'small withdrawn', `the unchecked draft said: ${reply.drafted.short || ''} (${reply.drafted.outcome}) · withdrawn after the checks${(reply.objections || []).length ? ', for the objections below' : ''}`));
   }
   const fc = forecastEl(reply.forecast);         // the verdict, first, above the steps
   if (fc) d.append(fc);
-  d.append(mathEl('div', 'small', `${reply.mode === 'ideas' ? 'Read as' : 'Question as read'}: ${reply.restated || ''}`));
-  d.append(mathEl('p', 'short', reply.short || ''));
+  d.append(inlineEl('div', 'small', `${reply.mode === 'ideas' ? 'Read as' : 'Question as read'}: ${reply.restated || ''}`));
+  d.append(inlineEl('p', 'short', reply.short || ''));
   (reply.steps || []).forEach((s, i) => d.append(part(s, s.label, num(i), reply, adopt)));
   const pb = planBlock(reply, plan);
   if (pb) d.append(pb);
@@ -305,7 +314,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
   }
   if (quick) {
     const row = el('div', 'harder');
-    row.append(el('span', 'small', `answered at once, without reasoning · the Critic agrees on one quick reading${reply.critic && reply.critic.why ? `: ${reply.critic.why}` : ''}`));
+    row.append(inlineEl('span', 'small', `answered at once, without reasoning · the Critic agrees on one quick reading${reply.critic && reply.critic.why ? `: ${reply.critic.why}` : ''}`));
     if (harder) {
       // while it runs the button is the stop, as every worked verb's is (R-76): the tap is the same request, and
       // the driver turns a tap on a lane already at work into an undo
@@ -320,18 +329,18 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
   for (const o of reply.objections || []) {
     const ob = el('div', 'objection');
     ob.append(el('b', null, `Critic${o.step ? ` · step ${o.step}` : ''} · open objection. `));
-    ob.append(mathEl('span', null, o.text));
+    ob.append(inlineEl('span', null, o.text));
     d.append(ob);
   }
   // a plan's easier routes, the Critic's advice, never an objection
   for (const s of reply.suggestions || []) {
     const sg = el('div', 'small suggestion');
     sg.append(el('b', null, `Critic${s.step ? ` · step ${s.step}` : ''} · suggests an easier route. `));
-    sg.append(mathEl('span', null, s.text));
+    sg.append(inlineEl('span', null, s.text));
     d.append(sg);
   }
   if ((reply.resolved || []).length) {
-    d.append(mathEl('div', 'small', `met in revision: ${reply.resolved.map(o => o.text).join(' · ')}`));
+    d.append(joined('div', 'small', 'met in revision: ', reply.resolved.map(o => o.text), ' · '));
   }
   if ((reply.further || []).length) {
     d.append(el('h4', null, 'Further · not asked'));
@@ -342,7 +351,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null) {
   prov.title = `what was done, in place of a confidence figure (R-58)\n${reply.model || '?'} · verified by ${reply.criticModel || 'nobody'}\n`
     + `${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}${reply.note ? `\n${reply.note}` : ''}`;
   d.append(prov);
-  if (reply.note) d.append(el('div', 'small note', reply.note));
+  if (reply.note) d.append(inlineEl('div', 'small note', reply.note));
   return d;
 }
 
@@ -357,8 +366,8 @@ export function draftBlock(draft, note) {
   d.append(el('div', 'small checking', note
     ? `being checked: ${note.agent || ''} · ${note.text || ''}`
     : 'the checks ended without a checked reply'));
-  d.append(mathEl('div', 'small', `${draft.mode === 'ideas' ? 'Read as' : 'Question as read'}: ${draft.restated || ''}`));
-  d.append(mathEl('p', 'short', draft.short || ''));
+  d.append(inlineEl('div', 'small', `${draft.mode === 'ideas' ? 'Read as' : 'Question as read'}: ${draft.restated || ''}`));
+  d.append(inlineEl('p', 'short', draft.short || ''));
   (draft.steps || []).forEach((s, i) => d.append(part(s, s.label, String(i + 1), draft, null)));
   if ((draft.further || []).length) {
     d.append(el('h4', null, 'Further · not asked'));
