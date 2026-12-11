@@ -98,6 +98,20 @@ breaker_pause_s = 300
 max_bytes = 2_000_000
 content_types = ["application/json"]
 
+# Stevin's own releases, for the check for updates (server/releases.py): the workspace server asks once a day, under
+# the consent of that name; the identifier is the repository config/indexes.toml names. What goes is the request alone.
+[services.releases]
+controlled = false
+machine = "GitHub"
+component = "updates"        # invariant 6: only with consent to check for updates
+hosts = ["api.github.com"]
+releases = "https://api.github.com/repos/{id}/releases?per_page=10"   # the newest ten, with their notes: well under max_bytes
+id_regex = '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+cache_days_by_id = 0.5       # asked once a day: an answer is kept half a day, not for good like a paper's record
+max_per_day = 6
+max_bytes = 2_000_000
+content_types = ["application/json"]
+
 # The named-theorem index's source (corpus/names.py, `./stevinctl corpus names build`): ProofWiki as packaged by NaturalProofs, one
 # file of a fixed Zenodo record, fetched by hand when the index is built (a manual index refresh, invariant 6). CC BY-SA.
 [services.zenodo]

@@ -4,6 +4,10 @@
 // updated" with the commits since the last one dismissed: several updates while away are one notice. OK or Esc marks
 // the version running now as seen, on the server, so the tablet and the computer show it once. Nothing waits on it
 // (invariant 8): no backdrop, the pen still draws.
+//
+// A release after this installation's (R-268): /api/release, from the daily check for updates, names it with its notes
+// and the command that updates, to type in a terminal; the page never updates Stevin itself, since an update stops the
+// server it talks to. OK marks that release as seen, on the server, as above. Both notices stack in one corner.
 
 let loaded = null;                  // the commit this page's code came with
 
@@ -17,6 +21,23 @@ export function checkVersion(commit, reload = () => location.reload()) {
 }
 
 const ID = 'update-note';
+const RELEASE_ID = 'release-note';
+const STACK_ID = 'notices';
+const BOX = 'max-width:min(420px,calc(100vw - 32px));background:var(--paper,#fff);color:var(--text,#222);'
+  + 'border:1px solid var(--rule,#ccc);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);padding:12px 14px;'
+  + 'font:13px/1.4 system-ui,sans-serif';
+
+/** The corner the notices stack in, made at the first. */
+function stack() {
+  let s = document.getElementById(STACK_ID);
+  if (!s) {
+    s = el('div', undefined, 'position:fixed;right:16px;bottom:40px;z-index:1000;display:flex;flex-direction:column;'
+      + 'align-items:flex-end;gap:8px');
+    s.id = STACK_ID;
+    document.body.append(s);
+  }
+  return s;
+}
 
 function el(tag, text, style) {
   const e = document.createElement(tag);
@@ -39,9 +60,7 @@ export function show(d) {
   const old = document.getElementById(ID);
   if (old) old.remove();
   if (!d || !d.commit || d.seen === d.commit) return null;
-  const box = el('div', undefined, 'position:fixed;right:16px;bottom:40px;z-index:1000;max-width:min(420px,calc(100vw - 32px));'
-    + 'background:var(--paper,#fff);color:var(--text,#222);border:1px solid var(--rule,#ccc);border-radius:10px;'
-    + 'box-shadow:0 4px 18px rgba(0,0,0,.18);padding:12px 14px;font:13px/1.4 system-ui,sans-serif');
+  const box = el('div', undefined, BOX);
   box.id = ID;
   box.setAttribute('role', 'status');
   box.append(el('div', 'Stevin has been updated', 'font-weight:600;font-size:14px;margin-bottom:4px'));
@@ -63,8 +82,68 @@ export function show(d) {
   document.removeEventListener('keydown', onKey);
   onKey = (e) => { if (e.key === 'Escape' && document.getElementById(ID)) { close(d.commit); } };
   document.addEventListener('keydown', onKey);
-  document.body.append(box);
+  stack().append(box);
   return box;
+}
+
+function closeRelease(tag) {
+  const box = document.getElementById(RELEASE_ID);
+  if (box) box.remove();
+  fetch('api/release', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tag }) })
+    .catch(() => {});                  // not marked: the notice comes again at the next load
+}
+
+/** The notice of a later release for `d` (GET /api/release), or nothing when there is none or it was dismissed. */
+export function showRelease(d) {
+  const old = document.getElementById(RELEASE_ID);
+  if (old) old.remove();
+  if (!d || !d.tag || d.seen) return null;
+  const box = el('div', undefined, BOX);
+  box.id = RELEASE_ID;
+  box.setAttribute('role', 'status');
+  box.append(el('div', `Stevin ${d.tag} is out`, 'font-weight:600;font-size:14px;margin-bottom:4px'));
+  const intro = el('div', `This installation is at ${d.own}. `, 'margin:4px 0');
+  if (d.url) {
+    const a = el('a', 'What is new');
+    a.href = d.url; a.target = '_blank'; a.rel = 'noopener';
+    intro.append(a, '.');
+  }
+  box.append(intro);
+  box.append(el('div', d.wsl
+    ? 'To update, open Stevin from the Start menu and type:'
+    : 'To update, type in a terminal:', 'margin:6px 0 2px'));
+  const cmd = `cd ${d.dir || '~/stevin'} && ./stevinctl update`;
+  const code = el('code', cmd, 'display:block;user-select:all;padding:6px 8px;border-radius:6px;background:var(--rule-soft,rgba(0,0,0,.06));'
+    + 'font:12px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all');
+  box.append(code);
+  box.append(el('div', 'It says what will change and asks first; Stevin restarts, and your pages stay.', 'margin:6px 0 8px;opacity:.8'));
+  const row = el('div', undefined, 'display:flex;gap:8px;justify-content:flex-end');
+  const button = 'font:inherit;padding:4px 14px;border-radius:6px;border:1px solid var(--rule,#ccc);background:var(--paper,#fff);color:inherit;cursor:pointer';
+  if (navigator.clipboard) {
+    const copy = el('button', 'Copy', button);
+    copy.addEventListener('click', () => {
+      navigator.clipboard.writeText(cmd).then(() => { copy.textContent = 'Copied'; }, () => {});
+    });
+    row.append(copy);
+  }
+  const ok = el('button', 'OK', button);
+  ok.addEventListener('click', () => closeRelease(d.tag));
+  row.append(ok);
+  box.append(row);
+  stack().append(box);
+  return box;
+}
+
+/** At every page load, and every six hours while it stays open: a later release's notice. */
+export async function announceRelease() {
+  const ask = async () => {
+    try {
+      const r = await fetch('api/release');
+      if (r.ok) showRelease(await r.json());
+    } catch (err) { /* an older server, or none: no notice */ }
+  };
+  await ask();
+  setInterval(ask, 6 * 3600 * 1000);
 }
 
 /** At every page load: ask what changed since the notice was last dismissed, and show it if anything did. */

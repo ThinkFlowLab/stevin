@@ -379,9 +379,11 @@ def test_the_tiers_are_defaults_and_the_command_sets_them(tmp_path, monkeypatch,
     p = tmp_path / "consent.toml"
     monkeypatch.setenv("CONSENT_FILE", str(p))
     assert cs.main(["tier", "2"]) == 0
-    assert cs.load(p) == {**NONE, "models": True, "speech": True, "mathlib_search": True, "literature": True, "web": True}
+    assert cs.load(p) == {**NONE, "models": True, "speech": True, "mathlib_search": True, "literature": True, "web": True,
+                          "updates": True}
     assert cs.main(["kernel", "on"]) == 0 and cs.load(p)["kernel"]
     assert cs.main(["tier", "3"]) == 0 and cs.load(p) == NONE
     assert cs.TIERS[1]["kernel"] and not cs.TIERS[1]["telemetry"]                 # telemetry is never on by default (R-97)
+    assert not cs.TIERS[1]["updates"]                                             # a hosted account's person does not update
     assert cs.main(["tier", "4"]) == 2 and cs.main(["kernel", "maybe"]) == 2
     assert "off  Kernel checks" in capsys.readouterr().out

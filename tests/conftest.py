@@ -89,7 +89,7 @@ def consent_of_the_test(tmp_path_factory, monkeypatch):
     component consented and every board open to a program (MCP), unless it writes a consent of its own."""
     p = tmp_path_factory.mktemp("consent") / "consent.toml"         # not in tmp_path: some tests list it
     p.write_text("[consent]\n" + "".join(f"{c} = true\n" for c in ("models", "speech", "mathlib_search", "literature", "web",
-                                                                 "experiments", "kernel", "telemetry", "mcp"))
+                                                                 "experiments", "kernel", "updates", "telemetry", "mcp"))
                  + "[mcp]\nall_boards = true\nnew_boards = true\n")
     monkeypatch.setenv("CONSENT_FILE", str(p))
     # nor the machine's zone lock (/etc/stevin-zone.toml): a test that wants one writes its own

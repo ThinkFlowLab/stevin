@@ -504,7 +504,10 @@ case "${1:-}" in
       # --tier N writes that tier's defaults; without it an existing consent stays; with none, the person is shown every
       # destination and what goes there before anything is sent, and chooses (R-96: setup writes no consent unchosen)
       if [ -n "$tier" ]; then logged uv run python -m server.consent tier "$tier" | head -1
-      elif [ -f config/consent.toml ]; then say "consent: kept as it is (./stevinctl consent, or the gear's panel)"
+      elif [ -f config/consent.toml ]; then
+        say "consent: kept as it is (./stevinctl consent, or the gear's panel)"
+        # a component new since the consent was written (an update to a release that added one) is shown and asked
+        logged uv run --quiet python -m server.consent ask-new || true
       else
         logged uv run python -m server.consent preview 2
         # Enter is the yes, at a terminal only (R-96): without one no consent is written, as none was chosen

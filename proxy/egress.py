@@ -5,6 +5,7 @@
   GET /paper?service=zenodo&id=<file name>&what=file          a dataset file of a fixed record, for a manual index build
   GET /paper?service=arxiv&id=<id>&what=source                a paper's LaTeX source
   GET /paper?service=crossref&id=<DOI>&what=work               one Crossref record
+  GET /paper?service=releases&id=<owner/name>&what=releases     Stevin's published releases, for the check for updates
   GET /fetch?service=papers&url=<https URL>                    a page's paper by its URL: the server's token only, and
                                                                only a host the author allowed
   GET /stats                                   requests today, per service
@@ -424,7 +425,7 @@ def handler_for(gw: Gateway):
                 if not why:
                     body = post_body(gw.cfg["services"][p["service"]], p["q"], n)
             elif u.path == "/paper":
-                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text") else "pdf", p.get("id", "")
+                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text", "releases") else "pdf", p.get("id", "")
                 url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"))
             elif u.path == "/fetch":
                 return self.fetch_url(p)

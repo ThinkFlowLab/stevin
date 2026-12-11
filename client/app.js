@@ -27,7 +27,7 @@ import { TextBox, TEXT_SIZES } from './textbox.js';
 import { attach as attachLean, loadTable as loadLeanTable } from './leaninput.js';
 import { ChairPanel } from './chair.js';
 import { Voice } from './voice.js';
-import { announce, checkVersion } from './update.js';
+import { announce, announceRelease, checkVersion } from './update.js';
 import { HistoryPanel, commitBand, branchDialog, copyDialog } from './history.js';
 import { PendingBar } from './pending.js';
 import { FixBar } from './fix.js';
@@ -1615,6 +1615,7 @@ loadPage().then(() => {
   if (BRANCH !== 'main') sendAfterBranch();
 }).catch((err) => { console.error('page load failed', err); link.connect(); });
 if (!navigator.webdriver) announce();       // what changed since the notice was last dismissed (R-143); not in ./stevinctl shot or a probe
+if (!navigator.webdriver) announceRelease();   // a release after this installation's (R-268)
 window.stevin = { reportButton, exportButton, tutorButton, layers, link, margin, regions, layout, pollStatus, undo, redo, undoStack, redoStack, revealRow, openRegion, papersPanel, consent,
   get touchIgnored() { return touchIgnored; }, get palmsRejected() { return palmsRejected; }, setPenWidth, setPenThinning, setColour,
   get penColour() { return penColour; }, get tool() { return tool; }, get selection() { return selection; },

@@ -62,6 +62,7 @@ from stevin_ink.prompts import PROMPTS
 from stevin_ink.render import render
 from server import plans as page_plans
 from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, updates
+from server import releases, update as release_update
 from server import papers as page_papers
 from server import tutor
 from server import bearer as server_bearer
@@ -1472,6 +1473,53 @@ async def changes_route(request: web.Request) -> web.Response:
         updates.write_seen(app["run_dir"], head)
     seen = updates.read_seen(app["run_dir"])
     return web.json_response({"commit": head, "seen": seen, **updates.changes(app["git_root"], seen, head)})
+
+
+def releases_on(app: web.Application) -> bool:
+    """The check for updates runs here (R-268): not on a hosted account, and only under its consent, read every time."""
+    return not releases.hosted(app["config"]) and consent.load().get("updates") is True
+
+
+def check_releases(app: web.Application, now: float | None = None) -> None:
+    """Asks the gateway for Stevin's releases when a day has passed since the last answer (an hour after a failure)."""
+    if not releases_on(app):
+        return
+    now = time.time() if now is None else now
+    if not releases.due(releases.read_state(app["run_dir"]), now):
+        return
+    repo = release_update.repository(app["git_root"])
+    if repo:
+        releases.write_state(app["run_dir"], releases.ask(app.get("release_egress") or Egress(), repo, now))
+
+
+async def watch_releases(app: web.Application) -> None:
+    await asyncio.sleep(30)                    # after the start's own work
+    while True:
+        try:
+            await asyncio.to_thread(check_releases, app)
+        except Exception as e:  # noqa: BLE001
+            log.warning("releases: the check failed: %s: %s", type(e).__name__, e)
+        await asyncio.sleep(600)
+
+
+async def release_route(request: web.Request) -> web.Response:
+    """GET the notice of a release after this installation's (R-268): {} when there is none, or the check is not on here;
+    POST {"tag"} dismisses that release's notice, on the server, so that every device shows it once."""
+    app = request.app
+    if not releases_on(app):
+        return web.json_response({})
+    def now_notice() -> dict:
+        return releases.notice(app["run_dir"], release_update.version(app["git_root"]), app["git_root"], app["wsl"])
+    if request.method == "POST":
+        try:
+            body = await request.json()
+        except ValueError:
+            body = {}
+        n = now_notice()
+        if not n or (body or {}).get("tag") != n["tag"]:
+            return _bad("only the release the notice names can be dismissed", 409)
+        releases.write_seen(app["run_dir"], n["tag"])
+    return web.json_response(now_notice())
 
 
 async def ensure_driver(app: web.Application, board: str, page: str, since: int, *, recheck: bool = True,
@@ -3122,6 +3170,7 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
     app["egress"] = Egress() if cfg.get("librarian", {}).get("online") else None       # for the strip's count of lookups
     app["kernel_cfg"] = cfg.get("kernel", {})
     app["instance"] = cfg.get("instance", {})       # who works here and the public address, on a hosted box
+    app["wsl"] = releases.under_wsl()               # the notice of a new release says where to type the command
     app["consent_pending"] = []                     # a consent a paired device asked to turn on, until confirmed here
     agents_cfg = cfg.get("agents", {})
     app["autostart"] = bool(autostart)
@@ -3140,7 +3189,7 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
         app_["storage_watch"] = asyncio.create_task(watch_storage(app_))
 
     async def stop_hold_watch(app_):
-        for k in ("hold_watch", "storage_watch"):
+        for k in ("hold_watch", "storage_watch", "release_watch"):
             t = app_.get(k)
             if t:
                 t.cancel()
@@ -3153,8 +3202,12 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
 
     async def keep_first_seen(app_):
         updates.first_seen(app_["run_dir"], app_["commit"])
+
+    async def start_release_watch(app_):
+        app_["release_watch"] = asyncio.create_task(watch_releases(app_))
     if orphans_in is not None:                 # the real server only (main() passes .run): a test app writes no file of the checkout
         app.on_startup.append(keep_first_seen)
+        app.on_startup.append(start_release_watch)       # nor asks GitHub
     app.on_cleanup.append(stop_hold_watch)
     app["papers_io"] = {"egress": None, "fetches": set()}     # the fetches of papers under way; tests put a fake gateway here
     app["recog_lock"] = asyncio.Semaphore(1)
@@ -3202,6 +3255,8 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
     app.router.add_get("/api/idle", idle_route)
     app.router.add_route("GET", "/api/changes", changes_route)
     app.router.add_route("POST", "/api/changes", changes_route)
+    app.router.add_route("GET", "/api/release", release_route)
+    app.router.add_route("POST", "/api/release", release_route)
     app.router.add_route("*", "/api/storage", storage_route)
     app.router.add_route("*", "/api/lessons", lessons_route)
     app.router.add_put("/api/consent", consent_route)

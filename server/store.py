@@ -161,8 +161,8 @@ def setting_ok(key, value) -> bool:
     if key == "prover_model" and value == "":          # unset again: the prover runs on the page's `model`
         return True
     return bool(allowed.match(value)) and len(value) <= 100 if isinstance(allowed, re.Pattern) else value in allowed
-CONSENT_COMPONENTS = ("models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "telemetry",
-                      "mcp")   # server/consent.COMPONENTS
+CONSENT_COMPONENTS = ("models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "updates",
+                      "telemetry", "mcp")   # server/consent.COMPONENTS; a value added accepts every recorded log still
 SEARCH_STATUS = ("ready", "running", "stopped", "skipped", "conditional", "closed")   # closed: a tree node's (agents/tree.py)
 SHAPE_KINDS = ("line", "arrow", "polyline", "polygon", "circle", "ellipse", "arc")      # client/shapes.js
 # Where a Literature tap looked (the summary event `literature`): the index of named theorems, the papers on the

@@ -109,7 +109,7 @@ class Consent:
 # is no call outside at all, so no consent is asked for a call routed to it, as for every endpoint inside (invariant 6).
 SYSTEM_ZONE = "/etc/stevin-zone.toml"
 ZONE_PATH = os.environ.get("STEVIN_ZONE") or SYSTEM_ZONE
-EVERY = frozenset({"models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "telemetry"})
+EVERY = frozenset({"models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "updates", "telemetry"})   # server/consent.COMPONENTS
 
 
 def _locked(path):

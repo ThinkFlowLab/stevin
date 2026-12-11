@@ -20,7 +20,7 @@ The mathematician sees every lookup on the page with what it returned, and what 
 
 ## How it works
 
-**The gateway** is a process on the workspace's machine, listening on the local interface only. Its services are the tables of `config/egress.toml`: for each, the hosts it may reach, the minimum interval, the daily cap. With consent to the component concerned it reaches arXiv, zbMATH Open's live interface (the fallback when the mirror is down), Crossref and the other literature services, the public LeanSearch where the mathematician runs none, the Internet Archive and the sites a web search found (R-166 in `7-platform/consent.md`), a paper's allowed hosts, and telemetry.
+**The gateway** is a process on the workspace's machine, listening on the local interface only. Its services are the tables of `config/egress.toml`: for each, the hosts it may reach, the minimum interval, the daily cap. With consent to the component concerned it reaches arXiv, zbMATH Open's live interface (the fallback when the mirror is down), Crossref and the other literature services, the public LeanSearch where the mathematician runs none, the Internet Archive and the sites a web search found (R-166 in `7-platform/consent.md`), a paper's allowed hosts, GitHub's list of Stevin's releases for the check for updates (R-268), and telemetry.
 
 **The search services** are endpoints under `[search]` in `config/endpoints.toml`, each stating `controlled`. In a hosted installation they run once on the worker and are shared read-only by every installation (`7-platform/hosted-and-operations.md`).
 
