@@ -67,7 +67,7 @@ The **tutor** button (or the Chair's "tutor" offer, tapped) opens a new tutor pa
 that tap makes one, and the two pages name each other. There the Chair teaches from a **syllabus** (y row, told to no
 other agent) and sets **exercise** rows (w), answered in notes on them (a lasso that names it, "Answer to w2", is one): **hint** is the Genius's next nudge, **check**
 states the exercise in Lean, has the Critic read it in place of a signature, proves it from the answer and compares the
-two; the row is then **answered** or says what failed. Every result the tutor states is a claim row labelled derived,
+two; the row is then **answered** (dashed until the proof's certificate answers, as proved is) or says what failed. Every result the tutor states is a claim row labelled derived,
 remembered or assumed: a remembered one is looked up by the Librarian before the reply is shown; on a derived one code
 starts **verify**, which states it, has the Critic read it in place of a signature and proves it from the tutor's proof.
 Report there writes a learning report.
@@ -101,7 +101,13 @@ Four marks, computed on this machine from the records by fixed rules; no model c
 
 - **open**: everything else; the small print says what evidence exists.
 - **proved**: the kernel accepted a proof of the signed statement, no `sorry`, only the standard axioms, the certificate
-  check passed, and the Critic's breakdown stands.
+  check passed, and the Critic's breakdown stands. A proof the kernel compiled clean against the signed statement is
+  shown proved at once, drawn dashed, the small print "compiled · certificate pending", while the certificate check
+  (the comparison with the statement and the paranoid replay by several kernels, a minute or two) runs in the
+  background; Check answer and the report use it at once, the report saying the check has not finished. The
+  certificate makes it final. Should the check refuse it, the mark is taken back, and the Chair says in the thread that
+  something went wrong and that a bug report is worth filing. A proof put together from a plan's steps still waits for
+  its certificate before it is proved.
 - **refuted**: the same for the negation.
 - **known**: the Librarian found a verbatim passage with a locator in a local copy, and the Critic's second reading agrees.
   A local copy is a paper on the Librarian's shelf, an entry of the index of named theorems, a zbMATH review, or a paper on
@@ -265,7 +271,8 @@ program sends on to a model service of its own is not Stevin's to stop, which is
 ## The path to proved
 
 lasso → reading → row → formalise → read-back → sign → prove → kernel → certificate check → the Critic's breakdown →
-proved. A row stays open at every step before that, whatever any model says.
+proved. A row stays open at every step before that, whatever any model says; between the kernel's clean compile and
+the certificate it is proved, dashed (see Marks).
 
 ## When something keeps failing
 
