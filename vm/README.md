@@ -64,8 +64,10 @@ raises it, and setup's check says when it is too little).
 
 ## Updating
 
-Inside the distribution: `cd ~/stevin && git pull && ./stevinctl setup && systemctl --user restart stevin`. A new
-image is built for each release, for new installs.
+Inside the distribution: `cd ~/stevin && ./stevinctl update`. It says which release comes next and whether Lean and
+Mathlib change with it, asks, stops Stevin, checks the release out, runs setup over it and starts Stevin again; the
+pages, the key, the settings and the consent stay (`server/update.py`). A new image is built for each release, for new
+installs; installing it over an existing `Stevin` replaces the distribution and everything in it.
 
 ## Other distributions
 

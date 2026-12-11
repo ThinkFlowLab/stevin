@@ -59,6 +59,12 @@ if ! command -v elan >/dev/null; then
 fi
 elan toolchain install "$TOOLCHAIN" >/dev/null
 # 3
+# a project setup made for another toolchain (Stevin updated to a release on a newer Lean): its manifest pins Mathlib's
+# commits for that toolchain, so it goes, and the one for this toolchain, or `lake update`, takes its place below
+if [ -f "$DIR/.stevin-mathlib" ] && [ -f "$DIR/lean-toolchain" ] && [ "$(cat "$DIR/lean-toolchain")" != "$TOOLCHAIN" ]; then
+  say "$DIR: Mathlib for $(cat "$DIR/lean-toolchain") is replaced by Mathlib $TAG"
+  rm -f "$DIR/lake-manifest.json"
+fi
 mkdir -p "$DIR"
 echo "made by Stevin's kernel/tools/mathlib.sh: it may write here" > "$DIR/.stevin-mathlib"
 printf '%s\n' "$LAKEFILE" > "$DIR/lakefile.toml"

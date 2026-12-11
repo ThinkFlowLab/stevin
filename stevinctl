@@ -3,6 +3,7 @@
 #
 #   ./stevinctl setup          install Python deps (uv) and the certificate toolchain (kernel/tools/setup.sh)
 #   ./stevinctl setup --tier N the same, then the consent of Tier N (1 hosted, 2 basic: models and searches online, 3 advanced: nothing consented)
+#   ./stevinctl update [--check] [--to TAG] [--yes]   to the newest release after this one, its pages, key, settings and consent kept (server/update.py)
 #   ./stevinctl consent [show | tier N | <component> on|off]   what may leave this computer (invariant 6; also the gear's panel)
 #   ./stevinctl models [--agents ID --prover ID --critic ID]   the three models pages run on without a choice of their own
 #   ./stevinctl spending [show | daily <dollars> | hold <percent>|on|off]   the daily limit and the hold (also the gear's panel)
@@ -400,10 +401,14 @@ case "${1:-}" in
         python3 -m server.install diagnose
       } >> "$STEVIN_SETUP_LOG" 2>&1
       step "1/8 what this computer needs"
+      [ -n "$prefetch" ] || say "Setup downloads several GB (Lean, Mathlib's built files, about 6 GB, the Python packages and the index files), so it needs a steady internet connection; Stevin needs one while it runs too, for the model service's replies."
       # nothing is downloaded before this check passes (a Python through uv, above, aside): what the kernel must offer
       # (Landlock, user namespaces, the systemd user manager) is asked first, so a computer that cannot confine Lean
       # is told so at once and not after half an hour of downloads
       logged python3 -m server.install check "${mdir_arg[@]}" $prefetch || exit 1
+      # a release downloaded from its page as a zip or tar.gz has no .git: made a checkout of that release, so that
+      # ./stevinctl update can move it later (server/update.py adopt); where it cannot be, setup goes on without
+      [ -e .git ] || logged python3 -m server.update --adopt || true
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
       logged uv sync && logged uv sync --project sandbox || exit 1
       # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)
@@ -518,6 +523,8 @@ case "${1:-}" in
         echo; echo "Stevin is running: open http://localhost:$SERVER_PORT/ in a browser on this computer (./stevinctl open)."
       fi
     fi ;;
+  update)   # to the newest release after this one (server/update.py): the system's python3, as setup changes the environments
+    shift; python3 -m server.update "$@" ;;
   models)   # the three models pages run on without a choice of their own, from the model service's list (server/model_picker.py)
     shift; uv run python -m server.model_picker "$@" ;;
   consent)

@@ -11,8 +11,10 @@
 #              that goes in by pull request like any other.
 #   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
 #              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
-#              release (a pre-release for an -rcN tag) with the files attached. An outward act: run it only when the
-#              maintainer has said so.
+#              release (a pre-release for an -rcN tag) with the files attached, and moves the branch `release`, which
+#              README.md's install clones, to it: at every release, and at a candidate only while no release is out
+#              yet (a fast-forward, which git refuses otherwise). An outward act: run it only when the maintainer has
+#              said so.
 #
 # The Windows install (vm/README.md): when vm/build-wsl.sh built the image of this commit, its release files (the image
 # in parts and install-stevin.ps1, in $WSL_BUILD/release-stevin-<version>-<commit>/, WSL_BUILD by default
@@ -86,3 +88,7 @@ pre=(); [[ "$TAG" == *-rc* ]] && pre=(--prerelease)
 run git tag -a "$TAG" -m "Stevin $TAG"
 run git push origin "$TAG"
 run gh release create "$TAG" "${pre[@]}" --title "Stevin $TAG" --notes "Stevin $TAG. The index files a basic install downloads (config/indexes.toml) are attached, and on Windows install-stevin.ps1 with the WSL image in parts when they were built." "${assets[@]}"
+# the branch README.md's install clones (`git clone --branch release`), which ./stevinctl update moves along
+if [[ "$TAG" != *-rc* ]] || ! git tag --list '20[0-9][0-9].[01][0-9]' | grep -q .; then
+  run git push origin "$TAG^{commit}:refs/heads/release"
+else say "release: the branch release stays at the newest release; $TAG is tried with ./stevinctl update --to $TAG"; fi
