@@ -79,7 +79,9 @@ the pen is not near the glass (on it, or above it within 0.8 s; R-85); the butto
 a touch as any control does. The pen's drag MUST scroll the thread too, and sideways a table or a displayed formula
 wider than the panel; the pen on a link, a row's link, a fold or a button is a tap. Opening the panel MUST put the
 cursor in the text box only when it was opened by a mouse or a key; after the pen or a finger the box waits for a tap,
-so that a tablet's on-screen keyboard does not cover the screen.
+so that a tablet's on-screen keyboard does not cover the screen. A pen or mouse drag on the panel's inner edge MUST
+set its width, kept per browser; a touch there does nothing. On a tutor page the panel holds the Chair's conversation
+beside the lesson, and the lesson has a panel of its own (R-269, R-270 in `5-agents/tutor.md`).
 
 What the mathematician writes there (a `say`) and what the Chair or the Critic answers (a `chair`) MUST be events of
 the page's log, folded into its thread, so that the thread survives a reload, reaches every browser and goes into the

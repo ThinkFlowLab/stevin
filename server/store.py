@@ -405,6 +405,8 @@ def validate(ev: object) -> str | None:
         return "halt's reason must be a short string"
     if t == "halt" and ev.get("claimId") is not None and not (isinstance(ev["claimId"], str) and ev["claimId"]):
         return "a halt's claimId names the row whose Stop it is"
+    if t in ("say", "chair", "stop") and ev.get("aside") is not None and ev["aside"] is not True:
+        return "aside is true (a tutor page's conversation with the Chair beside the lesson, R-270) or absent"
     if t == "stop" and not (isinstance(ev.get("sayIds", []), list) and all(isinstance(i, str) for i in ev.get("sayIds", []))):
         return "stop names the messages whose answer it stops, sayIds"
     if t == "say" and ev.get("stopReason") is not None and not (isinstance(ev["stopReason"], str) and ev["stopReason"]):
@@ -1791,7 +1793,9 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     thread = [{**_pick(e, ("type", "id", "text", "source", "critic", "transcript", "condensed", "audio", "role", "replyTo", "verdict", "sayIds", "stopReason",
                            "model", "seconds", "cost", "error", "seq", "ts", "author", "proposals", "started", "steps", "followUp", "cancelled", "reportId",
                            "syllabus", "checked", "opens")),
-               **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
+               **({"taken": taken[e["id"]]} if e.get("id") in taken else {}),
+               # which of a tutor page's two conversations (R-270): said only where it is the Chair's beside the lesson
+               **({"aside": True} if e.get("aside") else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
     for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)
         if c.get("kind") == "syllabus":

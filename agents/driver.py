@@ -3767,16 +3767,24 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
     chair_seen: set[str] = set()
     chair_turn: list = [None]
     chair_task: list = [None]                   # the running turn's chair.Task: its inbox, the jobs it started
+    # a tutor page has two conversations (R-270): the lesson, the tutor's, on the turn above, and the Chair's beside it,
+    # one turn at a time of its own, so that a question to the Chair never stops a step of the lesson nor waits for it
+    aside_turn: list = [None]
+    aside_task: list = [None]
+    aside_stopping = False                      # the Chair's turn beside the lesson was stopped by the mathematician's button
     critics: set[asyncio.Task] = set()
     ccfg = ctx["budgets"].get("chair", {})
 
     def chair_llm(role: str):
         return ctx["llm_with"](role, chair_settings[0]) if ctx.get("llm_with") else ctx["llm_for"](role)
 
-    async def chair_kw() -> dict:
+    async def chair_kw(aside: bool = False) -> dict:
         """What a Chair turn is given beside its model: on a tutor page the tutor's caps ([tutor] over
-        [chair]), the Critic that reads a reply stating a result before it is shown, and what it draws with."""
+        [chair]), the Critic that reads a reply stating a result before it is shown, and what it draws with. The Chair's
+        own turn beside the lesson (`aside`, R-270) is given what it has on a research page."""
         st = await bus.state()
+        if aside:
+            return {"budget": ccfg, "aside": True}
         if not tutor_page.is_tutor(st):
             return {"budget": ccfg}
         fig = ctx["budgets"].get("figure", {})
@@ -3799,43 +3807,51 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         if out and any(not s.get("wrote") and not s.get("waited") for s in out.get("started") or []):
             watches[out["id"]] = out
 
-    def leftovers(task) -> None:
+    def slot(aside: bool) -> tuple[list, list]:
+        """The turn and the task of one of the page's conversations: the Chair's beside a lesson, or the page's own."""
+        return (aside_turn, aside_task) if aside else (chair_turn, chair_task)
+
+    def leftovers(task, aside: bool = False) -> None:
         """Messages that came after a task's last step: a turn of their own."""
         if task.inbox:
-            chair_turn[0] = asyncio.create_task(chair_job(list(task.inbox)))
+            slot(aside)[0][0] = asyncio.create_task(chair_job(list(task.inbox), aside))
 
-    async def chair_job(says: list[dict]) -> None:
-        task = chair_task[0] = chair.Task()
+    async def chair_job(says: list[dict], aside: bool = False) -> None:
+        task = slot(aside)[1][0] = chair.Task()
+        mark = {"aside": True} if aside else {}
         set_page_render(ctx.get("records_sandbox"))     # paper.look: the Chair's own sandbox, on a machine the author controls
         try:
             out = await chair.turn(bus, chair_llm("chair"), says, log=log, task=task, sandbox=ctx.get("records_sandbox"),
-                                   kernel=ctx.get("kernel"), search=services, **(await chair_kw()))
+                                   kernel=ctx.get("kernel"), search=services, **(await chair_kw(aside)))
             watch(out)
-            leftovers(task)
+            leftovers(task, aside)
         except asyncio.CancelledError:
-            log(f"chair: the turn on {len(says)} message(s) ended: " + ("stopped by the mathematician" if stopping else "a new message came"))
+            log(f"chair: the turn on {len(says)} message(s) ended: "
+                + ("stopped by the mathematician" if (aside_stopping if aside else stopping) else "a new message came"))
             if asyncio.current_task() in halted:    # cancelled at a hold: the thread says so, and a new message asks again
                 halted.discard(asyncio.current_task())
                 with contextlib.suppress(Exception):
                     await bus.append({"type": "chair", "id": new_id("ch"), "author": "chair", "role": "reply", "sayIds": [s["id"] for s in says],
                                       "text": "Cancelled with all agent work at a hold. Write again to have it answered; these messages go with it.",
-                                      "cancelled": True})
+                                      "cancelled": True, **mark})
             raise
         except Exception as e:  # noqa: BLE001
             faults.fault("Chair", f"{type(e).__name__}: {e}")
             await bus.append({"type": "chair", "id": new_id("ch"), "author": "chair", "role": "reply", "sayIds": [s["id"] for s in says],
-                              "text": f"I could not answer: {type(e).__name__}: {e}.", "error": f"{type(e).__name__}: {e}"})
+                              "text": f"I could not answer: {type(e).__name__}: {e}.", "error": f"{type(e).__name__}: {e}", **mark})
 
     async def followup_job(reply: dict) -> None:
-        """The work a Chair reply started has ended: the Chair checks the outcome, and may start the next step."""
+        """The work a Chair reply started has ended: the Chair checks the outcome, and may start the next step, in the
+        conversation the reply is in."""
+        aside = bool(reply.get("aside"))
         try:
-            task = chair_task[0] = chair.Task()
+            task = slot(aside)[1][0] = chair.Task()
             set_page_render(ctx.get("records_sandbox"))
-            out = await chair.follow_up(bus, chair_llm("chair"), reply, log=log, task=task, **(await chair_kw()))
+            out = await chair.follow_up(bus, chair_llm("chair"), reply, log=log, task=task, **(await chair_kw(aside)))
             watch(out)
-            leftovers(task)
+            leftovers(task, aside)
         except asyncio.CancelledError:
-            if not stopping:                         # the mathematician wrote meanwhile: it follows up after that turn
+            if not (aside_stopping if aside else stopping):       # the mathematician wrote meanwhile: it follows up after that turn
                 watches[reply["id"]] = reply
             raise
         except Exception as e:  # noqa: BLE001
@@ -3918,14 +3934,19 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 offers_asked.add(choice["key"])
                 chair_turn[0] = asyncio.create_task(offers_job(choice))
                 idle = False
+        beside_idle = not (aside_turn[0] and not aside_turn[0].done())
         for rid, reply in list(watches.items()):         # work the Chair started has ended: its follow-up, one at a time
             late = time.time() * 1000 - int(reply.get("t0") or 0) > wait_ms     # or it never ends: follow up with what is there
-            if idle and (late or chair.finished(reply, state)):
+            if not (late or chair.finished(reply, state)):
+                continue
+            if reply.get("aside") and beside_idle:       # in the conversation the reply is in (R-270)
+                del watches[rid]
+                aside_turn[0] = asyncio.create_task(followup_job(reply))
+                beside_idle = False
+            elif not reply.get("aside") and idle:
                 del watches[rid]
                 chair_turn[0] = asyncio.create_task(followup_job(reply))
                 idle = False
-        # a reply cancelled at a hold answered nothing: the messages before it go with the next turn
-        last = max((i for i, e in enumerate(thread) if e["type"] == "chair" and e.get("role", "reply") == "reply" and not e.get("cancelled")), default=-1)
         fresh = [e for e in thread if e["type"] == "say" and e["id"] not in chair_seen and int(e.get("ts") or 0) >= since]
         if not fresh:
             return
@@ -3938,20 +3959,30 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 t = asyncio.create_task(critic_job(e))
                 critics.add(t)
                 t.add_done_callback(critics.discard)
-        says = [e for e in thread[last + 1:] if e["type"] == "say" and not e.get("critic")]
-        nonlocal stopping
+        nonlocal stopping, aside_stopping
         stopping = False
-        if not any(not e.get("critic") for e in fresh) or not says:
-            return
-        running = chair_turn[0]
-        if running and not running.done() and chair_task[0] is not None and chair_task[0].acting:
-            # a task goes on: what came is read at its next step, the answer to it in the task's reply
-            chair_task[0].inbox += [e for e in fresh if not e.get("critic")]
-            log(f"chair: {len(fresh)} message(s) during a task, read at its next step")
-            return
-        if running and not running.done():
-            running.cancel()
-        chair_turn[0] = asyncio.create_task(chair_job(says))
+        # each conversation of the page on its own turn: the page's (a tutor page's lesson), and the Chair's beside a lesson
+        for aside, mine in ((False, tutor_page.lesson(thread)), (True, tutor_page.asides(thread))):
+            new = [e for e in fresh if not e.get("critic") and bool(e.get("aside")) == aside]
+            if not new:
+                continue
+            # a reply cancelled at a hold answered nothing: the messages before it go with the next turn
+            last = max((i for i, e in enumerate(mine) if e["type"] == "chair" and e.get("role", "reply") == "reply" and not e.get("cancelled")), default=-1)
+            says = [e for e in mine[last + 1:] if e["type"] == "say" and not e.get("critic")]
+            if aside:
+                aside_stopping = False
+            if not says:
+                continue
+            turn_, task_ = slot(aside)
+            running = turn_[0]
+            if running and not running.done() and task_[0] is not None and task_[0].acting:
+                # a task goes on: what came is read at its next step, the answer to it in the task's reply
+                task_[0].inbox += new
+                log(f"chair: {len(new)} message(s) during a task, read at its next step")
+                continue
+            if running and not running.done():
+                running.cancel()
+            turn_[0] = asyncio.create_task(chair_job(says, aside))
 
     async def job(claim: dict, verb: str, why: str, request_id: str | None = None) -> None:
         t_claim = time.monotonic()
@@ -4303,7 +4334,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         return (bool(fixing[0]) or any(not t.done() for t in jobs.values()) or any(not t.done() for t in reads) or any(not t.done() for t in critics)
                 or any(not t.done() for t in paper_jobs.values())
                 or any(not t.done() for t in report_jobs.values()) or any(not t.done() for t in ctx["background"])
-                or bool(chair_turn[0] and not chair_turn[0].done()) or bool(watches))
+                or bool(chair_turn[0] and not chair_turn[0].done()) or bool(aside_turn[0] and not aside_turn[0].done()) or bool(watches))
 
     async def take_signature(c: dict, m: dict) -> None:
         """A signature on row `c` (the event `m`, or the fold's record of it): Prove when it asks for the proof, else a note."""
@@ -4374,7 +4405,9 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                         t.cancel()
                 if chair_turn[0] and not chair_turn[0].done():
                     stopping = True
-                for t in [chair_turn[0], *critics, *reads, *ctx["background"]]:
+                if aside_turn[0] and not aside_turn[0].done():
+                    aside_stopping = True
+                for t in [chair_turn[0], aside_turn[0], *critics, *reads, *ctx["background"]]:
                     if t and not t.done():
                         t.cancel()
                 watches.clear()
@@ -4492,12 +4525,16 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 break
             if m.get("type") == "stop":             # the mathematician's stop button: the Chair's turn ends now, its stream closed
                 seen_stops.add(m["id"])
-                running = chair_turn[0]
+                turn_, task_ = slot(bool(m.get("aside")))      # the turn of the conversation the Stop was tapped in (R-270)
+                running = turn_[0]
                 if running and not running.done():
-                    stopping = True
+                    if m.get("aside"):
+                        aside_stopping = True
+                    else:
+                        stopping = True
                     running.cancel()
                     log(f"chair: stopped by the mathematician ({len(m.get('sayIds') or [])} message(s))")
-                    await end_task_jobs(chair_task[0], state)
+                    await end_task_jobs(task_[0], state)
                 continue
             if m.get("type") == "halt" and m.get("claimId"):
                 # a row's Stop: every job of that row undone as by a second tap, whatever its lane; its
@@ -4543,12 +4580,13 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                     if not t.done():
                         report_why[rid] = "cancelled with all agent work at a hold"
                         t.cancel()
-                for t in [chair_turn[0], *critics, *reads]:
+                for t in [chair_turn[0], aside_turn[0], *critics, *reads]:
                     if t and not t.done():
                         if t is chair_turn[0]:
                             stopping = True
-                        if t in reads or t is chair_turn[0] or t in critics:
-                            halted.add(t)
+                        if t is aside_turn[0]:
+                            aside_stopping = True
+                        halted.add(t)
                         t.cancel()
                 watches.clear()
                 log(f"cancel all ({m.get('reason') or 'at a hold'}): {len(jobs)} lane(s) undone, the Chair and the readings stopped")
@@ -4612,7 +4650,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 t.add_done_callback(reads.discard)
             # a request arriving over the socket is picked up from the fold at the top of the loop
     finally:                                    # every way out, cancellation included, ends the jobs
-        for t in [chair_turn[0], *critics]:
+        for t in [chair_turn[0], aside_turn[0], *critics]:
             if t and not t.done():
                 t.cancel()
         for rid, t in report_jobs.items():

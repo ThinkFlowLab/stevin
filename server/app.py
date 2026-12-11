@@ -2799,6 +2799,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 reason = "a page's kind and links are the server's (POST /api/boards/…/pages)"
             if reason is None and not is_agent and ev["type"] in ("check", "hint"):
                 reason = "a check or a hint is an agent's record"
+            if reason is None and ev.get("aside") and ev["type"] in ("say", "chair", "stop") and not tutor.is_tutor(store.state(branch)):
+                reason = "an aside is a tutor page's: the conversation with the Chair beside the lesson (R-270)"
             if reason is None and ev["type"] == "say" and ev.get("opens"):
                 reason = "a tutor page's first message is the server's, written when the page is opened"
             if reason is None and ev["type"] == "paper":
@@ -2889,6 +2891,10 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     reason = got
                 else:
                     ev["text"] = got[1]["text"]
+                    # the tap goes on in the conversation of the reply that offered it (R-270)
+                    ev.pop("aside", None)
+                    if got[0].get("aside"):
+                        ev["aside"] = True
             if reason:
                 await ws.send_json({"type": "error", "id": ev.get("id") if isinstance(ev, dict) else None, "reason": reason})
                 continue

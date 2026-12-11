@@ -50,12 +50,20 @@ let lastReports = [];
 function showReports(reports) { lastReports = reports || []; if (reportButton) reportButton.update(lastReports); }
 let tutorButton = null;                    // client/tutor.js, made with the toolbar below
 let lastPageKind = null, tutorOpened = false;
-/** The page's kind (state.page): on a tutor page the Tutor button goes and the Chair's panel opens once. */
+/** The page's kind (state.page): on a tutor page the Tutor button goes, the lesson's panel is there and opens once, and
+ *  the Chair's panel holds the conversation beside the lesson (R-269, R-270). */
 function showPageKind(page) {
   lastPageKind = page || null;
+  const tutor = onTutorPage();
+  sheet.classList.toggle('tutor-page', tutor);
+  tutorPanel.setEnabled(tutor);
+  chairPanel.setBeside(tutor);
   if (!tutorButton) return;
-  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; chairPanel.setOpen(true); }
+  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; tutorPanel.setOpen(true); }
 }
+const onTutorPage = () => (lastPageKind || {}).kind === 'tutor';
+/** The panel of the page's own conversation: the lesson on a tutor page, the Chair's on any other. */
+const mainPanel = () => (onTutorPage() ? tutorPanel : chairPanel);
 const AUTHOR = await fetch('api/me').then(r => r.json()).then(d => d.author || 'mathematician').catch(() => 'mathematician');
 const ERASER_RADIUS = 6;           // screen px; divided by the zoom in page space
 // The page is unbounded in every direction (a large sheet); coordinates may be negative.
@@ -134,6 +142,7 @@ async function loadPage(again = 2) {
   regions.update(state.regions);
   margin.update(state);
   chairPanel.setThread(state.thread);
+  tutorPanel.setThread(state.thread);
   showPapers(state.papers);
   showReports(state.reports);
   showPageKind(state.page);
@@ -180,14 +189,14 @@ function applyRemote(ev) {
   if (ev.type === 'stroke') layers.add(ev);
   else if (ev.type === 'figure') { for (const st of figureStrokes(ev)) layers.add(st); }        // an agent's plot or diagram, placed by the server
   else if (ev.type === 'text') { for (const st of textStrokes(ev)) layers.add(st); margin.refresh(); }   // typed in another tab
-  else if (ev.type === 'say' || ev.type === 'chair' || ev.type === 'stop') chairPanel.add(ev);   // the conversation: another tab's message, a reply
-  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : chairPanel.ticker(ev));   // a job's or the Chair's live count, never logged
+  else if (ev.type === 'say' || ev.type === 'chair' || ev.type === 'stop') { chairPanel.add(ev); tutorPanel.add(ev); }   // the conversation: another tab's message, a reply; each panel shows its own
+  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : (ev.aside ? chairPanel : mainPanel()).ticker(ev));   // a job's or a turn's live count, never logged
   else if (ev.type === 'hold') showHold(ev.hold, ev.storage);                    // all agent work held or released (doc/spec/6-runtime/money-and-storage.md), never logged
   else if (ev.type === 'erase') { for (const id of ev.strokeIds) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); } layers.remove(ev.strokeIds); margin.refresh(); }
   else if (ev.type === 'restore') { for (const st of ev.strokes || []) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
   else if (ev.type === 'move') { layers.moveStrokes(ev.strokeIds || [], ev.dx, ev.dy); margin.refresh(); }
   else if (ev.type === 'recolour') layers.recolour(ev.strokeIds || [], ev.colour);
-  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers); showReports(ev.reports); showPageKind(ev.page); }
+  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); tutorPanel.refresh(); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers); showReports(ev.reports); showPageKind(ev.page); }
   else if (ev.type === 'closed') { link.close(); if (!leaving) { leaving = true; console.warn('page closed:', ev.reason); afterClosed(); } }
   if (ev.seq) link.seq = Math.max(link.seq, ev.seq);
 }
@@ -377,20 +386,38 @@ const margin = new Margin($('claims'), $('questions'), {
   onAdopt: (ids) => record({ type: 'adopt', ids }),                        // ctrl+z takes an adopted row back
   onCopy: (c) => copyDialog(c, { board: BOARD, page: PAGE, branch: BRANCH, commit: COMMIT, author: AUTHOR,     // server/copy.py
     open: (page, branch) => { leaving = true; location.search = `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(page)}${branch && branch !== 'main' ? `&branch=${encodeURIComponent(branch)}` : ''}`; } }),
-  onSay: (text, extra) => chairPanel.say(text, 'keyboard', null, extra),   // a syllabus section tapped
+  onSay: (text, extra) => mainPanel().say(text, 'keyboard', null, extra),   // a syllabus section tapped: the lesson's
 });
 // the margin's width and its collapse: per browser, like the pen's width; the handle ignores the palm while the pen is near
 const layout = initMargin({ main: document.querySelector('main'), handle: $('margin-handle'), collapse: $('margin-collapse'),
   expand: $('margin-expand'), count: $('margin-count'), penNear });
 
 // The Chair's panel (client/chair.js): on the side away from the margin; rows it names select the row in the margin.
-const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), button: $('chair-open'), stuck: $('chair-ask'), sheet }, {
+const panelOpts = {
   send: (ev) => link.send(ev), board: BOARD, page: PAGE, author: AUTHOR,
   known: (ref) => margin.claims.some(c => c.ref === ref),
   onRef: (ref) => { const c = margin.claims.find(k => k.ref === ref); if (c) { layout.setCollapsed(false); margin.select(c.id); } },
   act: actOnProposal,
   penNear: () => penNear(),             // a touch while the pen is near is the palm (the paper's rule)
-});
+  placed: () => placePanels(),
+};
+const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), button: $('chair-open'), stuck: $('chair-ask'), sheet },
+  { ...panelOpts, other: () => tutorPanel.setOpen(!tutorPanel.open) });
+// A tutor page's lesson (R-269): the tutor's own conversation as a text, and the Chair's panel beside it, towards the
+// edge (R-270). On any other page it is not there.
+const tutorPanel = new ChairPanel({ panel: $('tutor'), grip: $('tutor-grip'), sheet },
+  { ...panelOpts, lesson: true, rows: () => margin.claims, other: () => chairPanel.setOpen(!chairPanel.open) });
+/** Where the lesson stands: beside the Chair's panel when both are open, which the widths the style sheet gives them
+ *  always allow; where the two were dragged wider than the page together, the Chair's lies over the lesson instead. */
+function placePanels() {
+  const tutor = $('tutor'), chair = $('chair');
+  const both = !tutor.hidden && !chair.hidden;
+  const beside = both && tutor.offsetWidth + chair.offsetWidth <= paper.clientWidth;
+  tutor.style.left = tutor.style.right = '';
+  if (beside) tutor.style[sheet.classList.contains('chair-left') ? 'left' : 'right'] = `${chair.offsetWidth}px`;
+  sheet.classList.toggle('chair-over', both && !beside);
+}
+addEventListener('resize', placePanels);
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
 async function actOnProposal(reply, p) {
   const via = { via: 'chair', chairId: reply.id, proposal: p.id };
@@ -407,7 +434,7 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'tutor') {         // a tutor page on a subject (R-144): opened by this tap, linked to this page
     goTo(await openTutor(BOARD, p.subject, { page: PAGE }, via));
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
-    await chairPanel.say(p.text, 'keyboard', null, via);
+    await (reply.aside ? chairPanel : mainPanel()).say(p.text, 'keyboard', null, via);    // in the conversation of the reply
   } else if (p.kind === 'order') {
     const before = [...margin.fold.order], rows = p.rows.map(idOf);
     await link.send({ type: 'order', id: newId('o'), ...base, rows });
@@ -422,8 +449,8 @@ async function actOnProposal(reply, p) {
     if (sts.length) record({ type: 'stroke', ids: sts.map(st => st.id) });
   }
 }
-loadLeanTable().then((t) => { chairPanel.ime = attachLean(chairPanel.input, t); }).catch(() => {});
-function placeChair() { sheet.classList.toggle('chair-left', layout.hand === 'left'); }
+loadLeanTable().then((t) => { for (const p of [chairPanel, tutorPanel]) p.ime = attachLean(p.input, t); }).catch(() => {});
+function placeChair() { sheet.classList.toggle('chair-left', layout.hand === 'left'); placePanels(); }
 // Voice (client/voice.js): tap the toolbar's or the panel's talk button, tap again to send; or hold the pen's barrel
 // button on the paper. While it records, a red frame pulses round the screen and the bar says so with Send and Cancel.
 const recBar = $('rec-bar'), recFrame = $('rec-frame');
@@ -436,13 +463,20 @@ function showRecording(on) {
   const tick = () => { const s = Math.floor((performance.now() - t0) / 1000); secs.textContent = s < 60 ? `${s} s` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   tick(); recTimer = setInterval(tick, 500);
 }
+// What is spoken goes to the panel whose talk button began it; from the toolbar or the pen's barrel, to the page's own
+// conversation (the lesson on a tutor page).
+let spokenTo = null;
+const heard = () => spokenTo || mainPanel();
 const voice = new Voice({ url: `api/pages/${encodeURIComponent(BOARD)}/${encodeURIComponent(PAGE)}/speech`,
-  onState: (s, detail) => { chairPanel.voiceState(s, detail); $('talk').classList.toggle('live', s === 'listening'); showRecording(s === 'listening'); },
-  onResult: (r) => chairPanel.say(r.transcript, 'voice', null, { transcript: r.transcript, audio: r.audioId }) });
+  onState: (s, detail) => { heard().voiceState(s, detail); $('talk').classList.toggle('live', s === 'listening'); showRecording(s === 'listening'); },
+  onResult: (r) => heard().say(r.transcript, 'voice', null, { transcript: r.transcript, audio: r.audioId }) });
+for (const [button, panel] of [[chairPanel.talk, chairPanel], [tutorPanel.talk, tutorPanel], [$('talk'), null]]) {
+  button.addEventListener('pointerdown', () => { if (!voice.recording) spokenTo = panel; }, true);
+}
 recBar.querySelector('.send').addEventListener('click', () => voice.stop());
 recBar.querySelector('.cancel').addEventListener('click', () => voice.cancel());
 for (const t of ['pointerdown', 'pointerup']) recBar.addEventListener(t, (e) => e.stopPropagation());
-if (voice.available) { voice.bind($('talk')); voice.bind(chairPanel.talk); $('talk').title = 'tap to talk to the Chair, tap again to send'; }
+if (voice.available) { voice.bind($('talk')); voice.bind(chairPanel.talk); voice.bind(tutorPanel.talk); $('talk').title = 'tap to talk to the Chair, tap again to send'; }
 else { $('talk').title = 'voice needs a secure page: localhost here, HTTPS on the tablet'; }
 placeChair();
 
@@ -1239,10 +1273,10 @@ showDevices($('door-devices')).catch(() => {});
 let speechOff = null;
 function showOff(off, verbsOff) {
   speechOff = off.speech || null;
-  for (const b of [$('talk'), chairPanel.talk]) {
+  for (const b of [$('talk'), chairPanel.talk, tutorPanel.talk]) {
     if (!voice.available) continue;
     b.disabled = !!speechOff;
-    b.title = speechOff || 'hold to talk to the Chair; release to send';
+    b.title = speechOff || (b === tutorPanel.talk ? 'hold to talk to the tutor; release to send' : 'hold to talk to the Chair; release to send');
   }
   const key = JSON.stringify(verbsOff || null);
   if (verbsOff && key !== verbsOffKey) { verbsOffKey = key; setVerbsOff(verbsOff); margin.render(); }    // only when it changed
@@ -1282,7 +1316,7 @@ function showHold(report, storage) {
   // the proxy holds for both reasons (a storage hold asks it to), so its report says whether the agents are held
   const held = (report && report.held) || (storage && storage.held) || null;
   const key = JSON.stringify(held);
-  if (key !== heldKey) { heldKey = key; setOnHold(!!held); margin.render(); chairPanel.held(report && report.held ? report : { ...(report || {}), held }); }
+  if (key !== heldKey) { heldKey = key; setOnHold(!!held); margin.render(); for (const p of [chairPanel, tutorPanel]) p.held(report && report.held ? report : { ...(report || {}), held }); }
 }
 // The page's models and effort (client/models.js): settings of the page; the three models on the toolbar,
 // each its vendor's logo with its price (client/logos.js), the shortlist and the effort in the gear.
@@ -1618,7 +1652,7 @@ if (!navigator.webdriver) announce();       // what changed since the notice was
 window.stevin = { reportButton, exportButton, tutorButton, layers, link, margin, regions, layout, pollStatus, undo, redo, undoStack, redoStack, revealRow, openRegion, papersPanel, consent,
   get touchIgnored() { return touchIgnored; }, get palmsRejected() { return palmsRejected; }, setPenWidth, setPenThinning, setColour,
   get penColour() { return penColour; }, get tool() { return tool; }, get selection() { return selection; },
-  textBox, typedAt, chairPanel, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
+  textBox, typedAt, chairPanel, tutorPanel, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
   modelChoice, get pageSettings() { return pageSettings; } };   // for the console during checks, and for the page's drivers
 // ?drive=<name>: client/probe/drive-<name>.js runs against this page with real input events (tests/test_page_browser.py)
 const DRIVE = params.get('drive');

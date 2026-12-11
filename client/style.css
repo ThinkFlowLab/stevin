@@ -131,7 +131,7 @@ body {
 #hold-bar button { font: inherit; padding: 4px 12px; border-radius: 6px; border: 1px solid var(--rule); background: #fff; cursor: pointer; }
 #hold-bar button.continue { border-color: #2e9e4f; }
 .small .held { color: #b26a00; font-weight: 600; }
-#chair .turn.cancelled { opacity: 0.7; font-style: italic; }
+#chair .turn.cancelled, #tutor .turn.cancelled { opacity: 0.7; font-style: italic; }
 .popover .row.consent input { margin-top: 3px; }
 .verbs button.off { opacity: 0.45; }
 #models-choose, #models-save, #models-cancel { font: inherit; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; cursor: pointer; }
@@ -536,7 +536,7 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .sense.disputed { color: #a0321a; }
 .checked { color: #555; margin-top: 2px; font-style: italic; }
 /* emphasis in a line that is italic already stands upright, as in print */
-.checked em, .reply .withdrawn em, .detail .remark .instance em, .detail .section.refresher em, .asked em, #chair .turn.cancelled em { font-style: normal; }
+.checked em, .reply .withdrawn em, .detail .remark .instance em, .detail .section.refresher em, .asked em, #chair .turn.cancelled em, #tutor .turn.cancelled em { font-style: normal; }
 
 .lemmas .tag{font-style:italic;color:#2c6e49}      /* a candidate that concludes exactly what was signed (Loogle, from the goal) */
 
@@ -567,15 +567,61 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 @media (max-width: 700px) { .logview { inset: 2vh 2vw; } .lv-lines .ln { grid-template-columns: 4.6em 1fr; } .lv-lines .ln .proc { display: none; } }
 
 /* The Chair's panel (client/chair.js): on the side away from the margin, over the paper; no touch at all. */
-#chair { position: absolute; z-index: 5; top: 0; bottom: 0; right: 0; width: min(400px, 46%); display: flex; flex-direction: column;
+#chair, #tutor { position: absolute; z-index: 5; top: 0; bottom: 0; right: 0; width: min(400px, 46%); max-width: 80%; display: flex; flex-direction: column;
   background: #fff; border-left: 1px solid var(--rule); box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); touch-action: none; cursor: default; }
-#chair[hidden] { display: none; }
-#sheet.chair-left #chair { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--rule); box-shadow: 2px 0 8px rgba(0, 0, 0, 0.06); }
-#chair-grip { position: absolute; z-index: 4; top: 30%; height: 40%; right: 0; width: 10px; cursor: ew-resize; touch-action: none;
+#chair[hidden], #tutor[hidden] { display: none; }
+#sheet.chair-left #chair, #sheet.chair-left #tutor { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--rule); box-shadow: 2px 0 8px rgba(0, 0, 0, 0.06); }
+#chair-grip, #tutor-grip { position: absolute; z-index: 4; top: 30%; height: 40%; right: 0; width: 10px; cursor: ew-resize; touch-action: none;
   border-radius: 5px 0 0 5px; background: rgba(27, 94, 156, 0.10); }
-#chair-grip[hidden] { display: none; }
-#chair-grip.unread { background: rgba(27, 94, 156, 0.45); }
-#sheet.chair-left #chair-grip { right: auto; left: 0; border-radius: 0 5px 5px 0; }
+#chair-grip[hidden], #tutor-grip[hidden] { display: none; }
+#chair-grip.unread, #tutor-grip.unread { background: rgba(27, 94, 156, 0.45); }
+#sheet.chair-left #chair-grip, #sheet.chair-left #tutor-grip { right: auto; left: 0; border-radius: 0 5px 5px 0; }
+/* A tutor page (client/chair.js, R-269, R-270): the lesson's panel is the wider, a text to read; the Chair's stands
+   beside it towards the edge, the narrower, and lies over it where the two were dragged wider than the page. Each grip has its
+   own stretch of the edge, the lesson's above. */
+#tutor { width: min(520px, 56%); }
+#sheet.tutor-page #chair { width: min(340px, 38%); }
+#sheet.chair-over #chair { z-index: 6; }
+#sheet.tutor-page #tutor-grip { top: 8%; height: 26%; background: rgba(27, 94, 156, 0.22); }
+#sheet.tutor-page #chair-grip { top: 40%; height: 30%; }
+.panel-resize { position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; cursor: ew-resize; touch-action: none; z-index: 1; }
+#sheet.chair-left .panel-resize { left: auto; right: -4px; }
+.panel-resize:hover { background: rgba(27, 94, 156, 0.18); }
+.chair-thread.lesson { position: relative; gap: 12px; padding: 12px 16px; }
+.lesson .turn.step { background: none; padding: 0; border-radius: 0; }
+.lesson .turn.step > .body { line-height: 1.55; }
+.lesson .turn.step .about { margin-top: 6px; color: var(--muted); }
+.lesson .turn.say { max-width: 80%; font-size: 13px; }
+.lesson .chair-proposal.next:not(.done) { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lesson-section { font-weight: 600; font-size: 15px; margin-top: 10px; padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.lesson-section:first-child { margin-top: 0; }
+.lesson-said, .lesson-before { font-size: 12px; color: var(--muted); }
+.lesson-said > summary, .lesson-before > summary, .lesson .turn.step .about > summary { cursor: pointer; list-style: none; }
+.lesson-said > summary::-webkit-details-marker, .lesson-before > summary::-webkit-details-marker, .lesson .turn.step .about > summary::-webkit-details-marker { display: none; }
+.lesson-said > summary { text-align: right; opacity: 0.75; }
+.lesson-said > summary::before, .lesson-before > summary::before { content: "▸ "; }
+.lesson-said[open] > summary::before, .lesson-before[open] > summary::before { content: "▾ "; }
+.lesson-said[open], .lesson-before[open] { display: flex; flex-direction: column; gap: 8px; }
+.lesson-said .turn.say { align-self: flex-end; color: var(--ink, #222); }
+.lesson-before { padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.lesson-before .turn { color: var(--ink, #222); font-size: 14px; }
+.lesson .turn.step .about > summary { text-align: right; opacity: 0.6; line-height: 1; }
+.lesson .turn.step .about[open] > summary { opacity: 1; }
+.lesson-section.lit, .lesson .turn.lit { animation: lesson-lit 1.6s ease-out; }
+@keyframes lesson-lit { from { background: rgba(27, 94, 156, 0.18); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .lesson-section.lit, .lesson .turn.lit { animation: none; outline: 2px solid var(--accent); } }
+.lesson-outline { border-bottom: 1px solid var(--rule); padding: 4px 10px; max-height: 40%; overflow-y: auto; touch-action: pan-y; font-size: 13px; }
+.lesson-outline[hidden] { display: none; }
+.lesson-outline button { font: inherit; border: 0; background: none; cursor: pointer; text-align: left; padding: 3px 4px; border-radius: 5px; }
+.lesson-outline button:hover:not(:disabled) { background: var(--margin-bg); }
+.lesson-outline-toggle { width: 100%; color: var(--muted); }
+.lesson-outline-section { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.lesson-outline-section .lesson-goto { flex: 1 1 60%; }
+.lesson-outline-section .lesson-goto:disabled { color: var(--muted); cursor: default; }
+.lesson-outline-section .lesson-row { color: var(--accent); font-size: 12px; }
+.lesson-fresh { position: relative; align-self: center; margin: -34px 0 6px; z-index: 1; font: inherit; font-size: 12px; padding: 3px 12px; border: 1px solid var(--accent);
+  border-radius: 12px; background: #fff; color: var(--accent); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.lesson-fresh[hidden] { display: none; }
 .chair-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
 .chair-title { font-weight: 600; flex: 1; }
 .chair-head button, .chair-foot button, .chair-critic { font: inherit; border: 1px solid var(--rule); border-radius: 6px; background: #fff; cursor: pointer; padding: 2px 9px; }

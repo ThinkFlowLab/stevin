@@ -131,9 +131,9 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("paperState", "How a paper's reading goes.", A + S),
     # --- the conversation and the report -----------------------------------------------------------------------------
     _e("say", "A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's.",
-       B + S, "text:str", (102,)),
-    _e("chair", "The Chair's reply, or the Critic's reading of one.", A, "text:str", (102,)),
-    _e("stop", "The mathematician stops the Chair's turn on these messages.", B),
+       B + S, "text:str", (102, 270)),
+    _e("chair", "The Chair's reply, or the Critic's reading of one.", A, "text:str", (102, 270)),
+    _e("stop", "The mathematician stops the Chair's turn on these messages.", B, "", (110, 270)),
     _e("lesson", "A lesson the Chair proposed, kept by the mathematician's tap; the lesson goes to the installation's store.",
        B, "via:str chairId:str proposal:str"),
     _e("report", "The page written up as a report: asked for, written section by section, stopped or resumed.",
