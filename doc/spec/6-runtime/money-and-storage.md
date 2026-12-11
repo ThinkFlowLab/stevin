@@ -68,7 +68,7 @@ Every model call MUST use the provider's prompt cache wherever the model service
 
 A model whose output costs $1 per million tokens or more in the model service's catalogue is expensive, and its reply MUST NOT be cut for being slow (R-50); a cheaper model's slow reply is cut and asked of another provider.
 
-The ledger, the call's log line and the report (`./stevinctl report`) MUST show the tokens read from and written to a cache, per agent.
+The ledger, the call's log line and the session report (`agents/report.py`) MUST show the tokens read from and written to a cache, per agent.
 
 ### R-213 · A row's cost in its small print, by purpose
 

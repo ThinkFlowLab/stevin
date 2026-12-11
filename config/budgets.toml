@@ -72,7 +72,7 @@ paper_calls = 8              # paper.search and paper.get in one job: a pool of 
 [view]
 # What a model reads of one output, in characters, by kind. The whole output is kept in the page's log as an `output`
 # event; a cut says what it left out and how to read it (more, grep). Chosen so that about 95% of recorded outputs of
-# each kind fit whole; revisited by hand from the cuts `./stevinctl report` counts.
+# each kind fit whole; revisited by hand from the cuts `agents/report.py` counts.
 row = 8000          # a row's record (page.get): 121 recorded, median 2 138, at most 6 013; cut by section
 search = 4000       # page search results (page.search): at most 2 885 recorded; whole lines, best first
 program = 4000      # a program's output: its start and its end

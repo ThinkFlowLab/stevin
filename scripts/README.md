@@ -79,7 +79,8 @@ Every script here:
 | The Lemma retriever's Mathlib index | `./stevinctl retriever build\|status\|search` |
 | Which providers serve a model badly, for which kind of call; a page's own call asked of every provider | `./stevinctl providers scan [--dry-run] [--report-only] [--from-page <board>/<page> --tag <tag>]` · `./stevinctl providers ls` · `./stevinctl providers probe <model> <provider> text\|image` |
 | Screenshot a page with its margin | `./stevinctl shot <board> [page] [prefix]` |
-| The session's numbers, the R-20 archive re-check | `./stevinctl report …` · `./stevinctl recheck <zip>` |
+| The session's numbers, for a pull request's *Seen live* (a developer's, not a `./stevinctl` command) | `uv run python -m agents.report --board <board> --page <page> [--date YYYY-MM-DD]` |
+| The R-20 archive re-check | `./stevinctl recheck <zip>` |
 
 ## Worktree slots (`wt.sh`)
 

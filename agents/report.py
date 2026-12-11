@@ -3,7 +3,9 @@ latency, lasso to reading, kernel time per claim), the searches, the proofs foun
 open, tokens and dollars per agent from the driver's report, and a recognition section for the hand
 judgement of errors per line. Pure over the events; the CLI reads the export or a file.
 
-    ./stevinctl report --board <board> --page <page> [--date YYYY-MM-DD | --driver logs/drivers/<board>-<page>-<when>.json] [--out …]
+    uv run python -m agents.report --board <board> --page <page> [--date YYYY-MM-DD | --driver logs/drivers/<board>-<page>-<when>.json] [--out …]
+
+A developer's tool, for a pull request's *Seen live*: not a command of `./stevinctl`, which is the mathematician's.
 """
 
 from __future__ import annotations
@@ -276,9 +278,9 @@ def merged(reports: list[dict]) -> dict | None:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--board", default="sum-free")
-    ap.add_argument("--page", default="1")
+    ap = argparse.ArgumentParser(prog="python -m agents.report", description="The numbers of one page's session, from its record.")
+    ap.add_argument("--board", required=True)
+    ap.add_argument("--page", required=True)
     ap.add_argument("--log", help="an events.jsonl instead of the running server")
     ap.add_argument("--server")
     ap.add_argument("--driver", help="one driver's report; by default every report of the page on --date, added up")

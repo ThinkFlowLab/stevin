@@ -107,7 +107,7 @@ Everything a job reads (a tool's reply, a program's output, a row's record, a pr
 where the workspace runs, as an output event of the page's log named by its hash. What a model reads of it MUST be cut
 by one rule, one limit per kind of input (`config/budgets.toml`, `[view]`), chosen so that about 95% of recorded
 outputs of the kind fit whole, and revisited from how often a model reads past a cut, which the page's report counts
-(`./stevinctl report`). The cut MUST follow the shape of
+(`agents/report.py`). The cut MUST follow the shape of
 the text (a row's record by whole sections, the statement, the kernel's word, the breakdown and what the proof relies
 on kept; a program's output by its start and its end; compiler output by its first errors and the count of the rest)
 and MUST say how much it left out and name the handle by which `more` and `grep` read the rest. A cut of what a model reads or
