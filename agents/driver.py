@@ -115,6 +115,7 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
     ctx.setdefault("first_locks", {})
     ctx.setdefault("trees", {})
     ctx.setdefault("background", set())
+    ctx.setdefault("certifying", set())          # the tentative proofs' certificate checks (`certify_later`)
     ctx.setdefault("negations", {})
     tree_slots(ctx)
     # a job starts: the installation is in use, so one provider may be probed if none was in the last hour
@@ -406,6 +407,9 @@ async def _run(args, report: dict) -> dict:
                 finally:
                     await end_told(ctx, claim, told, lane="formal", verb=verb, status=status, seconds=time.monotonic() - t_claim)
                 report["claims"].append({"ref": claim.get("ref"), "short": claim["short"], "status": status, "seconds": round(time.monotonic() - t_claim, 1)})
+            if ctx.get("certifying"):            # the tentative proofs' certificate checks (R-272): the run ends after them
+                log(f"waiting for {len(ctx['certifying'])} certificate check(s) in the background")
+                await asyncio.gather(*list(ctx["certifying"]), return_exceptions=True)
         state = await bus.state()
     margin = [{"ref": c.get("ref"), "short": c["short"], "prose": c["prose"], "marks": c["marks"], "smallPrint": c["smallPrint"], "complete": c["complete"]}
               for c in state.get("claims", [])]
@@ -719,7 +723,12 @@ def certify_later(ctx: dict, claim: dict, statement: dict):
     log = ctx.get("log", print)
 
     def later(compiled: dict) -> asyncio.Task:
-        return in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, log=log))
+        task = in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, log=log))
+        # a scripted run waits for these before it reads the margin (`run`); the interactive loop counts them as busy
+        checks = ctx.setdefault("certifying", set())
+        checks.add(task)
+        task.add_done_callback(checks.discard)
+        return task
     return later
 
 
