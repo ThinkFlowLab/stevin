@@ -75,7 +75,7 @@ waits are illustrative estimates, not measurements.
 ## How it works
 
 Nothing in the code classifies a claim into one of these kinds before it is tried; the computed proof (R-271) is tried
-on every signed statement a Prove tap reaches, after the Lemma retriever and the page's own proofs and before the proof
+on every signed statement a Prove tap reaches, after the Lemma retriever and the page's own proofs and beside the proof
 search, and it is the model's skeleton that says whether a claim is a matter of computation (it may answer that it is
 not). Otherwise the kind shows in what the jobs on a row do: the Experimenter's program in the sandbox proposes a value
 or a certificate (`5-agents/experimenter-and-figures.md`), the Lemma retriever attaches declarations and makes the
@@ -87,20 +87,27 @@ The computed proof divides the work by what each part does best. Writing a Lean 
 lemma forms, casts, side goals and the order of tactics; a model turn costs 5 to 20 seconds and a compile in the job's
 warm Lean (R-270) under one, so the trial and error is code's. A model writes the proof's structure once, a computer
 algebra system computes its values, and code closes the routine steps by trying a fixed ladder of tactics on each,
-all of them at once in one compile.
+all of them at once in one compile. A step of the skeleton Lean refuses is code's too: it becomes a `sorry` for the
+ladder before the model is asked again. The attempt runs beside the proof search, in a warm Lean of its own, so that a
+statement it cannot close is proved no later than without it.
 
 ## Requirements
 
-### R-271 · A computed proof is tried before the proof search
-Before the proof search on a signed statement, once per statement, a model MUST be asked for the proof's skeleton: a
+### R-271 · A computed proof is tried beside the proof search
+Beside the proof search on a signed statement, once per statement, a model MUST be asked for the proof's skeleton: a
 tactic proof whose routine steps are `sorry` and whose computed values are named placeholders, each with a SymPy
 fragment that computes it; or for its answer that no such route exists, which ends the attempt. The fragments MUST run
 in the sandbox only, inside a fixed harness that writes each value as a Lean term; what the computer algebra system
 checks itself (a derivative, a substitution) is evidence only (R-7). Code MUST then close each `sorry` by trying a
 fixed ladder of tactics in Lean, putting back as `sorry` a step whose ladder failed, for a bounded number of
-compiles, and MUST write each closed step with the one rung Lean reported closing it. A skeleton Lean refuses, or one
-with steps left open, MAY be asked for again, a bounded number of times, with Lean's errors or the goals of the open
+compiles, and MUST write each closed step with the one rung Lean reported closing it. A step of the skeleton Lean
+refuses (a tactic that failed, a term of the wrong type, a block left with goals) MUST first be made a `sorry` by code,
+with what follows it in its block, and the skeleton compiled again, a bounded number of times. A skeleton Lean still
+refuses, or one with steps left open, MAY be asked for again, a bounded number of times, with Lean's errors or the goals of the open
 steps; the skeleton with the fewest open steps is kept. When every step is closed the file goes through the
-certificate check like any proof, and the row is `proved` only by its certificate (invariant 1); otherwise the file
-with what was closed, and the values, are the proof search's starting file and note. The attempt is recorded on a `computed` event whether it closed or not, and a
+certificate check like any proof, and the row is `proved` only by its certificate (invariant 1), or tentatively until
+it answers (R-272 in `3-statements/marks.md`). The attempt MUST run beside the proof search, in a warm Lean of its own
+(R-270): the first proof either finds stops the other, and a search that ends without a proof takes the computed one
+when it comes. With `[session] computed_beside` off it runs before the search instead, and a file with steps left
+open, with the values, is the search's starting file and note. The attempt is recorded on a `computed` event whether it closed or not, and a
 statement with one is not tried again.
