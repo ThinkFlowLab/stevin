@@ -13,7 +13,7 @@ Every script here:
 
 - starts with `set -euo pipefail` and sources `lib.sh`;
 - is **idempotent** — running it twice changes nothing the first run did not already
-  change (only `restart.sh`, `ci-runner.sh add|rm`, `tablet.sh up|down`, `wt.sh new|rm|refresh`, `release.sh --write|--publish`, `fresh-install.sh`, which writes only under its `--dir`, and `check.sh --here`, which writes the
+  change (only `restart.sh`, `tablet.sh up|down`, `wt.sh new|rm|refresh`, `release.sh --write|--publish`, `fresh-install.sh`, which writes only under its `--dir`, and `check.sh --here`, which writes the
   copies under `~/stevin-box`, or `~/stevin-box-<offset>` in a worktree slot, change anything at all; the rest only read);
 - takes **`--dry-run`**, which prints the commands it would run and runs none of them;
 - takes `--help`;
@@ -40,7 +40,6 @@ Every script here:
 | Wait for the slow suite / a driver / a compile to finish, then show the tail | `scripts/await.sh slow --tail logs/server.log` |
 | Wait for anything else | `scripts/await.sh '<pgrep -f regex>'` |
 | Every error in this installation today, from every process, dated (the central log a row's warning sign opens) | `grep '"level": "error"' logs/stevin.jsonl \| tail` |
-| CI on runners of our own on this machine, confined and under a memory ceiling, when a private repository's Actions minutes are spent; back to GitHub's runners; what a runner takes | `scripts/ci-runner.sh add [N]`, `rm`, `status`, `run K CMD…` |
 | The fast suite under a wall clock, with a verdict line, in parallel (at most 16 at once, or exactly `FAST_WORKERS`; `--part K/N` the K-th of every N tests, as CI splits it) | `scripts/check.sh` |
 | Fast, browser, then slow, the sequence before a commit, on a machine with the cores (a hosted installation's worker: 16 copies, ~3 min on 64 cores) | `scripts/check.sh all --here [N]` |
 | The slow suite in one checkout, one Lean at a time (~13 min on a laptop) | `scripts/check.sh slow` |

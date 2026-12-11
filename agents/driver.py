@@ -15,8 +15,8 @@ verb `formalise` or `prove` (a tap on a row), or `reformalise` (the read-back's 
 which replaces an unsigned statement by a new one at another temperature); a read-back waiting for its signature
 does not hold the driver, the browser's `signature` is one more trigger and the search starts then (R-10).
 While idle it also reads every new lasso (a `recognition` event) with the Conjecturer, so its reading and
-claims appear in the margin. One agent job at a time; the loop ends after `--idle` seconds without a
-request, a signature or a lasso. The margin is printed at the end and the numbers go to `--out`.
+claims appear in the margin. Jobs on different claims run at once, one job per claim at a time
+(`interactive_loop`); the loop ends after `--idle` seconds with nothing running and no request, signature or lasso. The margin is printed at the end and the numbers go to `--out`.
 """
 
 from __future__ import annotations

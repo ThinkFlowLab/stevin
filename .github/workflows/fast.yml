@@ -9,9 +9,9 @@
 # The ruleset on main requires the checks `fast (3.12)`, `fast (3.14)`, `lint` and `public-tree` by these names;
 # `fast (<python>)` passes when every part of the fast suite passed.
 #
-# Every workflow's jobs take the runner the repository's variable CI_RUNNER names (the label of runners of our own,
-# `scripts/ci-runner.sh`) and GitHub's ubuntu-24.04 when there is none; a public repository leaves it unset. A run by
-# hand may name the runner (`gh workflow run fast.yml -f runner=ubuntu-24.04 --ref <branch>`), to time GitHub's.
+# Every workflow's jobs run on GitHub's ubuntu-24.04, never on a runner of our own: in a public repository anyone's pull
+# request would run there. A run by hand may name another of GitHub's runners, to compare their times
+# (`gh workflow run fast.yml -f runner=ubuntu-latest --ref <branch>`).
 name: fast
 on:
   pull_request:
@@ -20,16 +20,19 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: "the runner's label, instead of CI_RUNNER's"
+        description: "the runner's label, instead of ubuntu-24.04"
         required: false
         default: ""
 concurrency:
   group: fast-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# The token every job gets reads the repository and nothing else; a job that writes says what, in its own block.
+permissions:
+  contents: read
 jobs:
   part:
     name: fast ${{ matrix.python }} part ${{ matrix.part }}/3
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -49,7 +52,7 @@ jobs:
     name: fast (${{ matrix.python }})
     needs: part
     if: always()
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 2
     strategy:
       fail-fast: false
@@ -64,7 +67,7 @@ jobs:
     # The browser suite (-m browser) in the runner's headless Chrome, in four parts. STEVIN_CHROME names it, so a runner
     # without one fails the job instead of skipping every test.
     name: browser part ${{ matrix.part }}/4
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -84,7 +87,7 @@ jobs:
           export STEVIN_CHROME="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || echo 'no Chrome on the PATH')"
           scripts/check.sh browser --part ${{ matrix.part }}/4
   lint:
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -106,7 +109,7 @@ jobs:
     # The public tree, exported as a release is (git archive with PUBLIC's pathspecs), is every tracked file: so
     # nothing public needs a file outside it, and the fast suite above is the public tree's. A tracked file PUBLIC
     # leaves out fails the job, named.
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

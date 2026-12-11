@@ -17,10 +17,13 @@ on:
   workflow_dispatch:
 concurrency:
   group: attribution-${{ github.event_name }}-${{ github.event.issue.number || github.event.pull_request.number || github.ref }}-${{ github.event.comment.id || 0 }}
+# The token every job gets reads the repository and nothing else; a job that writes says what, in its own block.
+permissions:
+  contents: read
 jobs:
   attribution:
     if: github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -61,7 +64,7 @@ jobs:
 
   clean:
     if: github.event_name == 'issues' || github.event_name == 'issue_comment'
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read

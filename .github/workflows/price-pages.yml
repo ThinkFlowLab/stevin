@@ -9,10 +9,13 @@ on:
   workflow_dispatch:
 concurrency:
   group: price-pages
+# The token every job gets reads the repository and nothing else; a job that writes says what, in its own block.
+permissions:
+  contents: read
 jobs:
   pages:
     name: price pages
-    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
