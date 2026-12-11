@@ -60,6 +60,12 @@ Speech is recorded and transcribed under these rules:
   default), reached through the metering proxy and metered like the models.
 - **Without consent.** Speech is transcribed at a speech endpoint on a machine the mathematician controls if one is
   configured; if none is, the talk buttons MUST be off and MUST say why.
+- **A model service without the speech model.** Setup and `./stevinctl models` MUST check, with a second of silence
+  sent to the model service's transcription endpoint and never a recording, whether the service transcribes and under
+  which spelling of the `[speech]` model (`openai/gpt-transcribe` at OpenRouter, `gpt-transcribe` at OpenAI's own API),
+  and write that spelling. A service that offers none (Anthropic's offers no speech recognition) MUST be said at
+  setup to leave voice unavailable; the talk buttons MUST then be off, saying that the speech model is unavailable at
+  that service, unless a speech endpoint on a machine the mathematician controls takes the recordings.
 - **The recordings.** They MUST stay where the workspace runs, beside the page's log.
 - **No browser speech.** The browser's own speech service MUST NOT be used.
 - **HTTPS.** A tablet MUST reach the workspace over HTTPS, with a local certificate authority whose root the tablet

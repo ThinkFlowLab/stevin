@@ -98,6 +98,68 @@ def check_key(url: str, kind: str, key: str, *, opener=urllib.request.urlopen) -
         return None, str(getattr(e, "reason", e))
 
 
+# ---- the speech model: which spelling the service transcribes with ------------------------------------------------
+# A service's model list does not answer this: OpenRouter's lists no transcription model although it transcribes with
+# OpenAI's. So a second of silence is sent to /audio/transcriptions under each spelling until one is taken.
+
+def silence(seconds: float = 1.0, rate: int = 16000) -> bytes:
+    """A WAV of silence, mono, 16-bit: what the check sends, so that nothing of the mathematician's leaves."""
+    import io
+    import wave
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(b"\0\0" * int(seconds * rate))
+    return buf.getvalue()
+
+
+def spellings(*models: str) -> list[str]:
+    """The names to try for a speech model, in order: each as written, then without its maker in front
+    (`openai/gpt-transcribe`, `gpt-transcribe`), for a service that names its own models without one."""
+    out: list[str] = []
+    for m in models:
+        for name in (m, m.split("/", 1)[1] if "/" in m else ""):
+            if name and name not in out:
+                out.append(name)
+    return out
+
+
+def transcription_request(url: str, key: str, model: str, audio: bytes) -> urllib.request.Request:
+    """A POST of `audio` to the service's OpenAI-compatible /audio/transcriptions, multipart, with the key as a bearer."""
+    boundary = "stevin-" + "0" * 8
+    parts = [f'--{boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\n{model}\r\n'.encode(),
+             f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="silence.wav"\r\n'
+             f"Content-Type: audio/wav\r\n\r\n".encode() + audio + b"\r\n",
+             f"--{boundary}--\r\n".encode()]
+    return urllib.request.Request(url.rstrip("/") + "/audio/transcriptions", data=b"".join(parts), method="POST",
+                                  headers={"Content-Type": f"multipart/form-data; boundary={boundary}",
+                                           "Accept": "application/json", "User-Agent": "stevin-setup",
+                                           "Authorization": "Bearer " + key})
+
+
+def check_speech(url: str, kind: str, key: str, models: list[str], *,
+                 opener=urllib.request.urlopen) -> tuple[str | None, str]:
+    """(the spelling the service transcribes with, "") for the first of `models` it takes; ("", why) when it offers
+    none of them; (None, why) when it could not be asked, which says nothing about the model. Anthropic has no speech
+    recognition, so it is not asked."""
+    if kind == "anthropic":
+        return "", "it has no speech recognition"
+    audio = silence()
+    for m in models:
+        try:
+            with opener(transcription_request(url, key, m, audio), timeout=TIMEOUT_S):
+                return m, ""
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404, 422):          # this name is not a model of the service's: the next spelling
+                continue
+            return None, f"HTTP {e.code}"
+        except OSError as e:
+            return None, str(getattr(e, "reason", e))
+    return "", f"it knows none of {', '.join(models)}"
+
+
 # ---- prices from a model service's own price page --------------------------------------------------------------------
 # OpenAI's and Anthropic's model lists carry no prices, and their replies report no cost; each publishes its prices as a
 # Markdown page. The page, and the heading of the section whose first table holds the standard prices per million tokens:

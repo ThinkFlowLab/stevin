@@ -483,11 +483,16 @@ def model_table(role_cfg: dict, consent: dict[str, bool] | None = None) -> dict:
 
 
 def speech_table(speech_cfg: dict, consent: dict[str, bool] | None = None) -> dict | Off:
-    """[speech], or [speech.local] when the first may not be used and one is configured: Whisper on a server of the mathematician's."""
+    """[speech], or [speech.local] when the first may not be used and one is configured: Whisper on a server of the
+    mathematician's. [speech] is not a candidate when setup found that the model service does not transcribe
+    (`unavailable`, server/install.py `speech_step`); with no other, speech is off for that reason."""
     c = load() if consent is None else consent
     own = {k: v for k, v in speech_cfg.items() if k != "local"}
     local = speech_cfg.get("local")
-    cands = ([own] if own.get("url") else []) + ([local] if isinstance(local, dict) and local.get("url") else [])
+    gone = str(own.get("unavailable") or "")
+    cands = ([own] if own.get("url") and not gone else []) + ([local] if isinstance(local, dict) and local.get("url") else [])
+    if not cands and gone:
+        return Off("speech", gone)
     return resolve("speech", c, cands)
 
 

@@ -64,7 +64,11 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
    account alone (pasted at systemd's prompt, a mark shown per character and none of the key, even when a paste
    arrives in pieces; a hidden prompt where systemd is not installed). The key is checked with its own service as soon
    as it is there, a pasted one and one already in place alike: a refused key is removed and asked for again, and a
-   service that cannot be asked leaves it as it is. When the model service is OpenAI's or Anthropic's own and its list
+   service that cannot be asked leaves it as it is. A key the service takes is then used to check whether the service
+   transcribes speech and how it spells the speech model (`2-page/voice.md`): a second of silence goes to its
+   transcription endpoint, the spelling it takes is written as `[speech] model`, and a service that takes none is
+   written as `[speech] unavailable` with why and said: voice will be unavailable. `./stevinctl models` checks again,
+   after saying so with the rest of what it sends. When the model service is OpenAI's or Anthropic's own and its list
    cannot be retrieved, setup says that the models left in place are OpenRouter's and cannot run there; the Mathlib project; the public LeanSearch and zbMATH Open through the egress gateway, no Loogle. An
    existing file is kept unless `--force-config`. Then the three models pages run on without a choice of their own
    (Agents, Prover, Critic; R-94): given (`--models agents=ID,prover=ID,critic=ID`), or, in a terminal and only when the

@@ -253,6 +253,9 @@ via_proxy = true
 language = "en"
 timeout_s = 60
 controlled = false                 # invariant 6: outside, so only with consent to "speech"
+# The spelling above is OpenRouter's. Setup and ./stevinctl models ask the model service which spelling it takes (OpenAI's
+# own API: gpt-transcribe) and write it into endpoints.local.toml, or `unavailable` with why when it takes none
+# (Anthropic has no speech recognition): voice is then off, and the talk button says so (server/install.py speech_step).
 # Where speech goes without that consent (server/consent.py tries [speech] first): Whisper on a machine the author
 # controls (speech/vm/), e.g. url = "http://127.0.0.1:8003/v1", model = "whisper-large-v3". None is configured, so
 # without the consent voice is off and its button says why.

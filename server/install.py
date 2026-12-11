@@ -17,6 +17,14 @@ install on.
     python3 -m server.install diagnose
         what this computer is and has, for the setup log: the system, processor, memory and disk, the tools' versions,
         the kernel's settings the sandbox needs, and a proxy (its host only).
+    python3 -m server.install check-key [--drop-refused]
+        whether the model service takes the key in its file; exit 3 when it refuses it (removed with --drop-refused),
+        4 when it could not be asked.
+    python3 -m server.install check-speech
+        whether the model service transcribes speech, and under which spelling of `[speech] model`: a second of silence
+        is sent to its /audio/transcriptions with the key. The answer goes into config/endpoints.local.toml ([speech]
+        model, or `unavailable` with why, which turns voice off on the page); exit 3 when it offers none, 4 when it
+        could not be asked (nothing is written).
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
         local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
@@ -25,8 +33,9 @@ A self-contained installation is a clone with a directory local/ (git-ignored), 
 starts without a configuration: Lean, Mathlib, the caches, a Python and the key go there, so that deleting the folder
 removes Stevin. An installation configured before keeps the paths its configuration names.
 
-Nothing here sends a page, a key or a model call anywhere: the downloads are the release's files and the public
-datasets the indexes are built from, the same for every installation, as the Lean toolchain and Mathlib are.
+Nothing here sends a page or a model call anywhere: the downloads are the release's files and the public datasets the
+indexes are built from, the same for every installation, as the Lean toolchain and Mathlib are. The key goes only to
+the model service it belongs to, with check-key and check-speech, and check-speech sends silence, never a recording.
 """
 
 from __future__ import annotations
@@ -534,6 +543,58 @@ def write_prices(upstream: str, prices: dict[str, tuple[float, float]], *, sourc
     return "Prices saved: " + "; ".join(f"{m} ${a:g}/${b:g} per million tokens in/out" for m, (a, b) in prices.items()) + "."
 
 
+def write_speech(model: str | None, why: str = "", *, path: Path = LOCAL) -> None:
+    """[speech] in config/endpoints.local.toml: the spelling the model service transcribes with, or `unavailable`
+    with why it does not (server/consent.py then turns voice off and the talk button says why); an empty `unavailable`
+    when it does."""
+    text = path.read_text() if path.exists() else ""
+    keys = {"model": model, "unavailable": ""} if model else {"unavailable": why}
+    path.write_text(set_keys(text, {"speech": keys}))
+
+
+def shipped_speech_model(root: Path = ROOT) -> str:
+    """[speech] model as config/endpoints.toml ships it: the first spelling tried, whatever an earlier check wrote."""
+    try:
+        return str(tomllib.loads((root / "config" / "endpoints.toml").read_text()).get("speech", {}).get("model") or "")
+    except (OSError, ValueError):
+        return ""
+
+
+def speech_step(cfg: dict, *, root: Path = ROOT, say=print, check=None, announce: bool = True) -> int:
+    """Whether the model service transcribes, with which spelling, written down (`write_speech`) and said: 0 it does,
+    3 it does not (voice will be unavailable), 4 it could not be asked (nothing written). Only for a `[speech]` that
+    goes through the metering proxy to the model service; a Whisper of the mathematician's is not this check's."""
+    from server import catalogue
+    from server.model_picker import service
+    sp = cfg.get("speech") or {}
+    if not sp.get("via_proxy"):
+        return 0
+    name, url, kind, key = service(cfg)
+    if not key:
+        return 4
+    host = urllib.parse.urlsplit(url).hostname or url
+    models = catalogue.spellings(*(m for m in (shipped_speech_model(root), str(sp.get("model") or "")) if m))
+    if not models:
+        return 0
+    if announce and kind != "anthropic":       # R-96: what goes where, before it goes (Anthropic is not asked)
+        say(f"speech: a second of silence is sent to {url.rstrip('/')}/audio/transcriptions with your key, to check that "
+            f"{name} transcribes speech")
+    got, why = (check or catalogue.check_speech)(url, kind, key, models)
+    path = root / "config" / "endpoints.local.toml"
+    if got:
+        write_speech(got, path=path)
+        say(f"speech: {name} transcribes with {got} ({host})")
+        return 0
+    if got is None:
+        say(f"speech: whether {name} transcribes speech could not be checked ({host}: {why}); voice is left as it was. "
+            "./stevinctl models checks again.")
+        return 4
+    write_speech(None, f"the speech model is unavailable at {name} ({why})", path=path)
+    say(f"speech: {name} cannot transcribe speech: {why}. Voice will be unavailable, and the talk button is greyed out. "
+        "Voice needs OpenRouter or OpenAI as the model service, or a Whisper server of your own ([speech.local]).")
+    return 3
+
+
 def write_config(upstream: str, mathlib: Path, *, key_file: str | None = None, force: bool = False,
                  path: Path = LOCAL, dry: bool = False) -> str:
     """What was done, in one line."""
@@ -970,6 +1031,8 @@ def main(argv: list[str]) -> int:
             Path(str(upstream(cfg)["key_file"])).expanduser().unlink(missing_ok=True)
         print(f"key: {name} refused it ({host}: {why}). Check that it is a key for {name}, copied whole.")
         return 3
+    if cmd == "check-speech":                 # whether the model service transcribes, and how it spells the model
+        return speech_step(cfg)
     if cmd == "diagnose":
         for line in diagnose():
             print(line)
