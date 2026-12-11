@@ -519,7 +519,7 @@ case "${1:-}" in
       body='{}'; [ "$2" = refuse ] && body='{"refuse": true}'
       curl -s -X POST -H 'Content-Type: application/json' -d "$body" "http://127.0.0.1:$SERVER_PORT/api/consent/confirm" | head -c 300; echo
     else shift; uv run python -m server.consent "$@"; fi ;;
-  door)   # the basic install's door for a tablet (server/door.py): status | on | off | pair | devices | revoke <id> | names add|remove <n>
+  door)   # the basic install's door for a tablet (server/door.py): status | on | off | pair [--via <a>] | devices | revoke <id> | names add|remove <n>
     shift; uv run python -m server.door "$@" ;;
   spending)
     shift; uv run python -m server.spending "$@"

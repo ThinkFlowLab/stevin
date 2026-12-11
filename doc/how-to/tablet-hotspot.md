@@ -2,7 +2,8 @@
 
 The usual way a tablet reaches Stevin is the network it and the computer are already on: `./stevinctl door on`,
 `./stevinctl restart`, `./stevinctl door pair`, and the tablet opens the link (`doc/spec/7-platform/door.md`). This page is
-for when that link does not open.
+for when that link does not open. Under WSL2 on Windows it never opens until two things are set up once, on any network:
+see *Windows with WSL2* below.
 
 ## When you need it
 
@@ -23,7 +24,9 @@ With NetworkManager (Ubuntu, Fedora and most desktops), and a Wi-Fi adapter that
 1. `scripts/tablet/hotspot-linux.sh up` (or by hand: `nmcli device wifi hotspot ifname <adapter> con-name stevin-hotspot
    ssid stevin-<name>`). It prints the network's name and password, and the computer's address on it.
 2. Join that network on the tablet.
-3. On the computer: `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair`. Open the link on the tablet.
+3. On the computer: `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair --via <the computer's address on
+   the hotspot>`. Open the link on the tablet. (Without `--via`, the link goes through the address of the network the
+   computer is otherwise on.)
 
 While the hotspot is on, that Wi-Fi adapter is the hotspot: a computer with no second adapter and no cable is offline
 meanwhile.
@@ -33,26 +36,39 @@ stevin-hotspot`), then `./stevinctl door off` and `./stevinctl restart` if you w
 
 ## Windows with WSL2
 
-Stevin runs inside WSL, the hotspot on Windows. Two things are needed: Windows' Mobile hotspot, and a way from it into WSL.
+Stevin runs inside WSL, and the tablet reaches Windows. Whatever network the tablet is on, two things are needed once
+before the door's link opens: WSL's mirrored networking, and a rule in Windows' firewall for WSL. Without the rule the
+link times out on the tablet. The hotspot (further below) is needed only on a network that keeps devices apart.
+
+**WSL's mirrored networking** (Windows 11 22H2 and later). WSL then shares Windows' addresses, so the door is reached at
+the computer's address on the network. Put this in `%UserProfile%\.wslconfig` and run `wsl --shutdown` from Windows:
+
+```
+[wsl2]
+networkingMode=mirrored
+```
+
+**Windows' firewall for WSL** (Hyper-V) drops every connection from the network into WSL until a rule admits it. Admit
+the door's port once, in an administrator's PowerShell (8766 is the door's port, the server's plus one;
+`./stevinctl door pair` prints this line with the port it uses):
+
+```
+New-NetFirewallHyperVRule -Name stevin-door -DisplayName 'Stevin door' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8766
+```
+
+**Undo:** `Remove-NetFirewallHyperVRule -Name stevin-door`; remove the two lines from `.wslconfig` and `wsl --shutdown`.
+
+Then `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair`, and the tablet opens its link.
+
+### On a network that keeps devices apart: the hotspot
 
 **The hotspot.** Settings › Network & internet › Mobile hotspot › on. No administrator. Note the network's name and
 password (Properties › Edit).
 
 **From the hotspot into WSL**, one of:
 
-- **WSL's mirrored networking** (Windows 11 22H2 and later). WSL then shares Windows' addresses, so the door is reached
-  at the hotspot's address directly. Put this in `%UserProfile%\.wslconfig` and run `wsl --shutdown` from Windows:
-
-  ```
-  [wsl2]
-  networkingMode=mirrored
-  ```
-
-  Windows' firewall for WSL (Hyper-V) must then admit the door's port, which needs an administrator, once:
-  `New-NetFirewallHyperVRule -Name stevin-door -DisplayName "Stevin door" -Direction Inbound -VMCreatorId
-  '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8766` in an administrator's PowerShell (8766 is the
-  door's port, the server's plus one; `./stevinctl door` says it).
-  **Undo:** remove the two lines, `wsl --shutdown`, and `Remove-NetFirewallHyperVRule -Name stevin-door`.
+- **With mirrored networking and the firewall rule above**, the door is reached at the hotspot's address directly:
+  `./stevinctl door pair --via <the hotspot's address>` (usually 192.168.137.1).
 
 - **A port forward** (any Windows 10 or 11, WSL's default NAT networking): `scripts/tablet.sh up`
   (`./stevinctl tablet up`) does all of it. It switches the hotspot on (`scripts/tablet/hotspot.ps1`, no
@@ -65,7 +81,16 @@ password (Properties › Edit).
   `./stevinctl restart`. The registry value that keeps the hotspot on while idle stays; remove `PeerlessTimeoutEnabled`
   under `HKLM\SYSTEM\CurrentControlSet\Services\icssvc\Settings` to undo it too.
 
-Then on the computer `./stevinctl door pair`, if `tablet up` did not already, and the tablet opens the link.
+## The link `door pair` shows
+
+`./stevinctl door pair` shows one link and its QR code, through the address of the network the computer is on (the
+address of its default route); under WSL's NAT networking, through the hotspot's address that `tablet up` added. It
+leaves out the addresses no tablet reaches: loopback, and the bridges of Docker and of virtual machines. When the
+computer has other addresses the door answers at, it names them, and `./stevinctl door pair --via <address>` makes the
+link through one of them.
+
+The device's cookie belongs to the address it was paired through, so the tablet opens Stevin at that address from then
+on: `door pair` prints it (`https://<address>:8766/`). Keep it as a bookmark or on the home screen.
 
 ## The root certificate on the tablet
 

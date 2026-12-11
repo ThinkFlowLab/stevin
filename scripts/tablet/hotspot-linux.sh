@@ -14,7 +14,7 @@
 #   down   brings it down and deletes that connection, so nothing of it is left;
 #   status says whether it is up, and its address.
 # The door (server/door.py) then answers on that address like on any other: ./stevinctl door on, ./stevinctl restart,
-# ./stevinctl door pair.
+# ./stevinctl door pair --via <the hotspot's address>.
 set -euo pipefail
 NAME="stevin-hotspot"          # the NetworkManager connection this script makes and removes; nothing else is touched
 ACTION="${1:-}"; DRY=0; [ "${2:-}" = "--dry-run" ] && DRY=1
@@ -35,8 +35,10 @@ case "$ACTION" in
     # the network's name and password, for the tablet to join (the same nmcli shows them as a QR code too)
     nmcli -s -g 802-11-wireless.ssid,802-11-wireless-security.psk connection show "$NAME" | paste -sd' ' | sed 's/^/network and password: /'
     # this computer's address on the hotspot: the one the tablet opens, and the door's certificate names
-    ip -4 -o addr show "$IFACE" | awk '{print "this computer on it: " $4}'
-    echo "next: ./stevinctl door on, ./stevinctl restart, ./stevinctl door pair (open its link on the tablet)"
+    hs_ip="$(ip -4 -o addr show "$IFACE" | awk '{split($4, a, "/"); print a[1]; exit}')"
+    echo "this computer on it: ${hs_ip:-?}"
+    # the door's link through the hotspot's address, not the address of the network the computer is otherwise on
+    echo "next: ./stevinctl door on, ./stevinctl restart, ./stevinctl door pair --via ${hs_ip:-<that address>} (open its link on the tablet)"
     ;;
   down)
     # take the hotspot down and delete its connection; the adapter goes back to the networks it knew
