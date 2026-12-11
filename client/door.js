@@ -35,9 +35,9 @@ export async function showDevices(box) {
   const out = el('p', 'small');
   pair.addEventListener('click', async () => {
     const r = await fetch('api/door/pairing', { method: 'POST' });
-    if (!r.ok) { out.textContent = r.status === 403 ? 'A device is paired from the computer itself (./stevinctl door pair shows a QR code).' : `HTTP ${r.status}`; return; }
+    if (!r.ok) { out.textContent = r.status === 403 ? 'A device is paired from the computer itself (./stevinctl door pair shows a QR code).' : ((await r.json().catch(() => ({}))).error || `HTTP ${r.status}`); return; }
     const p = await r.json();
-    out.textContent = `Open on the tablet within ${Math.round(p.seconds / 60)} minutes, once: ${p.urls.join('  or  ')}`;
+    out.textContent = `Open on the tablet within ${Math.round(p.seconds / 60)} minutes, once: ${p.url}. Once paired, the tablet opens Stevin at ${p.home}.`;
   });
   box.append(pair, out);
 }

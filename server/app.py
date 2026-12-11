@@ -1832,21 +1832,28 @@ async def consent_confirm_route(request: web.Request) -> web.Response:
 
 # ---- the door (server/door.py) ----
 
-def door_urls(app: web.Application) -> list[str]:
-    port = app.get("door_port") or 0
-    return [f"https://{h}:{port}" for h in (app.get("door_names") or [])] + [f"https://{ip}:{port}" for ip in page_door.addresses()]
-
-
 async def door_pairing_route(request: web.Request) -> web.Response:
-    """POST, on this computer only: a pairing link for one device, good for five minutes and once."""
+    """POST {via?}, on this computer only: a pairing link for one device, good for five minutes and once, through one
+    of the door's addresses (`door.pairing_host`), with the address Stevin is opened at once paired and the others the
+    link could go through."""
     door = request.app.get("door")
     if door is None:
         return _bad("the door is off: ./stevinctl door on")
     if not loopback_peer(request) or request.get("device"):
         return web.Response(status=403, text="a device is paired from the computer itself")
+    try:
+        body = await request.json() if request.can_read_body else {}
+    except ValueError:
+        body = {}
+    via = str((body if isinstance(body, dict) else {}).get("via") or "").strip() or None
+    host, others, why = page_door.pairing_host(sorted(request.app.get("door_names") or []), via)
+    if host is None:
+        return _bad(f"no pairing link: {why}")
+    port = request.app.get("door_port") or 0
+    home = f"https://{host}:{port}/"
     secret, secs = door.new_link()
-    return web.json_response({"urls": [f"{u}/pair#{secret}" for u in door_urls(request.app)], "seconds": secs,
-                              "ca": str(page_door.TLS / "ca.crt")})
+    return web.json_response({"url": f"{home}pair#{secret}", "home": home, "others": others, "port": port,
+                              "seconds": secs, "wsl": page_door.wsl_mode(), "ca": str(page_door.TLS / "ca.crt")})
 
 
 async def door_claim_route(request: web.Request) -> web.Response:

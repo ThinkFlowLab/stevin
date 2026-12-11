@@ -18,7 +18,11 @@ loopback only. On, it listens in plain HTTP on loopback only, for the computer's
 in HTTPS on the computer's network addresses.
 
 A tablet is admitted by a link of its own, shown on the computer as a QR code and as text (`./stevinctl door pair`, or
-the gear's *Devices*), good for five minutes and once. The link's secret is in its fragment, which neither the server's
+the gear's *Devices*), good for five minutes and once. The link goes through one address: the one of the computer's
+default route, or under WSL's NAT networking the hotspot's address added as a name, or another the mathematician names
+(`--via`); loopback and the bridges of containers and virtual machines are never offered, since no tablet reaches them.
+A device's cookie belongs to the address it was paired through, so the computer also shows that address as the one
+the tablet opens Stevin at from then on. The link's secret is in its fragment, which neither the server's
 log nor any proxy sees. Opened on the tablet, the pairing page sends it back once, and the server answers with the
 device's cookie. The gear lists every paired device, when it was last seen, and takes one off at a time.
 
@@ -80,6 +84,7 @@ Papers stay served as sandboxed attachments (R-226).
 ## Not built
 
 - **A tablet on WSL2's NAT networking.** The Linux side of WSL2 is not reachable from the network unless WSL's mirrored
-  networking is on. `./stevinctl door on` says so, and the hotspot how-to describes both.
+  networking is on, and then only once Windows' firewall for WSL admits the door's port. `./stevinctl door on` says the
+  first, `./stevinctl door pair` the second with the rule to add, and the hotspot how-to describes both.
 - **The pairing protocol's model.** The door is TLS, a single-use link and a cookie; a pairing that is anything else
   waits for a model of its protocol.

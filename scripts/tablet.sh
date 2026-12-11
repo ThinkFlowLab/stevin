@@ -82,7 +82,7 @@ win_tcp() { "$POWERSHELL" -NoProfile -Command "(Test-NetConnection -ComputerName
 qr_codes() { [ -n "$1" ] && [ -n "$2" ] || { warn "  no SSID or passphrase from the hotspot: no QR codes"; return 0; }
   uv run python "$PS_DIR/qr.py" --ssid "$1" --password "$2" --url "$3"; }
 # pair_url HOTSPOT_IP: a new pairing link through the hotspot's address, made by the running server (server/door.py)
-pair_url() { "$ROOT/stevinctl" door pair 2>/dev/null | grep -oE "https://$1:[0-9]+/pair#[A-Za-z0-9_-]+" | head -1; }
+pair_url() { "$ROOT/stevinctl" door pair --via "$1" 2>/dev/null | grep -oE "https://$1:[0-9]+/pair#[A-Za-z0-9_-]+" | head -1; }
 
 wsl_ip() { ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1; }
 door_serving() { ss -ltn 2>/dev/null | awk '{print $4}' | grep -q "^0\.0\.0\.0:$TLS_PORT$"; }

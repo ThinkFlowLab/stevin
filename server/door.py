@@ -85,8 +85,9 @@ def _name_ok(n: str) -> bool:
     return bool(n) and len(n) <= 253 and all(c.isalnum() or c in ".-" for c in n) and not n.startswith(("-", "."))
 
 
-def addresses() -> list[str]:
-    """This computer's IPv4 addresses on its networks (not loopback), as `ip` lists them."""
+def interfaces() -> list[tuple[str, str]]:
+    """This computer's IPv4 addresses on its networks, with the device each is on, as `ip` lists them (loopback's
+    127.0.0.0/8 left out)."""
     try:
         out = subprocess.run(["ip", "-o", "-4", "addr", "show", "scope", "global"], capture_output=True, text=True, timeout=5).stdout
     except (OSError, subprocess.TimeoutExpired):
@@ -94,33 +95,101 @@ def addresses() -> list[str]:
     found = []
     for line in out.splitlines():
         parts = line.split()
-        if "inet" in parts:
+        if "inet" in parts and len(parts) > 1:
             ip = parts[parts.index("inet") + 1].split("/")[0]
             try:
                 if not ipaddress.ip_address(ip).is_loopback:
-                    found.append(ip)
+                    found.append((parts[1].split("@")[0], ip))
             except ValueError:
                 continue
-    return sorted(set(found))
+    return found
 
 
-def wsl_nat(ips: list[str] | None = None) -> bool:
-    """WSL2 in its default NAT networking: an address of the Linux side is not reachable from the network, so a tablet
-    cannot reach the door without WSL's mirrored networking (doc/how-to/tablet-hotspot.md says how). Asked of
-    `wslinfo --networking-mode` where WSL has it; else read from the addresses, NAT giving only one in 172.16.0.0/12."""
+def addresses() -> list[str]:
+    """Every address of `interfaces()`: what the door's certificate covers and the server answers to."""
+    return sorted({ip for _, ip in interfaces()})
+
+
+# Devices whose addresses no other machine reaches: loopback (WSL's mirrored networking puts an address of its own on
+# it), and the bridges and virtual links of containers and virtual machines on this computer.
+UNREACHABLE_DEVICES = ("lo", "docker", "br-", "veth", "virbr", "lxcbr", "lxdbr", "podman", "cni")
+
+
+def reachable(ifaces: list[tuple[str, str]] | None = None) -> list[str]:
+    """The addresses a tablet could reach the door at: those on a network device, not on loopback, a container's
+    bridge or a virtual link."""
+    ifaces = interfaces() if ifaces is None else ifaces
+    return sorted({ip for dev, ip in ifaces if not dev.startswith(UNREACHABLE_DEVICES)})
+
+
+def default_address() -> str | None:
+    """The address this computer sends from on its default route: the one on the network it is mainly on. Asked of
+    the kernel's routing table for a documentation address (RFC 5737), so nothing is sent."""
+    try:
+        out = subprocess.run(["ip", "-o", "-4", "route", "get", "192.0.2.1"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    parts = out.split()
+    return parts[parts.index("src") + 1] if "src" in parts[:-1] else None
+
+
+def wsl_mode() -> str | None:
+    """WSL2's networking mode, `nat` or `mirrored`, or None outside WSL. Asked of `wslinfo --networking-mode` where WSL
+    has it; else read from the addresses, NAT giving only ones in 172.16.0.0/12."""
     try:
         if "microsoft" not in Path("/proc/version").read_text().lower():
-            return False
+            return None
     except OSError:
-        return False
+        return None
     try:
         mode = subprocess.run(["wslinfo", "--networking-mode"], capture_output=True, text=True, timeout=5).stdout.strip().lower()
         if mode:
-            return mode == "nat"
+            return mode
     except (OSError, subprocess.TimeoutExpired):
         pass
-    ips = addresses() if ips is None else ips
-    return bool(ips) and all(ipaddress.ip_address(i) in ipaddress.ip_network("172.16.0.0/12") for i in ips)
+    ips = addresses()
+    nat = bool(ips) and all(ipaddress.ip_address(i) in ipaddress.ip_network("172.16.0.0/12") for i in ips)
+    return "nat" if nat else "mirrored"
+
+
+def wsl_nat() -> bool:
+    """WSL2 in its default NAT networking: an address of the Linux side is not reachable from the network, so a tablet
+    cannot reach the door without WSL's mirrored networking or the hotspot's port forward (doc/how-to/tablet-hotspot.md)."""
+    return wsl_mode() == "nat"
+
+
+def firewall_rule(port: int) -> str:
+    """The PowerShell line that lets Windows' firewall for WSL (Hyper-V) admit the door's port, needed once under WSL's
+    mirrored networking; the VMCreatorId is WSL's."""
+    return (f"New-NetFirewallHyperVRule -Name stevin-door -DisplayName 'Stevin door' -Direction Inbound "
+            f"-VMCreatorId '{{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}}' -Protocol TCP -LocalPorts {port}")
+
+
+def pairing_host(names: list[str], via: str | None = None, *, ifaces: list[tuple[str, str]] | None = None,
+                 default: str | None = None, nat: bool | None = None) -> tuple[str | None, list[str], str]:
+    """The one address or name a pairing link goes through, the others it could, and why none if none.
+    `via` when given and the door answers to it; otherwise, under WSL's NAT networking, the first name added (a
+    hotspot's address, which Windows forwards); otherwise the address of the default route when a tablet could reach
+    it, else the first such address, else the first name. A cookie is the host's alone, so a device paired through one
+    address opens Stevin at that address only."""
+    ifaces = interfaces() if ifaces is None else ifaces
+    near = reachable(ifaces)
+    choices = list(dict.fromkeys([*names, *near]))
+    if via:
+        if via in choices or via in {ip for _, ip in ifaces}:
+            return via, [c for c in choices if c != via], ""
+        return None, choices, f"the door does not answer at {via}; it does at {', '.join(choices) or 'no address'}"
+    nat = wsl_nat() if nat is None else nat
+    default = default_address() if default is None else default
+    if nat and names:
+        host = names[0]
+    elif default in near:
+        host = default
+    else:
+        host = (near or names or [None])[0]
+    if host is None:
+        return None, [], "this computer has no address a tablet could reach"
+    return host, [c for c in choices if c != host], ""
 
 
 # ---- the certificate authority and the door's certificate ----
@@ -419,16 +488,23 @@ def main(argv: list[str]) -> int:
         if not st["on"]:
             print("door: off; ./stevinctl door on first")
             return 1
-        d = _local("POST", "/api/door/pairing", {"label": " ".join(argv[1:])[:60]})
-        if not d or not d.get("urls"):
+        via = argv[argv.index("--via") + 1] if "--via" in argv[:-1] else None
+        d = _local("POST", "/api/door/pairing", {"via": via} if via else {})
+        if not d or not d.get("url"):
             print(f"door: the server did not give a link ({(d or {}).get('error') or 'is it running with the door on?'})")
             return 1
         import segno
-        print(f"door: open one of these on the tablet within {d['seconds'] // 60} minutes; it works once:")
-        for u in d["urls"]:
-            print(f"  {u}")
-        segno.make(d["urls"][0], error="m").terminal(compact=True)
+        print(f"door: open this link on the tablet within {d['seconds'] // 60} minutes; it works once:")
+        print(f"  {d['url']}")
+        segno.make(d["url"], error="m").terminal(compact=True)
+        print(f"door: once paired, the tablet opens Stevin at {d['home']} (keep it as a bookmark or on the home screen)")
         print(f"door: the tablet first installs this computer's root, {d['ca']} (the pairing page offers it too)")
+        if d.get("wsl") == "mirrored":
+            print(f"door: under WSL's mirrored networking the link times out until Windows' firewall for WSL admits port "
+                  f"{d['port']}; once, in an administrator's PowerShell:")
+            print(f"  {firewall_rule(d['port'])}")
+        if d.get("others"):
+            print(f"door: through another address ({', '.join(d['others'])}): ./stevinctl door pair --via <address>")
         return 0
     if cmd == "devices":
         d = _local("GET", "/api/door") or {"devices": Door().listing()}
@@ -442,7 +518,7 @@ def main(argv: list[str]) -> int:
         print("door: revoked" if d.get("revoked") else f"door: no device {argv[1]}")
         return 0
     print(f"door: {'on' if st['on'] else 'off'}; addresses {', '.join(addresses()) or 'none'}; names {', '.join(st['names']) or 'none'}")
-    print("usage: ./stevinctl door [status] | on | off | pair | devices | revoke <id> | names add|remove <name>")
+    print("usage: ./stevinctl door [status] | on | off | pair [--via <address>] | devices | revoke <id> | names add|remove <name>")
     return 0
 
 
