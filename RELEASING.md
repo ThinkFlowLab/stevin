@@ -59,6 +59,9 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
       `install-stevin.ps1` from the release's files (`-From <folder>` before `--publish`) installs it, and the first launch asks for a password, the model service, its key, the models
       and the consent, and opens the page in the Windows browser. Closing its last window stops Stevin (the page
       no longer answers); opening `Stevin` again starts it, and so does opening it after `wsl --shutdown`.
+- [ ] **Updating from the previous release:** in an installation of the previous release (the WSL distribution, and a
+      Linux install from its tag) with a page on it, `./stevinctl update` after `--publish` names this release, updates
+      to it and starts Stevin again, and the page is there as it was. Done for every release except the very first.
 
 ### 3. Basic use, in the computer's own browser
 

@@ -129,6 +129,15 @@ one stops it, since WSL then shuts the distribution down: that is how a person s
 icon) starts it if WSL has not, shows its start as it goes and opens the page, which is at `http://localhost:<port>/`
 in the Windows browser.
 
+**Updating** (`./stevinctl update`, `server/update.py`) moves an installation to the newest release after the one it
+is at: the release is fetched from the repository it was cloned from, the change of Lean and Mathlib it brings is
+said, and on a yes Stevin is stopped, the release checked out, setup run over it and Stevin started again. The pages,
+the key, the settings and the consent stay; setup brings the rest up to the release (a new Lean replaces the Mathlib
+setup made for the old one), and the server carries the pages to the release's format at its start (R-244). It goes
+forward only, to a release whose history holds the installation's commit, and leaves a checkout with changes of its
+own or commits no release has as it is. A release candidate is offered to an installation on one, and a release to
+every installation.
+
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME
 of its own and checks a certificate against the kernel it set up.

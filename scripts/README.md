@@ -66,6 +66,7 @@ Every script here:
 | The sandbox container image (Sage, GAP, PARI/GP, Maxima, Singular) | `./stevinctl setup sage` |
 | What may leave this computer: show, a tier's defaults, one component (invariant 6; also the gear's panel) | `./stevinctl consent`, `./stevinctl consent tier 2`, `./stevinctl consent kernel on` |
 | Install, then a tier's consent | `./stevinctl setup --tier 2` |
+| Update to the newest release after this one, the pages, key, settings and consent kept; or say what it would do | `./stevinctl update`, `./stevinctl update --check`, `./stevinctl update --to 2026.12` |
 | The three models pages run on without a choice of their own: chosen from the model service's list, or given | `./stevinctl models`, `./stevinctl models --agents ID --prover ID --critic ID`, `./stevinctl setup --models agents=ID,prover=ID,critic=ID` |
 | The daily limit over all agents, and the hold on what they spend while you are away | `./stevinctl spending`, `./stevinctl spending daily 30`, `./stevinctl spending hold 10` (or `off`); with a key of weekly limit, `./stevinctl spending markers 5 12` (the UTC hours a working day starts and is split) |
 | Start / stop everything, and one word on each search service | `./stevinctl start` · `./stevinctl stop` |

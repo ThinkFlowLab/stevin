@@ -3,6 +3,7 @@
 #
 #   ./stevinctl setup          install Python deps (uv) and the certificate toolchain (kernel/tools/setup.sh)
 #   ./stevinctl setup --tier N the same, then the consent of Tier N (1 hosted, 2 basic: models and searches online, 3 advanced: nothing consented)
+#   ./stevinctl update [--check] [--to TAG] [--yes]   to the newest release after this one, its pages, key, settings and consent kept (server/update.py)
 #   ./stevinctl consent [show | tier N | <component> on|off]   what may leave this computer (invariant 6; also the gear's panel)
 #   ./stevinctl models [--agents ID --prover ID --critic ID]   the three models pages run on without a choice of their own
 #   ./stevinctl spending [show | daily <dollars> | hold <percent>|on|off]   the daily limit and the hold (also the gear's panel)
@@ -518,6 +519,8 @@ case "${1:-}" in
         echo; echo "Stevin is running: open http://localhost:$SERVER_PORT/ in a browser on this computer (./stevinctl open)."
       fi
     fi ;;
+  update)   # to the newest release after this one (server/update.py): the system's python3, as setup changes the environments
+    shift; python3 -m server.update "$@" ;;
   models)   # the three models pages run on without a choice of their own, from the model service's list (server/model_picker.py)
     shift; uv run python -m server.model_picker "$@" ;;
   consent)

@@ -1,0 +1,218 @@
+"""`./stevinctl update` (server/update.py) against a repository of its own with release tags, and kernel/tools/mathlib.sh
+when an update moves Lean to a newer version."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from server import update
+
+ROOT = Path(__file__).resolve().parent.parent
+
+STEVINCTL = """#!/bin/sh
+echo "stevinctl $*" >> "$T_LOG"
+[ "$1" = setup ] && exit "${T_SETUP_RC:-0}"
+exit 0
+"""
+SYSTEMCTL = """#!/bin/sh
+echo "systemctl $*" >> "$T_LOG"
+case "$2" in is-enabled|is-active) [ -n "$T_UNIT" ] ;; *) exit 0 ;; esac
+"""
+
+
+def git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit(repo: Path, version: str, toolchain: str = "v4.35.0", tag: str | None = None) -> None:
+    (repo / "pyproject.toml").write_text(f'[project]\nname = "stevin"\nversion = "{version}"\n')
+    (repo / "kernel" / "lean").mkdir(parents=True, exist_ok=True)
+    (repo / "kernel" / "lean" / "lean-toolchain").write_text(f"leanprover/lean4:{toolchain}\n")
+    (repo / "config").mkdir(exist_ok=True)
+    (repo / "config" / "indexes.toml").write_text('repo = "Example/stevin"\n')
+    (repo / "stevinctl").write_text(STEVINCTL)
+    (repo / "stevinctl").chmod(0o755)
+    (repo / "NEWS").write_text(f"{version}\n")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", version)
+    if tag:
+        git(repo, "tag", tag)
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """An origin with 2026.12-rc1, 2026.12-rc2 on a newer Lean, and a commit on main after it; an installation at
+    rc1 as the WSL image has it: detached, with no tags and no branch of its own."""
+    for k, v in {"GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.org", "GIT_COMMITTER_NAME": "T",
+                 "GIT_COMMITTER_EMAIL": "t@example.org", "GIT_CONFIG_GLOBAL": "/dev/null"}.items():
+        monkeypatch.setenv(k, v)
+    log = tmp_path / "calls.log"
+    log.write_text("")
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "systemctl").write_text(SYSTEMCTL)
+    (bin_ / "systemctl").chmod(0o755)
+    monkeypatch.setenv("T_LOG", str(log))
+    monkeypatch.setenv("T_UNIT", "")
+    monkeypatch.setenv("STEVIN_SYSTEMCTL", str(bin_ / "systemctl"))
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    commit(origin, "2026.12rc1", tag="2026.12-rc1")
+    commit(origin, "2026.12rc2", toolchain="v4.36.0", tag="2026.12-rc2")
+    commit(origin, "2026.12rc3.dev")
+    inst = tmp_path / "inst"
+    git(tmp_path, "clone", "-q", str(origin), str(inst))
+    git(inst, "checkout", "-q", "--detach", "2026.12-rc1")
+    git(inst, "branch", "-q", "-D", "main")
+    for t in git(inst, "tag", "--list").split():
+        git(inst, "tag", "-d", t)
+    (inst / "server" / "pages").mkdir(parents=True)                  # git-ignored where Stevin runs: kept
+    (inst / "server" / "pages" / "a page.jsonl").write_text("{}\n")
+    return origin, inst, log
+
+
+def calls(log: Path) -> list[str]:
+    return log.read_text().splitlines()
+
+
+def test_the_image_s_detached_release_is_updated_to_the_next_candidate_keeping_its_pages(world, capsys):
+    origin, inst, log = world
+    assert update.main(["--yes"], root=inst) == 0
+    said = capsys.readouterr().out
+    assert git(inst, "rev-parse", "HEAD") == git(origin, "rev-parse", "2026.12-rc2^{commit}")
+    assert "Stevin 2026.12-rc1 → 2026.12-rc2 (1 commit)." in said, said     # its tag known once fetched
+    assert "https://github.com/Example/stevin/releases/tag/2026.12-rc2" in said
+    assert "Lean and Mathlib go from v4.35.0 to v4.36.0" in said and "Stevin is updated to 2026.12-rc2." in said
+    assert calls(log)[-2:] == ["stevinctl stop", "stevinctl setup --no-start"]   # stopped first; not running before, so not started
+    assert "was not running" in said
+    assert (inst / "server" / "pages" / "a page.jsonl").read_text() == "{}\n"
+    capsys.readouterr()
+    assert update.main(["--yes"], root=inst) == 0                     # again: nothing newer
+    assert "Stevin 2026.12-rc2 is the newest release." in capsys.readouterr().out
+
+
+def test_with_a_systemd_unit_it_is_stopped_and_started_through_it(world, monkeypatch, capsys):
+    origin, inst, log = world
+    monkeypatch.setenv("T_UNIT", "1")
+    assert update.main(["--yes"], root=inst) == 0
+    c = [x for x in calls(log) if "is-" not in x]
+    assert c == ["systemctl --user stop stevin.service", "stevinctl stop", "stevinctl setup --no-start",
+                 "systemctl --user start --no-block stevin.service"], c
+    assert "a job an agent is doing now stops" in capsys.readouterr().out
+
+
+def test_check_and_a_no_change_nothing(world, monkeypatch, capsys):
+    origin, inst, log = world
+    head = git(inst, "rev-parse", "HEAD")
+    assert update.main(["--check"], root=inst) == 0
+    assert "→ 2026.12-rc2" in capsys.readouterr().out
+    monkeypatch.setattr(update.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt: "")
+    assert update.main([], root=inst) == 3
+    monkeypatch.setattr(update.sys.stdin, "isatty", lambda: False)
+    assert update.main([], root=inst) == 3 and "--yes" in capsys.readouterr().out
+    assert git(inst, "rev-parse", "HEAD") == head and not [c for c in calls(log) if c.startswith("stevinctl")]
+
+
+def test_a_release_is_offered_releases_and_a_candidate_only_when_asked(world, capsys):
+    origin, inst, log = world
+    git(origin, "tag", "2026.12")                                    # the release, on main's last commit
+    commit(origin, "2027.01rc1", tag="2027.01-rc1")
+    git(inst, "fetch", "-q", "--tags", "origin")
+    git(inst, "checkout", "-q", "--detach", "2026.12")
+    assert update.main(["--yes"], root=inst) == 0
+    said = capsys.readouterr().out
+    assert "Stevin 2026.12 is the newest release." in said and "update --to 2027.01-rc1 tries it" in said, said
+    assert update.main(["--yes", "--to", "2027.01-rc1"], root=inst) == 0
+    assert git(inst, "rev-parse", "HEAD") == git(origin, "rev-parse", "2027.01-rc1^{commit}")
+
+
+def test_a_candidate_goes_to_the_release_after_it(world, capsys):
+    origin, inst, log = world
+    git(origin, "tag", "2026.12")
+    assert update.main(["--yes"], root=inst) == 0
+    assert git(inst, "rev-parse", "HEAD") == git(origin, "rev-parse", "2026.12^{commit}")
+    assert "→ 2026.12 (2 commits)" in capsys.readouterr().out
+
+
+def test_changes_to_tracked_files_or_commits_no_release_has_are_left_as_they_are(world, capsys):
+    origin, inst, log = world
+    head = git(inst, "rev-parse", "HEAD")
+    (inst / "NEWS").write_text("mine\n")
+    assert update.main(["--yes"], root=inst) == 2
+    assert "changes to 1 tracked file(s) (NEWS)" in capsys.readouterr().out
+    git(inst, "checkout", "-q", "NEWS")
+    git(inst, "switch", "-q", "-c", "main", "origin/main")            # a developer's checkout, after rc2
+    assert update.main(["--yes"], root=inst) == 2
+    assert "follows the branch main and has commits that no release has" in capsys.readouterr().out
+    assert update.main(["--yes", "--to", "2026.12-rc1"], root=inst) == 2
+    assert "An update goes forward only." in capsys.readouterr().out
+    assert update.main(["--yes", "--to", "2026.13"], root=inst) == 2
+    assert not [c for c in calls(log) if c.startswith("stevinctl")] and head
+
+
+def test_a_setup_that_stops_says_how_to_go_on_or_back(world, monkeypatch, capsys):
+    origin, inst, log = world
+    head = git(inst, "rev-parse", "HEAD")
+    monkeypatch.setenv("T_SETUP_RC", "1")
+    assert update.main(["--yes"], root=inst) == 1
+    said = capsys.readouterr().out
+    assert "Run ./stevinctl setup again" in said and f"git checkout --detach {head[:12]} && ./stevinctl setup" in said
+
+
+def test_an_origin_that_cannot_be_reached_is_said(world, capsys):
+    origin, inst, log = world
+    git(inst, "remote", "set-url", "origin", str(origin.parent / "gone"))
+    assert update.main(["--yes"], root=inst) == 4
+    assert "the releases could not be fetched from" in capsys.readouterr().out
+
+
+def test_releases_are_ordered_candidates_before_their_release():
+    tags = ["2026.12", "2027.01-rc1", "2026.12-rc10", "2026.12-rc2", "2026.11"]
+    assert sorted(tags, key=update.order) == ["2026.11", "2026.12-rc2", "2026.12-rc10", "2026.12", "2027.01-rc1"]
+    with pytest.raises(ValueError):
+        update.order("v1.0")
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="no bash")
+def test_mathlib_sh_replaces_the_manifest_of_a_project_it_made_for_an_older_lean(tmp_path):
+    """After an update to a release on a newer Lean, the project setup made keeps its place, and its manifest for
+    the older toolchain is replaced by the one for the kernel's."""
+    root = tmp_path / "root"
+    (root / "kernel" / "tools").mkdir(parents=True)
+    (root / "kernel" / "lean").mkdir(parents=True)
+    (root / "hosted").mkdir()
+    shutil.copy(ROOT / "kernel" / "tools" / "mathlib.sh", root / "kernel" / "tools" / "mathlib.sh")
+    shutil.copy(ROOT / "hosted" / "mathlib-lakefile.toml", root / "hosted" / "mathlib-lakefile.toml")
+    (root / "kernel" / "lean" / "lean-toolchain").write_text("leanprover/lean4:v4.36.0\n")
+    (root / "hosted" / "mathlib-manifest-v4.36.0.json").write_text(json.dumps({"packages": [{"name": "mathlib", "rev": "new"}]}))
+    (root / "hosted" / "lake-prefetch.sh").write_text('echo "prefetch $(cat "$1/lake-manifest.json")" >> "$T_LOG"\n')
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "elan").write_text("#!/bin/sh\nexit 0\n")
+    (bin_ / "lake").write_text('#!/bin/sh\necho "lake $*" >> "$T_LOG"\n'
+                               '[ "$*" = "build Mathlib" ] && mkdir -p .lake/packages/mathlib/.lake/build/lib/lean '
+                               '&& touch .lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean\nexit 0\n')
+    for f in bin_.iterdir():
+        f.chmod(0o755)
+    made = tmp_path / "mathlib-v4.35.0"                                # setup's, built for the older Lean
+    made.mkdir()
+    (made / ".stevin-mathlib").write_text("made by Stevin's kernel/tools/mathlib.sh: it may write here\n")
+    (made / ".stevin-mathlib-built").write_text("v4.35.0\n")
+    (made / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+    (made / "lake-manifest.json").write_text(json.dumps({"packages": [{"name": "mathlib", "rev": "old"}]}))
+    log = tmp_path / "log"
+    r = subprocess.run(["bash", str(root / "kernel" / "tools" / "mathlib.sh"), str(made)], capture_output=True, text=True,
+                       timeout=30, env={"HOME": str(tmp_path), "PATH": f"{bin_}:/usr/bin:/bin", "T_LOG": str(log),
+                                        "ELAN_HOME": str(tmp_path / "elan")})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Mathlib for leanprover/lean4:v4.35.0 is replaced by Mathlib v4.36.0" in r.stdout
+    assert json.loads((made / "lake-manifest.json").read_text())["packages"][0]["rev"] == "new"
+    assert '"rev": "new"' in log.read_text().splitlines()[0]          # Lake was given the new commits from the start
+    assert (made / ".stevin-mathlib-built").read_text().strip() == "v4.36.0"
