@@ -34,7 +34,8 @@ coding assistant: its updates of the lock files are the package manager's work a
 
 ## Tests
 
-The fast suite needs nothing but `uv` and runs in seconds:
+Stevin runs on Linux only (WSL 2 on Windows counts), and so do its tests: on macOS some of the fast tests fail. On
+Linux the fast suite needs nothing but `uv` and runs in seconds:
 
 ```
 uv sync

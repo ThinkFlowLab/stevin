@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a link out of the page (client/links.js) and of the places that make one from a record's URL
+     (client/reply.js): only http and https become a link. Run in headless Chrome by tests/test_links_browser.py. -->
+<body>
+<script type="module">
+import { webHref, linkOut } from '../links.js';
+import { referenceNote } from '../reply.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const BAD = ['javascript:alert(1)', ' JavaScript:alert(1)', 'java\tscript:alert(1)', 'data:text/html,<b>x<\/b>',
+  'vbscript:x', 'file:///etc/passwd', 'blob:https://a.example/x', '//a.example/x', '/api/log', 'not a url', '', null, undefined, 42];
+
+await check('http_and_https_are_links_out', () => {
+  ok(webHref('https://zbmath.org/?q=an:1234.5678') === 'https://zbmath.org/?q=an:1234.5678', webHref('https://zbmath.org/?q=an:1234.5678'));
+  ok(webHref(' http://archive.example/scan.pdf ') === 'http://archive.example/scan.pdf', 'spaces round it');
+  ok(webHref('HTTPS://arxiv.org/abs/2401.00001') === 'https://arxiv.org/abs/2401.00001', 'scheme in capitals');
+});
+
+await check('every_other_scheme_or_string_is_none', () => {
+  const bad = BAD.filter((u) => webHref(u) !== null).map(String);
+  ok(!bad.length, `taken: ${bad.join(', ')}`);
+});
+
+await check('link_out_leaves_a_refused_anchor_untouched', () => {
+  for (const u of BAD) {
+    const a = document.createElement('a');
+    ok(linkOut(a, u) === false && !a.hasAttribute('href') && !a.hasAttribute('target'), `${u}: ${a.outerHTML}`);
+  }
+  const a = document.createElement('a');
+  ok(linkOut(a, 'https://a.example/') && a.href === 'https://a.example/' && a.target === '_blank' && a.rel.includes('noopener'), a.outerHTML);
+});
+
+await check('a_reference_with_a_script_url_is_text_not_a_link', () => {
+  const ref = { url: 'javascript:alert(1)', label: 'A. Author, A title (2020)', differs: [], agrees: [], unknown: [] };
+  const box = referenceNote(ref, '', false);
+  ok(!box.querySelector('a') && box.textContent.includes('A. Author'), box.outerHTML);
+  const good = referenceNote({ ...ref, url: 'https://doi.org/10.1000/x' }, '', false);
+  ok(good.querySelector('a')?.href === 'https://doi.org/10.1000/x', good.outerHTML);
+});
+
+document.title = JSON.stringify(out);
+</script>

@@ -9,6 +9,7 @@
 
 import { newId } from './ink.js';
 import { ICONS } from './icons.js';
+import { linkOut } from './links.js';
 import { openLog, openOutputs } from './logview.js';
 import { mathEl, passageEl } from './math.js';
 import { preambleIndicator } from './preamble.js';
@@ -892,7 +893,7 @@ export class Margin {
       li.append(el('div', 'small', `verbatim from ${source.label} · the statement above is typeset by the Librarian from it`));
     } else if (source) {      // a reference entry: the row's words are the entry's own, copied by the server; say whose they are (CC BY-SA)
       const credit = el('div', 'small', `as stated in ${source.label} · ${source.licence || ''} `);
-      if (source.url) { const a = el('a', null, 'source'); a.href = source.url; a.target = '_blank'; a.rel = 'noopener'; credit.append(a); }
+      { const a = el('a', null, 'source'); if (linkOut(a, source.url)) credit.append(a); }
       li.append(credit);
     }
     li.append(small);

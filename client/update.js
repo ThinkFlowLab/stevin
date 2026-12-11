@@ -9,6 +9,8 @@
 // and the command that updates, to type in a terminal; the page never updates Stevin itself, since an update stops the
 // server it talks to. OK marks that release as seen, on the server, as above. Both notices stack in one corner.
 
+import { linkOut } from './links.js';
+
 let loaded = null;                  // the commit this page's code came with
 
 /** The hello's commit: the first one is the page's own; another means the server was updated under it. */
@@ -103,11 +105,8 @@ export function showRelease(d) {
   box.setAttribute('role', 'status');
   box.append(el('div', `Stevin ${d.tag} is out`, 'font-weight:600;font-size:14px;margin-bottom:4px'));
   const intro = el('div', `This installation is at ${d.own}. `, 'margin:4px 0');
-  if (d.url) {
-    const a = el('a', 'What is new');
-    a.href = d.url; a.target = '_blank'; a.rel = 'noopener';
-    intro.append(a, '.');
-  }
+  const notes = el('a', 'What is new');
+  if (linkOut(notes, d.url)) intro.append(notes, '.');
   box.append(intro);
   box.append(el('div', d.wsl
     ? 'To update, open Stevin from the Start menu and type:'

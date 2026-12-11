@@ -6,6 +6,7 @@
 
 import { mathEl, passageEl } from './math.js';
 import { ICONS } from './icons.js';
+import { linkOut, webHref } from './links.js';
 
 const MARK_CLASS = { proved: 'p', known: 'k', open: 'o', refuted: 'r', answered: 'a' };
 const LABEL_TITLE = {
@@ -92,8 +93,8 @@ function part(p, label, number, reply, adopt) {
     body.append(el('div', 'small', [disputed ? `found under that name · ${p.citation.label}` : `found · ${p.citation.label}`, from,
       (!p.citation.sourceKind || scan) && loc.page != null ? (loc.printed ? `printed p. ${loc.printed} (leaf ${loc.page})` : scan ? `leaf ${loc.page} of the scan` : `p. ${loc.page}`) : null,
       scan ? 'verbatim from the scan’s OCR text (R-6)' : 'verbatim from the local copy (R-6)'].filter(Boolean).join(' · ')));
-    if (scan && p.citation.url) {
-      const a = el('a', 'small', 'the scan'); a.href = p.citation.url; a.target = '_blank'; a.rel = 'noopener';
+    if (scan && webHref(p.citation.url)) {
+      const a = el('a', 'small', 'the scan'); linkOut(a, p.citation.url);
       body.append(a);
     }
     if (p.citation.sameResult) body.append(sameResultNote(p.citation.sameResult));
@@ -178,8 +179,8 @@ export function referenceNote(ref, source, alone) {
   const box = el('div', `small reference${ref.differs.length ? ' differs' : ''}`);
   const head = alone ? `remembered${source ? ` as “${source}”` : ''} · the reference exists: ` : 'the reference: ';
   box.append(document.createTextNode(head));
-  const a = document.createElement(ref.url ? 'a' : 'span');
-  if (ref.url) { a.href = ref.url; a.target = '_blank'; a.rel = 'noopener'; }
+  const a = document.createElement(webHref(ref.url) ? 'a' : 'span');
+  linkOut(a, ref.url);
   a.textContent = ref.label + (ref.completedBy ? ` + ${ref.completedBy}` : '');
   box.append(a);
   const parts = [];

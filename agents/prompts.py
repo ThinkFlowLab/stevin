@@ -1,5 +1,5 @@
-"""Prompts for the four agents. Every rule that matters is also a gate in code; the
-prompts tell the model what the gates are so it does not waste turns discovering them."""
+"""The agents' prompts, but the Conjecturer's, which is the recognition library's. Every rule that matters is also a
+gate in code; the prompts tell the model what the gates are so it does not waste turns discovering them."""
 
 import re
 
