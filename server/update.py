@@ -6,8 +6,11 @@ settings and consent kept (doc/spec/7-platform/tiers-and-install.md, *Updating*)
 A release is a tag `YYYY.MM` or `YYYY.MM-rcN` of the repository `origin` names. The update goes forward only: to a
 release whose history holds this checkout's commit, so that nothing in the checkout is lost. A release candidate is
 offered to an installation on a release candidate; one on a release is offered releases only (`--to` names any).
-A checkout with changes to tracked files, or with commits no release has (one that follows `main`), is left as it is:
-`git pull` is how a developer's checkout moves. The steps: the plan said and asked, Stevin stopped (its systemd user
+A checkout with changes to tracked files, or with commits of its own that no release has, is left as it is: `git
+pull` is how a developer's checkout moves. A checkout of the branch `release` (the install from a clone, which
+scripts/release.sh moves to every published release) is moved along it; any other is checked out at the release,
+detached. A release downloaded as an archive (the release page's zip or tar.gz: its files, no `.git`) is first made
+a checkout of the release its version names (`adopt`, which setup runs too). The steps: the plan said and asked, Stevin stopped (its systemd user
 unit where it has one), the release checked out (detached), `./stevinctl setup --no-start` of that release, and Stevin
 started again if it ran before.
 
@@ -19,12 +22,14 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UNIT = "stevin.service"
+RELEASE_BRANCH = "release"              # the branch at the newest published release (scripts/release.sh --publish)
 TAG = re.compile(r"(20[0-9]{2})\.(0[1-9]|1[0-2])(?:-rc([1-9][0-9]*))?")
 TOOLCHAIN = "kernel/lean/lean-toolchain"
 
@@ -63,6 +68,51 @@ def version(root: Path = ROOT) -> str:
     """pyproject.toml's version, as `./stevinctl --version` says it."""
     m = re.search(r'^version = "([^"]+)"', (root / "pyproject.toml").read_text(), re.M)
     return m[1] if m else "?"
+
+
+def tag_of(v: str) -> str:
+    """pyproject.toml's version as its release's tag: 2026.12rc1 → 2026.12-rc1."""
+    return re.sub(r"rc([0-9]+)$", r"-rc\1", v)
+
+
+def adopt(root: Path = ROOT, url: str | None = None) -> tuple[bool, str]:
+    """A release downloaded as an archive made a git checkout of that release, so that it can be updated: `.git`
+    made, the release's tag fetched from the repository config/indexes.toml names, HEAD at it, the files left as
+    they are. When they are not the release's (a branch's archive, or files changed since), `.git` goes again and
+    the folder is as it was. (done, what to say)."""
+    if (root / ".git").exists():
+        return True, ""
+    v = version(root)
+    tag = tag_of(v)
+    if not TAG.fullmatch(tag):
+        return False, f"its version, {v}, is not a release's"
+    repo = repository(root)
+    url = url or (f"https://github.com/{repo}.git" if repo else "")
+    if not url:
+        return False, "config/indexes.toml names no repository to fetch the release from"
+    git = Git(root)
+
+    def undo(why: str) -> tuple[bool, str]:
+        shutil.rmtree(root / ".git", ignore_errors=True)
+        return False, why
+    try:
+        git.out("init", "--quiet")
+        git.out("remote", "add", "origin", url)
+        f = git.run("fetch", "--quiet", "origin", f"refs/tags/{tag}:refs/tags/{tag}", check=False)
+        if f.returncode != 0:
+            return undo(f"the release {tag} could not be fetched from {url}: "
+                        f"{(f.stderr.strip().splitlines() or ['no answer'])[-1]}")
+        git.out("update-ref", "--no-deref", "HEAD", f"{tag}^{{commit}}")
+        git.out("reset", "--quiet")                           # the index from the release; the files are not touched
+        differ = git.run("-c", "core.fileMode=false", "status", "--porcelain", "--untracked-files=no").stdout.splitlines()
+        if differ:
+            return undo(f"{len(differ)} of its files are not those of the release {tag} "
+                        f"({', '.join(d[3:] for d in differ[:3])}{', …' if len(differ) > 3 else ''})")
+        if git.out("status", "--porcelain", "--untracked-files=no"):
+            git.out("checkout", "--quiet", "--", ".")         # the same contents, with the release's executable bits
+    except RuntimeError as e:
+        return undo(str(e))
+    return True, f"This folder is now a git checkout of the release {tag}, so ./stevinctl update can move it to later releases."
 
 
 def toolchain_at(git: Git, ref: str | None) -> str:
@@ -132,9 +182,9 @@ def plan(git: Git, to: str | None = None) -> dict:
     else:
         lines.append(f"Lean and Mathlib stay at {old}.")
     lines.append("Your pages, your key, your settings and your consent stay as they are.")
-    if branch:
+    if branch and branch != RELEASE_BRANCH:
         lines.append(f"This checkout leaves the branch {branch} for the release (git switch {branch} goes back).")
-    return {"state": "update", "lines": lines, "tag": tag, "from": name, "head": head}
+    return {"state": "update", "lines": lines, "tag": tag, "from": name, "head": head, "branch": branch}
 
 
 def repository(root: Path) -> str:
@@ -162,19 +212,34 @@ def running(root: Path) -> bool:
     return False
 
 
-def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
+def main(argv: list[str] | None = None, root: Path = ROOT, origin: str | None = None) -> int:
     ap = argparse.ArgumentParser(prog="./stevinctl update", description=__doc__.split("\n\n")[0])
     ap.add_argument("--check", action="store_true", help="say what an update would do, and change nothing")
     ap.add_argument("--to", metavar="TAG", help="this release rather than the newest")
     ap.add_argument("--yes", action="store_true", help="update without asking")
+    ap.add_argument("--adopt", action="store_true", help=argparse.SUPPRESS)    # setup's: a downloaded release made a checkout
     a = ap.parse_args(argv)
+    if a.adopt:
+        done, said = adopt(root, origin)
+        if said:
+            print(said if done else f"setup: this folder stays without git, since {said}; ./stevinctl update needs a "
+                                    "git clone (README.md).")
+        return 0 if done else 1
     if a.to is not None and not TAG.fullmatch(a.to):
         print(f"update: {a.to} is not a release (YYYY.MM or YYYY.MM-rcN)")
         return 2
     git = Git(root)
-    if not git.ok("rev-parse", "--git-dir"):
-        print("update: this installation is not a git checkout, which an update needs; install the new release instead.")
+    if a.check and not (root / ".git").exists():
+        print(f"This folder is a downloaded release ({tag_of(version(root))}) without git: ./stevinctl update first "
+              "makes it a git checkout of that release, then looks for a later one.")
+        return 0
+    done, said = adopt(root, origin)                   # its own .git: never a repository around the folder
+    if not done:
+        print(f"update: this folder is not a git checkout and cannot be made one, since {said}. Install the new "
+              "release with git clone (README.md); your pages are in server/pages/ to copy over.")
         return 2
+    if said:
+        print(said)
     url = git.run("remote", "get-url", "origin", check=False).stdout.strip()
     f = git.run("fetch", "--quiet", "--tags", "origin", check=False)
     if f.returncode != 0:
@@ -203,7 +268,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     if unit:
         systemctl("stop", UNIT)
     subprocess.run([stevinctl, "stop"], cwd=root, capture_output=True)
-    c = git.run("checkout", "--quiet", "--detach", p["tag"], check=False)
+    c = (git.run("merge", "--quiet", "--ff-only", p["tag"], check=False) if p["branch"] == RELEASE_BRANCH
+         else git.run("checkout", "--quiet", "--detach", p["tag"], check=False))
     if c.returncode != 0:
         print(f"update: {p['tag']} could not be checked out: {c.stderr.strip()}; Stevin stays at {p['from']}.")
         restart(root, unit, was)

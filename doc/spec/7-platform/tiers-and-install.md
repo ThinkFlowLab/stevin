@@ -129,6 +129,14 @@ one stops it, since WSL then shuts the distribution down: that is how a person s
 icon) starts it if WSL has not, shows its start as it goes and opens the page, which is at `http://localhost:<port>/`
 in the Windows browser.
 
+A basic install needs a steady internet connection, to install and to run: setup downloads several GB (Lean,
+Mathlib's built files, about 6 GB, the Python packages, the index files) and says so before its first step, and every
+agent's turn is a request to the model service.
+
+The install is a clone of the branch `release`, which every published release moves to (a candidate only while no
+release is out yet); a release downloaded from its page as a zip or tar.gz is made a git checkout of that release by
+setup, so that it can be updated the same way.
+
 **Updating** (`./stevinctl update`, `server/update.py`) moves an installation to the newest release after the one it
 is at: the release is fetched from the repository it was cloned from, the change of Lean and Mathlib it brings is
 said, and on a yes Stevin is stopped, the release checked out, setup run over it and Stevin started again. The pages,

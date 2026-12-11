@@ -401,10 +401,14 @@ case "${1:-}" in
         python3 -m server.install diagnose
       } >> "$STEVIN_SETUP_LOG" 2>&1
       step "1/8 what this computer needs"
+      [ -n "$prefetch" ] || say "Setup downloads several GB (Lean, Mathlib's built files, about 6 GB, the Python packages and the index files), so it needs a steady internet connection; Stevin needs one while it runs too, for the model service's replies."
       # nothing is downloaded before this check passes (a Python through uv, above, aside): what the kernel must offer
       # (Landlock, user namespaces, the systemd user manager) is asked first, so a computer that cannot confine Lean
       # is told so at once and not after half an hour of downloads
       logged python3 -m server.install check "${mdir_arg[@]}" $prefetch || exit 1
+      # a release downloaded from its page as a zip or tar.gz has no .git: made a checkout of that release, so that
+      # ./stevinctl update can move it later (server/update.py adopt); where it cannot be, setup goes on without
+      [ -e .git ] || logged python3 -m server.update --adopt || true
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
       logged uv sync && logged uv sync --project sandbox || exit 1
       # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)

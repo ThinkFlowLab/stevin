@@ -17,7 +17,7 @@ only git, curl and [uv](https://docs.astral.sh/uv/), which gets a Python 3.11 or
 [Anthropic](https://console.anthropic.com/).
 
 ```sh
-git clone --branch 2026.12-rc1 https://github.com/ThinkFlowLab/stevin.git
+git clone --branch release https://github.com/ThinkFlowLab/stevin.git
 cd stevin
 ./stevinctl setup
 ```

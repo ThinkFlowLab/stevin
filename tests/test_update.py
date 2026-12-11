@@ -199,11 +199,11 @@ def test_an_origin_that_cannot_be_reached_is_said(world, capsys):
     assert "the releases could not be fetched from" in capsys.readouterr().out
 
 
-def test_the_readme_installs_the_release_pyproject_names_so_that_update_can_move_it():
-    """scripts/release.sh --write sets both; an install from main would be after every release."""
-    tags = re.findall(r"^git clone --branch (\S+) https://github\.com/\S+\.git$", (ROOT / "README.md").read_text(), re.M)
-    assert len(tags) == 1 and update.TAG.fullmatch(tags[0]), tags
-    assert tags[0].replace("-rc", "rc") == update.version(ROOT)
+def test_the_readme_installs_the_branch_release_of_the_repository_releases_come_from():
+    """scripts/release.sh --publish moves `release`; ./stevinctl update moves an installation along it."""
+    lines = re.findall(r"^git clone .*$", (ROOT / "README.md").read_text(), re.M)
+    assert lines == [f"git clone --branch {update.RELEASE_BRANCH} https://github.com/{update.repository(ROOT)}.git"], lines
+    assert "refs/heads/release" in (ROOT / "scripts" / "release.sh").read_text()
 
 
 def test_releases_are_ordered_candidates_before_their_release():
@@ -249,3 +249,76 @@ def test_mathlib_sh_replaces_the_manifest_of_a_project_it_made_for_an_older_lean
     assert json.loads((made / "lake-manifest.json").read_text())["packages"][0]["rev"] == "new"
     assert '"rev": "new"' in log.read_text().splitlines()[0]          # Lake was given the new commits from the start
     assert (made / ".stevin-mathlib-built").read_text().strip() == "v4.36.0"
+
+
+def test_a_clone_of_the_branch_release_moves_along_it(world, capsys):
+    """README's install: `git clone --branch release`, which scripts/release.sh moves to every published release."""
+    origin, inst, log = world
+    git(origin, "branch", "release", "2026.12-rc1")
+    git(inst, "fetch", "-q", "origin")
+    git(inst, "switch", "-q", "-c", "release", "origin/release")
+    assert update.main(["--yes"], root=inst) == 0
+    said = capsys.readouterr().out
+    assert "→ 2026.12-rc2" in said and "leaves the branch" not in said, said
+    assert git(inst, "symbolic-ref", "--short", "HEAD") == "release"            # still on it, fast-forwarded
+    assert git(inst, "rev-parse", "HEAD") == git(origin, "rev-parse", "2026.12-rc2^{commit}")
+
+
+def archive(origin: Path, ref: str, dest: Path) -> Path:
+    """The release page's tar.gz, as GitHub makes it: the tree at the tag, no .git."""
+    dest.mkdir()
+    tar = subprocess.run(["git", "-C", str(origin), "archive", ref], check=True, capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=tar, check=True)
+    return dest
+
+
+def test_a_downloaded_release_is_made_a_checkout_of_it_and_then_updated(world, tmp_path, capsys):
+    origin, inst, log = world
+    dl = archive(origin, "2026.12-rc1", tmp_path / "stevin-2026.12-rc1")
+    (dl / "stevinctl").chmod(0o644)                                     # an unzip that dropped the executable bit
+    (dl / "server" / "pages").mkdir(parents=True)
+    (dl / "server" / "pages" / "a page.jsonl").write_text("{}\n")
+    assert update.main(["--check"], root=dl) == 0 and not (dl / ".git").exists()
+    assert "a downloaded release (2026.12-rc1) without git" in capsys.readouterr().out
+    assert update.main(["--yes"], root=dl, origin=str(origin)) == 0
+    said = capsys.readouterr().out
+    assert "now a git checkout of the release 2026.12-rc1" in said and "→ 2026.12-rc2" in said, said
+    assert git(dl, "rev-parse", "HEAD") == git(origin, "rev-parse", "2026.12-rc2^{commit}")
+    assert (dl / "server" / "pages" / "a page.jsonl").exists() and (dl / "stevinctl").stat().st_mode & 0o111
+
+
+def test_setup_s_adoption_leaves_a_folder_that_is_not_the_release_s_as_it_was(world, tmp_path, capsys):
+    origin, inst, log = world
+    ok = archive(origin, "2026.12-rc1", tmp_path / "ok")
+    assert update.main(["--adopt"], root=ok, origin=str(origin)) == 0 and (ok / ".git").is_dir()
+    assert update.main(["--adopt"], root=ok, origin=str(origin)) == 0          # again: nothing to do
+    changed = archive(origin, "2026.12-rc1", tmp_path / "changed")
+    (changed / "NEWS").write_text("mine\n")
+    branch = archive(origin, "main", tmp_path / "branch")                      # "Download ZIP" of main: rc3.dev
+    gone = archive(origin, "2026.12-rc1", tmp_path / "gone")
+    capsys.readouterr()
+    assert update.main(["--adopt"], root=changed, origin=str(origin)) == 1
+    assert "1 of its files are not those of the release 2026.12-rc1 (NEWS)" in capsys.readouterr().out
+    assert update.main(["--adopt"], root=branch, origin=str(origin)) == 1
+    assert "2026.12rc3.dev, is not a release's" in capsys.readouterr().out
+    assert update.main(["--adopt"], root=gone, origin=str(tmp_path / "nowhere")) == 1
+    assert "could not be fetched" in capsys.readouterr().out
+    assert update.main(["--yes"], root=gone, origin=str(tmp_path / "nowhere")) == 2
+    assert "install the new release with git clone" in capsys.readouterr().out.lower()
+    assert not any((d / ".git").exists() for d in (changed, branch, gone))
+    assert (changed / "NEWS").read_text() == "mine\n"
+
+
+def test_adoption_uses_the_folder_s_own_git_never_a_repository_around_it(world, tmp_path):
+    origin, inst, log = world
+    home = tmp_path / "home"
+    home.mkdir()
+    git(home, "init", "-q")                                             # a home folder kept in git (dotfiles)
+    dl = archive(origin, "2026.12-rc1", home / "stevin")
+    assert update.main(["--adopt"], root=dl, origin=str(origin)) == 0
+    assert (dl / ".git").is_dir() and git(dl, "rev-parse", "--show-toplevel") == str(dl)
+    assert not git(home, "tag", "--list")
+
+
+def test_a_version_becomes_its_release_s_tag():
+    assert [update.tag_of(v) for v in ("2026.12rc1", "2026.12", "2027.01rc12")] == ["2026.12-rc1", "2026.12", "2027.01-rc12"]
