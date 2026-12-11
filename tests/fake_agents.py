@@ -5,6 +5,7 @@ import base64
 import json
 
 from aiohttp import web
+from agents.kernel_client import sha16
 
 STATEMENT = "import Mathlib\n\ntheorem claim_arc (x : ℝ) (h : 0 < x) : 0 < x + 1 := by\n  sorry\n"
 PROOF = STATEMENT.replace("sorry", "positivity")
@@ -105,8 +106,9 @@ def fake_kernel_app() -> web.Application:
 
     async def challenges_(req):
         b = await req.json()
-        if b["name"] in challenges:
-            raise web.HTTPConflict(text="frozen")
+        if b["name"] in challenges:                  # as the real service: which text it holds
+            raise web.HTTPConflict(text=json.dumps({"error": "frozen", "challengeSha": sha16(challenges[b["name"]].rstrip() + "\n")}),
+                                   content_type="application/json")
         challenges[b["name"]] = b["source"]
         return web.json_response({"name": b["name"], "built": True, "seconds": 0.01, "log": ""})
 
@@ -130,7 +132,8 @@ def fake_kernel_app() -> web.Application:
                 steps += [{"name": n, "ok": True} for n in ("replay_nanoda", "replay_kernel", "replay_leanchecker")]
         return web.json_response({"accepted": all(s["ok"] for s in steps) and len(steps) >= 5, "steps": steps,
                                   "seconds": {"comparator": 0.5, "leanchecker": 0.1}, "log": "",
-                                  "env": {"toolchain": "leanprover/lean4:v4.33.0-rc2", "mathlib": "fake"}})
+                                  "env": {"toolchain": "leanprover/lean4:v4.33.0-rc2", "mathlib": "fake",
+                                          "challengeSha": sha16(ch.rstrip() + "\n")}})
 
     app = web.Application()
     app.router.add_post("/compile", compile_)

@@ -2211,22 +2211,32 @@ async def on_signature(app: web.Application, store: PageStore, ev: dict) -> None
         if not kernel:                         # no kernel consent allows (invariant 6): the row says so and nothing waits
             raise consent.NotAllowed(consent.Off("kernel"))
         import aiohttp
+        from agents.kernel_client import held_by_other, own_name
+        from server import bearer
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=400)) as s:
-            from server import bearer
-            async with s.post(kernel + "/challenges", json={"name": st["name"], "source": st["lean"]},
-                              headers=bearer.headers(app["kernel_cfg"])) as r:
-                text = await r.text()
-                try:
-                    d = json.loads(text)
-                except json.JSONDecodeError:
-                    d = {"error": text[:200]}
-                if r.status == 409:
-                    note = f"challenge {st['name']} already frozen"
-                elif r.status != 200 or not d.get("built"):
-                    note = f"challenge build failed: {str(d)[:200]}"
-                    log.warning("challenge %s: %s", st["name"], note)
-                else:
-                    note = f"challenge {st['name']} frozen in {d.get('seconds')} s"
+            async def freeze(name: str) -> tuple[int, dict]:
+                async with s.post(kernel + "/challenges", json={"name": name, "source": st["lean"]},
+                                  headers=bearer.headers(app["kernel_cfg"])) as r:
+                    text = await r.text()
+                    try:
+                        return r.status, json.loads(text)
+                    except json.JSONDecodeError:
+                        return r.status, {"error": text[:200]}
+            status, d = await freeze(st["name"])
+            other = held_by_other(status, d, st["lean"])
+            if other:       # the name was given by another kernel (a page replayed, restored or imported): this text
+                # is frozen under the name made from it, which the certificate check finds the same way (agents/kernel_client.py)
+                status, d = await freeze(own_name(st["name"], st["lean"]))
+                log.warning("challenge %s holds another text in this kernel; the signed statement goes under %s",
+                            st["name"], own_name(st["name"], st["lean"]))
+        own = " under a name of its own: this kernel holds another text by its name" if other else ""
+        if status == 409:
+            note = f"challenge {st['name']} already frozen{own}"
+        elif status != 200 or not d.get("built"):
+            note = f"challenge build failed: {str(d)[:200]}"
+            log.warning("challenge %s: %s", st["name"], note)
+        else:
+            note = f"challenge {st['name']} frozen in {d.get('seconds')} s{own}"
     except consent.NotAllowed as e:
         note = str(e)
     except Exception as e:  # noqa: BLE001
