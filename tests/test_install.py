@@ -500,6 +500,7 @@ def test_setup_keeps_a_log_with_the_computer_each_step_s_time_and_where_it_stopp
     for f in ("stevinctl", "pyproject.toml", "kernel/lean/lean-toolchain"):
         (clone / f).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / f, clone / f)
+    subprocess.run(["git", "init", "-q", str(clone)], check=True)   # a clone: setup adopts no download, so never fetches
     inst = clone / "server" / "install.py"                     # step 1 passes on any machine: this test is the log's
     inst.write_text(inst.read_text().replace('if __name__ == "__main__":', 'def check(**kw):\n    return []\n\n\nif __name__ == "__main__":'))
     (clone / "kernel" / "tools" / "mathlib.sh").write_text("echo 'mathlib: no network here'; exit 1\n")

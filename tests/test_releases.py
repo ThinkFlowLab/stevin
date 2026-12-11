@@ -70,8 +70,7 @@ def an_app(tmp_path, egress_=None, cfg=None, version="2026.12rc1"):
     (root / "config" / "indexes.toml").write_text('repo = "o/s"\n')
     app = make_app(pages_root=tmp_path / "pages")
     app["run_dir"], app["release_egress"], app["wsl"], app["git_root"] = tmp_path / "run", egress_, False, root
-    if cfg is not None:
-        app["config"] = cfg
+    app["config"] = {} if cfg is None else cfg     # never the config of the checkout the tests run in
     return app
 
 
