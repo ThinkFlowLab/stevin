@@ -8,7 +8,7 @@ A page of mathematics in progress is among the most private things a mathematici
 
 ## Design
 
-The gear's panel (`2-page/toolbar-strip-and-gear.md`) and `./stevinctl consent` show nine components, one check-mark each for the whole installation (R-107):
+The gear's panel (`2-page/toolbar-strip-and-gear.md`) and `./stevinctl consent` show ten components, one check-mark each for the whole installation (R-107):
 
 | Component | What leaves when it is on | Without consent |
 |---|---|---|
@@ -19,6 +19,7 @@ The gear's panel (`2-page/toolbar-strip-and-gear.md`) and `./stevinctl consent` 
 | Web search and downloads | Search words built by code from a remembered reference, to a web search; requests for works out of copyright, to the Internet Archive and the sites the search finds. Never the page. | Off |
 | Experiments | The agents' programs and their inputs, to be run | The sandbox on the workspace's machine |
 | Kernel checks | Signed statements and proofs, to be checked by Lean | The kernel on a machine the mathematician controls |
+| Check for updates | A request for the list of Stevin's releases, to GitHub, once a day; nothing of the mathematician's (R-268 in `7-platform/tiers-and-install.md`) | Off: no notice of a new release |
 | Telemetry | Numbers from the ledger only (R-97 in `7-platform/tiers-and-install.md`) | Off |
 | MCP | The rows and records of the boards the mathematician opens to programs, to a program on this computer that holds the token (an MCP client, another system's agent), which may pass them on to a model service of its own (R-264) | Off: every route of a program refuses |
 
@@ -39,7 +40,7 @@ One rule decides where a call goes (`server/consent.py`, R-107), and it is enfor
 | Where | What it refuses without consent |
 |---|---|
 | The metering proxy | A model call, a transcription, a call asking the model service for its web search |
-| The egress gateway | A request to any outside service of a component: literature services, public Mathlib search, the web and archive services, telemetry |
+| The egress gateway | A request to any outside service of a component: literature services, public Mathlib search, the web and archive services, the check for updates, telemetry |
 | The choice of kernel and sandbox | A kernel or sandbox on a machine the mathematician does not control |
 | The workspace server's routes of a program | Every route without consent to MCP; a board not opened to programs, answered as one that is not there (R-264) |
 
@@ -61,7 +62,7 @@ Required that an escalation to a cloud model have a consent per session and a sp
 
 ### R-107 · Consent per component for the whole installation, enforced where traffic leaves
 
-Consent to leave the mathematician's machines MUST be one setting per component for the whole installation, not per page, session or job: the agents' models, speech, Mathlib search, literature search, web search and downloads (R-166), experiments, kernel checks, telemetry and MCP (R-264). The settings MUST show, for each, what it sends, where it would go and where it runs without consent. A change MUST take effect from the next request of every process without a restart; a request already sent is not recalled.
+Consent to leave the mathematician's machines MUST be one setting per component for the whole installation, not per page, session or job: the agents' models, speech, Mathlib search, literature search, web search and downloads (R-166), experiments, kernel checks, the check for updates (R-268), telemetry and MCP (R-264). The settings MUST show, for each, what it sends, where it would go and where it runs without consent. A change MUST take effect from the next request of every process without a restart; a request already sent is not recalled.
 
 Every configured endpoint MUST state whether it is on a machine the mathematician controls (`controlled = true|false` in `config/endpoints.toml`); it is never inferred, and a process MUST refuse to start while one does not state it. A call of a component MUST go to the first of its endpoints, in the mathematician's order, that is up and is either on a machine the mathematician controls or outside with consent in force. For example
 (illustrative), speech configured as `[speech]`, a transcription model reached through the metering proxy

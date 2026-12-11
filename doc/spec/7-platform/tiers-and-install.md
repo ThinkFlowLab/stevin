@@ -21,7 +21,7 @@ choose.
 | For | People an operator serves | Anyone with a computer: a workstation, a laptop or a headless server | Whoever wants every component on machines they choose |
 | Install | None: a link from the operator | One command (R-96) | Documented, not one command |
 | Models and search | The operator's | Online: a model endpoint the mathematician names and pays, the public search services | Wherever the mathematician puts them |
-| Consent by default | Every component but telemetry and MCP | Models, speech, Mathlib search, literature search; web search and downloads on (the opt-out) | None; web search and downloads off |
+| Consent by default | Every component but telemetry, the check for updates and MCP | Models, speech, Mathlib search, literature search, the check for updates; web search and downloads on (the opt-out) | None; web search and downloads off |
 
 *Table: the tiers. In Tiers 2 and 3 the mathematician installs and runs the workspace.*
 
@@ -147,6 +147,13 @@ own or commits no release has as it is. A clone of `main` with nothing of its ow
 the next release that holds its commit, and until that is out is told so. A release candidate is offered to an
 installation on one, and a release to every installation.
 
+**The page says when a release is out** (R-268): once a day, under the consent "Check for updates", the workspace server
+asks GitHub, through the egress gateway, for Stevin's releases (`server/releases.py`), and a release after the
+installation's own, by the rule above, is shown in a notice beside the page: its name, its notes and the command that
+updates, to type in a terminal. The page does not update Stevin itself: an update stops the server the page talks to and
+runs setup, which may ask at a terminal. A consent written before a release added a component is asked about that
+component when setup next runs, as an update runs it.
+
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME
 of its own and checks a certificate against the kernel it set up.
@@ -156,6 +163,10 @@ of its own and checks a certificate against the kernel it set up.
 ### R-96 · Tier 2 installable with one command
 
 The workspace MUST be installable in Tier 2 with one command (`./stevinctl setup`) on the mathematician's own computer (a workstation, a laptop or a headless server) with no server of its own: the Python environments, the Lean toolchain and the prebuilt files of the pinned Mathlib, the certificate check's tools, the sandbox with its own environment and the confinement tools, and a configuration that names one outside model endpoint and the mathematician's key. On a fresh clone, everything the setup installs MUST be kept in the clone's folder, except an elan the mathematician already has, whose toolchains are shared; the setup MUST NOT write into a Lean project it did not make. Before it downloads anything, the setup MUST find out whether the computer can confine Lean (Landlock, user namespaces, the systemd user manager) and, where it cannot, say so and stop. Every outside destination MUST be shown with what is sent to it before anything is sent: that showing is the consent panel of R-107 with the tier's defaults, and the setup MUST NOT write a consent the mathematician did not choose. Before that panel, the setup MAY fetch the model service's list of models, to choose the configuration's models from, only after showing its address and what goes with it (nothing for a public list, else the key the service asks for) and getting a yes; nothing else MAY leave before the panel. A yes at a terminal MAY be Enter at a question whose default is yes, after what it turns on was shown: a person who takes every default MUST end with a usable installation (the models as configured, the basic consent) having typed nothing but the password and the key. A no MUST say what stays (the models in use, or that nothing leaves and so no agent runs) and where to change it later; without a terminal nobody chose, and nothing is written. The release MUST ship a default daily limit (R-50 in `6-runtime/money-and-storage.md`), shown on the page. A tier MUST NOT change how a mark is computed (R-28, R-92).
+
+### R-268 · The page says when a later release is out, and how to update
+
+Where the mathematician updates the installation, the workspace MUST be able to say on the page that a release after the installation's own is out, by the rule of `./stevinctl update` (a release candidate only to an installation on one): the release's name, a link to its notes, and the command that updates it, with where to type it. It MUST ask only under a consent component of its own, "Check for updates", sending the request alone, at most once a day, through the egress gateway; Tier 2 turns it on, Tiers 1 and 3 leave it off, and a hosted account and a restricted zone never ask. The notice MUST block nothing (invariant 8) and, once dismissed, MUST NOT come again for that release on any device. The page MUST NOT update the installation itself. A consent written before a component existed MUST NOT turn that component on unasked: setup shows it, with what it sends, and asks.
 
 ### R-97 · Telemetry off until turned on, ledger numbers only
 

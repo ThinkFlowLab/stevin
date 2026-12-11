@@ -1,7 +1,7 @@
 """Consent to leave the mathematician's machines (invariant 6, doc/spec/7-platform/consent.md): one check-mark
 per component for the whole installation, and the one rule that says where a component's call may go.
 
-    COMPONENTS                    the nine check-marks, with what each sends in plain words
+    COMPONENTS                    the ten check-marks, with what each sends in plain words
     load / save                   config/consent.toml (ignored by git; setup and the gear's panel write it), every change
                                   appended to logs/consent.jsonl with its time
     programs / available          the boards a program that is a client may reach (`mcp`, R-263): the component, the ticked
@@ -65,6 +65,8 @@ COMPONENTS: dict[str, dict] = {
                             "experiments outside this computer was given."},
     "kernel": {"label": "Kernel checks", "plural": True, "sends": "signed statements and proofs, to be checked by Lean",
                "none": "No locally hosted Lean kernel is available and no consent for an external Lean kernel was given."},
+    "updates": {"label": "Check for updates", "sends": "a request for the list of Stevin's releases, to GitHub, once a day; "
+                                                   "nothing of yours"},
     "telemetry": {"label": "Telemetry", "sends": "numbers from the ledger only: seconds, tokens, cost, marks counted"},
     "mcp": {"label": "MCP", "sends": "the rows and records of the boards chosen below, to a program on this computer that holds the token "
                                      "(an MCP client, another system's agent), which may pass them on to a model service of its own"},
@@ -145,6 +147,47 @@ def load(path: Path | None = None) -> dict[str, bool]:
         return {c: False for c in COMPONENTS}
     locked = zone().get("locked") or {}
     return {c: raw.get(c, c in DEFAULT_ON) is True and c not in locked for c in COMPONENTS}
+
+
+def unnamed(path: Path | None = None) -> list[str]:
+    """The components a consent file written before them does not name (MCP aside, which no tier names): none for a
+    file that is missing or unreadable, which setup writes afresh."""
+    import tomllib
+    path = path or consent_path()
+    try:
+        with path.open("rb") as f:
+            raw = tomllib.load(f).get("consent") or {}
+    except (OSError, ValueError):
+        return []
+    return [c for c in COMPONENTS if c != "mcp" and c not in raw]
+
+
+def ask_new(tier: int = 2, ask: Callable[[str], str] = input, interactive: bool | None = None) -> list[str]:
+    """Setup over an installation whose consent predates a component (an update to a release that added one): each
+    such component the tier turns on is shown with what it sends and asked, Enter being the yes (R-96); one the tier
+    leaves off is written off, so that it is not asked again. Without a terminal nothing is written: nobody chose. The
+    lines said."""
+    import sys
+    new = [c for c in unnamed() if c not in zone().get("locked", {})]
+    if not new:
+        return []
+    if interactive is None:
+        interactive = sys.stdin.isatty()
+    if not interactive:
+        return [f"consent: new in this version, not chosen yet (./stevinctl consent, or the gear): "
+                f"{', '.join(COMPONENTS[c]['label'] for c in new)}"]
+    said, choice = [], {}
+    for c in new:
+        meta = COMPONENTS[c]
+        if not TIERS[tier].get(c):
+            choice[c] = False
+            continue
+        print(f"New in this version: {meta['label']}. What it sends: {meta['sends']}.")
+        yes = (ask(f"Turn {meta['label']} on (change it any time in the gear)? [Y/n] ").strip().lower() or "y") in ("y", "yes")
+        choice[c] = yes
+        said.append(f"consent: {meta['label']} {'on' if yes else 'off'}")
+    save(choice, who="./stevinctl setup (new in this version)")
+    return said
 
 
 def paper_domains(path: Path | None = None) -> list[str]:
@@ -384,10 +427,10 @@ def candidates(cfg: dict, component: str, *, role: str | None = None, egress: di
     elif component == "mcp":
         # not an endpoint a call goes to: the program that holds the token, and wherever it sends what it reads
         out.append({"name": "mcp", "url": "mcp:", "controlled": False, "machine": "a program that holds the MCP token, and its own model service"})
-    elif component == "telemetry":
+    elif component in ("telemetry", "updates"):          # the gateway's services of that component, and nothing else
         for name, svc in ((egress or {}).get("services") or {}).items():
-            if svc.get("component") == "telemetry":
-                out.append(_with(svc, f"egress.{name}", url=f"egress:{name}"))
+            if svc.get("component") == component:
+                out.append(_with(svc, f"egress.{name}", url=f"egress:{name}", machine=svc.get("machine") or name))
     else:
         raise ValueError(f"unknown component {component!r}")
     return out
@@ -563,12 +606,14 @@ def panel(cfg: dict, consent: dict[str, bool] | None = None, egress: dict | None
 
 
 # The tiers (doc/spec/7-platform/tiers-and-install.md) as defaults of the check-marks: Tier 3 keeps everything on the
-# mathematician's machines, Tier 2 sends the models, speech and the searches outside and keeps the kernel and the sandbox on
-# the mathematician's computer, Tier 1 (hosted) has all of them on. Telemetry is never on by default (R-97). No tier names MCP: it is turned
-# on by starting stevin-mcp or by its check-mark, and a tier leaves it as it is.
+# mathematician's machines, Tier 2 sends the models, speech and the searches outside, checks for updates, and keeps the
+# kernel and the sandbox on the mathematician's computer, Tier 1 (hosted) has all of them on but the check for updates,
+# since a hosted account's person does not update the installation (hosted/update.sh is its operator's). Telemetry is
+# never on by default (R-97). No tier names MCP: it is turned on by starting stevin-mcp or by its check-mark, and a tier
+# leaves it as it is.
 TIERS = {
-    1: {c: c != "telemetry" for c in COMPONENTS if c != "mcp"},
-    2: {c: c in ("models", "speech", "mathlib_search", "literature", "web") for c in COMPONENTS if c != "mcp"},
+    1: {c: c not in ("telemetry", "updates") for c in COMPONENTS if c != "mcp"},
+    2: {c: c in ("models", "speech", "mathlib_search", "literature", "web", "updates") for c in COMPONENTS if c != "mcp"},
     3: {c: False for c in COMPONENTS if c != "mcp"},
 }
 
@@ -606,6 +651,10 @@ def main(argv: list[str] | None = None) -> int:
         for row in (r for r in outside(load_config(), TIERS[int(a[1])], egress_config()) if r["component"] in TIERS[int(a[1])]):
             where = ", ".join(row["outside"]) or "nowhere outside"
             print(f"  {'on ' if row['consented'] else 'off'}  {row['label']}: {row['sends']}\n       outside: {where}")
+        return 0
+    if a == ["ask-new"]:
+        for line in ask_new():
+            print(line)
         return 0
     if a[0] == "mcp-started" and len(a) == 2:
         print(mcp_started(a[1]))

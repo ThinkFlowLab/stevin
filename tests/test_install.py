@@ -633,7 +633,7 @@ def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_n
     monkeypatch.setattr(consent, "consent_path", lambda: tmp_path / "consent.toml")
     assert consent.main(["preview", "2"]) == 0
     out = capsys.readouterr().out
-    assert out.count("\n  on ") == 5 and out.count("\n  off ") == 3 and "outside:" in out
+    assert out.count("\n  on ") == 6 and out.count("\n  off ") == 3 and "outside:" in out
     assert not (tmp_path / "consent.toml").exists()
 
 

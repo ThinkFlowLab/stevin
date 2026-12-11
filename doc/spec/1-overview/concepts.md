@@ -177,9 +177,9 @@ specifies nothing; where an entry and its module differ, the module holds.
 - **Daily limit, hold, checkpoint.** One limit of money per day over all agents. The hold stops every agent when
   they have spent a set share of it, or written a set share of the storage budget, since the last checkpoint (any
   action of the mathematician). `6-runtime/money-and-storage.md` (R-50, R-108, R-112)
-- **Consent component.** One of the eight things that may leave the mathematician's machines only with a check-mark:
-  models, speech, Mathlib search, literature search, web search and downloads, experiments, kernel checks,
-  telemetry. `7-platform/consent.md` (R-107)
+- **Consent component.** One of the ten things that may leave the mathematician's machines only with a check-mark:
+  models, speech, Mathlib search, literature search, web search and downloads, experiments, kernel checks, the check
+  for updates, telemetry, MCP. `7-platform/consent.md` (R-107)
 - **Tier.** A kind of deployment and the consent its setup writes by default: Tier 1 hosted, an installation an
   operator runs for each person; Tier 2 basic, one command on the person's own computer, with online models and
   search; Tier 3 advanced, every component where the person chooses. `7-platform/tiers-and-install.md`,

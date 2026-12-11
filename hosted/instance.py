@@ -51,7 +51,7 @@ MAX_SLOTS = 9
 ZONE_ROLES = ("conjecturer", "reader", "formaliser", "sage", "librarian", "critic", "genius", "verifier", "experimenter")
 # Off in a zone whatever the gear says: each runs on the machine itself (an endpoint with `controlled = true`) or not at
 # all. Literature search and web search and downloads stay: simple search queries and downloads may leave.
-ZONE_LOCKED = ("models", "speech", "mathlib_search", "experiments", "kernel", "telemetry")
+ZONE_LOCKED = ("models", "speech", "mathlib_search", "experiments", "kernel", "telemetry", "updates")
 
 
 def load(path: Path) -> dict:

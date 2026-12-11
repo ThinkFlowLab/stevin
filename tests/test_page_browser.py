@@ -185,6 +185,36 @@ def speechless(tmp_path_factory):
     t.join(5)
 
 
+@pytest.fixture(scope="module")
+def released(tmp_path_factory):
+    """A server whose daily check found 2027.01-rc1, for an installation at 2026.12-rc1 (R-268)."""
+    from server import releases
+    need_chrome()
+    port = free_port()
+    loop = asyncio.new_event_loop()
+    app = make_app(pages_root=tmp_path_factory.mktemp("pages"), recogniser={}, agent_token=DRIVER_TOKEN)
+    root = tmp_path_factory.mktemp("root")
+    (root / "pyproject.toml").write_text('[project]\nversion = "2026.12rc1"\n')
+    app["git_root"], app["run_dir"], app["wsl"] = root, tmp_path_factory.mktemp("run"), False
+    releases.write_state(app["run_dir"], {"at": 1.0, "releases": [
+        {"tag_name": "2027.01-rc1", "draft": False, "prerelease": True, "html_url": "https://github.com/o/s/releases/tag/2027.01-rc1"}]})
+    runner = web.AppRunner(app)
+    loop.run_until_complete(runner.setup())
+    loop.run_until_complete(web.TCPSite(runner, "0.0.0.0", port).start())
+    t = threading.Thread(target=loop.run_forever, daemon=True)
+    t.start()
+    yield port
+    loop.call_soon_threadsafe(loop.stop)
+    t.join(5)
+
+
+def test_the_notice_of_a_later_release(released):
+    r = drive(released, "release", "1")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 4, r
+
+
 def test_talk_is_greyed_when_the_model_service_has_no_speech_model(speechless):
     r = drive(speechless, "speech-off", "1")
     failed = {k: v for k, v in r.items() if v is not None}

@@ -11,10 +11,10 @@ export default async function (stevin) {
   const consentOnServer = async () => Object.fromEntries((await (await fetch('/api/consent')).json()).rows.map((r) => [r.component, r.consented]));
   await run([
     ['the_page_connects', () => waitFor(() => stevin.link.state === 'open', 'the link')],
-    ['the_panel_has_nine_check_marks', async () => {
+    ['the_panel_has_ten_check_marks', async () => {
       document.getElementById('settings-open').click();
-      await waitFor(() => rows().length === 9, 'nine check-marks');
-      eq(rows().map((b) => b.dataset.component), ['models', 'speech', 'mathlib_search', 'literature', 'web', 'experiments', 'kernel', 'telemetry', 'mcp'], 'their order');
+      await waitFor(() => rows().length === 10, 'ten check-marks');
+      eq(rows().map((b) => b.dataset.component), ['models', 'speech', 'mathlib_search', 'literature', 'web', 'experiments', 'kernel', 'updates', 'telemetry', 'mcp'], 'their order');
       if (!/sends your recordings/.test(box('speech').parentElement.textContent)) throw new Error('no plain words on the speech row');
     }],
     ['unticking_speech_withdraws_it_on_the_server_and_greys_talk', async () => {
