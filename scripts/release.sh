@@ -14,6 +14,10 @@
 #              release (a pre-release for an -rcN tag) with the files attached. An outward act: run it only when the
 #              maintainer has said so.
 #
+# The Windows install (vm/README.md): when vm/build-wsl.sh built the image of this commit, its release files (the image
+# in parts and install-stevin.ps1, in $WSL_BUILD/release-stevin-<version>-<commit>/, WSL_BUILD by default
+# ~/stevin-vm-build) are checked against their SHA256SUMS and attached too; without them the release carries none.
+#
 # The repository is the one `gh` sees here; config/indexes.toml names the repository a stranger downloads from.
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -41,6 +45,10 @@ for line in "${FILES[@]}"; do
   if [ -f "$dest" ]; then say "  $name: $dest, $(du -h "$dest" | cut -f1), sha256 $(sha256sum "$dest" | cut -c1-12)…"
   else say "  $name: $dest is missing; --write builds it"; fi
 done
+# the Windows install's files, from the WSL build of this commit (vm/wsl_release.py)
+WIN="${WSL_BUILD:-$HOME/stevin-vm-build}/release-stevin-$VERSION-$(git rev-parse HEAD | cut -c1-12)"
+if [ -f "$WIN/install-stevin.ps1" ]; then say "  Windows: $WIN, $(du -sh "$WIN" | cut -f1), install-stevin.ps1 and $(ls "$WIN" | grep -c '\.part[0-9]*$') parts"
+else say "  Windows: no WSL build of this commit ($WIN); the release carries no Windows install (vm/build-wsl.sh makes it)"; fi
 [ "$MODE" = say ] && { say "nothing changed (--write, then --publish)"; exit 0; }
 
 if [ "$MODE" = write ]; then
@@ -68,7 +76,13 @@ for line in "${FILES[@]}"; do
   [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ] || die "release: $dest is not the file config/indexes.toml names"
   assets+=("$dest#$name")
 done
+if [ -f "$WIN/install-stevin.ps1" ]; then
+  grep -q "^\$Release = 'https://github.com/$REPO/releases/download/$TAG'\$" "$WIN/install-stevin.ps1" \
+    || die "release: $WIN/install-stevin.ps1 does not download from $REPO $TAG (vm/wsl_release.py --tag $TAG --repo $REPO)"
+  (cd "$WIN" && sha256sum --quiet -c SHA256SUMS --ignore-missing) || die "release: a file in $WIN differs from its SHA256SUMS"
+  for f in "$WIN"/*.part[0-9]* "$WIN/install-stevin.ps1"; do assets+=("$f"); done
+fi
 pre=(); [[ "$TAG" == *-rc* ]] && pre=(--prerelease)
 run git tag -a "$TAG" -m "Stevin $TAG"
 run git push origin "$TAG"
-run gh release create "$TAG" "${pre[@]}" --title "Stevin $TAG" --notes "Stevin $TAG. The index files a basic install downloads (config/indexes.toml) are attached." "${assets[@]}"
+run gh release create "$TAG" "${pre[@]}" --title "Stevin $TAG" --notes "Stevin $TAG. The index files a basic install downloads (config/indexes.toml) are attached, and on Windows install-stevin.ps1 with the WSL image in parts when they were built." "${assets[@]}"

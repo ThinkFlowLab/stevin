@@ -9,7 +9,10 @@
 #      as a git bundle, which ends with `./stevinctl setup --prefetch`;
 #   4. the WSL files: /etc/wsl.conf, /etc/wsl-distribution.conf, /usr/lib/stevin/ (first-launch, launch, the icon),
 #      /etc/profile.d/stevin.sh, stevin-windows.service enabled (vm/wsl/);
-#   5. packed with numeric owners, the base image's device nodes added, gzipped: FILE, with its sha256 beside it.
+#   5. packed with numeric owners, the base image's device nodes added, gzipped: FILE, with its sha256 beside it;
+#   6. the Windows install's release files (vm/wsl_release.py): FILE in parts under GitHub's 2 GiB per file, and
+#      install-stevin.ps1 with their sha256 and the release's address, in DIR/release-<FILE's name without .wsl>/,
+#      which `scripts/release.sh --publish` attaches to the release of this commit.
 # Every step's seconds and the sizes are printed. The root filesystem is removed at the end (inside the namespace, since
 # its files belong to subordinate ids) unless --keep. Needs uidmap (newuidmap) and a range in /etc/subuid and /etc/subgid.
 # Defaults: REF the checkout's HEAD, DIR ~/stevin-vm-build, FILE DIR/stevin-<version>-<commit>.wsl. Downloads about 7 GB.
@@ -104,6 +107,12 @@ PYEOF
   (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
   say "$OUT: $(du -h "$OUT" | cut -f1) ($(stat -c %s "$OUT") bytes), sha256 $(cut -d' ' -f1 "$OUT.sha256")"
 fi
+lap
+
+section "6. the Windows install's release files: the image in parts and install-stevin.ps1 (vm/wsl_release.py)"
+TAG="$(printf '%s' "$VERSION" | sed 's/rc/-rc/')"
+REPO="$(python3 -I -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['repo'])" "$ROOT/config/indexes.toml")"
+[ "$DRY_RUN" = 1 ] || python3 -I "$HERE/wsl_release.py" "$OUT" --tag "$TAG" --repo "$REPO"
 lap
 if [ "$KEEP" = 0 ]; then run in_ns rm -rf "$R"; fi
 rm -f "$WORK/stevin.bundle" "$NS" "$PACK"

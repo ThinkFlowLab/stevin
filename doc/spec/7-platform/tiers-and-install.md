@@ -117,7 +117,11 @@ kernel is Stevin's own, so the confinement is as on any Linux, and the VM is a c
 (invariants 4 and 6). One recipe (`vm/recipe.sh`: Ubuntu 24.04, the user `stevin`, `./stevinctl setup --prefetch`)
 makes the image, which holds Lean, Mathlib's prebuilt files, the environments and the index files, and nothing of the
 person's: no key, model choice, consent or password. For Windows it is a WSL distribution in one file (`stevin.wsl`,
-`wsl --install --from-file`), built on Linux without root (`vm/build-wsl.sh`); its first launch asks for a password,
+`wsl --install --from-file`), built on Linux without root (`vm/build-wsl.sh`), and installed in one command
+(`irm <release>/install-stevin.ps1 | iex`): the release carries the image in parts under GitHub's limit per file, and
+the script, which has their sha256, installs or updates WSL and gives it the memory Stevin needs on a yes, downloads
+and joins the parts, installs nothing when the image's sha256 differs, and replaces a distribution called Stevin only
+on a yes (`vm/wsl/install-stevin.ps1`); its first launch asks for a password,
 runs the setup above on that computer, which finds everything prefetched in place, and starts Stevin as a user unit that
 starts whenever WSL starts the distribution. It runs while a window of the distribution is open, and closing the last
 one stops it, since WSL then shuts the distribution down: that is how a person stops it; `instanceIdleTimeout=-1` in
