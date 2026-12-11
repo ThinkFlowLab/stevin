@@ -12,7 +12,7 @@ A mark is computed in one place, the fold of the page's log (R-41); agents can o
 
 | Mark | What stands behind it | Requirements |
 |---|---|---|
-| `proved` | The kernel accepted a proof of the *signed* statement, with no `sorry` and no axiom beyond `propext`, `Classical.choice` and `Quot.sound`; the elaborated statement is identical to the signed one; the certificate check passed. A tap on the mark opens the Critic's breakdown. | R-5 in `3-statements/certificate-and-kernel.md`, R-8 |
+| `proved` | The kernel accepted a proof of the *signed* statement, with no `sorry` and no axiom beyond `propext`, `Classical.choice` and `Quot.sound`; the elaborated statement is identical to the signed one; the certificate check passed. Before that check answers, a file the kernel compiled clean against the signed statement is `proved` drawn dashed, "certificate pending"; a refusal takes it back. A tap on the mark opens the Critic's breakdown. | R-5 in `3-statements/certificate-and-kernel.md`, R-8, R-272 |
 | `refuted` | The same for the negation of the signed statement, which nobody writes or signs: code derives it from the signed Lean (the signed file with `<theorem>_neg : ¬ (type_of% @<theorem>)` added, R-93) and freezes it as a challenge of its own, and the fold accepts a certificate of exactly that text, or of the text an earlier derivation gave a `negation` event. | R-25, R-93 in `4-proof/proof-search.md` |
 | `known` | A verbatim passage with its locator, from a local copy, on which the Librarian and the Critic's second reading agree. It stands on a row the server writes for what was found, not on the row that was tapped: what the mathematician wrote and what the literature says are never silently identified. | R-6, R-66 in `5-agents/librarian.md` |
 | `open` | Everything else: claims tested to a bound, values a computer algebra system returned without a kernel check, analogies the Conjecturer proposed, and everything the Genius writes, whether or not the Critic approved it. The small print says what evidence exists. | R-7 |
@@ -31,6 +31,7 @@ Two kinds of row may be `proved` although nobody signed their statement, and eac
 
 Beside the mark, one line of small print says what the mark alone cannot.
 
+- *Before a certificate*: "compiled · certificate pending" on a `proved` (or `answered`) drawn dashed, until the certificate check answers (R-272).
 - *After a certificate*: the kernel's time and the Lean toolchain of the environment that graded the proof, for example "kernel 135.5 s · v4.34.1" (the numbers illustrative), never the machine that ran the kernel (R-92). A `proved` or `refuted` row also says which rows its proof relies on, or that it relies on none (R-111 in `5-agents/context.md`). A proof certified on another toolchain that no longer compiles on the kernel's keeps its mark, and the small print says that it is left out of other jobs and that Prove proves it again (R-220 in `4-proof/assembly-and-reuse.md`).
 - *Between events*: what is happening, because a mark alone would look stuck: "signed · freezing the statement" between a signature and the kernel's frozen challenge, "prove requested" after a tap, "re-formalization requested" until the new statement lands, "not formalised: Mathlib lacks …" when the statement stage reports a gap (R-47), and the running agent with its stage and the seconds elapsed (`6-runtime/jobs-waits-and-failures.md`).
 - *On an `open` row*: the evidence (R-7) and, where a search has run, how it ended.
@@ -40,7 +41,7 @@ A mark on a statement that rests on a definition or an assumption since forgotte
 
 ## How it works
 
-The fold reads the page's log from its first event and derives every row with its mark; it is pure, so a recorded page can be folded again after a rule changes, without any model or kernel. The rules live in one module (`server/marks.py`). A `proved` or `refuted` is derived only from a certificate event that names the row's frozen challenge (or the code-derived negation of it), carries the environment that graded it, and reports every part of the certificate check as passed (R-92). A `known` is derived from a citation record that passed the verbatim check in code and the Critic's second reading, on a row the server itself wrote. Everything a rule needs is in the log, which is why the archive of a page can be re-checked elsewhere (R-20).
+The fold reads the page's log from its first event and derives every row with its mark; it is pure, so a recorded page can be folded again after a rule changes, without any model or kernel. The rules live in one module (`server/marks.py`). A `proved` or `refuted` is derived only from a certificate event that names the row's frozen challenge (or the code-derived negation of it), carries the environment that graded it, and reports every part of the certificate check as passed (R-92), or, drawn dashed until the check answers, from a `search` event of status `compiled` that names the signed statement, carries the file and lists only permitted axioms, and that no certificate has answered (R-272). A `known` is derived from a citation record that passed the verbatim check in code and the Critic's second reading, on a row the server itself wrote. Everything a rule needs is in the log, which is why the archive of a page can be re-checked elsewhere (R-20).
 
 ## Requirements
 
@@ -55,6 +56,10 @@ Evidence from the Experimenter or a computer algebra system MUST leave a claim `
 ### R-8 · Every `proved` opens to the Critic's breakdown
 
 Every `proved` mark MUST open to a human-readable breakdown written by the Critic. A certificate without a breakdown MUST be shown as incomplete.
+
+### R-272 · A compiled proof is `proved`, dashed, until its certificate answers
+
+A file the kernel compiled clean for a row's signed statement, with no `sorry` and the permitted axioms only, from a proof search or the computed proof (R-271 in `4-proof/offloaded-tasks.md`), MUST end the search at once with a `search` record of status `compiled` carrying the file and its axioms, and MUST then go through the certificate check in the background. Until the check answers, the fold MUST show the row `proved`, drawn dashed, with "compiled · certificate pending" in its small print, and an exercise's `answered` from such a file likewise (R-148 in `5-agents/tutor.md`). What builds on a proved row (the page's proved rows given to a search, a parent's assembled proof, Check answer's comparison, the Critic's breakdown, the report) MAY use the tentative proof at once; the report MUST say of it that the certificate check has not finished. A certificate of the file MUST name it (`compiledId`); accepted, it makes the mark final, and a breakdown written of the compiled file stands for it. Refused, the mark MUST be taken back, the row's search MUST be said to have stopped on it, and the Chair MUST tell the mathematician that something went wrong and that a bug report is worth filing. A proof assembled from other rows' files is certified as that whole file, so no final mark rests on another row's pending certificate. A driver started again MUST certify the compiled files no certificate answered. With `[session] certify_later` off, the check runs before the mark, as R-5 alone requires.
 
 ### R-25 · `refuted` needs the kernel
 
