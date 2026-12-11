@@ -6,7 +6,8 @@ routine steps closed by code's search in Lean, before any proof search.
    with a SymPy fragment for each; or says there is no such route.
 2. The fragments run in the sandbox, inside a fixed harness (sandbox/cas_harness.py) that writes each result as Lean.
 3. Code closes the `sorry`s by search (agents/close_search.py), in the job's warm Lean.
-4. Every step closed: the file goes through the certificate check like any proof (invariant 1). Otherwise what was
+4. Every step closed: the file goes through the certificate check like any proof (invariant 1), in the background when
+   the caller gives `certify_later`: until it answers, the proof is tentative (R-272). Otherwise what was
    closed and what was not, with the values, is the proof search's starting file and note.
 
 Once per statement; the attempt is recorded on a `computed` event, as the Lemma retriever's closing is on `lemmas`.
@@ -101,8 +102,11 @@ def errors_of(c: dict) -> list[dict]:
     return [m for m in c.get("messages") or [] if m.get("severity") == "error"]
 
 
-async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: dict, *, progress=None, log=print) -> dict:
-    """{"cert": the accepted certificate or None, "lead": {"file", "note"} or None}; recorded once per statement."""
+async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: dict, *, progress=None, log=print,
+                  certify_later=None) -> dict:
+    """{"cert": the accepted certificate or None, "lead": {"file", "note"} or None}; recorded once per statement.
+    `certify_later(event)`: every step closed, the file is a tentative proof (R-272), its `search` event of status
+    "compiled" is "cert", and the caller certifies it in the background."""
     async def say(text):
         if progress:
             await progress("Formaliser", text)
@@ -170,12 +174,25 @@ async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: di
         if not again.get("ok") or not axioms <= PERMITTED or forbidden_tokens(final):
             record.update({"closed": False, "note": "the closed file did not compile again by itself"})
             return out
+        sha = hashlib.sha256(final.encode()).hexdigest()[:16]
+        if certify_later is not None:
+            # a tentative proof (R-272): proved, dashed, now; the certificate check in the background makes it final
+            await say(f"every step closed in Lean ({n}) · certificate pending")
+            ev = await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
+                                   "author": "formaliser", "status": "compiled", "turn": 0, "maxTurns": 0,
+                                   "note": f"a computed proof: every step closed by code ({n}) · certificate pending",
+                                   "solution": final, "axioms": sorted(axioms), "solutionSha": sha,
+                                   "computed": {"holes": n, "values": record.get("values") or {}}})
+            record.update({"note": "closed by code; certificate pending", "closed": True})
+            certify_later(ev)
+            out["cert"] = ev
+            return out
         await say(f"every step closed in Lean ({n}) · certificate check")
         res = await kernel.certify(statement["name"], final, [theorem], challenge=statement.get("lean"))
         cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
                                  "author": "kernel", "accepted": bool(res.get("accepted")), "steps": res.get("steps", []),
                                  "seconds": res.get("seconds", {}), "axioms": sorted(axioms), "sandbox": res.get("sandbox"),
-                                 "solution": final, "solutionSha": hashlib.sha256(final.encode()).hexdigest()[:16], "turns": 0,
+                                 "solution": final, "solutionSha": sha, "turns": 0,
                                  "computed": {"holes": n, "values": record.get("values") or {}}, "machine": res.get("machine"),
                                  "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
         record["note"] = "closed by code" if cert["accepted"] else "the certificate check refused the computed proof"

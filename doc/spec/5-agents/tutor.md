@@ -115,7 +115,9 @@ Check answer MUST be a job on a lane of its own, `exercise`: the exercise stated
 without the answer's notes and without a signature (`8-invariants/invariant-3.md`); the Critic's reading of the Lean
 against the exercise's words before any proof search, the job ending there if it objects that the Lean says less than
 the exercise; the statement frozen before the prover sees the answer; the proof, with the answer as the prover's
-notes, through the certificate check of R-5; and the Critic's comparison of the answer with the accepted proof, each
+notes, through the certificate check of R-5 (the comparison need not wait for it: a file the kernel compiled is compared
+at once, and `answered` is drawn dashed until the check accepts it, R-272 in `3-statements/marks.md`); and the Critic's
+comparison of the answer with the accepted proof, each
 step of the answer labelled holds, nitpick or gap and each missing step a gap, located and held back as R-227 says.
 When the statement stands and the prover writes no proof, the Critic MUST still compare the answer, with the exercise
 and its frozen statement alone, told that a proof Lean could not write is no evidence against the answer; that

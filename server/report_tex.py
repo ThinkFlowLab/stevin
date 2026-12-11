@@ -429,7 +429,12 @@ def result_tex(p: Page, ref: str, lean_no: dict[str, int]) -> str:
     if "proved" in marks and bd:
         env = (p.by_id.get(ce.get("id")) or {}).get("env") if ce else None
         envnote = ""
-        if isinstance(env, dict):
+        if ce and ce.get("pending"):
+            # a tentative proof (R-272): a proof in the report, said not to have passed the certificate check yet
+            envnote = (r"\footnote{Compiled by the Lean kernel against the signed statement, with the permitted axioms "
+                       rf"({esc(axioms_said(ce))}); the certificate check, with its paranoid replay, had not finished when "
+                       r"this report was written.}")
+        elif isinstance(env, dict):
             envnote = (rf"\footnote{{Kernel-checked under {esc(env.get('toolchain'))}, Mathlib {esc(str(env.get('mathlib') or '')[:12])}; "
                        rf"axioms {esc(axioms_said(ce or {}))}; the proof is "
                        rf"\texttt{{lean/Solutions/{esc(st.get('name') if st else '?')}.lean}} in the bundle.}}")
@@ -828,7 +833,7 @@ def results_table(p: Page) -> str:
         if p.signed_statement(c["ref"]):
             behind.append("signed statement")
         if rec.get("certificate"):
-            behind.append("certificate")
+            behind.append("compiled, certificate pending" if rec["certificate"].get("pending") else "certificate")
         if p.experiments.get(c["ref"]):
             behind.append(f"{len(p.experiments[c['ref']])} experiments")
         if rec.get("replies"):
@@ -1007,7 +1012,10 @@ def fact_of(p: Page, ref: str) -> str:
     if c.get("smallPrint"):
         lines.append(f"  small print: {p.small_print(ref)}")
     ce = rec.get("certificate")
-    if ce and ("proved" in p.mark(ref) or "refuted" in p.mark(ref)):
+    if ce and ce.get("pending") and "proved" in p.mark(ref):
+        lines.append(f"  proof: compiled by the Lean kernel against the signed statement, axioms {axioms_said(ce)}; the certificate "
+                     "check, with its paranoid replay, has not finished yet (a tentative proof: say so wherever it is called proved)")
+    elif ce and ("proved" in p.mark(ref) or "refuted" in p.mark(ref)):
         env = (p.by_id.get(ce.get("id")) or {}).get("env") or {}
         lines.append(f"  certificate: the kernel accepted the proof and the certificate check (comparator: the statement compared "
                      f"with the signed one, the axioms, a replay) passed; axioms {axioms_said(ce)}; "
