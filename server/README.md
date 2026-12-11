@@ -99,11 +99,27 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   accepted proofs as byte-exact Lean files, comparator configs, a manifest with hashes.
   `./stevinctl recheck <zip>` re-runs the certificate check on it (`kernel/recheck.py`). `archive_files` gives its members,
   which the report's bundle reuses.
+- `prose.py` (R-43, R-268): agent prose as tokens, pure. Markdown with LaTeX between dollars, read by markdown-it-py
+  under an explicit list of rules, the formulas claimed by a parser rule (`math_at`) before Markdown reads them:
+  `block_tokens` for free prose, `inline_tokens` for one field of a record, `plain_spans` for the formulas of a text
+  that is not Markdown. The browser reads the same grammar (`client/prose.js`); `compact` gives the form of
+  `tests/fixtures/prose/tokens.json`, the token streams both must produce.
 - `report_tex.py`, `report_build.py`, `report_figures.py` (artifact mode, R-137, R-138,
   `doc/spec/5-agents/report.md`): the page as a technical report. `report_tex` is pure. It turns the fold into LaTeX with
   sections around macros (`\result{c3}`, `\row`, `\rowtext`, `\answer`, `\experiment`, `\fig`, `\cite`) that code
-  expands, and `check_prose` refuses everything else a model's prose could say. `default_prose` is the prose without a
-  model. `report_build` assembles the bundle: `report/` sources with `build.sh`, `experiments/` (every program on the
+  expands, and `check_prose` refuses what else it can name that would say more than the record (an unknown row or key, a
+  theorem-like environment written by hand, a mark word alone in a styling command, the commands of `FORBIDDEN`).
+  `default_prose` is the prose without a model. The page's own text becomes LaTeX by walking `prose.py`'s tokens: `tex_text` (one field an agent wrote, inline
+  Markdown), `tex_prose` (a signed statement's read-back, the Critic's breakdown and the turns of the Chair, block
+  Markdown: itemize, enumerate, quote, a listing, a bold line for a heading) and `tex_plain` (what is not Markdown: the
+  mathematician's words, a passage, a note code wrote). Whatever the text, all three give balanced braces, environments
+  closed in order, no command of `FORBIDDEN` as a control word or as an environment's name (the list names the commands
+  that link to an address or include a picture, among others; a command of TeX that is not on it is not refused), no
+  command with `color` in its name, and a mark word alone in bold, emphasis, typewriter or an underline set plain. A
+  formula passes `math_ok` or is set as text: its environments are from a fixed list of mathematics environments, it
+  sets no colour, and a mark word alone in one of its styling commands is set plain. A mark word spelt in several
+  elements or commands, or set in bold by a font switch of a formula, is not searched for.
+  `report_build` assembles the bundle: `report/` sources with `build.sh`, `experiments/` (every program on the
   record, byte-exact, with `run.py`), the archive's `lean/` and record, a README, and a manifest `./stevinctl recheck` reads.
   `compile_pdf` runs pdflatex and bibtex as one sandbox run. `report_figures` writes a diagram row's ink as a vector PDF.
   `camera_ready` runs each plot's program again in the sandbox for a PDF with real text, kept when its ink matches the
@@ -115,7 +131,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   `POST …/reports {action: write|stop|go}`, `GET …/reports`; from the driver only, `POST …/reports/{id}/try` (the gates
   and a compile of a draft) and `PUT …/reports/{id}` (the final build, kept); `GET …/reports/{id}/bundle.zip|report.pdf`.
 
-Tests: `tests/test_store.py`, `test_marks.py`, `test_ws.py`, `test_cancel.py`, `test_archive.py`, `test_report_tex.py`, `test_report_writer.py` (`test_report_compile_slow.py`, `-m slow`), `test_typed.py`
+Tests: `tests/test_store.py`, `test_marks.py`, `test_ws.py`, `test_cancel.py`, `test_archive.py`, `test_prose.py`, `test_report_tex.py`, `test_report_writer.py` (`test_report_compile_slow.py`, `-m slow`), `test_typed.py`
 (fast, no model and no kernel: the fold is pure, so most behaviour is tested by folding events).
 - `defs.py` (R-155): the page's definitions, pure: `table` (every definition row with Lean, signed and latest, or read by the Critic on a tutor page), gates 1 and 3 (`sign_refusal`), reach over `uses`.
 - `history.py` (R-156 to R-159): commits, tags, branches and resets in the page's own log, pure: `visible` (a branch's events, its parent's up to the fork, without what a reset discarded; an event without `branch` takes the branch of what it refers to), `fold` (the history the page shows), `dropped_by_reset`. `PageStore.state(branch)` and `state_at(commit)`; the socket takes `?branch=`; each branch has its pushes and its driver.

@@ -65,6 +65,48 @@ export default async function (stevin) {
       panel.querySelector('.ref-link').click();
       eq(stevin.margin.selected, 'c-x', 'the row selected');
     }],
+    ['a_reply_in_markdown_is_built_and_its_rows_are_links_outside_fenced_code_and_links', async () => {
+      const text = ['## About c1', '', '**Step 1** (c1). The row **c1** stands, *and c1 only*, not q7.', '',
+        '- first, **c1** again', '- a code span that is the row, `c1`, is a link; `c1 + 1` is none, nor is [the page on c1](https://example.org/c1)', '',
+        '| row | state |', '|---|---|', '| c1 | open |', '', '```lean', 'theorem c1 : True := trivial', '```'].join('\n');
+      eq((await asAgents({ type: 'chair', id: 'ch-md', board: B, page: P, author: 'chair', role: 'reply', sayIds: [], text })).type, 'ack', 'the reply');
+      await waitFor(() => panel.querySelectorAll('.turn.chair .body').length === 2, 'the reply shown');
+      const body = [...panel.querySelectorAll('.turn.chair .body')].pop();
+      const count = (sel) => body.querySelectorAll(sel).length;
+      eq([body.classList.contains('prose'), getComputedStyle(body).whiteSpace, /\*\*|##|```/.test(body.textContent)], [true, 'normal', false], 'prose, its marks read');
+      eq([count('.md-h'), count('p'), count('strong'), count('em'), count('ul > li'), count('table.md-table td'), count('pre.md-code'), count('a.md-link'), count('code.lean-name')],
+        [1, 1, 3, 1, 2, 2, 1, 1, 2], 'a heading, a paragraph, bold, emphasis, a list, a table, a fenced block, a link, code');
+      const links = [...body.querySelectorAll('.ref-link')];
+      eq(links.map(a => `${a.parentElement.tagName} ${a.textContent}`), ['DIV c1', 'P c1', 'STRONG c1', 'EM c1', 'STRONG c1', 'CODE c1', 'TD c1'], 'the row links, in order');
+      eq(links[4].closest('li') !== null, true, 'the bold row of the list item');
+      eq(count('pre .ref-link, a .ref-link'), 0, 'no row link in a fenced block or in a link');
+      stevin.margin.select(null);
+      links[2].click();
+      eq(stevin.margin.selected, 'c-x', 'the row named in bold selected');
+      stevin.margin.select(null);
+      links[5].click();
+      eq(stevin.margin.selected, 'c-x', 'the row named in a code span selected');
+      // the pen: the thread captures it to scroll, and a captured pointer's click goes to the thread, so on a link it
+      // is left alone. A pointer made in the page cannot be captured: the calls are counted instead.
+      const list = panel.querySelector('.chair-thread'), captured = [];
+      list.setPointerCapture = (id) => captured.push(id);
+      const pen = (e, t) => e.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 6, pointerType: 'pen', clientX: 10, clientY: 10 }));
+      const taps = [body.querySelector('a.md-link'), body.querySelector('p')].map((e) => { captured.length = 0; pen(e, 'pointerdown'); pen(e, 'pointerup'); return captured.length; });
+      delete list.setPointerCapture;
+      eq(taps, [0, 1], 'the pen on a link is a tap, on the words the start of a scroll');
+    }],
+    ['the_mathematicians_own_words_are_shown_as_typed', async () => {
+      const first = panel.querySelector('.turn.say .body');
+      eq([first.classList.contains('prose'), getComputedStyle(first).whiteSpace], [false, 'pre-wrap'], 'no prose, the line breaks kept');
+      const words = '1. **a** and *b* and # c';
+      input().focus();
+      for (const ch of words) document.execCommand('insertText', false, ch);
+      key('Enter', {}, input());
+      await settled();
+      eq((await thread()).slice(-1)[0].text, words, 'the record');
+      const said = [...panel.querySelectorAll('.turn.say .body')].pop();
+      eq([said.textContent, said.querySelectorAll('strong, em, ol, li, .md-h').length], [words, 0], 'every mark as typed, none read');
+    }],
     ['a_finger_scrolls_the_thread_and_a_palm_taps_nothing', async () => {
       const list = panel.querySelector('.chair-thread');
       eq(getComputedStyle(list).touchAction, 'pan-y', 'the thread pans with a finger');
