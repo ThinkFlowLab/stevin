@@ -527,8 +527,10 @@ class Kernel:
     async def add_challenge(self, name: str, source: str) -> dict:
         async with self.name_lock(name):
             path = self.lean / "Challenges" / f"{name}.lean"
-            if path.exists():
-                raise web.HTTPConflict(text=f"challenge {name} already exists; signed statements are frozen (R-14)")
+            if path.exists():        # which text it holds: the asker's may be another under the same name
+                held = grading.sha16(path.read_text(encoding="utf-8"))
+                raise web.HTTPConflict(text=json.dumps({"error": f"challenge {name} already exists; signed statements are frozen (R-14)",
+                                                        "challengeSha": held}), content_type="application/json")
             path.write_text(source.rstrip() + "\n", encoding="utf-8")
             path.chmod(0o444)
             async with self.slot():

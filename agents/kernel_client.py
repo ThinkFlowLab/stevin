@@ -26,6 +26,20 @@ def other_challenge(cert: dict, challenge: str | None, url: str) -> dict:
     return {**cert, "accepted": False, "log": why}
 
 
+def own_name(name: str, text: str) -> str:
+    """The name a signed statement is frozen under when its own is held by another text in this kernel: a statement
+    named by one kernel and certified by another (a page replayed, restored or imported; a kernel two installations
+    share). Made from the text, so every asker of this text finds the same file, and another text never does."""
+    return f"{name}T{sha16(text.rstrip() + chr(10))[:12]}"
+
+
+def held_by_other(status: int, answer: dict, text: str) -> bool:
+    """A freeze answered 409 for a file whose text is not `text` (a kernel that does not say which counts as the same,
+    as before; `other_challenge` still refuses its certificate)."""
+    had = status == 409 and isinstance(answer, dict) and answer.get("challengeSha")
+    return bool(had) and had != sha16(text.rstrip() + "\n")
+
+
 class KernelClient:
     def __init__(self, url: str, timeout_s: float = 400.0, *, headers: dict | None = None):
         self.url = url.rstrip("/")
@@ -81,17 +95,27 @@ class KernelClient:
     async def add_challenge(self, name: str, source: str) -> tuple[int, dict]:
         return await self._post("/challenges", {"name": name, "source": source})
 
+    async def frozen_as(self, name: str, challenge: str) -> tuple[str, int, dict]:
+        """The name under which this kernel holds `challenge`, freezing it if it holds it under none: its own name, or,
+        when that name holds another text, `own_name` (frozen there once). (name, status, answer) of the last freeze."""
+        status, d = await self.add_challenge(name, challenge)
+        if held_by_other(status, d, challenge):
+            name = own_name(name, challenge)
+            status, d = await self.add_challenge(name, challenge)
+        return name, status, d
+
     async def certify(self, name: str, solution: str, theorem_names: list[str], challenge: str | None = None,
                       timeout_s: float | None = None, parts: dict[str, str] | None = None) -> dict:
-        """`challenge`: the signed statement's Lean. A kernel that has never seen this challenge (the workspace's, standing in
-        for a server that went down, or a server that was set up after the signature) answers 404; it is then frozen
-        there from the signed text, which is the same file on every machine, and the certification asked once more."""
+        """`challenge`: the signed statement's Lean. It is graded under the name this kernel holds it by (`frozen_as`):
+        its own, or, when another text holds that name here, the one made from its text, so a statement named by
+        another kernel is still certified against itself. A kernel that has never seen it (the workspace's, standing
+        in for a server that went down, or a server set up after the signature) has it frozen from the signed text,
+        which is the same file on every machine."""
+        if challenge:
+            name, s2, c = await self.frozen_as(name, challenge)
+            if s2 not in (200, 409) or (s2 == 200 and not c.get("built")):
+                fault(f"kernel ({self.url})", f"the challenge {name} was not frozen: HTTP {s2}: {str(c)[:300]}", cls="service")
         status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,
-                                                **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {})})
-        if status == 404 and challenge:
-            s2, c = await self.add_challenge(name, challenge)
-            if s2 in (200, 409) and (s2 == 409 or c.get("built")):
-                status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,
                                                 **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {})})
         if status != 200:
             fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")

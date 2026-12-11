@@ -73,7 +73,7 @@ stage MUST NOT put a question of two readings; the reading signed is the one the
 
 ### R-14 · The signed statement is frozen
 
-The signed statement MUST be frozen: on the signature the server itself writes it as a kernel challenge under a name of its own, write-once and read-only, before any agent hears of it. Every accepted proof MUST be compared with it, as an elaborated term (R-5), before a mark is shown.
+The signed statement MUST be frozen: on the signature the server itself writes it as a kernel challenge under a name of its own, write-once and read-only, before any agent hears of it. Every accepted proof MUST be compared with it, as an elaborated term (R-5), before a mark is shown. A kernel that already holds the statement's name with another text (a statement named by another kernel: a page replayed, restored or imported, or a kernel two installations share) MUST say which text it holds; the signed text is then frozen, and certified, under a name made from the text itself, never graded against the other.
 
 ### R-44 · Sign, Sign and prove, Re-formalize, Withdraw
 

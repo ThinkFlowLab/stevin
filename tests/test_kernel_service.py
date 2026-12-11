@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from kernel.service import LEAN, ROOT, lake_checker, load_config, make_app
+from kernel.env import sha16
 from server import bearer
 
 # Another kernel project to test against (a new toolchain's, before the installation moves to it), with the
@@ -166,6 +167,8 @@ async def test_challenge_frozen(client, tmp_path):
         assert oct(path.stat().st_mode & 0o777) == "0o444"
         r = await client.post("/challenges", json={"name": name, "source": "import Mathlib\n\ntheorem frozen : 1 + 1 = 3 := by\n  sorry\n"})
         assert r.status == 409
+        held = (await r.json())["challengeSha"]       # which text the name holds: the asker's may be another
+        assert held == sha16("import Mathlib\n\ntheorem frozen : 1 + 1 = 2 := by\n  sorry\n")
     finally:
         if path.exists():
             path.chmod(0o644); path.unlink()
