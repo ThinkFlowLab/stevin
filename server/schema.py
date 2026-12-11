@@ -103,7 +103,7 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("offer", "Lean a program offers as a proof of a row's signed statement, by hash and length; its text is in the certificate.",
        X, "statementId:str sha:str", (262,), row=True),
     _e("certificate", "The certificate check's verdict on a proof, part by part, with the environment that graded it.",
-       A + S, "statementId:str steps:list", (5, 28, 92, 262), row=True),
+       A + S, "statementId:str steps:list", (5, 28, 92, 262, 272), row=True),
     _e("breakdown", "The Critic's readable account of a certified proof.", A, "certificateId:str text:str", (8,), row=True),
     _e("port", "A proved row's proof compiled on today's toolchain, when its certificate names another.",
        A, "certificateId:str toolchain:str compiles:bool", (220,), row=True),

@@ -33,7 +33,7 @@ from server.figures import FIGURE_AUTHORS, FIGURE_KINDS, PALETTE, WEIGHT_MAX, WE
 from server.figures import loop as figure_loop
 from server import typed
 from corpus import reference
-from server.marks import (lane_of, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
+from server.marks import (lane_of, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import reports as page_reports
@@ -164,7 +164,8 @@ def setting_ok(key, value) -> bool:
     return bool(allowed.match(value)) and len(value) <= 100 if isinstance(allowed, re.Pattern) else value in allowed
 CONSENT_COMPONENTS = ("models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "updates",
                       "telemetry", "mcp")   # server/consent.COMPONENTS; a value added accepts every recorded log still
-SEARCH_STATUS = ("ready", "running", "stopped", "skipped", "conditional", "closed")   # closed: a tree node's (agents/tree.py)
+# closed: a tree node's (agents/tree.py); compiled: a row's file the kernel compiled clean, its certificate pending (R-272)
+SEARCH_STATUS = ("ready", "running", "stopped", "skipped", "conditional", "closed", "compiled")
 SHAPE_KINDS = ("line", "arrow", "polyline", "polygon", "circle", "ellipse", "arc")      # client/shapes.js
 # Where a Literature tap looked (the summary event `literature`): the index of named theorems, the papers on the
 # shelf, the zbMATH mirror, and the outside services of config/egress.toml.
@@ -719,6 +720,9 @@ def validate(ev: object) -> str | None:
         return f"search status must be one of {SEARCH_STATUS}"
     if t == "search" and ev.get("status") == "closed" and not ev.get("node"):
         return "only a node of a tree is closed; a row's search ends in a certificate"
+    if t == "search" and ev.get("status") == "compiled" and not (isinstance(ev.get("solution"), str) and isinstance(ev.get("axioms"), list)):
+        # what the mark rules read for a tentative proof, and what the certificate check is given (R-272)
+        return "a compiled search carries its file (solution) and its axioms"
     if t == "offer" and not (ev.get("via") == "external" and isinstance(ev.get("statementId"), str) and isinstance(ev.get("sha"), str)):
         # the offered text is kept once, as its certificate's solution; an older offer carries it as `lean` (R-262)
         return "an offer is a program's: the hash of the Lean it offers as a proof, and the statement it is offered for"
@@ -876,8 +880,12 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
     search = mine("search")[-1] if mine("search") else None
     certs = mine("certificate")
     wanted = (mark.evidence or {}).get("certificateId")
+    if (mark.evidence or {}).get("pending"):
+        # a tentative proof (R-272): the compiled file the mark rests on stands as the record's certificate, marked
+        # pending, so that what reads a proved row's file (a parent's assembly, the page's proved rows, the report) reads it
+        certs = [{**e, "pending": True} for e in mine("search") if e.get("id") == wanted]
     cert = next((c for c in certs if c.get("id") == wanted), certs[-1] if certs else None)
-    breakdown = next((b for b in reversed(by_type.get("breakdown", [])) if cert and b.get("certificateId") == cert["id"]), None)
+    breakdown = next((b for b in reversed(by_type.get("breakdown", [])) if cert and b.get("certificateId") in proof_ids(cert)), None)
     agreements = [a for a in by_type.get("agreement", []) if statement and a.get("statementId") == statement["id"]]
     out = {
         "statement": _pick(statement, ("id", "name", "theorem", "lean", "readback", "audit", "gaps", "agree", "agreeHow", "preambleDecls",
@@ -896,7 +904,9 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                                                    # a namespaced file's parts: what a later assembly reuses the proof as
                                                    **({"parts": cert["parts"]} if cert.get("parts") else {}),
                                                    # a proof a program offered (R-262): its offer, whose breakdown the driver writes unasked
-                                                   **({"offerId": cert["offerId"]} if cert.get("offerId") else {})}),
+                                                   **({"offerId": cert["offerId"]} if cert.get("offerId") else {}),
+                                                   # a tentative proof (R-272), and the compiled file a certificate answered
+                                                   **{k: cert[k] for k in ("pending", "compiledId") if cert.get(k)}}),
         "breakdown": _pick(breakdown, ("id", "text", "helpers", "t0")),
         # the certificate's proof compiled on today's toolchain (agents/portable.py), the newest such check of it
         "port": _pick(next((e for e in reversed(mine("port")) if cert and e.get("certificateId") == cert["id"]), None),

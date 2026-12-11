@@ -309,7 +309,7 @@ main.collapsed #margin-strip button { margin: 0; }
 .mk.k { background: var(--known); border-color: var(--known); }
 .mk.o { background: transparent; border-color: var(--open); }
 .mk.r { border-color: var(--refuted); background: linear-gradient(45deg, transparent 40%, var(--refuted) 40% 60%, transparent 60%), linear-gradient(-45deg, transparent 40%, var(--refuted) 40% 60%, transparent 60%); }
-.mk.incomplete { border-style: dashed; background: transparent; }   /* proved without the Critic's breakdown (R-8) */
+.mk.incomplete { border-style: dashed; background: transparent; }   /* not final: no breakdown (R-8), or the certificate pending (R-272) */
 .mk.k.preprint { border-style: dashed; background: transparent; }  /* known from a preprint */
 .mk.a { border-color: var(--answered); border-radius: 50%; background: radial-gradient(circle, var(--answered) 0 30%, transparent 32%); }
 .preprint-tag { font-size: 10px; color: var(--known); margin-right: .3em; white-space: nowrap; }

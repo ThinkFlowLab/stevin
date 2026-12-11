@@ -245,7 +245,8 @@ async def stated(ctx: dict, cur: dict, *, what: str, request_id: str | None, pro
 async def stated_and_proved(ctx: dict, cur: dict, *, notes: str, what: str, request_id: str | None, briefing: dict | None,
                             progress) -> tuple[dict, dict | None] | str:
     """Check answer's statement and proof: the row's statement (`stated`) and the proof by the prover briefed with
-    `notes`, in one search of `[tutor] check_turns`. (statement, certificate), (statement, None) when the statement
+    `notes`, in one search of `[tutor] check_turns`. (statement, certificate or the compiled file whose certificate is
+    pending, R-272), (statement, None) when the statement
     stands and the prover wrote no proof, or a status word when it ended before a proof was tried."""
     bus, llm_for, kernel, log = ctx["bus"], ctx["llm_for"], ctx["kernel"], ctx["log"]
     statement = await stated(ctx, cur, what=what, request_id=request_id, progress=progress)
@@ -259,10 +260,12 @@ async def stated_and_proved(ctx: dict, cur: dict, *, notes: str, what: str, requ
         await progress("Formaliser", "waiting for a proof slot")
     async with slots:
         await progress("Formaliser", "proving the exercise from your answer" if not result else "proving the result from the tutor's proof")
+        # the answer is compared with a compiled proof at once; its certificate follows in the background (R-272)
+        from agents.driver import certify_later
         cert = await search.search(bus, llm_for("prover"), kernel, ledger, plain, statement,
                                    max_turns=int(ctx["budgets"].get("tutor", {}).get("check_turns", ledger.max_turns_per_claim)), log=log,
-                                   notes=notes, briefing=briefing)
-    return statement, (cert if cert and cert.get("type") == "certificate" else None)
+                                   notes=notes, briefing=briefing, certify_later=certify_later(ctx, cur, statement))
+    return statement, (cert if search.proved_by(cert) else None)
 
 
 async def check(ctx: dict, claim: dict, *, request_id: str | None = None, briefing: dict | None = None) -> str:
