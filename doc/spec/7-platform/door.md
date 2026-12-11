@@ -72,7 +72,8 @@ CSRF token tied to the device, and every socket MUST carry `Origin`. A consent c
 MUST NOT take effect until the mathematician confirms it on the computer itself (`./stevinctl consent confirm`, or the
 gear in the computer's own browser), since a script injected into the device's page could complete any confirmation
 on the device. Turning a component off from a device takes effect at once. Every change MUST be logged with the device
-that asked for it.
+that asked for it. A page already open MUST follow without a reload: the computer's page shows the request with Confirm
+and Refuse, the gear open or not, and the device's page shows the check-mark once it is confirmed.
 
 ### R-232 · Every page with a strict Content-Security-Policy and its headers
 

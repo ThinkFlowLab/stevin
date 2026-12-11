@@ -23,12 +23,12 @@ export function checkVersion(commit, reload = () => location.reload()) {
 const ID = 'update-note';
 const RELEASE_ID = 'release-note';
 const STACK_ID = 'notices';
-const BOX = 'max-width:min(420px,calc(100vw - 32px));background:var(--paper,#fff);color:var(--text,#222);'
+export const BOX = 'max-width:min(420px,calc(100vw - 32px));background:var(--paper,#fff);color:var(--text,#222);'
   + 'border:1px solid var(--rule,#ccc);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);padding:12px 14px;'
   + 'font:13px/1.4 system-ui,sans-serif';
 
 /** The corner the notices stack in, made at the first. */
-function stack() {
+export function stack() {
   let s = document.getElementById(STACK_ID);
   if (!s) {
     s = el('div', undefined, 'position:fixed;right:16px;bottom:40px;z-index:1000;display:flex;flex-direction:column;'

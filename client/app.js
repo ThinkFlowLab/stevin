@@ -1306,6 +1306,7 @@ const pollStatus = startStatus({ services: $('services'), servicesDot: $('servic
   modelChoice.setChoice(d && d.choice);
   if (d && d.off) showOff(d.off, d.verbsOff || {});
   if (d) showHold(d.hold, d.storage);
+  consent.follow(d && d.consent);       // a consent changed or asked for elsewhere (R-231)
 }, `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(PAGE)}`);
 
 // ---- the lasso's bar: move, duplicate, recolour or delete the ink just lassoed, which is read all the same.
@@ -1477,7 +1478,7 @@ for (const t of document.querySelectorAll('#settings .tabs [data-tab]')) t.addEv
 try { showTab(localStorage.getItem(TAB_KEY) || 'services'); } catch (_) { showTab('services'); }
 function openSettings(tab) {
   if (tab) showTab(tab);
-  pollStatus(); spendingPanel.load().catch(() => {}); storagePanel.load().catch(() => {}); providersPanel.load().catch(() => {});
+  pollStatus(); consent.load().catch(() => {}); spendingPanel.load().catch(() => {}); storagePanel.load().catch(() => {}); providersPanel.load().catch(() => {});
   togglePopover($('settings'), $('settings-open'));
 }
 $('settings-open').addEventListener('click', () => openSettings());
