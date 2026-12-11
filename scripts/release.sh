@@ -7,8 +7,9 @@
 #
 #   (no flag)  says what it would do: the files, their sha256, the repository, the tag. Changes nothing.
 #   --write    builds any index file that is missing (server/install.py, as setup does), and writes the repository,
-#              the tag and every file's sha256 into config/indexes.toml and the version into pyproject.toml: a change
-#              that goes in by pull request like any other.
+#              the tag and every file's sha256 into config/indexes.toml, the version into pyproject.toml, and the tag
+#              into README.md's `git clone --branch <tag>`, so that an install is of a release and `./stevinctl update`
+#              moves it to the next: a change that goes in by pull request like any other.
 #   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
 #              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
 #              release (a pre-release for an -rcN tag) with the files attached. An outward act: run it only when the
@@ -58,7 +59,9 @@ if [ "$MODE" = write ]; then
   run uv run python -m server.install stamp-release "$REPO" "$TAG"
   run sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" pyproject.toml
   run uv lock
-  say "now a pull request with these two files and uv.lock; after its merge, --publish on main"
+  run sed -i -E "s#^git clone (--branch [^ ]+ )?https://github.com/$REPO.git\$#git clone --branch $TAG https://github.com/$REPO.git#" README.md
+  [ "$DRY_RUN" = 1 ] || grep -qx "git clone --branch $TAG https://github.com/$REPO.git" README.md || die "release: README.md has no line git clone https://github.com/$REPO.git to name $TAG in"
+  say "now a pull request with these files, README.md and uv.lock; after its merge, --publish on main"
   exit 0
 fi
 
@@ -69,6 +72,8 @@ git fetch -q origin main
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "release: the checkout has changes"
 python3 -c "import tomllib,sys; s=tomllib.load(open('config/indexes.toml','rb')); sys.exit(not (s['repo']=='$REPO' and s['tag']=='$TAG'))" \
   || die "release: config/indexes.toml does not name $REPO $TAG (--write first, by pull request)"
+grep -qx "git clone --branch $TAG https://github.com/$REPO.git" README.md \
+  || die "release: README.md's install does not clone $TAG (--write first, by pull request)"
 assets=()
 for line in "${FILES[@]}"; do
   name="${line%%$'\t'*}"; dest="${line#*$'\t'}"

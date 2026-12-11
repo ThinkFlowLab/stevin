@@ -104,6 +104,12 @@ def plan(git: Git, to: str | None = None) -> dict:
     if not ahead:
         newer = [t for t in targets if not git.ok("merge-base", "--is-ancestor", "HEAD", t)]
         if newer or (current is None and branch):
+            published = [r.strip() for r in git.out("branch", "--remotes", "--contains", "HEAD").splitlines()
+                         if "->" not in r]          # not origin/HEAD, which only points at a branch
+            if published and releases:          # a clone of main after a release, with nothing of its own: the next one
+                return {"state": "current", "lines": [
+                    f"This checkout is at a commit of {published[0]} that came after the newest release, {releases[-1]}. "
+                    "The next release will hold it: ./stevinctl update moves it there once it is out."]}
             return {"state": "refused", "lines": [
                 f"This checkout{f' follows the branch {branch} and' if branch else ''} has commits that no release has, "
                 f"so it is not an installation from a release: {'git pull' if branch else 'git'} moves it."]}

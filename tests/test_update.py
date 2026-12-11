@@ -4,6 +4,7 @@ when an update moves Lean to a newer version."""
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -141,6 +142,28 @@ def test_a_candidate_goes_to_the_release_after_it(world, capsys):
     assert "→ 2026.12 (2 commits)" in capsys.readouterr().out
 
 
+def test_a_linux_install_cloned_from_main_goes_to_the_next_release_that_holds_its_commit(world, capsys):
+    """README's install: `git clone` (the branch main) and `./stevinctl setup`, with nothing of its own."""
+    origin, inst, log = world
+    git(inst, "fetch", "-q", "--tags", "origin")
+    git(inst, "switch", "-q", "-c", "main", "2026.12-rc1")
+    commit(inst, "2026.12rc1")                                         # main after rc1, pushed, before rc2
+    git(inst, "push", "-q", "origin", "HEAD:refs/heads/between")
+    git(inst, "fetch", "-q", "origin")
+    git(origin, "tag", "-d", "2026.12-rc2")                            # rc2 not out yet
+    git(inst, "tag", "-d", "2026.12-rc2")
+    assert update.main(["--yes"], root=inst) == 0
+    said = capsys.readouterr().out
+    assert "came after the newest release, 2026.12-rc1" in said and "once it is out" in said, said
+    git(origin, "merge", "-q", "--no-edit", "between")                 # rc2 is tagged on main, after this commit
+    git(origin, "tag", "2026.12-rc2")
+    assert update.main(["--yes"], root=inst) == 0
+    said = capsys.readouterr().out
+    assert "→ 2026.12-rc2" in said and "leaves the branch main for the release" in said, said
+    assert git(inst, "rev-parse", "HEAD") == git(origin, "rev-parse", "2026.12-rc2^{commit}")
+    assert calls(log)[-2:] == ["stevinctl stop", "stevinctl setup --no-start"]
+
+
 def test_changes_to_tracked_files_or_commits_no_release_has_are_left_as_they_are(world, capsys):
     origin, inst, log = world
     head = git(inst, "rev-parse", "HEAD")
@@ -148,7 +171,10 @@ def test_changes_to_tracked_files_or_commits_no_release_has_are_left_as_they_are
     assert update.main(["--yes"], root=inst) == 2
     assert "changes to 1 tracked file(s) (NEWS)" in capsys.readouterr().out
     git(inst, "checkout", "-q", "NEWS")
-    git(inst, "switch", "-q", "-c", "main", "origin/main")            # a developer's checkout, after rc2
+    git(inst, "switch", "-q", "-c", "main", "origin/main")            # main after rc2, nothing of its own
+    assert update.main(["--yes"], root=inst) == 0
+    assert "came after the newest release, 2026.12-rc2" in capsys.readouterr().out
+    commit(inst, "mine")                                               # a developer's commit
     assert update.main(["--yes"], root=inst) == 2
     assert "follows the branch main and has commits that no release has" in capsys.readouterr().out
     assert update.main(["--yes", "--to", "2026.12-rc1"], root=inst) == 2
@@ -171,6 +197,13 @@ def test_an_origin_that_cannot_be_reached_is_said(world, capsys):
     git(inst, "remote", "set-url", "origin", str(origin.parent / "gone"))
     assert update.main(["--yes"], root=inst) == 4
     assert "the releases could not be fetched from" in capsys.readouterr().out
+
+
+def test_the_readme_installs_the_release_pyproject_names_so_that_update_can_move_it():
+    """scripts/release.sh --write sets both; an install from main would be after every release."""
+    tags = re.findall(r"^git clone --branch (\S+) https://github\.com/\S+\.git$", (ROOT / "README.md").read_text(), re.M)
+    assert len(tags) == 1 and update.TAG.fullmatch(tags[0]), tags
+    assert tags[0].replace("-rc", "rc") == update.version(ROOT)
 
 
 def test_releases_are_ordered_candidates_before_their_release():

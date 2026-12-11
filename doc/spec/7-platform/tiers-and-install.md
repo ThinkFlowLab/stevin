@@ -135,8 +135,9 @@ said, and on a yes Stevin is stopped, the release checked out, setup run over it
 the key, the settings and the consent stay; setup brings the rest up to the release (a new Lean replaces the Mathlib
 setup made for the old one), and the server carries the pages to the release's format at its start (R-244). It goes
 forward only, to a release whose history holds the installation's commit, and leaves a checkout with changes of its
-own or commits no release has as it is. A release candidate is offered to an installation on one, and a release to
-every installation.
+own or commits no release has as it is. A clone of `main` with nothing of its own (the install from a clone) goes to
+the next release that holds its commit, and until that is out is told so. A release candidate is offered to an
+installation on one, and a release to every installation.
 
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME
