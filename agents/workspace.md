@@ -101,13 +101,10 @@ Four marks, computed on this machine from the records by fixed rules; no model c
 
 - **open**: everything else; the small print says what evidence exists.
 - **proved**: the kernel accepted a proof of the signed statement, no `sorry`, only the standard axioms, the certificate
-  check passed, and the Critic's breakdown stands. A proof the kernel compiled clean against the signed statement is
-  shown proved at once, drawn dashed, the small print "compiled · certificate pending", while the certificate check
-  (the comparison with the statement and the paranoid replay by several kernels, a minute or two) runs in the
-  background; Check answer and the report use it at once, the report saying the check has not finished. The
-  certificate makes it final. Should the check refuse it, the mark is taken back, and the Chair says in the thread that
-  something went wrong and that a bug report is worth filing. A proof put together from a plan's steps still waits for
-  its certificate before it is proved.
+  check passed, and the Critic's breakdown stands. A clean compile of the signed statement is proved at once, dashed,
+  "compiled · certificate pending", while the certificate check (a minute or two) runs in the background; Check answer
+  and the report use it at once. A refusal takes the mark back, the Chair saying something went wrong and a bug report
+  is worth filing. A proof put together from a plan's steps waits for its certificate.
 - **refuted**: the same for the negation.
 - **known**: the Librarian found a verbatim passage with a locator in a local copy, and the Critic's second reading agrees.
   A local copy is a paper on the Librarian's shelf, an entry of the index of named theorems, a zbMATH review, or a paper on
