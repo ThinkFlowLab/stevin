@@ -14,7 +14,8 @@ agents = 30.00       # the default daily limit over all agents, through OpenRout
 # what its money left buys (agents/llm.out_limit, R-109).
 max_turns_per_claim = 40
 briefing_calls = 6            # lookups in the prover's briefing turn: its first turn and the first after each restart (R-79)
-computed_proof = true         # a computed proof before the proof search: a skeleton, SymPy's values, code closes the steps (R-271)
+computed_proof = true         # a computed proof: a skeleton, SymPy's values, code closes the steps (R-271)
+computed_beside = true        # beside the proof search, the first proof ending the other; off: before it, the search starting from its skeleton
 certify_later = true          # a clean compile is a tentative proof, its certificate checked in the background (R-272)
 
 # Proof searches at once per page driver. With the kernel on a server they do not queue behind one Lean slot; this
