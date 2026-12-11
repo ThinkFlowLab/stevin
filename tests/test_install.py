@@ -858,3 +858,111 @@ def test_models_left_in_place_that_the_service_does_not_offer_are_said():
     assert foreign("openrouter", "openrouter", openrouter_ids) == ""
     assert foreign("anthropic", "anthropic", {"model": "claude-sonnet-5-5", "prover_model": "claude-sonnet-5-5",
                                              "critic_model": "claude-opus-5-5"}) == ""
+
+
+# ---- the speech model: whether the model service transcribes, and how it spells the model ----
+
+def _speech_opener(answers):
+    """An opener that answers each transcription request in turn: a status code, or None for no route."""
+    import io
+    import urllib.error
+
+    def opener(req, timeout):
+        opener.reqs.append(req)
+        code = answers[len(opener.reqs) - 1]
+        if code == 200:
+            return io.BytesIO(b'{"text": ""}')
+        if code is None:
+            raise urllib.error.URLError("no route to host")
+        raise urllib.error.HTTPError(req.full_url, code, "no", {}, None)
+    opener.reqs = []
+    return opener
+
+
+def test_the_speech_model_is_tried_as_written_then_without_its_maker_and_silence_is_what_is_sent():
+    import wave
+    import io
+    from server import catalogue
+    assert catalogue.spellings("openai/gpt-transcribe", "gpt-transcribe") == ["openai/gpt-transcribe", "gpt-transcribe"]
+    assert catalogue.spellings("whisper-1") == ["whisper-1"]
+    o = _speech_opener([400, 200])            # OpenAI's own API: the maker's prefix is an invalid model ID there
+    got = catalogue.check_speech("https://api.openai.com/v1", "openai", "k", ["openai/gpt-transcribe", "gpt-transcribe"], opener=o)
+    assert got == ("gpt-transcribe", "")
+    r = o.reqs[-1]
+    assert r.full_url == "https://api.openai.com/v1/audio/transcriptions" and r.get_method() == "POST"
+    assert r.get_header("Authorization") == "Bearer k" and b'name="model"\r\n\r\ngpt-transcribe\r\n' in r.data
+    wav = r.data[r.data.index(b"RIFF"):]
+    with wave.open(io.BytesIO(wav)) as w:
+        frames = w.readframes(w.getnframes())
+    assert w.getnframes() == 16000 and set(frames) == {0}              # a second of silence, nothing of the mathematician's
+
+
+def test_a_service_that_offers_no_speech_or_cannot_be_asked_is_told_apart():
+    from server import catalogue
+    models = ["openai/gpt-transcribe", "gpt-transcribe"]
+    got, why = catalogue.check_speech("https://api.openai.com/v1", "openai", "k", models, opener=_speech_opener([404, 400]))
+    assert got == "" and "openai/gpt-transcribe" in why
+    o = _speech_opener([])
+    assert catalogue.check_speech("https://api.anthropic.com/v1", "anthropic", "k", models, opener=o) == (
+        "", "it has no speech recognition")
+    assert o.reqs == []                                                 # Anthropic is not asked
+    assert catalogue.check_speech("https://api.openai.com/v1", "openai", "k", models, opener=_speech_opener([401]))[0] is None
+    assert catalogue.check_speech("https://api.openai.com/v1", "openai", "k", models, opener=_speech_opener([500]))[0] is None
+    assert catalogue.check_speech("https://api.openai.com/v1", "openai", "k", models, opener=_speech_opener([None]))[0] is None
+
+
+def _speech_root(tmp_path, service):
+    (tmp_path / "config").mkdir(parents=True)
+    (tmp_path / "config" / "endpoints.toml").write_text((ROOT / "config" / "endpoints.toml").read_text())
+    key = tmp_path / "key"
+    key.write_text("k\n")
+    (tmp_path / "config" / "endpoints.local.toml").write_text(install.basic_config(service, Path("/m"), key_file=str(key)))
+    return tmp_path
+
+
+def test_the_spelling_the_service_takes_is_written_and_one_it_lacks_turns_voice_off_with_why(tmp_path):
+    from server import consent
+    from server.config import load_config
+    root = _speech_root(tmp_path / "a", "openai")
+    said, asked = [], []
+    check = lambda url, kind, key, models: asked.append((url, kind, key, models)) or ("gpt-transcribe", "")
+    assert install.speech_step(load_config(root), root=root, say=said.append, check=check) == 0
+    assert asked == [("https://api.openai.com/v1", "openai", "k", ["openai/gpt-transcribe", "gpt-transcribe"])]
+    cfg = load_config(root)
+    assert cfg["speech"]["model"] == "gpt-transcribe" and said == [
+        "speech: a second of silence is sent to https://api.openai.com/v1/audio/transcriptions with your key, to check that "
+        "openai transcribes speech", "speech: openai transcribes with gpt-transcribe (api.openai.com)"]
+    assert consent.speech_table(cfg["speech"], {"speech": True})["model"] == "gpt-transcribe"
+    # run again later (another service, or OpenRouter again): the shipped spelling is still tried first
+    install.speech_step(cfg, root=root, say=said.append, check=check)
+    assert asked[-1][3] == ["openai/gpt-transcribe", "gpt-transcribe"]
+
+    root = _speech_root(tmp_path / "b", "anthropic")
+    said = []
+    assert install.speech_step(load_config(root), root=root, say=said.append,
+                               check=lambda *a: ("", "it has no speech recognition")) == 3
+    assert len(said) == 1 and "Voice will be unavailable" in said[0] and "greyed out" in said[0]      # nothing sent, none said
+    cfg = load_config(root)
+    off = consent.off_states(cfg, {"speech": True, "models": True})
+    assert off["speech"] == "Speech is off: the speech model is unavailable at anthropic (it has no speech recognition)"
+    # a Whisper of the mathematician's still takes the recordings
+    cfg["speech"]["local"] = {"url": "http://127.0.0.1:8003/v1", "model": "whisper-large-v3", "controlled": True}
+    assert consent.speech_table(cfg["speech"], {"speech": True})["url"] == "http://127.0.0.1:8003/v1"
+    # a service that transcribes again clears it
+    install.speech_step(load_config(root), root=root, say=said.append, check=lambda *a: ("openai/gpt-transcribe", ""))
+    assert "speech" not in consent.off_states(load_config(root), {"speech": True, "models": True})
+
+
+def test_a_speech_check_that_could_not_ask_or_has_no_key_writes_nothing(tmp_path):
+    from server.config import load_config
+    root = _speech_root(tmp_path, "openai")
+    before = (root / "config" / "endpoints.local.toml").read_text()
+    said = []
+    assert install.speech_step(load_config(root), root=root, say=said.append, check=lambda *a: (None, "HTTP 503")) == 4
+    assert "could not be checked" in said[-1] and (root / "config" / "endpoints.local.toml").read_text() == before
+    (tmp_path / "key").unlink()
+    assert install.speech_step(load_config(root), root=root, say=said.append,
+                               check=lambda *a: pytest.fail("no key, no request")) == 4
+    cfg = load_config(root)
+    cfg["speech"]["via_proxy"] = False            # a Whisper of the mathematician's as [speech]: not this check's
+    assert install.speech_step(cfg, root=root, say=said.append, check=lambda *a: pytest.fail("not asked")) == 0

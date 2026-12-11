@@ -347,7 +347,7 @@ def prices_for(chosen: dict[str, str], rows: list[dict], service_name: str, page
 
 
 def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=print, fetch=None, picker=pick,
-         fetch_page=None) -> int:
+         fetch_page=None, check_speech=None) -> int:
     from server import catalogue, install
     from server.config import load_config, model_defaults, quick_models, save_quick_models
     from server.store import MODEL_ID
@@ -356,6 +356,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
     ap.add_argument("--prover")
     ap.add_argument("--critic")
     ap.add_argument("--yes", action="store_true", help="fetch the model list without asking")
+    ap.add_argument("--no-speech", action="store_true", help="leave the speech check out (setup has just made it)")
     a = ap.parse_args(argv)
     cfg = load_config(root)
     now = model_defaults(cfg.get("agents") or {})
@@ -382,7 +383,9 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
         page = catalogue.PRICE_PAGES.get(kind)
         say(f"The list of models is retrieved from {url.rstrip('/')}/models"
             + (", with your key for this service." if catalogue.sends_key(kind) else "; nothing is sent with the request.")
-            + (f" Its prices are read from {page[0]}; nothing is sent with that request." if page else ""))
+            + (f" Its prices are read from {page[0]}; nothing is sent with that request." if page else "")
+            + ("" if a.no_speech or not key or kind == "anthropic" or not (cfg.get("speech") or {}).get("via_proxy") else
+               " A second of silence is sent to its /audio/transcriptions with your key, to check that it transcribes speech."))
         if not a.yes and ask("Select the models to use for Stevin's agents? [Y/n] ").strip().lower() not in ("", "y", "yes"):
             say(f"Stevin's agents use the default models: {defaults}. {later}")
             return 0
@@ -395,6 +398,8 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
         if not rows:
             say("The service returned an empty list. The models are unchanged." + foreign(name, kind, now))
             return 1
+        if not a.no_speech:
+            install.speech_step(cfg, root=root, say=say, check=check_speech, announce=False)
         if page:
             try:
                 prices = catalogue.page_prices((fetch_page or catalogue.fetch_page)(page[0]), page[1])

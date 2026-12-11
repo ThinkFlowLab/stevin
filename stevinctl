@@ -435,6 +435,7 @@ case "${1:-}" in
         read -r _ kf _ _ < <(upstream_info)
         # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,
         # said as such. Through uv: the check imports the workspace's modules, which the computer's python3 has not
+        rc=""                # the key check's answer, which the speech check below waits for
         check_key() {
           out="$(uv run --quiet python -m server.install check-key --drop-refused 2>&1)"; rc=$?
           case "$rc" in 0|3|4) say "$out" ;; *) say "key: it could not be checked (exit $rc): ${out##*$'\n'}" ;; esac
@@ -456,6 +457,12 @@ case "${1:-}" in
             done
           else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
         fi
+        # with a key the service took: whether it transcribes speech, and how it spells the model (server/install.py
+        # speech_step); voice is off on the page when it does not, so the model picker below does not ask again
+        if [ "${rc:-}" = 0 ]; then
+          out="$(uv run --quiet python -m server.install check-speech 2>&1)"; sprc=$?
+          case "$sprc" in 0|3|4) say "$out" ;; *) say "speech: it could not be checked (exit $sprc): ${out##*$'\n'}" ;; esac
+        fi
         # the three models pages run on without a choice of their own (server/model_picker.py): given, or chosen from the
         # service's list in a terminal when the configuration was just written; never asked of a script or over a kept file
         if [ -n "$models" ]; then
@@ -464,9 +471,9 @@ case "${1:-}" in
             agents=*|prover=*|critic=*) margs+=(--"${part%%=*}" "${part#*=}") ;;
             *) echo "setup: --models takes agents=ID,prover=ID,critic=ID, not $part"; exit 2 ;;
           esac; done
-          logged uv run python -m server.model_picker "${margs[@]}" || exit 1
+          logged uv run python -m server.model_picker --no-speech "${margs[@]}" || exit 1
         elif [ "$fresh" = 1 ] && [ -t 0 ] && [ -t 1 ]; then
-          uv run python -m server.model_picker || say "setup: the models stay as configured; ./stevinctl models chooses them later"
+          uv run python -m server.model_picker $([ "${rc:-}" = 0 ] && echo --no-speech) || say "setup: the models stay as configured; ./stevinctl models chooses them later"
         fi
         # the picker runs at the terminal, out of the log: what it left is logged
         say "models: $(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, model_defaults; m = model_defaults(load_config().get('agents') or {}); print(f\"agents {m['model']}, prover {m['prover_model']}, critic {m['critic_model']}\")" 2>&1)"

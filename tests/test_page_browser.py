@@ -165,6 +165,33 @@ def test_the_consent_panel(server):
     assert len(r) >= 4, r
 
 
+@pytest.fixture(scope="module")
+def speechless(tmp_path_factory):
+    """A server whose model service offers no speech model: setup wrote `[speech] unavailable` (server/install.py)."""
+    need_chrome()
+    port = free_port()
+    loop = asyncio.new_event_loop()
+    app = make_app(pages_root=tmp_path_factory.mktemp("pages"), recogniser={}, agent_token=DRIVER_TOKEN,
+                   speech_cfg={"url": "http://127.0.0.1:1/v1", "model": "openai/gpt-transcribe", "via_proxy": True,
+                               "controlled": False,
+                               "unavailable": "the speech model is unavailable at anthropic (it has no speech recognition)"})
+    runner = web.AppRunner(app)
+    loop.run_until_complete(runner.setup())
+    loop.run_until_complete(web.TCPSite(runner, "0.0.0.0", port).start())
+    t = threading.Thread(target=loop.run_forever, daemon=True)
+    t.start()
+    yield port
+    loop.call_soon_threadsafe(loop.stop)
+    t.join(5)
+
+
+def test_talk_is_greyed_when_the_model_service_has_no_speech_model(speechless):
+    r = drive(speechless, "speech-off", "1")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 2, r
+
+
 def test_the_gear_s_providers(server, monkeypatch):
     """The Models tab's Providers: a scan's and a learned exclusion with their reasons, the check-mark, and Probe again."""
     from agents import provider_scan

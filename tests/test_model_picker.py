@@ -190,6 +190,13 @@ def test_set_keys_refuses_what_would_not_read_back():
         install.set_keys('[agents.formaliser]\nmodel = "x"\n', {"agents.formaliser": {"model": 'say "hi"'}})
 
 
+@pytest.fixture(autouse=True)
+def no_keys_of_this_computer(tmp_path, monkeypatch):
+    """The keys setup writes to ~/.apikeys are this computer's, not the tests': a test's model service has the key its
+    configuration gives it, or none, and nothing is sent with a key of the person running the tests."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+
+
 def install_root(tmp_path, local: str = BASIC) -> Path:
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "endpoints.toml").write_text((ROOT / "config" / "endpoints.toml").read_text())
@@ -486,3 +493,24 @@ def test_set_keys_writes_a_list_and_a_key_that_needs_quotes():
     assert tomllib.loads(out)["upstream"]["openai"]["prices"] == {"gpt-5.5": [5.0, 30.0]}
     again = install.set_keys(out, {"upstream.openai.prices": {"gpt-5.5": [6.0, 31.0]}})
     assert again.count("gpt-5.5") == 1 and tomllib.loads(again)["upstream"]["openai"]["prices"]["gpt-5.5"] == [6.0, 31.0]
+
+
+def test_models_checks_the_speech_model_after_saying_so_and_setup_can_leave_it_out(tmp_path):
+    key = tmp_path / "key"
+    key.write_text("k\n")
+    root = install_root(tmp_path, install.basic_config("openai", Path("/m"), key_file=str(key)))
+    said, checked = [], []
+    check = lambda url, kind, k, models: checked.append(models) or ("gpt-transcribe", "")
+    raw = {"data": [{"id": "gpt-6.1-terra", "name": "GPT-6.1 Terra"}]}
+    assert model_picker.main([], root=root, ask=lambda _q: "n", say=said.append, check_speech=check) == 0
+    assert "second of silence" in said[0] and "/audio/transcriptions" in said[0] and checked == []   # said before the yes
+    assert model_picker.main([], root=root, ask=lambda _q: "y", say=said.append, fetch=lambda *a: raw,
+                             fetch_page=lambda u: "", picker=lambda p: None, check_speech=check) == 0
+    assert checked == [["openai/gpt-transcribe", "gpt-transcribe"]]
+    assert "speech: openai transcribes with gpt-transcribe (api.openai.com)" in said
+    assert load_config(root)["speech"]["model"] == "gpt-transcribe"
+    said.clear()
+    assert model_picker.main(["--no-speech"], root=root, ask=lambda _q: "y", say=said.append, fetch=lambda *a: raw,
+                             fetch_page=lambda u: "", picker=lambda p: None,
+                             check_speech=lambda *a: pytest.fail("setup has just checked")) == 0
+    assert "silence" not in said[0]
