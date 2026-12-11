@@ -96,7 +96,7 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 ### 5. Model services
 
-- [ ] **OpenRouter**, the default: every call charged, and `./stevinctl report` shows the day's spend.
+- [ ] **OpenRouter**, the default: every call charged, and the status strip shows the day's spend.
 - [ ] **A second model service** where one is at hand (another router, a provider's own API, or a vLLM or SGLang
       server of one's own):
   - a page's model set to `<name>:<model>` runs there and is charged;

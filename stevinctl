@@ -29,7 +29,6 @@
 #                       (spends money, under --max-usd) and writes who is left out (agents/provider_scan.py)
 #   ./stevinctl setup sage     pull the container image for Sage, GAP, PARI/GP, Maxima, Singular (several GB, once)
 #   ./stevinctl shot [board] [page] [prefix]   screenshot of a page with its margin (headless Chrome)
-#   ./stevinctl report --board B --page P [--date YYYY-MM-DD]   the session's numbers from the record, the day's driver reports added up
 #   ./stevinctl artifact --board B --page P [--out file.zip] [--last]   the page as a report: PDF, LaTeX, programs, Lean; --last the Chair's newest
 #   ./stevinctl setup tex      say whether TeX Live has what the report's compile needs
 #   ./stevinctl recheck <archive.zip>   re-check an exported page's proofs with the full certificate check (R-20)
@@ -684,8 +683,6 @@ print(f'  {len(b)} boards, {sum(x[\"pages\"] for x in b)} pages' + (f', the newe
         uv run python -m agents.driver "$@" ;;
       *) echo "usage: ./stevinctl agents start|stop|status|log|run [--board B --page P ...]" ;;
     esac ;;
-  report)
-    shift; uv run python -m agents.report "$@" ;;
   artifact)
     shift; uv run python -m server.report_build "$@" ;;
   recheck)

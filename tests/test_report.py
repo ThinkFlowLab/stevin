@@ -105,3 +105,16 @@ def test_two_drivers_on_one_page_leave_two_reports_and_the_report_adds_them(tmp_
     assert m["ledger"]["seconds"]["n"] == 42 and m["ledger"]["seconds"]["max"] == 120.0 and m["ledger"]["seconds"]["median"] is None
     assert [c["ref"] for c in m["claims"]] == ["c1", "c2"] and m["stopped"] == "SIGTERM"
     assert merged([a]) is a and merged([]) is None
+
+
+def test_the_session_report_is_a_developer_s_module_that_needs_its_board_and_page(capsys):
+    """It answers about the page asked for, never a default one, and is not among the mathematician's commands."""
+    import pytest
+    from agents.report import main
+    for argv in ([], ["--board", "t"], ["--page", "1"]):
+        with pytest.raises(SystemExit) as e:
+            main(argv)
+        assert e.value.code == 2
+    assert "required" in capsys.readouterr().err
+    stevinctl = (ROOT / "stevinctl").read_text()
+    assert "\n  report)" not in stevinctl and "./stevinctl report" not in stevinctl

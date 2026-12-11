@@ -4651,7 +4651,7 @@ def main(argv=None) -> int:
     stevinlog.setup("driver", board=args.board, page=str(args.page))
     if not args.out:
         # one file per driver, never overwritten, so that a later test on the same page leaves a session's ledger alone.
-        # The installation's runtime output, beside its logs; `./stevinctl report` adds up a page's reports of a day.
+        # The installation's runtime output, beside its logs; `agents/report.py` adds up a page's reports of a day.
         args.out = str(ROOT / "logs" / "drivers" / f"{args.board}-{args.page}-{time.strftime('%Y%m%d-%H%M%S')}.json")
     report: dict = {"date": time.strftime("%Y-%m-%d %H:%M"), "board": args.board, "page": args.page, "claims": []}
     try:

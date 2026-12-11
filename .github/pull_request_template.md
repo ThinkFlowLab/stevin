@@ -16,7 +16,7 @@ Closes #
 
 ## Seen live
 
-<!-- What was seen on the page after scripts/restart.sh, with the numbers (./stevinctl report) and the board and page; every number with the file it came from. Or why it can only be seen live later. -->
+<!-- What was seen on the page after scripts/restart.sh, with the numbers (uv run python -m agents.report --board B --page P) and the board and page; every number with the file it came from. Or why it can only be seen live later. -->
 
 ## Specification
 
