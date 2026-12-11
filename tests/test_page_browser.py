@@ -208,6 +208,37 @@ def released(tmp_path_factory):
     t.join(5)
 
 
+@pytest.fixture(scope="module")
+def asking():
+    """A server with a stand-in for a paired device's request (R-231): POST /test/ask {components} is what the door
+    records when a device turns a component on; a real device needs the door's network and certificate."""
+    import tempfile
+    need_chrome()
+    port = free_port()
+    loop = asyncio.new_event_loop()
+    app = make_app(pages_root=__import__("pathlib").Path(tempfile.mkdtemp()), recogniser={}, agent_token=DRIVER_TOKEN)
+
+    async def ask(request):
+        request.app["consent_pending"][:] = [{"components": (await request.json())["components"], "device": "d1", "at": time.time()}]
+        return web.json_response({"ok": True})
+    app.router.add_post("/test/ask", ask)
+    runner = web.AppRunner(app)
+    loop.run_until_complete(runner.setup())
+    loop.run_until_complete(web.TCPSite(runner, "0.0.0.0", port).start())
+    t = threading.Thread(target=loop.run_forever, daemon=True)
+    t.start()
+    yield port
+    loop.call_soon_threadsafe(loop.stop)
+    t.join(5)
+
+
+def test_an_open_page_follows_a_consent_asked_for_on_a_device(asking):
+    r = drive(asking, "consent-ask", "1")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 5, r
+
+
 def test_the_notice_of_a_later_release(released):
     r = drive(released, "release", "1")
     failed = {k: v for k, v in r.items() if v is not None}

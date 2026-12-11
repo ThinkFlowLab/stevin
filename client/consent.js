@@ -6,8 +6,15 @@
 // The MCP section (R-263): the boards there are now, each ticked or not, "All boards" and "New boards"; a program that is a
 // client reaches a board only while MCP is ticked and the board is (or All boards is). Each change is written at once
 // (PUT /api/consent/mcp) and the door (server/external.py) decides from the next request.
+//
+// A change made elsewhere reaches an open page through the status strip's poll (`follow`): the check-marks and a consent a
+// paired device asked to turn on (R-231). On the computer, such a request is a notice with Confirm and Refuse in the
+// corner, the gear open or not; on the device, the panel says it waits, and shows the check-mark once it is confirmed.
 
 import { el } from './margin.js';
+import { stack, BOX } from './update.js';
+
+const ASK_ID = 'consent-ask';
 
 export class Consent {
   /** `box`: the element the rows go in; `changed`: called with the panel's data after every load or change; `mcpBox`: the
@@ -17,6 +24,45 @@ export class Consent {
     this.changed = changed || (() => {});
     this.mcpBox = mcpBox || null;
     this.data = null;
+    this.key = null;                   // the check-marks and the request the last poll saw
+  }
+
+  /** From every status poll (`c`: its `consent`): the panel loaded again when the check-marks or a request changed since
+   *  the last poll, and on the computer the notice of a request. */
+  follow(c) {
+    if (!c) return;
+    const key = JSON.stringify([c.marks || {}, c.pending || []]);
+    if (this.key !== null && key !== this.key) this.load().catch(() => {});
+    this.key = key;
+    this.asked(c.here && (c.pending || []).length ? c.pending : null);
+  }
+
+  /** The notice of a consent a device asked for, on the computer; null takes it away. */
+  asked(components) {
+    const old = document.getElementById(ASK_ID);
+    const want = components ? components.join(', ') : '';
+    if (old && old.dataset.components === want) return old;
+    if (old) old.remove();
+    if (!components) return null;
+    const box = el('div', 'consent-ask');
+    box.style.cssText = BOX;
+    box.id = ASK_ID;
+    box.dataset.components = want;
+    box.setAttribute('role', 'alertdialog');
+    const head = el('div', null, 'A paired device asks for consent');
+    head.style.cssText = 'font-weight:600;font-size:14px;margin-bottom:4px';
+    box.append(head, el('div', null, `It asks to turn on: ${want}. Nothing is sent until you confirm it here.`));
+    const row = el('div');
+    row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:8px';
+    const button = 'font:inherit;padding:4px 14px;border-radius:6px;border:1px solid var(--rule,#ccc);background:var(--paper,#fff);color:inherit;cursor:pointer';
+    const no = el('button', null, 'Refuse'), yes = el('button', null, 'Confirm');
+    for (const b of [no, yes]) { b.type = 'button'; b.style.cssText = button; }
+    no.addEventListener('click', () => { box.remove(); this.confirm(true); });
+    yes.addEventListener('click', () => { box.remove(); this.confirm(false); });
+    row.append(no, yes);
+    box.append(row);
+    stack().append(box);
+    return box;
   }
 
   async setMcp(change) {

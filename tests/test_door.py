@@ -156,6 +156,24 @@ async def test_a_consent_turned_on_from_a_device_waits_for_the_computer(aiohttp_
     assert r.status == 200 and app_mod.consent.load().get("models") is True
 
 
+async def test_an_open_page_follows_a_consent_asked_for_on_a_device_through_the_status(aiohttp_client, door_app):
+    """R-231: the status poll carries the request and the check-marks, so neither page needs a reload; the notice with
+    Confirm is the computer's alone."""
+    client = await aiohttp_client(door_app)
+    cookie, csrf, _ = await paired(client)
+    app_mod.consent.save({"models": False}, who="test")
+    on_device = lambda: client.get("/api/status", headers=remote(cookie=cookie))      # noqa: E731
+    before = (await (await on_device()).json())["consent"]
+    assert before["pending"] == [] and before["marks"]["models"] is False and before["here"] is False
+    await client.put("/api/consent", data=json.dumps({"models": True}), headers=remote(cookie=cookie, csrf=csrf))
+    here = (await (await client.get("/api/status")).json())["consent"]
+    assert here["pending"] == ["models"] and here["here"] is True and here["marks"]["models"] is False
+    assert (await (await on_device()).json())["consent"]["pending"] == ["models"]
+    await client.post("/api/consent/confirm", json={})
+    after = (await (await on_device()).json())["consent"]
+    assert after["pending"] == [] and after["marks"]["models"] is True and after["here"] is False
+
+
 @pytest.mark.parametrize("path", ["/", "/pair", "/api/boards"])
 async def test_every_page_carries_the_security_headers(aiohttp_client, door_app, path):
     client = await aiohttp_client(door_app)

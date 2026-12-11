@@ -2023,6 +2023,11 @@ async def status_route(request: web.Request) -> web.Response:
                               "lookups": lookups,
                               # invariant 6: what is off now and why, for the strip, the talk button and the margin's buttons
                               "off": (off := consent.off_states(request.app["config"])), "verbsOff": consent.verbs_off(off),
+                              # the check-marks and a consent a device asked for (R-231), so that an open page follows a
+                              # change made elsewhere; `here`: this page is on the computer, where it is confirmed
+                              "consent": {"marks": consent.load(),
+                                          "pending": (p[0]["components"] if (p := request.app["consent_pending"]) else []),
+                                          "here": loopback_peer(request) and not request.get("device")},
                               "budget": await budget(request.app),
                               "hold": await request.app["spend_proxy"].hold(), "spending": spending.load(),
                               "storage": request.app["storage"].report(),
