@@ -133,6 +133,7 @@ $global:Answers = [System.Collections.Generic.Queue[string]]::new()
 foreach ($a in $env:T_ANSWERS.Split(',')) { if ($a) { $global:Answers.Enqueue($a) } }
 function global:Read-Host([string]$Prompt) { Add-Content $env:T_LOG "ask: $Prompt"; if ($global:Answers.Count) { $global:Answers.Dequeue() } else { 'n' } }
 function global:Get-CimInstance { [pscustomobject]@{ TotalPhysicalMemory = [double]$env:T_RAM } }
+function global:Get-PSDrive { [pscustomobject]@{ Free = [double]$env:T_FREE } }   # the disk's free space, whatever the machine's
 function global:wsl.exe {
   Add-Content $env:T_LOG ("wsl " + ($args -join ' '))
   $global:LASTEXITCODE = 0
@@ -146,7 +147,7 @@ function global:curl.exe { & curl --silent --show-error @args }
 """
 
 
-def run_script(tmp_path, url, script: Path, *, answers="", ram=16, wsl="2.4.4.0", distros="", iex=False):
+def run_script(tmp_path, url, script: Path, *, answers="", ram=16, free=100, wsl="2.4.4.0", distros="", iex=False):
     log = tmp_path / "calls.log"
     log.write_text("")
     home = tmp_path / "home"
@@ -155,7 +156,7 @@ def run_script(tmp_path, url, script: Path, *, answers="", ram=16, wsl="2.4.4.0"
     dl = tmp_path / "dl"
     run = (f"Get-Content -Raw '{script}' | Invoke-Expression; Write-Output 'the window is still open'" if iex
            else f"& '{script}' -From '{url}' -Dir '{dl}'")
-    env = {**os.environ, "T_LOG": str(log), "T_ANSWERS": answers, "T_RAM": str(ram * 1024 ** 3), "T_WSL": wsl,
+    env = {**os.environ, "T_LOG": str(log), "T_ANSWERS": answers, "T_RAM": str(ram * 1024 ** 3), "T_FREE": str(free * 1024 ** 3), "T_WSL": wsl,
            "T_DISTROS": distros, "USERPROFILE": str(home), "LOCALAPPDATA": str(tmp_path / "local")}
     p = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", f". '{tmp_path / 'prelude.ps1'}'; {run}"],
                        capture_output=True, text=True, env=env, timeout=120)
@@ -231,6 +232,14 @@ def test_too_little_memory_for_wsl_is_offered_a_wslconfig_line_and_an_old_wsl_an
     # WSL older than 2.4.4: an update offered, a no changes nothing
     said, calls, _ = run_script(tmp_path, url, out / "install-stevin.ps1", wsl="2.3.26.0", answers="n")
     assert "older than 2.4.4" in said and calls == ["wsl --version", "ask: stevin: Update WSL now (wsl --update)? [y/N]"]
+
+
+@needs_pwsh
+def test_a_disk_with_too_little_free_space_changes_nothing(tmp_path, release):
+    url, out, _sha = release
+    said, calls, dl = run_script(tmp_path, url, out / "install-stevin.ps1", free=12)
+    assert "has 12 GB free" in said and "Nothing was changed" in said, said
+    assert not Ranged.log and not [c for c in calls if c.startswith(("wsl --install", "wsl --unregister"))]
 
 
 @needs_pwsh

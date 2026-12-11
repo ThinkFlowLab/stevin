@@ -147,7 +147,7 @@ function Install-Stevin {
   if ((Test-Path -LiteralPath $imagePath) -and (Get-Item -LiteralPath $imagePath).Length -eq $Image.Size -and (Sha256 $imagePath) -eq $Image.Sha256) {
     Say "The image is already here and checked: $imagePath"
   } else {
-    $free = ([System.IO.DriveInfo]::new([System.IO.Path]::GetPathRoot((Resolve-Path -LiteralPath $Dir).Path))).AvailableFreeSpace
+    $free = (Get-PSDrive -Name (Resolve-Path -LiteralPath $Dir).Drive.Name).Free     # a cmdlet, which a test can stand in for
     $needDisk = $total + $largest + 20 * $GiB     # the parts, the image as it is joined, and the distribution installed
     if ($free -lt $needDisk) {
       Say "The disk of $Dir has $(Gb $free) GB free; the download, its joining and Stevin installed need about $(Gb $needDisk) GB. Nothing was changed."
