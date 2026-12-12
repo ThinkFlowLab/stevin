@@ -86,12 +86,15 @@ class Sandbox:
             except Exception as e:  # noqa: BLE001
                 self.verdict = {"ok": False, "error": f"{type(e).__name__}: {e}", "checks": {}}
         self.docker_ready = self.docker.available() is None and await self.docker.has_image()
-        log.info("self-test: %s  docker: %s", json.dumps(self.verdict), self.docker_ready)
+        if self.docker_ready:
+            await self.docker.probe_rootless()
+        log.info("self-test: %s  docker: %s%s", json.dumps(self.verdict), self.docker_ready, " (rootless)" if self.docker.rootless else "")
 
     def info(self) -> dict:
         return {"machine": socket.gethostname(), "where": self.cfg.get("machine", "laptop"), "selfTest": self.verdict,
                 "backends": {"native": self.verdict.get("ok") is True,
-                             "docker": self.docker_ready, "dockerImage": self.docker.image if self.docker_ready else None},
+                             "docker": self.docker_ready, "dockerImage": self.docker.image if self.docker_ready else None,
+                             "dockerRootless": self.docker.rootless},
                 "languages": ["python"] + (sorted(dk.LANGUAGES) if self.docker_ready else []),
                 "limits": {"memoryMbPerRun": self.limits.memory_mb, "totalMemoryMb": int(self.budget.get("total_memory_mb", 2048)),
                            "concurrent": self.concurrent, "cpuQuotaPercent": int(self.budget.get("cpu_quota_percent", 700)),
@@ -122,9 +125,10 @@ class Sandbox:
                     for name, data in files.items():
                         (work / name).write_bytes(data)
                     backend = "docker"
+                    cuid, cgid = self.docker.user(os.getuid(), os.getgid())
                     rep = await self.docker.run(dk.ContainerSpec(name=f"stevin-{run_id}", image=self.docker.image, work=work,
                                                                  command=command, limits=limits, cpus=self.docker.cpus,
-                                                                 uid=os.getuid(), gid=os.getgid()))
+                                                                 uid=cuid, gid=cgid))
                     skip = (fname, fname + ".py")
                 if scratch_bytes(work) > self.scratch_mb * 2**20:
                     rep["killed"] = rep.get("killed") or "disk"

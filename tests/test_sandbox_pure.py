@@ -44,6 +44,19 @@ def test_the_container_has_no_network_no_swap_no_capabilities_and_a_fixed_image(
     assert argv[argv.index("stevin-sandbox-sage:1") + 1:] == ["main.sage"]          # the image, then only our own arguments
 
 
+def test_rootless_docker_is_read_from_its_security_options():
+    """Rootless Docker shifts user IDs: only the container's uid 0 (the user outside) can write the bind-mounted work
+    directory, so there the container runs as 0:0; rootful Docker keeps the service's own user."""
+    assert dk.is_rootless('["name=seccomp,profile=builtin","name=rootless","name=cgroupns"]')
+    assert dk.is_rootless("[name=seccomp,profile=builtin name=rootless name=cgroupns]")      # Go's printed list
+    assert not dk.is_rootless('["name=apparmor","name=seccomp,profile=builtin","name=cgroupns"]')
+    assert not dk.is_rootless("") and not dk.is_rootless("null")
+    d = dk.Docker("img", cpus=1)
+    assert d.user(1001, 1001) == (1001, 1001)
+    d.rootless = True
+    assert d.user(1001, 1001) == (0, 0)
+
+
 def test_every_container_language_has_a_fixed_command():
     for lang, (fname, cmd) in dk.LANGUAGES.items():
         assert fname.startswith("main.") and cmd[0] == dk.SAGE and all("{" not in c for c in cmd), lang
