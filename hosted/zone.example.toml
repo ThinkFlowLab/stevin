@@ -35,5 +35,5 @@ github_token_file = "/root/github-read.token"
 # 8B embedding model runs on the CPU for the queries alone; for Mathlib v4.35.0, the release asset below. The sha256 may
 # stay empty for a GitHub release asset: the download is checked against the digest GitHub reports for it. Leave the
 # URL empty to go without LeanSearch for now.
-leansearch_index_url = "https://api.github.com/repos/ThinkFlowLab/stevin/releases/assets/732752501"
+leansearch_index_url = "https://api.github.com/repos/wjsuijlenh/stevin/releases/assets/732752501"
 leansearch_index_sha256 = ""

@@ -126,7 +126,7 @@ s6_zbmath_dump() {     # the zbMATH Open Knowledge Graph, doi:10.5281/zenodo.214
     # a connection that drops is resumed where it stopped, up to 40 times
     local try=0
     # STEVIN_SEARCH_UA: a restricted zone's provisioning names nobody
-    until curl -fsSL -C - -A "${STEVIN_SEARCH_UA:-stevin librarian (+https://github.com/ThinkFlowLab/stevin)}" -o "$ZB_FILE.part" \
+    until curl -fsSL -C - -A "${STEVIN_SEARCH_UA:-stevin librarian (+https://github.com/wjsuijlenh/stevin)}" -o "$ZB_FILE.part" \
         "https://zenodo.org/records/21497976/files/$ZB_FILE?download=1"; do
       try=$((try + 1)); echo "attempt $try stopped at $(stat -c %s "$ZB_FILE.part" 2>/dev/null || echo 0) bytes"
       [ "$try" -lt 40 ] || return 1

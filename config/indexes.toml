@@ -9,7 +9,7 @@
 # `repo` and `tag` name the code release whose assets they are (scripts/release.sh writes both and the sha256s). Empty
 # until the first release candidate is published: setup then builds them here. `repo` always names the public
 # repository the release is downloaded from.
-repo = "ThinkFlowLab/stevin"
+repo = "wjsuijlenh/stevin"
 tag = "2026.12-rc1"
 
 # Lean's own list of every constant of the pinned Mathlib with its signature (kernel/tools/constants.sh, about 22 minutes

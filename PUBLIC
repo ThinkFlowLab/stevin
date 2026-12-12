@@ -1,4 +1,4 @@
-# The public tree: what goes into ThinkFlowLab/stevin at the cut-over.
+# The public tree: what goes into wjsuijlenh/stevin at the cut-over.
 #
 # One git pathspec per line; `:(exclude)<path>` for an exception inside an included directory; `#` comments.
 # `scripts/records.py public list` prints what it covers, `scripts/records.py public check` what in it points out of

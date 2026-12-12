@@ -10,7 +10,7 @@
 # no consent, no password; the setup that runs at the first launch asks for them.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-BUNDLE=""; REF=""; ORIGIN="https://github.com/ThinkFlowLab/stevin.git"; U=stevin
+BUNDLE=""; REF=""; ORIGIN="https://github.com/wjsuijlenh/stevin.git"; U=stevin
 while [ $# -gt 0 ]; do case "$1" in
   --bundle) BUNDLE="$2"; shift 2 ;; --ref) REF="$2"; shift 2 ;; --origin) ORIGIN="$2"; shift 2 ;;
   --help|-h) sed -n 2,11p "$0"; exit 0 ;; *) echo "recipe: unknown argument $1" >&2; exit 2 ;;
