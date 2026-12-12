@@ -33,7 +33,9 @@ installs, in `local/` there. Deleting the folder removes Stevin.
 2. **Model picker**: given the model service (OpenRouter, OpenAI or Anthropic) and an API key, you pick the models to
    run Stevin's agents with. The key is kept in `local/keys`, readable by you alone.
 3. **Consent**: you are asked explicitly for each service that Stevin may contact outside your own machine.
-4. **Installation**: it installs Lean and Mathlib, which takes about half an hour and about 12 GB. If you already use
+4. **Installation**: it installs Lean and Mathlib and downloads the release's index files, which takes about ten
+   minutes and about 12 GB. Where the index files cannot be downloaded, setup builds them, and it takes about half an
+   hour. If you already use
    Lean through elan, setup uses your elan (its Lean versions are shared). If you already have Mathlib built at the
    version Stevin needs, `./stevinctl setup --mathlib DIR` uses it instead of a copy of its own; setup never writes
    into a Lean project it did not make.

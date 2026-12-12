@@ -28,7 +28,8 @@
 Either way: 25 GB of free disk, 8 GB of RAM, and a key for [OpenRouter](https://openrouter.ai/),
 [OpenAI](https://platform.openai.com/) or [Anthropic](https://console.anthropic.com/).
 
-**Linux**, with systemd and Landlock (kernel 5.13 or later), git, curl and [uv](https://docs.astral.sh/uv/):
+**Linux**, with systemd and Landlock (kernel 5.13 or later), git, curl and [uv](https://docs.astral.sh/uv/). Setup takes
+about ten minutes:
 
 ```sh
 git clone --branch release https://github.com/wjsuijlenh/stevin.git
