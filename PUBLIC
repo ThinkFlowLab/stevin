@@ -49,7 +49,7 @@ THIRD_PARTY_NOTICES.md
 AGENTS.md
 CLAUDE.md
 doc/spec/
-# how-tos for a person setting Stevin up or trying it: what each step changes and how to undo it, the tour
+# how-tos for a person setting Stevin up: what each step changes and how to undo it
 doc/how-to/
 doc/agents-collaboration.py
 doc/lean-dataflow.py

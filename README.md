@@ -52,7 +52,7 @@ the optional extras; [`vm/README.md`](vm/README.md) covers the Windows install.
 ## What it does
 
 A page is a scratchpad. You write and draw on it, with a pen on a tablet or with keyboard and mouse, and point Stevin
-at what you want looked at. [The tour](doc/how-to/tour.md) shows each feature below with its picture.
+at what you want looked at.
 
 ### Prove it
 
@@ -81,24 +81,34 @@ the question gets its answer: a catenoid.
 Tap Literature on a claim, and the Librarian searches the literature and the papers attached to the page for whether
 it is already known.
 
+![Stevin checks the literature](doc/spec/figures/readme-literature.webp)
+
 ### Read papers
 
 Attach a paper to the page, and the Librarian reads it. If the paper states a claim of yours, the claim is marked
 `known`, with the passage quoted word for word and where it stands.
+
+![Attaching arXiv:2103.11389 to a page, its numbered results, and Jackson's theorem found in it and marked known](doc/spec/figures/readme-reading-a-paper.webp)
 
 ### Learn
 
 Ask for a subject on a page of its own, and the Chair becomes your tutor: a syllabus, lessons and exercises. Your
 answer to an exercise is checked by Lean, and where it has a gap, you are told where.
 
+![Asking the Chair to teach Galois theory opens a tutor page: a syllabus, definitions, a proved result, an exercise](doc/spec/figures/readme-tutor-animated.webp)
+
 ### Write it up
 
 The page becomes a report: a PDF with its LaTeX, the programs that ran and the Lean proofs.
+
+![Asking the Chair for a report of the racing-line page: it writes the sections, the Critic reads the draft, the plots are drawn again by their programs, and a 44-page PDF comes out with the Lean proofs](doc/spec/figures/readme-report-animated.webp)
 
 ### Talk it through
 
 The Chair has read the page's whole history. Ask it where you are, what keeps failing or what to try next, and it
 answers, or does what you ask.
+
+![Talking with the Chair about the smallest disc that contains the Mandelbrot set: what can be proved, what is only numerical, and how the outer approximations could bound it](doc/spec/figures/readme-chair-animated.webp)
 
 ### Stay in control
 
@@ -151,7 +161,6 @@ and every program a model wrote runs in a sandbox.
 | Page | Holds |
 |---|---|
 | [Installing Stevin](doc/how-to/install.md) | What setup does, the distributions, the optional extras, the everyday commands |
-| [The tour](doc/how-to/tour.md) | Every feature with its picture |
 | [A tablet through a hotspot](doc/how-to/tablet-hotspot.md) | Pairing a tablet on a network that keeps devices apart |
 | [The specification](doc/spec/README.md) | What Stevin does and why, requirement by requirement |
 | [The design invariants](doc/spec/8-invariants/README.md) | The nine things that do not change |
