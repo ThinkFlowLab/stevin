@@ -51,6 +51,7 @@ Every script here:
 | Services back up after a code change, drivers stopped first, wait until the server answers | `scripts/restart.sh` |
 | What is up, without changing anything | `scripts/restart.sh --status` |
 | Which stored fields hold text that was cut (markers, and values at exactly an old cap; read-only, one JSON file with `--out`) | `uv run python scripts/cut-survey.py [--pages DIR …] [--since DATE] [--out FILE]` |
+| Which of the agents' prompts and the MCP server's tools changed between two commits, with their diffs, for text written from them elsewhere (read-only; exit 1 when anything named moved) | `uv run python scripts/prompt-drift.py --since REV [--until REV] [--json] NAME… [--tool NAME…]`, or `--all` |
 | How often a row's job is tried again, what repeats cost, whether rows share a failure (read-only, one JSON file) | `uv run python scripts/attempts-census.py [--dry-run]` |
 | Client checks in the page's own engine, and the real page driven by key and pointer events against a real server (a Chrome: the Windows one under WSL, or one on the PATH; about a minute) | `scripts/check.sh browser` |
 | Lean's input-method table again, from the installed vscode-lean4 (no network) | `uv run python scripts/vendor-lean-abbrevs.py [--dry-run]` |
