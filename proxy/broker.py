@@ -858,6 +858,18 @@ def usage_from(obj, up=None, model=None):
 
 # --- shared HTTP helpers ------------------------------------------------------
 
+def one_line(text: str) -> str:
+    """A header's name or value on one line: a fold's line break becomes a space, as RFC 9112 §5.2 asks of a proxy."""
+    return text.replace("\r", "").replace("\n", " ")
+
+
+def relayed_headers(resp) -> list[tuple[str, str]]:
+    """The upstream's response headers the caller gets: not the hop-by-hop ones, `Server` or `Date`, and each on one
+    line (http.client keeps a folded value's line break), so the upstream never writes a header line of its own into
+    this reply."""
+    return [(one_line(k), one_line(v)) for k, v in resp.getheaders() if k.lower() not in DROP_FROM_UPSTREAM]
+
+
 class Base(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "stevin-broker"
@@ -1121,9 +1133,7 @@ class ProxyHandler(Base):
 
     def _out_headers(self, resp, chunked):
         self.send_response(resp.status)
-        for k, v in resp.getheaders():
-            if k.lower() in DROP_FROM_UPSTREAM:
-                continue
+        for k, v in relayed_headers(resp):
             self.send_header(k, v)
         if chunked:
             self.send_header("Transfer-Encoding", "chunked")
@@ -1141,9 +1151,7 @@ class ProxyHandler(Base):
                      unmetered=usage is None and resp.status < 400, path=rest)
 
         self.send_response(resp.status)
-        for k, v in resp.getheaders():
-            if k.lower() in DROP_FROM_UPSTREAM:
-                continue
+        for k, v in relayed_headers(resp):
             self.send_header(k, v)
         self.send_header("Content-Length", str(len(blob)))
         self.end_headers()
@@ -1278,8 +1286,8 @@ class AdminHandler(Base):
             with open(os.path.join(HERE, "dashboard.html"), "rb") as fh:
                 page = fh.read()
             extra = {}
-            if tok:
-                extra["Set-Cookie"] = (f"broker_admin={urllib.parse.quote(tok)}; "
+            if tok and secrets.compare_digest(tok, ADMIN_TOKEN):        # the token itself, never what else `t` held
+                extra["Set-Cookie"] = (f"broker_admin={urllib.parse.quote(ADMIN_TOKEN)}; "
                                        "Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
