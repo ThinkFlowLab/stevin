@@ -70,10 +70,39 @@ async def test_the_changes_route_lists_until_the_running_version_is_dismissed(ai
     updates.write_seen(app["run_dir"], c[0])
     client = await aiohttp_client(app)
     d = await (await client.get("/api/changes")).json()
-    assert d == {"commit": c[2], "seen": c[0], "subjects": ["c3", "c2"], "more": 0}
+    assert d == {"commit": c[2], "seen": c[0], "subjects": ["c3", "c2"], "more": 0, "release": None}
     assert (await client.post("/api/changes", json={"commit": c[1]})).status == 409     # a notice read before a later update
     d = await (await client.post("/api/changes", json={"commit": c[2]})).json()
     assert d["seen"] == c[2] and d["subjects"] == []
+
+
+def test_the_running_commit_is_named_by_its_release_with_the_address_of_its_notes(tmp_path):
+    root, c = repo(tmp_path, 3)
+    (root / "config").mkdir()
+    (root / "config" / "indexes.toml").write_text('repo = "o/s"\ntag = "2027.01-rc1"\n')
+    assert updates.release_at(root, c[2]) is None                                 # between releases: no name
+    git(root, "tag", "2027.01-rc1", c[2])
+    git(root, "tag", "not-a-release", c[2])
+    assert updates.release_at(root, c[2]) == {"tag": "2027.01-rc1", "url": "https://github.com/o/s/releases/tag/2027.01-rc1"}
+    git(root, "tag", "2027.01", c[2])                                             # the final on the same commit wins
+    assert updates.release_at(root, c[2])["tag"] == "2027.01"
+    assert updates.release_at(root, c[1]) is None and updates.release_at(root, None) is None
+    (root / "config" / "indexes.toml").unlink()                                   # no repository named: the name, no link
+    assert updates.release_at(root, c[2]) == {"tag": "2027.01", "url": ""}
+
+
+async def test_after_an_update_to_a_release_the_changes_name_it(aiohttp_client, tmp_path):
+    from server.app import make_app
+    root, c = repo(tmp_path, 3)
+    (root / "config").mkdir()
+    (root / "config" / "indexes.toml").write_text('repo = "o/s"\n')
+    git(root, "tag", "2026.12-rc2", c[2])
+    app = make_app(pages_root=tmp_path / "pages")
+    app["git_root"], app["run_dir"], app["commit"] = root, tmp_path / "run", c[2]
+    updates.write_seen(app["run_dir"], c[0])
+    d = await (await (await aiohttp_client(app)).get("/api/changes")).json()
+    assert d["release"] == {"tag": "2026.12-rc2", "url": "https://github.com/o/s/releases/tag/2026.12-rc2"}
+    assert d["subjects"] == ["c3", "c2"]
 
 
 async def test_idle_counts_from_the_mathematicians_last_action_and_names_the_pages_at_work(aiohttp_client, tmp_path):

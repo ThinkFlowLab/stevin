@@ -251,6 +251,13 @@ def test_an_open_page_follows_a_consent_asked_for_on_a_device(asking):
     assert len(r) >= 5, r
 
 
+def test_the_updated_notice_names_the_release(server):
+    r = drive(server, "updated", "1")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) == 3, r
+
+
 def test_the_notice_of_a_later_release(released):
     r = drive(released, "release", "1")
     failed = {k: v for k, v in r.items() if v is not None}

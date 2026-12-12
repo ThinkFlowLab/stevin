@@ -152,7 +152,8 @@ asks GitHub, through the egress gateway, for Stevin's releases (`server/releases
 installation's own, by the rule above, is shown in a notice beside the page: its name, its notes and the command that
 updates, to type in a terminal. The page does not update Stevin itself: an update stops the server the page talks to and
 runs setup, which may ask at a terminal. A consent written before a release added a component is asked about that
-component when setup next runs, as an update runs it.
+component when setup next runs, as an update runs it. After an update to a release, the page's notice "Stevin has been
+updated" names the release and links its notes.
 
 The default daily limit (R-50) is `config/budgets.toml`'s, shown on the page from the first load. `./stevinctl
 --version` names the release and the commit. `scripts/fresh-install.sh` does all of it from a clean clone under a HOME

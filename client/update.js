@@ -1,7 +1,7 @@
 // Updates while the mathematician is away (R-143; hosted/update.sh --when-idle). The server is restarted
 // only after ten minutes without an action and with no job at work; an open page sees another commit in the socket's
 // hello and reloads. Every page load asks /api/changes, and while a notice is not dismissed it says "Stevin has been
-// updated" with the commits since the last one dismissed: several updates while away are one notice. OK or Esc marks
+// updated" (to which release, with a link to its notes, when the commit running is one) with the commits since the last one dismissed: several updates while away are one notice. OK or Esc marks
 // the version running now as seen, on the server, so the tablet and the computer show it once. Nothing waits on it
 // (invariant 8): no backdrop, the pen still draws.
 //
@@ -65,7 +65,16 @@ export function show(d) {
   const box = el('div', undefined, BOX);
   box.id = ID;
   box.setAttribute('role', 'status');
-  box.append(el('div', 'Stevin has been updated', 'font-weight:600;font-size:14px;margin-bottom:4px'));
+  const rel = d.release && d.release.tag ? d.release : null;
+  box.append(el('div', rel ? `Stevin has been updated to ${rel.tag}` : 'Stevin has been updated',
+    'font-weight:600;font-size:14px;margin-bottom:4px'));
+  if (rel && rel.url) {
+    const line = el('div', undefined, 'margin:4px 0');
+    const a = el('a', `What is new in ${rel.tag}`);
+    a.href = rel.url; a.target = '_blank'; a.rel = 'noopener';
+    line.append(a);
+    box.append(line);
+  }
   const subjects = d.subjects || [];
   if (subjects.length) {
     const det = el('details', undefined, 'margin:4px 0 8px');
@@ -75,7 +84,7 @@ export function show(d) {
     if (d.more) ul.append(el('li', `and ${d.more} more`, 'margin:2px 0;opacity:.7'));
     det.append(ul);
     box.append(det);
-  } else {
+  } else if (!rel) {
     box.append(el('div', `Now at version ${d.commit.slice(0, 7)}.`, 'margin:4px 0 8px'));
   }
   const ok = el('button', 'OK', 'font:inherit;padding:4px 14px;border-radius:6px;border:1px solid var(--rule,#ccc);background:var(--paper,#fff);color:inherit;cursor:pointer;float:right');
