@@ -21,7 +21,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
 </p>
 
-![A Stevin page: a handwritten claim about primes that are sums of two squares, marked proved by the kernel, with the Critic's breakdown of the proof and the Mathlib theorems it uses](doc/spec/figures/readme-page.webp)
+![A Stevin page: the handwritten question whether the sum of the first n cubes equals the square of the sum of the first n numbers, and beside it the answer marked proved by the kernel, with the checks it passed and the Critic's breakdown of the proof](doc/spec/figures/readme-formula.webp)
 
 ## Quick start
 
@@ -60,7 +60,7 @@ at what you want looked at. [The tour](doc/how-to/tour.md) shows each feature be
 Lasso a claim and tap Formalise. You get a Lean statement, read back to you in ordinary notation, and you sign it if
 it says what you meant. Tap Prove, and agents search for a proof. A claim is marked `proved` only when Lean 4 has
 accepted a proof of the statement you signed; the Critic then explains the proof in words. The picture above shows
-such a claim, with the Mathlib theorems the proof uses.
+such a claim.
 
 ### Ask, and experiment
 
@@ -68,14 +68,12 @@ Write a question and lasso it. The Genius answers step by step, and a second mod
 it. The Experimenter runs programs (Python, or Sage, GAP and PARI/GP once their container is built) to test examples,
 look for counterexamples and draw plots, which you can edit and annotate.
 
-![A question about the Gaussian primes answered with a plot, those with norm 1 mod 8 in red](doc/spec/figures/readme-question.webp)
-
 ### Draw
 
-A sketch is read as well as a formula. Here a soap film between two rings, drawn by hand, is recognised as such, and
-the question gets its answer: a catenoid.
+A sketch is read as well as a formula. Here a circle rolling on a line, drawn by hand, is read as such. The Genius
+answers how long one arch of the curve is, with the steps it took, and the Experimenter draws the curve.
 
-![A hand-drawn soap film between two rings, read and answered: a catenoid](doc/spec/figures/readme-diagram.webp)
+![A hand-drawn circle rolling on a line with a point P on its rim and two handwritten questions; beside it the answer, each arch has length 8r, with its derivation, and under it the Experimenter's plot of the cycloid](doc/spec/figures/readme-drawing.webp)
 
 ### Check the literature
 
@@ -95,6 +93,8 @@ answer to an exercise is checked by Lean, and where it has a gap, you are told w
 ### Write it up
 
 The page becomes a report: a PDF with its LaTeX, the programs that ran and the Lean proofs.
+
+![Four pages of a 44-page report written from a page about racing lines: the title and abstract, the mathematician's sketch as a figure, the Experimenter's plots, and a Lean statement with its definitions](doc/spec/figures/readme-report.webp)
 
 ### Talk it through
 
