@@ -55,4 +55,4 @@ file's code runs in its process and could change what it says of a later file; i
 compile (R-63), its standard input and output the kernel's, and MUST be stopped when its process ends, when it prints
 outside a request, when an answer does not end with its request's nonce, when a request runs past its clock, and when
 idle. Its answers are as untrusted as a cold run's (R-253): nothing is accepted on them; a certification stays cold, in
-a project of its own (R-5).
+a project of its own (R-5). A freeze that names a session is checked there too (R-14).
