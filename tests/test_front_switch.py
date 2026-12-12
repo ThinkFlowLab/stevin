@@ -114,9 +114,13 @@ class Chrome:
                                       f"--user-data-dir={profile}", "--no-first-run", "about:blank"],
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         port_file = profile / "DevToolsActivePort"
-        for _ in range(200):
-            if port_file.exists() and port_file.read_text().strip():
-                break
+        deadline = time.monotonic() + 60      # Chrome writes it once it listens: a second here, longer on a busy runner
+        while not (port_file.exists() and port_file.read_text().strip()):
+            if self.proc.poll() is not None:
+                raise AssertionError(f"Chrome exited with {self.proc.returncode} before it wrote {port_file.name}")
+            if time.monotonic() > deadline:
+                self.proc.kill()
+                raise AssertionError(f"Chrome did not write {port_file.name} within 60 s")
             time.sleep(0.05)
         self.port = int(port_file.read_text().split()[0])
         self.n = 0

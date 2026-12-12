@@ -105,12 +105,15 @@ def drive(port: int, name: str, page: str | None) -> dict:
                else f"http://localhost:{port}/?drive={name}")
         dom = subprocess.run([*CHROME_ARGS, "--window-size=1600,1000",
                               "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",      # a microphone that beeps
-                              "--virtual-time-budget=20000", "--dump-dom", url], capture_output=True, text=True, timeout=90).stdout
+                              # the budget is virtual time, from the page's start to the driver's report: the longest
+                              # drivers use 10 to 18 s of it on a fast machine, so a slow runner needs room; once the
+                              # report is in, Chrome runs out the rest at no cost (the file takes as long with 20 s as 60)
+                              "--virtual-time-budget=60000", "--dump-dom", url], capture_output=True, text=True, timeout=180).stdout
         title = html.unescape(dom.split("<title>", 1)[1].split("</title>", 1)[0]) if "<title>" in dom else ""
         if title.startswith("{"):
             return json.loads(title)
         time.sleep(0.5)
-    raise AssertionError(f"the driver did not report: {dom[-500:]}")
+    raise AssertionError(f"the driver did not report within its budget of virtual time: {dom[-500:]}")
 
 
 def test_keyboard_and_mouse(server):

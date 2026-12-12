@@ -113,6 +113,9 @@ LANDLOCK_SYSCALL = 444    # landlock_create_ruleset, the same number on every ar
 LANDLOCK_VERSION = 1      # its flag LANDLOCK_CREATE_RULESET_VERSION: return the ABI version, create nothing
 
 
+GO_VERSION_TIMEOUT = 60   # seconds: `go version` answers at once, but its first run on a busy machine's cold disk took over 20
+
+
 def _go_version(go: str) -> tuple[int, int] | None:
     """The version of this go binary. Every go command writes Go's telemetry counters under the user's config
     directory, so it runs with that directory in a temporary one, removed after: setup leaves nothing outside the
@@ -120,7 +123,7 @@ def _go_version(go: str) -> tuple[int, int] | None:
     import tempfile
     try:
         with tempfile.TemporaryDirectory(prefix="stevin-go-") as cfg:
-            said = subprocess.run([go, "version"], capture_output=True, text=True, timeout=20,
+            said = subprocess.run([go, "version"], capture_output=True, text=True, timeout=GO_VERSION_TIMEOUT,
                                   env={**os.environ, "XDG_CONFIG_HOME": cfg, "GOTOOLCHAIN": "local"}).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None

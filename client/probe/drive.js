@@ -19,13 +19,18 @@ export const driverProtocols = () => {
 
 /** Poll until `cond()` holds. Each poll fetches /probe/ping: headless Chrome's virtual time (--virtual-time-budget) does
  *  not wait for a WebSocket, so without a fetch to hold it the budget runs out before the server's ack arrives; while a
- *  fetch is pending virtual time stands still and real time passes. */
+ *  fetch is pending virtual time stands still and real time passes. The server holds each ping POLL_MS before it
+ *  answers, as long as the sleep after it advances virtual time: a poll then lasts as long in real time as in virtual
+ *  time, so `ms` and the test's budget mean the same on a slow machine as on a fast one. Without the hold a poll took
+ *  only the ping's round trip in real time, about a millisecond, and a slow server's ack spent the budget 25 times
+ *  faster than it waited. */
+const POLL_MS = 25;
 export async function waitFor(cond, what, ms = 4000) {
   const t0 = performance.now();
   while (performance.now() - t0 < ms) {
     if (cond()) return;
-    try { await fetch(`/probe/ping?${Math.random()}`, { cache: 'no-store' }); } catch (_) { /* the server is gone */ }
-    await sleep(25);
+    try { await fetch(`/probe/ping?hold=${POLL_MS}&${Math.random()}`, { cache: 'no-store' }); } catch (_) { /* the server is gone */ }
+    await sleep(POLL_MS);
   }
   throw new Error(`timed out waiting for ${what}`);
 }
