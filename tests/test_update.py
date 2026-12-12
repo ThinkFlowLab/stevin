@@ -206,6 +206,22 @@ def test_the_readme_installs_the_branch_release_of_the_repository_releases_come_
     assert "refs/heads/release" in (ROOT / "scripts" / "release.sh").read_text()
 
 
+def test_the_readme_s_windows_install_is_the_script_of_the_release_the_index_files_come_from(tmp_path):
+    """One address, at the tag config/indexes.toml names; scripts/release.sh --write moves it to the next tag."""
+    import tomllib
+    spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
+    readme = (ROOT / "README.md").read_text()
+    lines = re.findall(r"^irm .*$", readme, re.M)
+    assert lines == [f"irm https://github.com/{spec['repo']}/releases/download/{spec['tag']}/install-stevin.ps1 | iex"], lines
+    rule = re.search(r'run (sed -i -E "s#[^"]*install-stevin[^"]*") README\.md', (ROOT / "scripts" / "release.sh").read_text())
+    assert rule, "release.sh --write no longer rewrites README.md's Windows install"
+    copy = tmp_path / "README.md"
+    copy.write_text(readme)
+    subprocess.run(["bash", "-c", f'TAG=2099.01-rc9; {rule.group(1)} "$1"', "sh", str(copy)], check=True)
+    assert f"/releases/download/2099.01-rc9/install-stevin.ps1 | iex" in copy.read_text()
+    assert copy.read_text().count("2099.01-rc9") == 1
+
+
 def test_releases_are_ordered_candidates_before_their_release():
     tags = ["2026.12", "2027.01-rc1", "2026.12-rc10", "2026.12-rc2", "2026.11"]
     assert sorted(tags, key=update.order) == ["2026.11", "2026.12-rc2", "2026.12-rc10", "2026.12", "2027.01-rc1"]

@@ -7,8 +7,8 @@
 #
 #   (no flag)  says what it would do: the files, their sha256, the repository, the tag. Changes nothing.
 #   --write    builds any index file that is missing (server/install.py, as setup does), and writes the repository,
-#              the tag and every file's sha256 into config/indexes.toml and the version into pyproject.toml: a change
-#              that goes in by pull request like any other.
+#              the tag and every file's sha256 into config/indexes.toml, the version into pyproject.toml and the tag
+#              into the address of README.md's Windows install: a change that goes in by pull request like any other.
 #   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
 #              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
 #              release (a pre-release for an -rcN tag) with the files attached, and moves the branch `release`, which
@@ -60,7 +60,9 @@ if [ "$MODE" = write ]; then
   run uv run python -m server.install stamp-release "$REPO" "$TAG"
   run sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" pyproject.toml
   run uv lock
-  say "now a pull request with these two files and uv.lock; after its merge, --publish on main"
+  section "README.md's Windows install"
+  run sed -i -E "s#(releases/download/)[^/]+(/install-stevin\\.ps1)#\\1$TAG\\2#" README.md
+  say "now a pull request with these three files and uv.lock; after its merge, --publish on main"
   exit 0
 fi
 

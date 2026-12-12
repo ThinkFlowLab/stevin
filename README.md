@@ -25,9 +25,10 @@
 
 ## Quick start
 
-Linux with systemd and Landlock (kernel 5.13 or later; WSL2 counts), 25 GB of free disk, 8 GB of RAM; git, curl and
-[uv](https://docs.astral.sh/uv/); a key for [OpenRouter](https://openrouter.ai/),
+Either way: 25 GB of free disk, 8 GB of RAM, and a key for [OpenRouter](https://openrouter.ai/),
 [OpenAI](https://platform.openai.com/) or [Anthropic](https://console.anthropic.com/).
+
+**Linux**, with systemd and Landlock (kernel 5.13 or later), git, curl and [uv](https://docs.astral.sh/uv/):
 
 ```sh
 git clone --branch release https://github.com/wjsuijlenh/stevin.git
@@ -35,17 +36,18 @@ cd stevin
 ./stevinctl setup
 ```
 
-Setup names anything the computer lacks, with the command that installs it, and never runs `sudo` itself. It asks for
-the model service and its key, and for your consent to each service Stevin may contact. It then installs Lean and
-Mathlib, which takes about half an hour and 12 GB, and prints the page's address. Pressing Enter at a question takes
-the default.
+**Windows 11**, in PowerShell. Stevin comes as a WSL distribution of its own, with Lean and Mathlib already built
+inside:
 
-Open that address in your browser and make a new page. Write a claim, lasso it and tap **Formalise**; sign the Lean
-statement if it says what you meant; tap **Prove**.
+```powershell
+irm https://github.com/wjsuijlenh/stevin/releases/download/2026.12-rc2/install-stevin.ps1 | iex
+```
 
-Everything stays in the folder you cloned: deleting it removes Stevin.\
-[Installing Stevin](doc/how-to/install.md) covers each step of setup, the distributions it was tried on and the
-optional extras.
+Both end with the page open in your browser, or its address to open. Make a new page, write a claim, lasso it and tap
+**Formalise**; sign the Lean statement if it says what you meant; tap **Prove**.
+
+[Installing Stevin](doc/how-to/install.md) covers each step of setup on Linux, the distributions it was tried on and
+the optional extras; [`vm/README.md`](vm/README.md) covers the Windows install.
 
 ## What it does
 
@@ -105,15 +107,15 @@ so Stevin keeps to the daily limit you set and stops runaway tasks.
 
 ## Requirements
 
-- **Linux**, kernel 5.13 or later with Landlock turned on, and systemd. WSL2 on Windows 11 counts.
+- **Linux**, kernel 5.13 or later with Landlock turned on, and systemd.
 - **25 GB of free disk and 8 GB of RAM.** Lean and Mathlib take about 12 GB of it.
 - **git, curl and [uv](https://docs.astral.sh/uv/).** uv gets a Python 3.11 or later when the computer's is older.
 - **A key for one model service:** [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
   [Anthropic](https://console.anthropic.com/).
 - **A browser**, on the same computer or on a tablet with a stylus.
 
-Not macOS or native Windows: setup stops there and changes nothing. On Windows, Stevin also comes as a WSL
-distribution of its own ([`vm/`](vm/README.md)). Ubuntu, Debian, Fedora and openSUSE were tried from their official cloud images; the
+On **Windows 11**, the [quick start](#quick-start)'s command installs Stevin as a WSL distribution of its own, and
+Linux's install also runs in a WSL2 distribution you already have. Not macOS. Ubuntu, Debian, Fedora and openSUSE were tried from their official cloud images; the
 [table of distributions](doc/how-to/install.md#supported-linux-distributions) has the details.
 
 ## Architecture

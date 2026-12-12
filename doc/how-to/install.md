@@ -1,20 +1,21 @@
 # Installing Stevin: what setup does, where it runs, the optional extras
 
-The short version is the README's quick start: three commands, and setup asks the rest. This page says what each step
+The short version is the README's quick start: on Linux three commands, and setup asks the rest. This page says what each step
 of setup does and changes, which Linux distributions it was tried on, and what can be added afterwards.
 
 ## What you need
 
 - **Linux** with a kernel of 5.13 or later that has Landlock turned on, and systemd. Lean's toolchain and the
   confinement of every Lean run need them. WSL2 on Windows 11 counts; macOS and native Windows do not, and there setup
-  stops in one sentence and changes nothing. For Windows there is also Stevin as a WSL distribution of its own
-  ([`vm/README.md`](../../vm/README.md)).
+  stops in one sentence and changes nothing. On Windows 11 the simpler way is Stevin as a WSL distribution of its
+  own, with Lean and Mathlib already built inside: one command in PowerShell, which the
+  [README's quick start](../../README.md#quick-start) gives and [`vm/README.md`](../../vm/README.md) describes.
 - **25 GB of free disk and 8 GB of RAM.**
 - **git, curl and [uv](https://docs.astral.sh/uv/).** uv gets a Python 3.11 or later when the computer's is older.
 - **A key for one model service:** [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
   [Anthropic](https://console.anthropic.com/).
 
-## The three commands
+## The three commands, on Linux
 
 ```sh
 git clone --branch release https://github.com/wjsuijlenh/stevin.git
