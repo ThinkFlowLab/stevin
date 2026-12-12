@@ -117,23 +117,23 @@ false`; the tests get the root from `pythonpath`, and a script run as a file add
 needs Lean, Mathlib, the certificate tools and the sandbox beside it, so it is never a package installed on its own. A
 part meant for use elsewhere is split out as a package of its own, with its own `pyproject.toml`, as `ink/` is.
 
-- `client/` the browser page: plain ES modules, no bundler; ink, lasso, regions, margin, reply panel, status strip; KaTeX vendored.
-- `server/` the workspace server: append-only JSONL log per page, the fold, **the only source of a mark** (`marks.py`), the R-20 archive.
-- `agents/` the eight agents and the driver: one WebSocket client of the server; agents touch the page only by appending events, models only through the proxy, the kernel only over HTTP.
-- `kernel/` the Lean project (Mathlib shared by path through the link `kernel/lean/mathlib-project` to `[kernel] mathlib_project`), the kernel service (`/compile`, `/challenges`, `/certify`; `[kernel] slots` Lean runs at once), the confinement of every Lean run, its deployment to a server of its own (`kernel/vm/deploy.sh`), the re-check of an archive, the Lemma retriever's Mathlib index.
-- `mcpserver/` `stevin-mcp`: Stevin as an MCP server for another system's agent, a process of its own on loopback with a token; a client of the workspace server's routes for a program (`server/external.py`) and of the kernel service's compile, and of nothing else.
-- `sandbox/` the confinement chain and the service that runs every program a model wrote (Python in its own venv; Sage, GAP, PARI/GP, Maxima, Singular in a container).
-- `ink/` `stevin_ink`, Stevin's handwriting recognition, extensible to other domains by a profile of their own, and a wheel of its own that other applications import: strokes or an image to a reading, a reading to a profile's typed items; grouping, rendering, the mathematics profile (the recogniser's and the Conjecturer's prompts, the kinds' rules); Pillow and aiohttp only, nothing of Stevin's.
-- `recog/` the workspace's side of recognition: a configured recogniser through the library, and the bench.
-- `corpus/` the Librarian's papers, the index of named theorems, the shelves, the egress client.
-- `search/` what does not fit a laptop and runs on a machine of its own (`vm/`): Loogle, the zbMATH mirror, LeanSearch, the constants dump.
-- `speech/` speech to text on a GPU machine of your own (`speech/vm/`: Whisper large-v3 on vLLM), for voice when speech may not leave; with consent, `[speech]` is gpt-transcribe through the proxy.
-- `proxy/` the metering proxy to the model provider (dollars per day, 402 at the ceiling) and the egress gateway, the Librarian's only way out.
-- `config/` `endpoints.toml` (every model and service as one URL, each saying `controlled = true|false`; secrets in files named there, never committed), `budgets.toml`, `egress.toml`; `consent.toml`, the installation's consent per component (`./stevinctl consent`, the gear's panel); `*.local.toml` overrides and `consent.toml` are ignored by git.
-- `hosted/` a hosted installation: the front's door (`front.py`, Caddy, a link that becomes a cookie), the worker's registry of one account per person (`instance.py`), provisioning, adding a person, updating; its README is the procedure.
-- `scripts/` the errands between `./stevinctl` commands: watch a run, wait, check, resources, restart. Idempotent, `--dry-run`, `--help`.
-- `vm/` Stevin as a virtual machine: the one recipe (`recipe.sh`: Ubuntu 24.04, the user `stevin`, `./stevinctl setup --prefetch`) and the WSL distribution `stevin.wsl` built from it on Linux without root (`build-wsl.sh`, the first launch in `wsl/`).
-- `tests/` fast by default; markers `slow`, `net`, `gpu`, `docker`; `fixtures/lean/` holds every known exploit route (add one whenever a new exploit is found), `fixtures/ink/` recorded pages.
+- [`client/`](client/README.md) the browser page: plain ES modules, no bundler; ink, lasso, regions, margin, reply panel, status strip; KaTeX vendored.
+- [`server/`](server/README.md) the workspace server: append-only JSONL log per page, the fold, **the only source of a mark** (`marks.py`), the R-20 archive.
+- [`agents/`](agents/README.md) the eight agents and the driver: one WebSocket client of the server; agents touch the page only by appending events, models only through the proxy, the kernel only over HTTP.
+- [`kernel/`](kernel/README.md) the Lean project (Mathlib shared by path through the link `kernel/lean/mathlib-project` to `[kernel] mathlib_project`), the kernel service (`/compile`, `/challenges`, `/certify`; `[kernel] slots` Lean runs at once), the confinement of every Lean run, its deployment to a server of its own (`kernel/vm/deploy.sh`), the re-check of an archive, the Lemma retriever's Mathlib index.
+- [`mcpserver/`](mcpserver/README.md) `stevin-mcp`: Stevin as an MCP server for another system's agent, a process of its own on loopback with a token; a client of the workspace server's routes for a program (`server/external.py`) and of the kernel service's compile, and of nothing else.
+- [`sandbox/`](sandbox/README.md) the confinement chain and the service that runs every program a model wrote (Python in its own venv; Sage, GAP, PARI/GP, Maxima, Singular in a container).
+- [`ink/`](ink/README.md) `stevin_ink`, Stevin's handwriting recognition, extensible to other domains by a profile of their own, and a wheel of its own that other applications import: strokes or an image to a reading, a reading to a profile's typed items; grouping, rendering, the mathematics profile (the recogniser's and the Conjecturer's prompts, the kinds' rules); Pillow and aiohttp only, nothing of Stevin's.
+- [`recog/`](recog/README.md) the workspace's side of recognition: a configured recogniser through the library, and the bench.
+- [`corpus/`](corpus/README.md) the Librarian's papers, the index of named theorems, the shelves, the egress client.
+- [`search/`](search/README.md) what does not fit a laptop and runs on a machine of its own (`vm/`): Loogle, the zbMATH mirror, LeanSearch, the constants dump.
+- [`speech/`](speech/README.md) speech to text on a GPU machine of your own (`speech/vm/`: Whisper large-v3 on vLLM), for voice when speech may not leave; with consent, `[speech]` is gpt-transcribe through the proxy.
+- [`proxy/`](proxy/README.md) the metering proxy to the model provider (dollars per day, 402 at the ceiling) and the egress gateway, the Librarian's only way out.
+- [`config/`](config/README.md) `endpoints.toml` (every model and service as one URL, each saying `controlled = true|false`; secrets in files named there, never committed), `budgets.toml`, `egress.toml`; `consent.toml`, the installation's consent per component (`./stevinctl consent`, the gear's panel); `*.local.toml` overrides and `consent.toml` are ignored by git.
+- [`hosted/`](hosted/README.md) a hosted installation: the front's door (`front.py`, Caddy, a link that becomes a cookie), the worker's registry of one account per person (`instance.py`), provisioning, adding a person, updating; its README is the procedure.
+- [`scripts/`](scripts/README.md) the errands between `./stevinctl` commands: watch a run, wait, check, resources, restart. Idempotent, `--dry-run`, `--help`.
+- [`vm/`](vm/README.md) Stevin as a virtual machine: the one recipe (`recipe.sh`: Ubuntu 24.04, the user `stevin`, `./stevinctl setup --prefetch`) and the WSL distribution `stevin.wsl` built from it on Linux without root (`build-wsl.sh`, the first launch in `wsl/`).
+- [`tests/`](tests/README.md) fast by default; markers `slow`, `net`, `gpu`, `docker`; `fixtures/lean/` holds every known exploit route (add one whenever a new exploit is found), `fixtures/ink/` recorded pages.
 
 ## Run and test
 

@@ -7,8 +7,8 @@
 #
 #   (no flag)  says what it would do: the files, their sha256, the repository, the tag. Changes nothing.
 #   --write    builds any index file that is missing (server/install.py, as setup does), and writes the repository,
-#              the tag and every file's sha256 into config/indexes.toml and the version into pyproject.toml: a change
-#              that goes in by pull request like any other.
+#              the tag and every file's sha256 into config/indexes.toml, the version into pyproject.toml and the tag
+#              into README.md's Windows install (as `release` moves, below): a change that goes in by pull request.
 #   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
 #              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
 #              release (a pre-release for an -rcN tag) with the files attached, and moves the branch `release`, which
@@ -60,7 +60,13 @@ if [ "$MODE" = write ]; then
   run uv run python -m server.install stamp-release "$REPO" "$TAG"
   run sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" pyproject.toml
   run uv lock
-  say "now a pull request with these two files and uv.lock; after its merge, --publish on main"
+  # README.md installs what the branch `release` is at, on both systems: every release, and a candidate only while
+  # no release is out yet
+  if [[ "$TAG" != *-rc* ]] || ! git tag --list '20[0-9][0-9].[01][0-9]' | grep -q .; then
+    section "README.md's Windows install"
+    run sed -i -E "s#(releases/download/)[^/]+(/install-stevin\\.ps1)#\\1$TAG\\2#" README.md
+  else say "README.md's Windows install stays at the newest release; $TAG is installed from https://github.com/$REPO/releases/download/$TAG/install-stevin.ps1"; fi
+  say "now a pull request with these files and uv.lock; after its merge, --publish on main"
   exit 0
 fi
 
@@ -83,6 +89,10 @@ if [ -f "$WIN/install-stevin.ps1" ]; then
     || die "release: $WIN/install-stevin.ps1 does not download from $REPO $TAG (vm/wsl_release.py --tag $TAG --repo $REPO)"
   (cd "$WIN" && sha256sum --quiet -c SHA256SUMS --ignore-missing) || die "release: a file in $WIN differs from its SHA256SUMS"
   for f in "$WIN"/*.part[0-9]* "$WIN/install-stevin.ps1"; do assets+=("$f"); done
+fi
+# README.md's Windows install names this release: it must carry the script that command downloads
+if grep -q "releases/download/$TAG/install-stevin\\.ps1" README.md && [ ! -f "$WIN/install-stevin.ps1" ]; then
+  die "release: README.md's Windows install downloads install-stevin.ps1 from $TAG, and there is no WSL build of this commit to attach ($WIN; vm/build-wsl.sh makes it)"
 fi
 pre=(); [[ "$TAG" == *-rc* ]] && pre=(--prerelease)
 run git tag -a "$TAG" -m "Stevin $TAG"

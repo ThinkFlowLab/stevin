@@ -206,6 +206,30 @@ def test_the_readme_installs_the_branch_release_of_the_repository_releases_come_
     assert "refs/heads/release" in (ROOT / "scripts" / "release.sh").read_text()
 
 
+def test_the_readme_s_windows_install_is_the_script_of_the_release_the_index_files_come_from(tmp_path):
+    """One address, at the release the branch `release` is at; scripts/release.sh --write moves it as that branch moves."""
+    import tomllib
+    spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
+    readme = (ROOT / "README.md").read_text()
+    lines = re.findall(r"^irm .*$", readme, re.M)
+    assert len(lines) == 1, lines
+    named = re.fullmatch(rf"irm https://github\.com/{re.escape(spec['repo'])}/releases/download/([^/]+)/install-stevin\.ps1 \| iex", lines[0])
+    assert named, lines
+    # as the branch `release`: the newest release, or the newest candidate while no release is out
+    assert named.group(1) == spec["tag"] or ("-rc" in spec["tag"] and re.fullmatch(r"20\d\d\.[01]\d", named.group(1))), lines
+    script = (ROOT / "scripts" / "release.sh").read_text()
+    assert script.count("""[[ "$TAG" != *-rc* ]] || ! git tag --list '20[0-9][0-9].[01][0-9]' | grep -q .""") == 2    # one rule for both
+    rule = re.search(r'run (sed -i -E "s#[^"]*install-stevin[^"]*") README\.md', (ROOT / "scripts" / "release.sh").read_text())
+    assert rule, "release.sh --write no longer rewrites README.md's Windows install"
+    copy = tmp_path / "README.md"
+    copy.write_text(readme)
+    subprocess.run(["bash", "-c", f'TAG=2099.01-rc9; {rule.group(1)} "$1"', "sh", str(copy)], check=True)
+    assert f"/releases/download/2099.01-rc9/install-stevin.ps1 | iex" in copy.read_text()
+    assert copy.read_text().count("2099.01-rc9") == 1
+    # --publish refuses a release the README's command names and that carries no install script
+    assert "there is no WSL build of this commit to attach" in (ROOT / "scripts" / "release.sh").read_text()
+
+
 def test_releases_are_ordered_candidates_before_their_release():
     tags = ["2026.12", "2027.01-rc1", "2026.12-rc10", "2026.12-rc2", "2026.11"]
     assert sorted(tags, key=update.order) == ["2026.11", "2026.12-rc2", "2026.12-rc10", "2026.12", "2027.01-rc1"]
