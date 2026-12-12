@@ -17,8 +17,8 @@ else. It cannot sign a statement, set a mark, lift a hold or change consent or t
 may call can (R-260); there is no tool that speaks to the Chair. A compile goes to the kernel service, confined as
 every Lean run is (`7-platform/confinement.md`).
 
-It is off until the mathematician starts it, listens on the loopback address only, and answers only a caller that
-holds its token (R-263). The mathematician sees its work on the page as any program's: rows that say which program
+It starts with the other services, listens on the loopback address only, and answers only a caller that holds its
+token (R-263); while MCP is unticked it refuses every tool, so the check-mark, not the process, is what opens it. The mathematician sees its work on the page as any program's: rows that say which program
 wrote them, jobs with their notes and costs.
 
 Nothing waits (`8-invariants/invariant-8.md`): every tool answers within seconds. A tool that starts work on a page
@@ -40,11 +40,18 @@ may reach, and one that sends them to a model service of its own takes them off 
 means. So MCP is a component of consent of its own, with its check-mark in the gear's Services tab beside the others,
 and below them an MCP section that chooses the boards: one check-box per board there is now, "All boards", and "New
 boards", whether a program may make a board. Explicit consent starts from nothing: MCP off, no board ticked, neither
-All nor New boards. Starting the server (`./stevinctl mcp start`, or an autostart that starts it afresh) is the
-mathematician's act and turns MCP on; where nothing is opened yet it also ticks "All boards" and "New boards", so that
-a program works at once, and says in the terminal that every board is shared until they are unticked in the gear. A
-selection the mathematician made there is kept by every later start. Unticking MCP leaves the process running and
-closes the door.
+All nor New boards. Ticking MCP in the gear is the mathematician's act and turns it on, with the boards ticked below
+it; with none ticked, the section says that a program reaches nothing yet. Starting the server by hand (`./stevinctl
+mcp start`) is the same act in a terminal, where there is no list of boards to look at: it turns MCP on, and where
+nothing is opened yet it also ticks "All boards" and "New boards", so that a program works at once, and says that every
+board is shared until they are unticked in the gear. A selection the mathematician made there is kept by every later
+start. A start with the other services is nobody's act and leaves consent as it is. Unticking MCP leaves the process
+running and closes the door.
+
+**What a client is given.** A client's settings need the server's address and its token. The gear's MCP section shows
+whether the server runs and its address, each with Copy, and on the computer itself a Copy of the token; a paired device
+and a browser through the front see the address and are told that the token is copied on the computer, since the token
+opens what MCP opens and what opens a board is done there.
 
 The door is the workspace server's routes of a program, for every program, this server included, read again at every
 request so that a change holds from the next one: with MCP off every route refuses, saying where to turn it on; a
@@ -66,8 +73,10 @@ so that the answer says nothing about what exists.
 
 ## How it works
 
-`mcpserver/service.py` is the server, `mcpserver/tools.py` the tools. `./stevinctl mcp start | stop | status | token`
-runs it; `./stevinctl status` shows it; with `[mcp] autostart = true` it starts and stops with the other services. Its
+`mcpserver/service.py` is the server, `mcpserver/tools.py` the tools. With `[mcp] autostart = true`, the default, it
+starts and stops with the other services; `./stevinctl mcp start | stop | status | token | url` runs it by hand;
+`./stevinctl status` shows it. The gear reads `GET /api/mcp` (running, by its open `/info`, and the address) and, on
+the computer itself, `GET /api/mcp/token`. Its
 port is `[mcp] port` (8620), moved with the installation's other ports, so every installation on a machine has its own.
 Its token is `[mcp] token_file` (`.run/mcp.token`), written when missing and readable by the account alone; a client
 sends it as `Authorization: Bearer <token>`. The name it writes under on a page's record is the client's
@@ -112,12 +121,14 @@ workspace's own reason, which the calling model can act on.
 model's key, and it MUST NOT read or write a page's log itself. No tool MAY sign a statement, set a mark, lift a hold,
 change consent, the daily limit or the storage budget, or send a message to the Chair.
 
-It MUST be off until the mathematician starts it, MUST listen on the loopback address only, and MUST refuse every
-request but its `/info` without its own token, which is kept in a file the account alone reads. A file an export made
+It MAY start with the other services, and MUST refuse every tool while MCP is off (R-264); it MUST listen on the
+loopback address only, and MUST refuse every request but its `/info` without its own token, which is kept in a file the account alone reads. A file an export made
 is the exception: its address holds the export's key, and that key alone lets it be fetched, while consent to MCP lets
 its board be reached (R-264). It MUST refuse a
 request whose `Host` does not name this machine or whose `Origin` is a foreign page's, as the workspace server does
-(R-226). It MUST send nothing unasked.
+(R-226). It MUST send nothing unasked. The gear's MCP section MUST show whether it runs and the address a client is
+given; the token MUST be given, for a Copy, only to the computer's own browser, never to a paired device or a browser
+through the front, and never cached.
 
 Every tool MUST answer within a client's ordinary clock for a tool (a minute): work on a page is started and
 returned as a job (R-260), and the server's own work (a compile, an export, a re-check) is returned as a job when it
@@ -151,13 +162,15 @@ installation's consent to Mathlib search lets a search go (`7-platform/egress-an
 
 MCP MUST be a component of consent (R-107), stored with the others in the consent file, with its check-mark in the
 gear's Services tab and in `./stevinctl consent`, changeable at any time and in force from the next request without a
-restart. Starting `stevin-mcp` (`./stevinctl mcp start`, or an autostart that starts the process afresh) MUST turn it on;
-where no board is ticked and neither "All boards" nor "New boards" is on, it MUST turn both of those on as well, and
-otherwise MUST leave the selection as it is; it MUST say what a program now reaches and where to share less. No tier
-names it. Below the check-marks the tab MUST have an MCP section: one check-box for each board
+restart. Starting `stevin-mcp` by hand (`./stevinctl mcp start`) MUST turn it on; where no board is ticked and neither
+"All boards" nor "New boards" is on, it MUST turn both of those on as well, and otherwise MUST leave the selection as it
+is; it MUST say what a program now reaches and where to share less. A start with the other services MUST leave consent
+as it is. Ticking MCP in the gear MUST NOT tick boards; with MCP on and no board open, the MCP section MUST say that a
+program reaches nothing yet. No tier names it. Below the check-marks the tab MUST have an MCP section: one check-box for each board
 there is now (a board made or archived later appears or disappears; a ticked board that no longer exists is not shown,
 and is dropped from the file at the next change of the selection or when it is archived), "All boards" and "New
-boards". Where the file says nothing, MCP is off, no board is ticked and both are off, until the server is started. What opens a board to programs
+boards". Where the file says nothing, MCP is off, no board is ticked and both are off, until the mathematician ticks MCP
+or starts the server by hand. What opens a board to programs
 MUST be done on the computer itself, not from a paired device, as turning a component on is (`7-platform/door.md`).
 
 The workspace server's routes of a program (R-260) MUST decide it at every request, for every program: with MCP off

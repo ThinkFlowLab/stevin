@@ -78,9 +78,11 @@ def test_starting_stevin_mcp_turns_the_component_on(consent_file, capsys):
     assert cs.load()["mcp"] is True and cs.programs()["boards"] == ["algebra"]
     assert "MCP is on" in said and "1 ticked board" in said and "may not make new boards" in said   # a selection made is kept
     assert json.loads(consent_file.with_suffix(".jsonl").read_text().splitlines()[-1])["who"] == "./stevinctl mcp start"
-    # ./stevinctl calls it for `mcp start`, and for an autostart that starts the process afresh
+    # ./stevinctl calls it for `mcp start` by hand only: a start with the services leaves consent as it is, since the
+    # process starts with them by default and the gear's check-mark is its switch (R-264)
     ctl = (ROOT / "stevinctl").read_text()
-    assert 'mcp_consent "./stevinctl mcp start"' in ctl and "mcp_wanted && ! alive mcp; then start_one mcp && mcp_consent" in ctl
+    assert 'mcp_consent "./stevinctl mcp start"' in ctl and ctl.count("mcp_consent ") == 1
+    assert "if mcp_wanted || alive mcp; then start_one mcp || failed=1; fi" in ctl
     assert "server.consent mcp-started" in ctl
     cs.main(["show"])
     assert "MCP boards: algebra; new boards not allowed" in capsys.readouterr().out
@@ -233,6 +235,39 @@ async def test_the_gear_shows_the_boards_there_are_and_ticks_them(aiohttp_client
     write_consent(consent_file, boards=["algebra", "topology"])
     assert (await client.post("/api/boards/topology/archive")).status == 200
     assert cs.programs()["boards"] == ["algebra"]
+
+
+def test_stevin_mcp_starts_with_the_services_by_default():
+    """`[mcp] autostart` is on in the shipped configuration (R-263): consent, not the process, is the switch."""
+    import tomllib
+    assert tomllib.loads((ROOT / "config" / "endpoints.toml").read_text())["mcp"]["autostart"] is True
+
+
+async def test_the_gear_shows_stevin_mcp_and_copies_its_token_on_the_computer_only(aiohttp_client, aiohttp_server, app, tmp_path, monkeypatch):
+    """GET /api/mcp: running or not, by its open /info, and the address; GET /api/mcp/token: on the computer itself only,
+    never cached, 404 before the server wrote it (R-263)."""
+    from aiohttp import web
+    token = tmp_path / "mcp.token"
+    info = web.Application()
+    info.router.add_get("/info", lambda request: web.json_response({"name": "stevin-mcp"}))
+    fake = await aiohttp_server(info)
+    app["config"] = {**app["config"], "mcp": {"port": fake.port, "token_file": str(token)}}
+    client = await aiohttp_client(app)
+    d = await (await client.get("/api/mcp")).json()
+    assert d == {"running": True, "url": f"http://127.0.0.1:{fake.port}/mcp", "here": True}
+    assert (await client.get("/api/mcp/token")).status == 404                  # not written yet
+    token.write_text("t0ken\n")
+    r = await client.get("/api/mcp/token")
+    assert r.status == 200 and await r.text() == "t0ken" and "no-store" in r.headers["Cache-Control"]
+    # a browser that is not the computer's own (a paired device, the front) sees the address but not the token
+    import server.app as srv
+    monkeypatch.setattr(srv, "loopback_peer", lambda request: False)
+    assert (await (await client.get("/api/mcp")).json())["here"] is False
+    r = await client.get("/api/mcp/token")
+    assert r.status == 403 and "t0ken" not in await r.text()
+    # nothing listening on its port: not running
+    await fake.close()
+    assert (await (await client.get("/api/mcp")).json())["running"] is False
 
 
 # ---- stevin-mcp passes the door's refusals on --------------------------------------------------------------------------

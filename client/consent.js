@@ -5,7 +5,9 @@
 //
 // The MCP section (R-263): the boards there are now, each ticked or not, "All boards" and "New boards"; a program that is a
 // client reaches a board only while MCP is ticked and the board is (or All boards is). Each change is written at once
-// (PUT /api/consent/mcp) and the door (server/external.py) decides from the next request.
+// (PUT /api/consent/mcp) and the door (server/external.py) decides from the next request. Above them, stevin-mcp itself
+// (GET /api/mcp): whether it runs, the address a client is given, and on the computer itself a Copy of the token
+// (GET /api/mcp/token), which a paired device is not given.
 //
 // A change made elsewhere reaches an open page through the status strip's poll (`follow`): the check-marks and a consent a
 // paired device asked to turn on (R-231). On the computer, such a request is a notice with Confirm and Refuse in the
@@ -23,6 +25,7 @@ export class Consent {
     this.box = box;
     this.changed = changed || (() => {});
     this.mcpBox = mcpBox || null;
+    this.server = null;               // stevin-mcp as GET /api/mcp last said, for the MCP section
     this.data = null;
     this.key = null;                   // the check-marks and the request the last poll saw
   }
@@ -72,9 +75,51 @@ export class Consent {
   }
 
   async load() {
-    const r = await fetch('api/consent');
+    const [r, m] = await Promise.all([fetch('api/consent'), this.mcpBox ? fetch('api/mcp').catch(() => null) : null]);
+    if (m && m.ok) this.server = await m.json();
     if (r.ok) this.show(await r.json());
     return this.data;
+  }
+
+  /** A button that copies what `text()` gives; it says Copied, or why not. */
+  copy(label, text) {
+    const b = el('button', null, label);
+    b.type = 'button';
+    b.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(await text());
+        b.textContent = 'Copied';
+      } catch (err) {
+        b.textContent = 'Not copied';
+        b.title = String(err.message || err);
+      }
+      setTimeout(() => { b.textContent = label; }, 2000);
+    });
+    return b;
+  }
+
+  /** stevin-mcp's line in the MCP section: running or not, its address, and the token's Copy on the computer itself. */
+  showServer(s) {
+    const p = el('p', 'small mcp-server');
+    if (!s) return p;
+    if (!s.running) {
+      p.append('stevin-mcp is not running: it starts with ./stevinctl start, or ./stevinctl mcp start on its own.');
+      return p;
+    }
+    p.dataset.running = '1';
+    p.append('stevin-mcp runs at ', el('code', null, s.url), ' ');
+    p.append(this.copy('Copy address', async () => s.url));
+    if (s.here) {
+      p.append(' ', this.copy('Copy token', async () => {
+        const r = await fetch('api/mcp/token', { cache: 'no-store' });
+        if (!r.ok) throw new Error(await r.text());
+        return r.text();
+      }));
+      p.append('. A client sends the token as the header Authorization: Bearer <token>.');
+    } else {
+      p.append('. The token is copied on the computer itself (or ./stevinctl mcp token there).');
+    }
+    return p;
   }
 
   async set(component, on) {
@@ -128,9 +173,12 @@ export class Consent {
   showMcp(m, row) {
     this.mcpBox.replaceChildren();
     const on = !!(row && row.consented);
-    this.mcpBox.append(el('p', 'small', on
-      ? 'A program that holds the MCP token reaches the boards ticked here, and nothing else.'
-      : 'MCP is off: no program reaches any board. What you tick here holds once MCP is ticked above, or ./stevinctl mcp start.'));
+    this.mcpBox.append(this.showServer(this.server));
+    const open = m.allBoards || m.newBoards || (m.boards || []).some((b) => b.ticked);
+    this.mcpBox.append(el('p', 'small', !on
+      ? 'MCP is off: no program reaches any board. Tick MCP above to let a program that holds the token reach the boards ticked here.'
+      : open ? 'A program that holds the MCP token reaches the boards ticked here, and nothing else.'
+        : 'MCP is on, but no board is ticked: a program that holds the token reaches nothing until you tick one here.'));
     this.mcpBox.append(this.box1('All boards', m.allBoards, (v) => ({ allBoards: v }), { data: { mcp: 'all' } }));
     this.mcpBox.append(this.box1('New boards: a program may make a board, which is then ticked here', m.newBoards, (v) => ({ newBoards: v }), { data: { mcp: 'new' } }));
     if (!(m.boards || []).length) this.mcpBox.append(el('p', 'small', 'No boards yet.'));

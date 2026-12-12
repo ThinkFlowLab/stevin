@@ -15,6 +15,7 @@ from agents.ledger import Ledger
 from agents.llm import FakeLLM
 from agents.schemas import KINDS_OF_INK
 from client_names import TOOLS
+from server import consent
 from server.app import make_app
 from server.store import REQUEST_VERBS, fold, validate
 from conftest import as_driver
@@ -30,7 +31,9 @@ def page18():
 
 # ---- the text on the workspace keeps up with the code ----
 
-@pytest.mark.parametrize("name", sorted(set(REQUEST_VERBS) | set(KINDS_OF_INK) | set(TOOLS) | {"open", "proved", "refuted", "known", "paper", "preprint"}))
+# every verb, kind of ink, tool and mark, and every component of consent by its label in the gear (R-105)
+@pytest.mark.parametrize("name", sorted(set(REQUEST_VERBS) | set(KINDS_OF_INK) | set(TOOLS) | {"open", "proved", "refuted", "known", "paper", "preprint"}
+                                        | {c["label"] for c in consent.COMPONENTS.values()}))
 def test_the_workspace_text_names_it(name):
     assert re.search(rf"\*\*{re.escape(name)}\*\*", chair.WORKSPACE, re.I), f"agents/workspace.md does not explain {name!r}"
 
@@ -47,9 +50,9 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert re.search(r"^c17 \[open\] claim: ", user, re.M)                           # the rows as they stand
     assert re.search(r"^n6 \[open\] note: .* applies to c16", user, re.M)
     assert user.rstrip().endswith(say["text"])
-    # the prompt measures about 73 850 characters; the bound sits just above it and grows only with the text on how the
+    # the prompt measures about 76 650 characters; the bound sits just above it and grows only with the text on how the
     # workspace works, each new paragraph raising it by what it adds
-    assert len(system) + len(user) < 74_000
+    assert len(system) + len(user) < 76_800
 
 
 def test_every_turn_is_whole():

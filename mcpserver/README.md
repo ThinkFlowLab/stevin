@@ -8,8 +8,8 @@ statement, sets a mark, lifts a hold or changes consent or the daily limit.
 
     ./stevinctl mcp start | stop | status | token | url
 
-It is off unless started so, or with `[mcp] autostart = true` (`config/endpoints.local.toml`), when it starts and
-stops with the other services; `./stevinctl status` shows it. Its port is `[mcp] port` (8620, moved with the
+It starts and stops with the other services (`[mcp] autostart = true`, the default; `false` in
+`config/endpoints.local.toml` keeps it off unless started by hand); `./stevinctl status` shows it. Its port is `[mcp] port` (8620, moved with the
 installation's other ports: a worktree slot has its own); its token is `.run/mcp.token`, written when missing,
 readable by the account alone. A client's configuration:
 
@@ -23,9 +23,11 @@ readable by the account alone. A client's configuration:
 A program that holds the token reads the boards the mathematician opens to programs and may start work there that costs
 money, under the installation's daily limit and hold. What that program sends on to a model service of its own is not
 Stevin's to stop, so MCP is a component of consent (R-264): its check-mark and the MCP section in the gear's Services
-tab (the boards there are, All boards, New boards). Starting the server turns MCP on and, where nothing is opened yet,
-ticks All boards and New boards, and says so; a selection made in the gear is kept by a later start. Unticking MCP
-closes the door while the process runs. The workspace server's routes decide at every request; this
+tab (the boards there are, All boards, New boards), which also shows whether the server runs, its address, and on the
+computer itself a Copy of the token (`GET /api/mcp`, `GET /api/mcp/token` of the workspace server). The check-mark is
+the switch: a start with the services leaves it as it is. Starting the server by hand (`./stevinctl mcp start`) turns
+MCP on and, where nothing is opened yet, ticks All boards and New boards, and says so; a selection made in the gear is
+kept by a later start. Unticking MCP closes the door while the process runs. The workspace server's routes decide at every request; this
 server refuses every tool while MCP is off and serves an export only while its board is open (`tools.still_open`, the
 board in `.run/mcp-files/<export>/.board`).
 

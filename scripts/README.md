@@ -72,7 +72,7 @@ Every script here:
 | Kernel, sandbox, proxy, budget and search services in one screen | `./stevinctl status` |
 | A driver by hand | `./stevinctl agents start\|stop\|status\|log --board B --page P` |
 | Follow a log | `./stevinctl logs server` · `./stevinctl agents log --board B --page P` |
-| Stevin as an MCP server for another system's agent: start it, its address, its token | `./stevinctl mcp start\|stop\|status` · `./stevinctl mcp url` · `./stevinctl mcp token` (`mcpserver/README.md`) |
+| Stevin as an MCP server for another system's agent: start it, its address, its token | runs with `./stevinctl start`; consent to MCP and its boards, the address and the token in the gear's Services tab; `./stevinctl mcp start\|stop\|status` · `./stevinctl mcp url` · `./stevinctl mcp token` (`mcpserver/README.md`) |
 | Loogle, the zbMATH mirror and LeanSearch on a machine of yours | `search/vm/DEPLOY.md` |
 | The kernel service on a server of yours (after a change under `kernel/` or `sandbox/`: deploy again) | `kernel/vm/deploy.sh` |
 | The Librarian's shelf and the index of named theorems (a paper you want read: a page's Papers panel) | `./stevinctl corpus search\|status\|remove\|prune\|names` |

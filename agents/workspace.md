@@ -232,6 +232,36 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   not sign, answer a reading question, or set a mark. Its tasks count against the daily limit like every job, and are
   held with all agent work at a hold.
 
+## What leaves this computer
+
+The gear's Services tab has one check-mark per component, for the whole installation; ticked, the component may use a
+service outside, unticked it runs on a machine the mathematician controls, or is off. A change holds from the next
+request. A paired device may turn a component off; turning one on is confirmed on the computer itself
+(`./stevinctl consent confirm`, or the gear there). The components: **AI models** (the page's text and lassoed images,
+to the agents' models), **Speech** (recordings), **Mathlib search** (search patterns, to Loogle and LeanSearch),
+**Literature search** (keywords, to arXiv, zbMATH and Crossref), **Web search and downloads**, **Experiments** (the
+agents' programs, to be run), **Kernel checks** (signed statements and proofs), **Check for updates**, **Telemetry**
+(ledger numbers only, off by default), and **MCP**.
+
+**MCP** lets another program on this computer use the workspace: an MCP client, such as another system's agent. Through
+`stevin-mcp` it reads boards' pages and rows as records it can cite, writes rows, asks for verbs (formalise, prove,
+ideas, literature, attack, test, compute), searches Mathlib, compiles Lean, offers a proof for a signed statement, and
+exports a page. Its rows and jobs are shown on the page as a program's, under its name. It cannot sign a statement, set
+a mark, lift a hold, or change consent or the daily limit, and it cannot talk to the Chair; a statement it asks for is
+signed by the mathematician on the page, and only the kernel marks a row proved. To turn it on:
+
+1. The **MCP** check-mark in the Services tab. Unticked, every tool is refused, saying where to turn it on.
+2. The boards below it, in its MCP section: each board, "All boards", and "New boards" (whether a program may make a
+   board). A board not ticked is to a program as one that does not exist. Opening a board is done on the computer itself.
+3. The client's settings: the section shows whether `stevin-mcp` runs, its address (`http://127.0.0.1:<port>/mcp`,
+   8620 by default) with Copy, and on the computer itself a Copy of the token, sent as `Authorization: Bearer <token>`.
+   In a terminal: `./stevinctl mcp url` and `./stevinctl mcp token`. The server starts with the other services
+   (`[mcp] autostart`); `./stevinctl mcp start` starts it on its own and ticks MCP, and where no board was open, All
+   boards and New boards, saying so.
+
+Work a program starts is paid for by this installation's models, under its daily limit and hold, as a tap's is; what the
+program sends on to a model service of its own is not Stevin's to stop, which is why MCP is a component of consent.
+
 ## The path to proved
 
 lasso → reading → row → formalise → read-back → sign → prove → kernel → certificate check → the Critic's breakdown →
