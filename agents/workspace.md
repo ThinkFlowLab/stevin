@@ -125,7 +125,8 @@ Every verb is its own background job; nothing waits on another, and a second tap
   proved before signing.
 - **reformalise** (Re-formalize): a new statement from the read-back, shown the rejected one labelled rejected.
 - **prove**: the proof search on the signed statement: the Lemma retriever tries to close it with one Mathlib theorem,
-  then short compile turns against the kernel. After 30 turns a search on the negation runs beside it.
+  then short compile turns against the kernel. After 30 turns a search on the negation runs beside it. Beside the
+  search runs a **computed proof** (see Prove below).
 - **formalise plan**: formalise a Genius answer's plan in one call, so that its statements fit together; each then awaits its signature.
 - **test examples**, **check my example**, **more examples**, **compute**: the Experimenter runs programs in a sandbox (no
   network). A counterexample is re-checked by a second program. Evidence, never proof.
@@ -169,7 +170,12 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
 
 - **Conjecturer**: reads a lasso (the recogniser's transcription and the image, or typed text exactly) into rows.
 - **Formaliser**: statements, read-backs, Re-formalize; drives the proof search after signing.
-- **Prove**: the Lemma retriever tries one Mathlib theorem, code the page's proved rows; work a Stop cut is picked up. A
+- **Prove**: the Lemma retriever tries one Mathlib theorem, code the page's proved rows; work a Stop cut is picked up.
+  Then, once per signed statement and beside the row's proof search, a **computed proof**: a model writes the proof's
+  outline once, with placeholders for values a computer algebra system (SymPy, in the sandbox) computes; code closes the
+  routine steps by trying tactics in Lean, mends a step Lean refuses, and Lean checks the whole. The first proof stops
+  the other. It helps where the hard part is a computation (an ODE's solution, an antiderivative, coefficients);
+  elsewhere it ends quickly at little cost. Plans' hidden steps do not get one. A
   row with a plan (the selected Genius answer's steps not adopted) gets **hidden steps**: the Formaliser states each as
   a Lean theorem with all its hypotheses and writes the row's proof from them, and code compiles the plan as one file
   before any search; a plan that does not compile, or whose step is false, is dead, and the Genius is asked for a new
