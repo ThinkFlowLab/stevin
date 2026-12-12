@@ -39,7 +39,7 @@ import re
 
 from kernel import leanid
 
-MARK = re.compile(r"^-- page definition (?P<names>.+?)\s*$")
+MARK = re.compile(r"^-- page definition (?P<names>.+)$")      # the names with what follows them; each is stripped
 STATEMENT = "-- the statement"
 HEAD = "import Mathlib"
 
@@ -49,7 +49,8 @@ _DECL = re.compile(rf"^(?:@\[[^\]]*\]\s*)?(?:(?:private|protected|noncomputable|
 _START = re.compile(r"^(?:/--|@\[|(?:private|protected|noncomputable|partial|unsafe)\s|def\s|abbrev\s|instance\b|structure\s|"
                     r"inductive\s|class\s|theorem\s|lemma\s|opaque\s|axiom\s|example\b|notation|infix|prefix|postfix|macro\b|"
                     r"syntax\b|open\s|set_option\s|namespace\s|section\b|noncomputable\s+section\b|end\b|variable\s|universe\s|#|attribute\s)")
-_SCOPE = re.compile(r"^\s*(?:noncomputable\s+)?section\b.*$|^\s*end\b\s*\S*\s*$")
+_SECTION = re.compile(r"(?:noncomputable\s+)?section\b")      # matched after the line's leading whitespace
+_END = re.compile(r"end\b")
 
 
 def sha(lean: str) -> str:
@@ -172,6 +173,16 @@ def attribute(inspect: dict[str, dict], lean: str) -> dict[int | None, list[str]
     return out
 
 
+def _scope(head: str) -> bool:
+    """A line that opens or closes a scope: `section`, `noncomputable section`, or `end` with at most one name. A rule on
+    lines (R-237), for `chunks`, which reads where no outline is at hand."""
+    line = head.lstrip()
+    if _SECTION.match(line):
+        return True
+    m = _END.match(line)
+    return m is not None and len(line[m.end():].split()) <= 1
+
+
 def _head(lines: list[str]) -> str:
     """The first line of a piece after its docstrings and attributes; a docstring may run over several lines
     (a two-line docstring before a `def` must not read as "declares nothing by name")."""
@@ -211,7 +222,7 @@ def chunks(text: str) -> list[tuple[str | None, str, str]]:
         if not piece:
             continue
         head = _head(lines[a:b])
-        if _SCOPE.match(head):
+        if _scope(head):
             out.append((None, "scope", piece))
             continue
         m = _DECL.match(head)
@@ -284,8 +295,11 @@ def normal(text: str) -> str:
     t = re.sub(r"«([^»]+)»", lambda m: m.group(1) if re.fullmatch(rf"[{leanid.FIRST}][{leanid.REST}]*", m.group(1)) else m.group(0), text)
     t = re.sub(r"--[^\n]*", "", t)
     t = re.sub(r"\bnoncomputable\s+", "", t)
-    t = re.sub(r"\s*([:(),=\[\]{}⟨⟩|])\s*", r"\1", t)
+    t = re.sub(r"\s+", lambda m: "" if _TIGHT.intersection(t[m.start() - 1:m.start()] + t[m.end():m.end() + 1]) else m.group(0), t)
     return " ".join(t.split())
+
+
+_TIGHT = frozenset(":(),=[]{}⟨⟩|")         # no space beside these in `normal`: each run of whitespace is looked at once
 
 
 def order(rows: list[dict]) -> list[dict]:
