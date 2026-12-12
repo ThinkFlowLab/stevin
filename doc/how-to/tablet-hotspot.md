@@ -102,3 +102,11 @@ on the hotspot changes, the door makes a new root, and the tablet installs that 
   certificate. To remove it: User credentials, or Trusted credentials › User.
 - **iPad:** open the downloaded profile in Settings, install it, then turn it on in General › About › Certificate Trust
   Settings. To remove it: General › VPN & Device Management.
+- **Huawei with HarmonyOS 2 to 4** (a MatePad, for instance): Settings › Security › More settings › Encryption and
+  credentials › Install from storage › CA certificate. To remove it: Settings › Security › More settings › Encryption and
+  credentials › Trusted credentials › User, tap the root, then Remove. Clear credentials there removes every
+  certificate you added, not only this one.
+
+Firefox keeps a list of its own and does not use the one in the settings; the system's browser and Chrome do. Once the
+root is removed, the door's address warns that the connection is not secure, which shows it is gone; the device stays
+paired, so installing the root again is enough to use it again.
