@@ -52,10 +52,42 @@ def mathlib_rev(project: Path) -> str | None:
     return next((p.get("rev") for p in manifest.get("packages", []) if p.get("name") == "mathlib"), None)
 
 
+def _humps(word: str) -> list[str]:
+    """The humps of a word in one pass: a run of digits; a run of lowercase letters with the capital before it; a run
+    of capitals, less its last one when a lowercase letter follows (`HTTPServer`: HTTP, Server). Other characters
+    separate. ASCII letters, any decimal digit."""
+    upper, lower = (lambda c: "A" <= c <= "Z"), (lambda c: "a" <= c <= "z")
+    out, i, n = [], 0, len(word)
+    while i < n:
+        j = i
+        if word[i].isdecimal():
+            while j < n and word[j].isdecimal():
+                j += 1
+        elif upper(word[i]):
+            while j < n and upper(word[j]):
+                j += 1
+            if j < n and lower(word[j]):       # the last capital starts a hump of its own
+                if j - 1 > i:
+                    out.append(word[i:j - 1])
+                i = j - 1
+                j += 1
+                while j < n and lower(word[j]):
+                    j += 1
+        elif lower(word[i]):
+            while j < n and lower(word[j]):
+                j += 1
+        else:
+            i += 1
+            continue
+        out.append(word[i:j])
+        i = j
+    return out
+
+
 def name_words(name: str) -> str:
     """`exists_deriv_eq_slope` and `MeasureTheory.integral_add` as words a search can meet: split at dots, underscores and humps."""
     parts = re.split(r"[._]+", name)
-    humps = [w for p in parts for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+", p)]
+    humps = [w for p in parts for w in _humps(p)]
     return " ".join(dict.fromkeys(w.lower() for w in parts + humps if w))
 
 

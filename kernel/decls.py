@@ -170,7 +170,7 @@ _IMPORTED = """
   Lean.logInfo m!"STEVIN-IMPORTED {(Lean.Json.arr out).compress}"
 """
 
-_OPEN = re.compile(r"^\s*open\s+((?:(?!\bin\b)[^\n(])+?)\s*$", re.M)
+_IN = re.compile(r"\bin\b")
 _MARK = re.compile(r"^STEVIN-(INSPECT|NAMES) (.*)$", re.S)
 _OWN_MARK = re.compile(r"^STEVIN-OWN (.*)$", re.S)
 _REFS_MARK = re.compile(r"^STEVIN-REFS (.*)$", re.S)
@@ -183,11 +183,31 @@ def opens(source: str) -> list[str]:
     the kernel writes its snippets with the file's `open`s before any outline of the file exists; Lean elaborates the
     snippets, and a namespace read wrong fails there, never accepts (R-253). Tests: tests/test_decls.py."""
     seen: list[str] = []
-    for m in _OPEN.finditer(source):
-        for ns in m.group(1).split():
-            if ns not in seen and ns != "Page" and not ns.startswith("scoped"):
-                seen.append(ns)
+    for ns in _opened(source):
+        if ns not in seen and ns != "Page" and not ns.startswith("scoped"):
+            seen.append(ns)
     return seen
+
+
+def _opened(source: str) -> list[str]:
+    """The words after each `open` that starts a line, read line by line in one pass: `open` alone on its line takes
+    the next line that is not blank; a line holding `(` or the word `in` opens nothing."""
+    words: list[str] = []
+    lines = source.split("\n")
+    for i, line in enumerate(lines):
+        s = line.lstrip()
+        if not s.startswith("open"):
+            continue
+        rest = s[4:]
+        if rest.strip():
+            if not rest[0].isspace():           # `openX`: another word
+                continue
+            body = rest
+        else:                                   # `open` alone: its namespaces on the next line that is not blank
+            body = next((l for l in lines[i + 1:] if l.strip()), "")
+        if "(" not in body and not _IN.search(body):
+            words += body.split()
+    return words
 
 
 def _sole(texts: list[str], mark: re.Pattern, kind: str) -> re.Match | None:
