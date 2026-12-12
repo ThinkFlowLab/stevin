@@ -86,6 +86,10 @@ if [ -f "$WIN/install-stevin.ps1" ]; then
   (cd "$WIN" && sha256sum --quiet -c SHA256SUMS --ignore-missing) || die "release: a file in $WIN differs from its SHA256SUMS"
   for f in "$WIN"/*.part[0-9]* "$WIN/install-stevin.ps1"; do assets+=("$f"); done
 fi
+# README.md's Windows install names this release: it must carry the script that command downloads
+if grep -q "releases/download/$TAG/install-stevin\\.ps1" README.md && [ ! -f "$WIN/install-stevin.ps1" ]; then
+  die "release: README.md's Windows install downloads install-stevin.ps1 from $TAG, and there is no WSL build of this commit to attach ($WIN; vm/build-wsl.sh makes it)"
+fi
 pre=(); [[ "$TAG" == *-rc* ]] && pre=(--prerelease)
 run git tag -a "$TAG" -m "Stevin $TAG"
 run git push origin "$TAG"

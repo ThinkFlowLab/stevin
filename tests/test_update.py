@@ -220,6 +220,8 @@ def test_the_readme_s_windows_install_is_the_script_of_the_release_the_index_fil
     subprocess.run(["bash", "-c", f'TAG=2099.01-rc9; {rule.group(1)} "$1"', "sh", str(copy)], check=True)
     assert f"/releases/download/2099.01-rc9/install-stevin.ps1 | iex" in copy.read_text()
     assert copy.read_text().count("2099.01-rc9") == 1
+    # --publish refuses a release the README's command names and that carries no install script
+    assert "there is no WSL build of this commit to attach" in (ROOT / "scripts" / "release.sh").read_text()
 
 
 def test_releases_are_ordered_candidates_before_their_release():

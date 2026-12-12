@@ -25,11 +25,12 @@
 
 ## Quick start
 
-Either way: 25 GB of free disk, 8 GB of RAM, and a key for [OpenRouter](https://openrouter.ai/),
-[OpenAI](https://platform.openai.com/) or [Anthropic](https://console.anthropic.com/).
+You need a key for [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
+[Anthropic](https://console.anthropic.com/).
 
-**Linux**, with systemd and Landlock (kernel 5.13 or later), git, curl and [uv](https://docs.astral.sh/uv/). Setup takes
-about ten minutes:
+**Linux** with systemd and Landlock (kernel 5.13 or later), 8 GB of RAM and 25 GB of free disk; git, curl,
+[uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap. Setup names the command for whichever is missing,
+and takes under ten minutes with a decent internet connection:
 
 ```sh
 git clone --branch release https://github.com/wjsuijlenh/stevin.git
@@ -37,23 +38,23 @@ cd stevin
 ./stevinctl setup
 ```
 
-**Windows 11**, in PowerShell. Stevin comes as a WSL distribution of its own, with Lean and Mathlib already built
-inside:
+**Windows 11** with 16 GB of RAM and 30 GB of free disk, in PowerShell. Stevin comes as a WSL distribution of its own,
+with Lean and Mathlib already built inside; the download is about 5 GB:
 
 ```powershell
 irm https://github.com/wjsuijlenh/stevin/releases/download/2026.12-rc2/install-stevin.ps1 | iex
 ```
 
-Both end with the page open in your browser, or its address to open. Make a new page, write a claim, lasso it and tap
-**Formalise**; sign the Lean statement if it says what you meant; tap **Prove**.
+When it finishes, Stevin opens the page in your browser or prints its address. Make a new page, write a claim, lasso
+it and tap **Formalise**; sign the Lean statement if it says what you meant; tap **Prove**.
 
 [Installing Stevin](doc/how-to/install.md) covers each step of setup on Linux, the distributions it was tried on and
 the optional extras; [`vm/README.md`](vm/README.md) covers the Windows install.
 
 ## What it does
 
-A page is a scratchpad. You write and draw on it, with a pen on a tablet or with keyboard and mouse, and point Stevin
-at what you want looked at. [The tour](doc/how-to/tour.md) shows each feature below with its picture.
+A page is a scratchpad. You write and draw on it, with a pen on a tablet or with keyboard and mouse, and select what
+Stevin should look at. Eight agents, each with a name and a job, do the work.
 
 ### Prove it
 
@@ -62,33 +63,15 @@ it says what you meant. Tap Prove, and agents search for a proof. A claim is mar
 accepted a proof of the statement you signed; the Critic then explains the proof in words. The picture above shows
 such a claim.
 
-### Ask, and experiment
+### Ask, draw and experiment
 
 Write a question and lasso it. The Genius answers step by step, and a second model checks the answer before you see
-it. The Experimenter runs programs (Python, or Sage, GAP and PARI/GP once their container is built) to test examples,
-look for counterexamples and draw plots, which you can edit and annotate.
+it. Stevin reads sketches too: here it recognises a hand-drawn circle rolling on a line, the Genius says how long one
+arc of the curve is, and the Experimenter draws the curve. The Experimenter runs programs (Python, or Sage, GAP and
+PARI/GP once their container is built) to test examples, look for counterexamples and draw plots, which you can edit
+and annotate.
 
-### Draw
-
-A sketch is read as well as a formula. Here a circle rolling on a line, drawn by hand, is read as such. The Genius
-answers how long one arch of the curve is, with the steps it took, and the Experimenter draws the curve.
-
-![A hand-drawn circle rolling on a line with a point P on its rim and two handwritten questions; beside it the answer, each arch has length 8r, with its derivation, and under it the Experimenter's plot of the cycloid](doc/spec/figures/readme-drawing.webp)
-
-### Check the literature
-
-Tap Literature on a claim, and the Librarian searches the literature and the papers attached to the page for whether
-it is already known.
-
-### Read papers
-
-Attach a paper to the page, and the Librarian reads it. If the paper states a claim of yours, the claim is marked
-`known`, with the passage quoted word for word and where it stands.
-
-### Learn
-
-Ask for a subject on a page of its own, and the Chair becomes your tutor: a syllabus, lessons and exercises. Your
-answer to an exercise is checked by Lean, and where it has a gap, you are told where.
+![A hand-drawn circle rolling on a line with a point P on its rim and two handwritten questions; beside it the answer, each arc has length 8r, with its derivation, and under it the Experimenter's plot of the cycloid](doc/spec/figures/readme-drawing.webp)
 
 ### Write it up
 
@@ -96,27 +79,34 @@ The page becomes a report: a PDF with its LaTeX, the programs that ran and the L
 
 ![Four pages of a 44-page report written from a page about racing lines: the title and abstract, the mathematician's sketch as a figure, the Experimenter's plots, and a Lean statement with its definitions](doc/spec/figures/readme-report.webp)
 
-### Talk it through
+### And more
 
-The Chair has read the page's whole history. Ask it where you are, what keeps failing or what to try next, and it
-answers, or does what you ask.
+[The tour](doc/how-to/tour.md) goes through every feature.
 
-### Stay in control
-
-Nothing leaves your computer without your consent: you choose, per component, what may go online. Models cost money,
-so Stevin keeps to the daily limit you set and stops runaway tasks.
+- **Check the literature.** Tap Literature on a claim, and the Librarian searches the literature and the papers
+  attached to the page for whether it is already known.
+- **Read papers.** Attach a paper to the page, and the Librarian reads it. If the paper states a claim of yours, the
+  claim is marked `known`, with the passage quoted word for word and where it is in the paper.
+- **Learn.** Ask for a subject on a page of its own, and the Chair becomes your tutor: a syllabus, lessons and
+  exercises. Your answer to an exercise is checked by Lean, and where it has a gap, you are told where.
+- **Talk it through.** The Chair has read the page's whole history. Ask it where you are, what keeps failing or what
+  to try next, and it answers, or does what you ask.
+- **Stay in control.** Nothing leaves your computer without your consent: you choose, per component, what may go
+  online. Models cost money, so Stevin keeps to the daily limit you set and stops runaway tasks.
 
 ## Requirements
 
 - **Linux**, kernel 5.13 or later with Landlock turned on, and systemd.
-- **25 GB of free disk and 8 GB of RAM.** Lean and Mathlib take about 12 GB of it.
-- **git, curl and [uv](https://docs.astral.sh/uv/).** uv gets a Python 3.11 or later when the computer's is older.
+- **25 GB of free disk and 8 GB of RAM.**
+- **git, curl, [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap.** uv gets a Python 3.11 or later when
+  the computer's is older.
 - **A key for one model service:** [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
   [Anthropic](https://console.anthropic.com/).
 - **A browser**, on the same computer or on a tablet with a stylus.
 
-On **Windows 11**, the [quick start](#quick-start)'s command installs Stevin as a WSL distribution of its own, and
-Linux's install also runs in a WSL2 distribution you already have. Not macOS. Ubuntu, Debian, Fedora and openSUSE were tried from their official cloud images; the
+On **Windows 11**, with 16 GB of RAM and 30 GB of free disk, the [quick start](#quick-start)'s command installs Stevin
+as a WSL distribution of its own; Linux's install also runs in a WSL2 distribution you already have. macOS is not
+supported. Ubuntu, Debian, Fedora and openSUSE were tried from their official cloud images; the
 [table of distributions](doc/how-to/install.md#supported-linux-distributions) has the details.
 
 ## Architecture
@@ -127,41 +117,42 @@ Chair) work on a page only by appending events to it; none of them can set a mar
 your own machine is the only component that may mark a claim `proved`. Models are reached through a metering proxy,
 and every program a model wrote runs in a sandbox.
 
-[Nine design invariants](doc/spec/8-invariants/README.md) are kept whatever else changes. The
-[specification](doc/spec/README.md) is normative for the workspace and the agents as built: start with the
+The [specification](doc/spec/README.md) is normative for the workspace and the agents as built: start with the
 [summary](doc/spec/1-overview/summary.md) and the [concepts](doc/spec/1-overview/concepts.md). Figure 9 in the
 [agents' overview](doc/spec/5-agents/overview.md) shows how the agents collaborate.
 
-| Directory | Holds |
-|---|---|
-| [`client/`](client/README.md) | The browser page: ink, lasso, regions, margin, reply panel |
-| [`server/`](server/README.md) | The workspace server: the log per page, the fold, the marks |
-| [`agents/`](agents/README.md) | The eight agents and their driver |
-| [`kernel/`](kernel/README.md) | The Lean project, the kernel service, the certificate check |
-| [`sandbox/`](sandbox/README.md) | Where every program a model wrote runs |
-| [`ink/`](ink/README.md), [`recog/`](recog/README.md) | Handwriting recognition, as a library of its own, and the workspace's side of it |
-| [`corpus/`](corpus/README.md), [`search/`](search/README.md) | The Librarian's papers, and the search services |
-| [`proxy/`](proxy/README.md) | The metering proxy to the model service, and the egress gateway |
-| [`mcpserver/`](mcpserver/README.md) | Stevin as an MCP server for another system's agent |
-| [`config/`](config/README.md) | Models and services, budgets, consent |
-| [`hosted/`](hosted/README.md), [`vm/`](vm/README.md), [`speech/`](speech/README.md) | A hosted installation, Stevin as a virtual machine, speech to text |
-| [`scripts/`](scripts/README.md), [`tests/`](tests/README.md) | The errands between commands, and the suites |
+### What does not change
+
+Nine [design invariants](doc/spec/8-invariants/README.md) hold whatever else changes:
+
+1. **A model may propose; only Lean may accept.** No model's output sets a mark; marks are computed from the record by
+   fixed rules.
+2. **Four marks, each meaning one thing:** `proved`, `refuted`, `known` and `open`.
+3. **You sign the statement before any proof is searched for.** It is read back to you in ordinary notation, then
+   frozen, and every proof is compared with it.
+4. **The prover is treated as an adversary.** Every proof is checked as if its author were trying to cheat.
+5. **Correctness does not depend on which model is used or where anything runs,** and every check can be repeated.
+6. **Nothing leaves your computer without your consent,** given per component and changeable at any time.
+7. **A proof must be readable.** One that nobody can explain is incomplete, so every proof comes with a breakdown in
+   words.
+8. **Nothing makes you wait.** The page never blocks on an agent, and every wait is visible.
+9. **Work done at the same time behaves as if it had been done in some order.**
 
 ## Documentation
 
 | Page | Holds |
 |---|---|
 | [Installing Stevin](doc/how-to/install.md) | What setup does, the distributions, the optional extras, the everyday commands |
-| [The tour](doc/how-to/tour.md) | Every feature with its picture |
+| [The tour](doc/how-to/tour.md) | Every feature, one at a time |
 | [A tablet through a hotspot](doc/how-to/tablet-hotspot.md) | Pairing a tablet on a network that keeps devices apart |
 | [The specification](doc/spec/README.md) | What Stevin does and why, requirement by requirement |
-| [The design invariants](doc/spec/8-invariants/README.md) | The nine things that do not change |
-| [Repository map](AGENTS.md) | Layout, conventions, the suites, the dev-test cycle |
+| [The design invariants](doc/spec/8-invariants/README.md) | The nine things that do not change, each with its reasons |
+| [Repository map](AGENTS.md#layout) | What each directory holds, the conventions, the suites, the dev-test cycle |
 | [Releasing](RELEASING.md) | What is tried before a release |
 
 ## Contributing
 
-A bug report is already a contribution; please check first that the defect has not been listed.
+A bug report is already a contribution; please check that it has not been reported already.
 [`CONTRIBUTING.md`](CONTRIBUTING.md) says how to send a change, and [`AGENTS.md`](AGENTS.md) states the rules for a
 person and for a coding assistant alike, with the dev-test cycle.
 
