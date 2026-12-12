@@ -186,6 +186,18 @@ underscores, a longer name in its namespace, the top-level name, the namespace's
 from the proof file that does not change the first error MUST stop the search and say on which error. The same error
 is the same first line of text at the same line and column of the prover's file; the text alone is not enough.
 
+### R-273 · A file sent again is not compiled again
+Within one search, a file the kernel has compiled MUST NOT be compiled again: Lean says the same of the same file, and
+the answer it gave is used. A turn that sends a file the search has sent before is told so, with that turn's number and
+what the prover was told then, in place of the compiler's message; otherwise the turn counts as the earlier one did,
+towards giving up, a restart and the restart stop (R-114, R-127). A compile the kernel failed on its own is not kept.
+
+### R-269 · Code removes a tactic that ran with no goal left
+When the kernel reports "No goals to be solved" at a span of the prover's file that starts and ends on one line, code
+MUST delete that span, with the `;` or `<;>` that joins it to the tactic before it and its line when nothing else is
+left there, and the next turn MUST compile the result without a model call; the prover is told what was removed and
+is shown the file. The repaired file is a proposal like any other: it is compiled, and Lean decides (invariant 1).
+
 ### R-131 · The turn limit is per search; a decline is not compiled
 The proof search's limit of turns MUST be per search run, not per row, each Prove tap or automatic start having its
 own (40 compile turns as shipped, `[session] max_turns_per_claim`, a tutor's derived result included; an exercise's

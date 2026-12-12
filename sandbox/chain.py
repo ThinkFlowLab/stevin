@@ -73,6 +73,7 @@ class Spec:
     walls: str = "landrun"      # the inner layer: "landrun", or "mounts" for a payload that runs bwrap itself
     binds: tuple[tuple[Path, Path], ...] = ()   # "mounts": (source, target) bound read-only at another place
     run_system: bool = True     # landrun: /usr executable; False for a payload that starts no program of the system's
+    pipe: bool = False          # the payload's stdin and stdout are the caller's (a warm Lean the kernel talks to: kernel/warm.py)
 
 
 MOUNTS_FAMILIES = "AF_NETLINK AF_INET"
@@ -177,8 +178,8 @@ def unit_argv(spec: Spec, *, landrun: Path, python: Path, supervise: Path, uid: 
               gid: int | None = None) -> list[str]:
     uid = os.getuid() if uid is None else uid
     gid = os.getgid() if gid is None else gid
-    argv = ["systemd-run", "--user", "--wait", "--collect", "--quiet", f"--unit={spec.unit}", f"--slice={spec.slice}",
-            f"--working-directory={spec.cwd}"]
+    argv = ["systemd-run", "--user", "--wait", "--collect", "--quiet", *(["--pipe"] if spec.pipe else []), f"--unit={spec.unit}",
+            f"--slice={spec.slice}", f"--working-directory={spec.cwd}"]
     for p in unit_properties(spec.limits, MOUNTS_FAMILIES if spec.walls == "mounts" else "AF_NETLINK"):
         argv += ["-p", p]
     for k, v in spec.env.items():
@@ -189,6 +190,8 @@ def unit_argv(spec: Spec, *, landrun: Path, python: Path, supervise: Path, uid: 
         argv += ["--scratch", str(spec.cwd), "--scratch-mb", str(spec.limits.scratch_mb)]
     if spec.stdin:
         argv += ["--stdin", str(spec.stdin)]
+    if spec.pipe:
+        argv += ["--pipe"]
     walls = mounts_walls_argv(spec, uid, gid) if spec.walls == "mounts" else walls_argv(spec, landrun, uid, gid)
     return argv + ["--", *walls]
 
