@@ -3,6 +3,11 @@
 The argv is a fixed template. The image comes from the configuration, never from a request: this service holds the
 right to talk to dockerd, which is root. No network, the memory cap with swap equal to it (so none), a pid cap, a
 read-only root, every capability dropped, the plain user, one writable directory. Pure except `Docker.run`.
+
+Rootless Docker (dockerd run by the user, `DOCKER_HOST` naming its socket) shifts user IDs: the container's uid 0 is the
+user on the host, and any other uid a subordinate ID that owns nothing, so the bind-mounted work directory is writable
+only by uid 0. There the container runs as 0:0, which is the plain user outside, every capability still dropped
+(`Docker.user`).
 """
 
 from __future__ import annotations
@@ -51,6 +56,15 @@ def docker_argv(spec: ContainerSpec) -> list[str]:
             "-v", f"{spec.work}:/work", "-w", "/work", "--entrypoint", spec.command[0], spec.image, *spec.command[1:]]
 
 
+def is_rootless(security_options: str) -> bool:
+    """`docker info`'s security options (JSON, or Go's printed list) name `rootless` on a rootless daemon."""
+    try:
+        opts = json.loads(security_options)
+    except ValueError:
+        opts = security_options.split()
+    return any(o == "name=rootless" or o.startswith("name=rootless,") for o in (opts or []) if isinstance(o, str))
+
+
 def clip(data: bytes, keep: int) -> tuple[str, bool]:
     return data[:keep].decode("utf-8", "replace"), len(data) > keep
 
@@ -60,6 +74,7 @@ class Docker:
         self.image = image
         self.cpus = cpus
         self.active: set[str] = set()       # the containers running now, which a hold pauses (R-112)
+        self.rootless = False               # probe_rootless
         self.held = False
         self.thawed = asyncio.Event()
 
@@ -69,6 +84,19 @@ class Docker:
         if shutil.which("docker") is None:
             return "docker not found"
         return None
+
+    async def probe_rootless(self) -> bool:
+        """Whether the daemon runs rootless (`docker info` lists `name=rootless` among its security options); kept for
+        `user`. A daemon that does not answer is taken as rootful, as before."""
+        proc = await asyncio.create_subprocess_exec("docker", "info", "--format", "{{json .SecurityOptions}}",
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await proc.communicate()
+        self.rootless = proc.returncode == 0 and is_rootless(out.decode("utf-8", "replace"))
+        return self.rootless
+
+    def user(self, uid: int, gid: int) -> tuple[int, int]:
+        """The container's user: the service's own under rootful Docker, 0:0 (the same user, outside) under rootless."""
+        return (0, 0) if self.rootless else (uid, gid)
 
     async def has_image(self) -> bool:
         proc = await asyncio.create_subprocess_exec("docker", "image", "inspect", self.image, stdout=asyncio.subprocess.DEVNULL,

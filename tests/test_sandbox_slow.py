@@ -169,7 +169,9 @@ async def test_the_container_has_no_network_a_read_only_root_and_the_caps(client
     lines = d["stdout"].splitlines()
     assert lines[:5] == ["tcp REFUSED OSError", "root REFUSED OSError", "sagehome REFUSED OSError",
                          "hosthome REFUSED FileNotFoundError", "dockersock REFUSED FileNotFoundError"], lines
-    assert lines[5] == f"uid {os.getuid()}"
+    info = await (await client.get("/info")).json()
+    # rootless Docker: the container's uid 0 is the user outside (sandbox/docker.py), still without any capability
+    assert lines[5] == f"uid {0 if info['backends'].get('dockerRootless') else os.getuid()}"
     oom = await run(client, "b = []\nfor i in range(60):\n    b.append(bytearray(int(32) * int(2)**int(20))); print(i, flush=True)\nprint('SURVIVED')\n",
                     language="sage")
     assert oom["killed"] == "oom" and "SURVIVED" not in oom["stdout"], oom
