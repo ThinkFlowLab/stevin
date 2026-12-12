@@ -3125,8 +3125,19 @@ async def probe_index(request: web.Request) -> web.FileResponse:
     return web.FileResponse(CLIENT / "probe" / "index.html")
 
 
+PING_HOLD_MAX_MS = 1000   # a driver's poll holds 25 ms; the cap keeps a stray ?hold from tying up a request for long
+
+
 async def probe_ping(request: web.Request) -> web.Response:
-    """The smallest answer the server gives: the probe measures the round trip from the tablet on it."""
+    """The smallest answer the server gives: the probe measures the round trip from the tablet on it. `?hold=<ms>`
+    answers that much later (at most PING_HOLD_MAX_MS): the page's drivers poll with it, so that each poll lasts as
+    long in real time as it advances headless Chrome's virtual time (client/probe/drive.js, waitFor)."""
+    try:
+        hold = min(max(int(request.query.get("hold", "0")), 0), PING_HOLD_MAX_MS)
+    except ValueError:
+        hold = 0
+    if hold:
+        await asyncio.sleep(hold / 1000)
     return web.Response(text="ok", headers={"Cache-Control": "no-store"})
 
 
