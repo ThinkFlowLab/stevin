@@ -1477,7 +1477,8 @@ async def changes_route(request: web.Request) -> web.Response:
             return _bad("only the version running now can be marked as seen", 409)
         updates.write_seen(app["run_dir"], head)
     seen = updates.read_seen(app["run_dir"])
-    return web.json_response({"commit": head, "seen": seen, **updates.changes(app["git_root"], seen, head)})
+    return web.json_response({"commit": head, "seen": seen, **updates.changes(app["git_root"], seen, head),
+                              "release": updates.release_at(app["git_root"], head)})
 
 
 def releases_on(app: web.Application) -> bool:

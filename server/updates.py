@@ -67,6 +67,27 @@ def changes(root: Path, seen: str | None, head: str | None) -> dict:
     return {"subjects": subjects[:MAX_SUBJECTS], "more": max(0, len(subjects) - MAX_SUBJECTS)}
 
 
+def release_at(root: Path, head: str | None) -> dict | None:
+    """The release the running commit is, by its tag (YYYY.MM or YYYY.MM-rcN, the newest when several), with the
+    address of its notes on the repository config/indexes.toml names: {"tag", "url"}, or None between releases."""
+    from server import update as rel
+    if not (head and HEX.fullmatch(head)):
+        return None
+    try:
+        r = _git(root, "tag", "--points-at", head)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    tags = [t for t in r.stdout.split() if rel.TAG.fullmatch(t)] if r.returncode == 0 else []
+    if not tags:
+        return None
+    tag = max(tags, key=rel.order)
+    try:
+        repo = rel.repository(root)
+    except OSError:
+        repo = ""
+    return {"tag": tag, "url": f"https://github.com/{repo}/releases/tag/{tag}" if repo else ""}
+
+
 def verdict(status: str, reply: str, idle_min: float) -> tuple[bool, str]:
     """hosted/update.sh --when-idle's choice from GET /api/idle's HTTP status and body: (update now?, why, for its log).
     A server that does not answer (status 000) is nobody's page, so it is updated. One that answers without /api/idle
