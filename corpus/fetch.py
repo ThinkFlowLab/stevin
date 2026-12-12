@@ -26,6 +26,7 @@ from corpus import index as _index  # noqa: E402
 from corpus.egress import Egress  # noqa: E402
 from corpus.parse import parse_pdf  # noqa: E402
 from corpus.sources import parse_arxiv  # noqa: E402
+from server.paths import inside  # noqa: E402
 
 PAPERS = HERE / "papers"
 INDEX = HERE / "index"
@@ -53,7 +54,7 @@ def add_review(hit: dict, *, added: dict | None = None, licence: str | None = No
     if len(text) < 40 or not re.fullmatch(r"[\w.]+", zbl):
         return None
     pid = f"zbl-{zbl}"
-    out = INDEX / f"{pid}.json"
+    out = inside(INDEX, f"{pid}.json")
     if not out.exists():
         INDEX.mkdir(exist_ok=True)
         surnames = [a.split(",")[0] for a in hit.get("authors") or []]
@@ -74,7 +75,10 @@ def add(pid: str, *, meta: dict | None = None, egress: Egress | None = None, san
     {"by": "user"} for a paper the mathematician chose, {"by": "librarian", "board", "page", "claimId", "query"} for one the
     Librarian fetched after a keyword search; nobody chose that one, and a citation from it says so."""
     egress = egress or Egress()
-    out = INDEX / f"{pid.replace('/', '_')}.json"
+    try:
+        out = inside(INDEX, f"{pid.replace('/', '_')}.json")
+    except ValueError:
+        return None, f"{pid!r} is not a paper's id"
     if out.exists():
         return json.loads(out.read_text()), None
     PAPERS.mkdir(exist_ok=True)
@@ -86,7 +90,7 @@ def add(pid: str, *, meta: dict | None = None, egress: Egress | None = None, san
             return None, f"arXiv does not know {pid}: {ab.get('error') or ab.get('status')}"
         meta = {"id": pid, "title": hit["title"], "authors": ", ".join(a.rsplit(" ", 1)[-1] for a in hit["authors"][:4]) + (" et al." if len(hit["authors"]) > 4 else ""),
                 "year": hit["year"], "venue": hit["venue"]}
-    pdf_path = PAPERS / f"{pid.replace('/', '_')}.pdf"
+    pdf_path = inside(PAPERS, f"{pid.replace('/', '_')}.pdf")
     if not (pdf_path.exists() and pdf_path.stat().st_size > 10_000):
         r = egress.paper("arxiv", pid, "pdf")
         if r.get("status") != 200 or not r["body"].startswith(b"%PDF"):
@@ -121,7 +125,7 @@ def add_public_domain(source: str, ident: str, *, record: dict, licence: str, eg
     egress = egress or Egress()
     stem = re.sub(r"[^A-Za-z0-9._-]", "_", ident)[:80] if source == "archive" else hashlib.sha1(ident.encode()).hexdigest()[:16]
     pid = f"pd-{source}-{stem}"
-    out = INDEX / f"{pid}.json"
+    out = inside(INDEX, f"{pid}.json")
     if out.exists():
         return json.loads(out.read_text()), None
     INDEX.mkdir(exist_ok=True)
@@ -176,7 +180,11 @@ def add_public_domain(source: str, ident: str, *, record: dict, licence: str, eg
 
 def remove(pid: str) -> bool:
     found = False
-    for p in (INDEX / f"{pid.replace('/', '_')}.json", PAPERS / f"{pid.replace('/', '_')}.pdf"):
+    try:
+        files = (inside(INDEX, f"{pid.replace('/', '_')}.json"), inside(PAPERS, f"{pid.replace('/', '_')}.pdf"))
+    except ValueError:              # names no file of the corpus
+        return False
+    for p in files:
         if p.exists():
             p.unlink()
             found = True

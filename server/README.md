@@ -4,6 +4,11 @@ The workspace server, and the only writer of marks (invariant 1). One
 aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
 `config/endpoints.toml`) serves the client page, the page API and one WebSocket per open page.
 
+- `paths.py`: every file path built from a name Stevin did not choose (a route's input, an archive's manifest, a
+  record, a service's reply, a program's request) is built by `inside(base, *names)`, where it is built and never on
+  a caller's check: each name one entry of its directory, the result normalised and refused (`ValueError`) unless it
+  lies inside `base`. The page store, papers, reports, audio, capture, the corpus, the kernel's Lean files, the
+  sandbox's input files and the MCP server's exports use it.
 - `refs.py`: pure, standard library only. A row's identifier `ref`, a kind letter and a number (c3, d1, q2, e1, n1;
   x computation, f diagram, o other), one counter per kind per page over every `claim` event ever logged, so a
   number is never reused and a re-fold gives the same refs; the fold is the one authority and overwrites any `ref`

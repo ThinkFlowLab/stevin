@@ -33,8 +33,9 @@ import zipfile
 from pathlib import Path
 
 from kernel import env as grading
-from kernel.certificate import certificate_accepted
-from kernel.service import LEAN, Kernel, load_config
+from kernel.certificate import certificate_accepted, valid_module_name
+from kernel.service import LEAN, Kernel, lean_file, load_config
+from server.paths import inside
 
 ROOT = Path(__file__).resolve().parent.parent
 PREFIX = "Recheck_"
@@ -57,9 +58,11 @@ class Archive:
             self.root = ""
 
     def read(self, path: str) -> bytes:
+        """A file the manifest names, by its path inside the archive: a folder's file is never read from outside it
+        (`ValueError` for `..`, an absolute path or an empty part); a zip's entry is read by its name, never from disk."""
         if self.zip:
             return self.zip.read(self.root + path)
-        return (self.where / path).read_bytes()
+        return inside(self.where, *path.split("/")).read_bytes()
 
     def text(self, path: str) -> str:
         return self.read(path).decode("utf-8")
@@ -92,7 +95,7 @@ def _lean_path(p: str) -> Path:
 
 
 def _remove(lean: Path, rname: str) -> None:
-    for p in (lean / "Challenges" / f"{rname}.lean", lean / "Solutions" / f"{rname}.lean", lean / ".certify" / f"{rname}.json"):
+    for p in (lean_file(lean, "Challenges", rname), lean_file(lean, "Solutions", rname), inside(lean, ".certify", f"{rname}.json")):
         if p.exists():
             p.chmod(0o644)
             p.unlink()
@@ -134,7 +137,15 @@ async def recheck(where: Path, *, all_certs: bool = False, keep: bool = False, a
 
     for c in pairs_of(manifest, all_certs=all_certs):
         name, theorem = c["name"], c["theorem"]
-        challenge, solution = arc.text(c["challengeFile"]), arc.text(c["solutionFile"])
+        try:
+            if not valid_module_name(name):     # it becomes Recheck_<name>.lean in the kernel's project: never a path
+                raise ValueError(f"a certificate's name must be a module's name, not {name!r}")
+            challenge, solution = arc.text(c["challengeFile"]), arc.text(c["solutionFile"])
+        except (ValueError, KeyError, OSError) as e:
+            problem = f"{name!r}: {e}"
+            result["manifest_problems"].append(problem)
+            log(f"manifest: {problem}; not graded")
+            continue
         row = {"name": name, "theorem": theorem, "archivedAccepted": c.get("accepted"), "solutionSha": c.get("solutionSha"),
                "sha_ok": (sha16(solution) == c["solutionSha"]) if c.get("solutionSha") else None, "steps": [], "seconds": {}, "accepted": False}
         log(f"{name} ({theorem}): solution sha {'ok' if row['sha_ok'] else 'not recorded' if row['sha_ok'] is None else 'DIFFERS'}")

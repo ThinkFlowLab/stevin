@@ -11,13 +11,15 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from server.paths import inside
+
 import aiohttp
 
 from agents.llm import app_token
 
 MAX_BYTES = 8 * 1024 * 1024            # about four minutes of 16 kHz mono WAV
 def audio_dir(pages_root: Path, board: str, page: str) -> Path:
-    return pages_root / board / f"{page}.audio"
+    return inside(pages_root, board, f"{page}.audio")
 
 
 def vocabulary(state: dict, limit: int = 60) -> str:

@@ -84,6 +84,7 @@ from server.config import cheap_edits, model_defaults, quick_models, role_config
 from server.config import kernel_info as config_kernel_info
 from server.config import upstream as upstream_of
 from server.marks import literature_key, literature_row_due, tutor_result
+from server.paths import inside
 from server.schema import socket_refusal
 from server import migrate as page_format
 from server.catalogue import trim as trim_catalogue
@@ -129,7 +130,11 @@ class Pages:
 
     def page_names(self, board: str) -> list[str]:
         """Pages of a board: the logs on disk (never .trash) plus any store opened in memory; numbers in order."""
-        names = {p.stem for p in (self.root / board).glob("*.jsonl")} if (self.root / board).is_dir() else set()
+        try:
+            folder = inside(self.root, board)
+        except ValueError:          # not a board's name: no logs on disk, only what a store holds
+            folder = None
+        names = {p.stem for p in folder.glob("*.jsonl")} if folder is not None and folder.is_dir() else set()
         names |= {pg for (b, pg) in self.stores if b == board}
         return sorted(names, key=lambda n: (0, int(n)) if n.isdigit() else (1, n))
 
@@ -369,9 +374,9 @@ async def archive_board(request: web.Request) -> web.Response:
     whole to <pages root>/.archive/<board>@<stamp>. Nothing is deleted; restore_board brings it back."""
     board = request.match_info["board"]
     pages: Pages = request.app["pages"]
-    src = pages.root / board
     if not valid_name(board) or board.startswith("."):
         return _bad("bad board name")
+    src = inside(pages.root, board)
     if not src.is_dir():
         return _bad("no such board", 404)
     for (b, pg) in [k for k in list(pages.stores) + list(pages.sockets) if k[0] == board]:
@@ -380,10 +385,10 @@ async def archive_board(request: web.Request) -> web.Response:
         if key[0] == board and proc.returncode is None:
             proc.terminate()
     stamp = time.strftime('%Y%m%d-%H%M%S')
-    dest = pages.root / ".archive" / f"{board}@{stamp}"
+    dest = inside(pages.root, ".archive", f"{board}@{stamp}")
     n = 1
     while dest.exists():                    # the same name archived twice within a second
-        dest, n = pages.root / ".archive" / f"{board}@{stamp}-{n}", n + 1
+        dest, n = inside(pages.root, ".archive", f"{board}@{stamp}-{n}"), n + 1
     dest.parent.mkdir(parents=True, exist_ok=True)
     src.rename(dest)
     if board in consent.programs()["boards"]:     # a ticked board that is gone is no longer ticked for MCP (R-263)
@@ -499,13 +504,13 @@ async def delete_page(request: web.Request) -> web.Response:
     if not (valid_name(board) and valid_name(page)):
         return _bad("bad board or page name")
     pages: Pages = request.app["pages"]
-    path = pages.root / board / f"{page}.jsonl"
+    path = inside(pages.root, board, f"{page}.jsonl")
     if not path.exists() and (board, page) not in pages.stores:
         return _bad("no such page", 404)
     await pages.close_page(board, page, "page deleted")
     trash = None
     if path.exists():
-        dest = pages.root / board / ".trash" / f"{page}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl"
+        dest = inside(pages.root, board, ".trash", f"{page}-{time.strftime('%Y%m%d-%H%M%S')}.jsonl")
         dest.parent.mkdir(parents=True, exist_ok=True)
         path.rename(dest)
         trash = str(dest.relative_to(pages.root))
@@ -733,7 +738,7 @@ async def report_file(request: web.Request) -> web.Response:
         return got
     board, page, rep = got
     name = request.match_info["file"]
-    path = page_reports.report_dir(request.app["pages"].root, board, page, rep["id"]) / name
+    path = inside(page_reports.report_dir(request.app["pages"].root, board, page, rep["id"]), name)
     if not path.is_file():
         return _bad("not written", 404)
     stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime((rep.get("ts") or 0) / 1000))
@@ -1190,7 +1195,7 @@ async def paper_pages(request: web.Request) -> web.Response:
         return _bad("pages: [{page, text, paragraphs}]")
     folder = page_papers.index_dir(request.app["pages"].root, board, page)
     folder.mkdir(parents=True, exist_ok=True)
-    out = folder / f"{paper['id']}.json"
+    out = inside(folder, f"{paper['id']}.json")
     doc = {"id": paper["id"], "title": body.get("title") or paper.get("name"), "authors": body.get("authors") or [],
            "meta": body.get("meta") or {}, "pages": pages_}
     tmp = out.with_suffix(".tmp")
@@ -1400,7 +1405,7 @@ def pid_file_page(pages_root: Path, pid_file: Path) -> tuple[str, str] | None:
     name = pid_file.stem.removeprefix("agents-")
     for i in [i for i, ch in enumerate(name) if ch == "-"][::-1]:
         board, page = name[:i], name[i + 1:]
-        if valid_name(board) and valid_name(page) and (pages_root / board / f"{page}.jsonl").is_file():
+        if valid_name(board) and valid_name(page) and inside(pages_root, board, f"{page}.jsonl").is_file():
             return board, page
     return None
 

@@ -31,6 +31,7 @@ from aiohttp import web
 
 from sandbox import docker as dk
 from sandbox.chain import Limits
+from server.paths import inside
 from sandbox.runner import TOOLS_VENV, Native, collect_files, new_id, python_spec, scratch_bytes, self_test
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -120,7 +121,7 @@ class Sandbox:
                     work.mkdir(parents=True)
                     (work / fname).write_text(code, encoding="utf-8")
                     for name, data in files.items():
-                        (work / name).write_bytes(data)
+                        inside(work, name).write_bytes(data)
                     backend = "docker"
                     rep = await self.docker.run(dk.ContainerSpec(name=f"stevin-{run_id}", image=self.docker.image, work=work,
                                                                  command=command, limits=limits, cpus=self.docker.cpus,

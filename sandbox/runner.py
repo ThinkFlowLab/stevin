@@ -20,6 +20,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from sandbox.chain import SLICE, Limits, Spec, slice_properties, unit_argv
+from server.paths import inside
 
 ROOT = Path(__file__).resolve().parent.parent
 SUPERVISE = Path(__file__).resolve().parent / "supervise.py"
@@ -156,7 +157,7 @@ def python_spec(code: str, *, scratch_root: Path, limits: Limits, files: dict[st
     for name, data in (files or {}).items():
         if "/" in name or name.startswith(".") or name == "main.py":
             raise ValueError(f"bad input file name {name!r}")
-        (work / name).write_bytes(data)
+        inside(work, name).write_bytes(data)
     env = {"HOME": str(work), "TMPDIR": str(work), "MPLCONFIGDIR": str(work), "MPLBACKEND": "Agg", "PATH": "/usr/bin",
            "LANG": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1",
            "NUMBA_CACHE_DIR": str(work), "OPENBLAS_NUM_THREADS": str(os.cpu_count() or 1)}

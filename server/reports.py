@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from server.paths import inside
+
 ASKED = ("requested", "stop", "go")                   # the mathematician's (or, for requested, the Chair's tap)
 DRIVER = ("running", "asking", "done", "failed", "stopped")
 STATUSES = ASKED + DRIVER
@@ -98,4 +100,4 @@ def latest_open(reports: list[dict]) -> dict | None:
 
 
 def report_dir(root: Path, board: str, page: str, rid: str) -> Path:
-    return Path(root) / board / f"{page}.reports" / rid
+    return inside(root, board, f"{page}.reports", rid)

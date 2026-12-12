@@ -21,19 +21,19 @@ from kernel import leanid
 PERMITTED_AXIOMS = ["propext", "Quot.sound", "Classical.choice"]
 PERMITTED_AXIOM_SET = frozenset(PERMITTED_AXIOMS)
 
-_MODULE = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
-_DECL = re.compile(rf"^{leanid.IDENT}$")
+_MODULE = re.compile(r"[A-Z][A-Za-z0-9_]*")       # matched whole (fullmatch): `$` would let a final newline through
+_DECL = re.compile(leanid.IDENT)
 
 STEPS = ["build_solution", "statement_match", "axioms", "replay_nanoda", "replay_kernel", "replay_leanchecker"]
 
 
 def valid_module_name(s: object) -> bool:
     """One capitalised path component: it becomes Challenges/<Name>.lean and Solutions/<Name>.lean."""
-    return isinstance(s, str) and bool(_MODULE.match(s))
+    return isinstance(s, str) and bool(_MODULE.fullmatch(s))
 
 
 def valid_decl_name(s: object) -> bool:
-    return isinstance(s, str) and bool(_DECL.match(s)) and ".." not in s
+    return isinstance(s, str) and bool(_DECL.fullmatch(s)) and ".." not in s
 
 
 def comparator_config(name: str, theorem_names: list[str], *, permitted_axioms: list[str] | None = None,
