@@ -7,7 +7,8 @@ order: 10
 The kernel checks any statement written in Lean once a proof exists: an integral, a limit and an ordinary differential
 equation are the same to it. Offloaded tasks differ in how the proof is obtained, and therefore in how long the
 mathematician waits and whether the wait ends in a proof. This module sorts the tasks into kinds, so that a reader
-knows what to expect of each; it holds no requirement of its own.
+knows what to expect of each, and holds the one requirement on how a checked answer is sought: the computed proof
+(R-271).
 
 ## Design
 
@@ -73,8 +74,33 @@ waits are illustrative estimates, not measurements.
 
 ## How it works
 
-Nothing in the code classifies a claim into one of these kinds. The kind shows in what the jobs on a row do: the
-Experimenter's program in the sandbox proposes a value or a certificate (`5-agents/experimenter-and-figures.md`), the
-Lemma retriever attaches declarations and makes the closing attempt, and the proof search (`4-proof/proof-search.md`)
-runs on the signed statement whatever its kind. A claim that needs more than one search is proved through a plan
-(`4-proof/proof-plans.md`) and its tree of hidden steps (`4-proof/hidden-step-trees.md`).
+Nothing in the code classifies a claim into one of these kinds before it is tried; the computed proof (R-271) is tried
+on every signed statement a Prove tap reaches, after the Lemma retriever and the page's own proofs and before the proof
+search, and it is the model's skeleton that says whether a claim is a matter of computation (it may answer that it is
+not). Otherwise the kind shows in what the jobs on a row do: the Experimenter's program in the sandbox proposes a value
+or a certificate (`5-agents/experimenter-and-figures.md`), the Lemma retriever attaches declarations and makes the
+closing attempt, and the proof search (`4-proof/proof-search.md`) runs on the signed statement whatever its kind. A
+claim that needs more than one search is proved through a plan (`4-proof/proof-plans.md`) and its tree of hidden steps
+(`4-proof/hidden-step-trees.md`).
+
+The computed proof divides the work by what each part does best. Writing a Lean proof is mostly trial and error over
+lemma forms, casts, side goals and the order of tactics; a model turn costs 5 to 20 seconds and a compile in the job's
+warm Lean (R-270) under one, so the trial and error is code's. A model writes the proof's structure once, a computer
+algebra system computes its values, and code closes the routine steps by trying a fixed ladder of tactics on each,
+all of them at once in one compile.
+
+## Requirements
+
+### R-271 · A computed proof is tried before the proof search
+Before the proof search on a signed statement, once per statement, a model MUST be asked for the proof's skeleton: a
+tactic proof whose routine steps are `sorry` and whose computed values are named placeholders, each with a SymPy
+fragment that computes it; or for its answer that no such route exists, which ends the attempt. The fragments MUST run
+in the sandbox only, inside a fixed harness that writes each value as a Lean term; what the computer algebra system
+checks itself (a derivative, a substitution) is evidence only (R-7). Code MUST then close each `sorry` by trying a
+fixed ladder of tactics in Lean, putting back as `sorry` a step whose ladder failed, for a bounded number of
+compiles, and MUST write each closed step with the one rung Lean reported closing it. A skeleton Lean refuses, or one
+with steps left open, MAY be asked for again, a bounded number of times, with Lean's errors or the goals of the open
+steps; the skeleton with the fewest open steps is kept. When every step is closed the file goes through the
+certificate check like any proof, and the row is `proved` only by its certificate (invariant 1); otherwise the file
+with what was closed, and the values, are the proof search's starting file and note. The attempt is recorded on a `computed` event whether it closed or not, and a
+statement with one is not tried again.

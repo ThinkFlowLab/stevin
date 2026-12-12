@@ -370,7 +370,7 @@ def test_prove_takes_the_critic_s_reading_in_place_of_a_signature(monkeypatch):
     async def no_sheet(*a, **kw):
         return {}
     for mod, name, fn in ((retriever, "candidates", no_cands), (retriever, "by_goal", no_cands), (retriever, "close", none),
-                          (search, "close_from_page", none), (search, "search", fake_search), (critic, "breakdown", fake_breakdown),
+                          (search, "close_from_page", none), (driver.cas_route, "tried", lambda *a: True), (search, "search", fake_search), (critic, "breakdown", fake_breakdown),
                           (driver, "close_from_trees", none), (driver, "prove_or_refute", refute_beside),
                           (driver.portable, "usable", usable), (driver, "sheet_for", no_sheet),
                           (driver, "prover_briefing", lambda *a: None)):
