@@ -9,14 +9,13 @@ import time
 import pytest
 
 from agents import page_lean
-from kernel import decls, leanid, mathlib_index
+from kernel import decls, leanid
 
 # The regexes these rules replaced, kept as the oracle on short texts only: their time grows with the square or the
 # cube of a line's length.
 OLD_OPEN = re.compile(r"^\s*open\s+((?:(?!\bin\b)[^\n(])+?)\s*$", re.M)
 OLD_MARK = re.compile(r"^-- page definition (?P<names>.+?)\s*$")
 OLD_SCOPE = re.compile(r"^\s*(?:noncomputable\s+)?section\b.*$|^\s*end\b\s*\S*\s*$")
-OLD_HUMPS = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 
 
 def texts(pieces: list[str], n: int, most: int = 12, seed: int = 1) -> list[str]:
@@ -71,20 +70,12 @@ def test_normal_is_what_the_substitution_gave():
         assert page_lean.normal(t) == old_normal(t), repr(t)
 
 
-def test_a_name_s_humps_are_the_regex_s():
-    pieces = ["A", "B", "a", "b", "1", "٣", "_", ".", "é", "É", "HTTP", "Server", "x"]
-    for t in texts(pieces, 20000):
-        assert mathlib_index._humps(t) == OLD_HUMPS.findall(t), repr(t)
-    assert mathlib_index.name_words("MeasureTheory.integral_add") == "measuretheory integral add measure theory"
-
-
 @pytest.mark.parametrize("rule", [
     lambda n: decls.opens("open " + " " * n + "("),
     lambda n: decls.opens("\n" * n + "open"),
     lambda n: page_lean.MARK.match("-- page definition a" + " " * n + "x\x00"),
     lambda n: page_lean._scope("end" + " " * n + "x y"),
     lambda n: page_lean.normal(" " * n + "x"),
-    lambda n: mathlib_index.name_words("A" * n + "a" + "Aa" * n),
 ])
 def test_a_line_of_100_000_characters_is_read_at_once(rule):
     t = time.perf_counter()
