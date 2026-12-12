@@ -10,7 +10,7 @@
 # until the first release candidate is published: setup then builds them here. `repo` always names the public
 # repository the release is downloaded from.
 repo = "wjsuijlenh/stevin"
-tag = "2026.12-rc1"
+tag = "2026.12-rc2"
 
 # Lean's own list of every constant of the pinned Mathlib with its signature (kernel/tools/constants.sh, about 22 minutes
 # with one Lean, shared by those side by side). The Mathlib index is incomplete without it (server/indexes.py).
