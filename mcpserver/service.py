@@ -46,6 +46,7 @@ from aiohttp import web
 from mcpserver import tools
 from server import bearer
 from server import origin as page_origin
+from server.paths import inside
 from server.config import choose_kernel, load_config, mathlib_rev
 from server.store import program_name
 
@@ -222,7 +223,7 @@ async def file_route(request: web.Request) -> web.StreamResponse:
     key, name = request.match_info["key"], request.match_info["name"]
     names = {n for n, _, _ in tools.EXPORT_FILES.values()}
     folder = tools.export_of(request.app["files"], key) if name in names else None
-    path = folder / name if folder is not None else None
+    path = inside(folder, name) if folder is not None else None
     if path is None or not path.is_file():
         raise web.HTTPNotFound(text="no such file")
     mime = next(m for n, m, _ in tools.EXPORT_FILES.values() if n == name)

@@ -45,6 +45,7 @@ from pathlib import Path
 import aiohttp
 
 from agents import serving
+from server.paths import inside
 from agents.llm import IDLE_S, app_token
 from server import providers
 from server.config import load_config, provider_probes, quick_models, upstream, upstream_kind
@@ -130,7 +131,7 @@ def file_probes(path: Path) -> dict[str, dict]:
 def page_probe(root: Path, where: str, tag: str, image: str | None) -> dict[str, dict]:
     """The first call of `tag` in the last job of a page that made one, from its `told` record."""
     board, _, page = where.partition("/")
-    log = root / "server" / "pages" / board / f"{page}.jsonl"
+    log = inside(root, "server", "pages", board, f"{page}.jsonl")
     found = None
     for line in log.read_text().splitlines():
         try:
@@ -328,7 +329,7 @@ class Scan:
         if thought or said:
             keep = self.out / "replies"
             keep.mkdir(parents=True, exist_ok=True)
-            (keep / f"{model.replace('/', '_')}-{pid}-{slug}-{i}.txt").write_text(
+            inside(keep, f"{model.replace('/', '_')}-{pid}-{slug}-{i}.txt").write_text(
                 f"{model} · {pid} · {slug} (served by {served}) · {outcome} · {why} · {tout} tokens out\n" + "-" * 80 + "\n"
                 + thought + ("\n" + "=" * 80 + "\n" + said if said else ""))
         return {**rec, "served": served, "outcome": outcome, "why": why, "seconds": round(time.monotonic() - t0, 1),

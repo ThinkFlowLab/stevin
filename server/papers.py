@@ -20,6 +20,8 @@ import json
 import re
 from pathlib import Path
 
+from server.paths import inside
+
 STATES = ("fetching", "queued", "reading", "ready", "failed", "duplicate")
 SOURCES = ("upload", "arxiv", "url")
 FORMATS = {"pdf": "pdf", "ps": "ps", "html": "html", "htm": "html", "docx": "docx", "tex": "latex", "gz": "latex", "tar": "latex",
@@ -64,7 +66,7 @@ def sha256(data: bytes) -> str:
 
 
 def papers_dir(pages_root: Path, board: str, page: str) -> Path:
-    return Path(pages_root) / board / f"{page}.papers"
+    return inside(pages_root, board, f"{page}.papers")
 
 
 def index_dir(pages_root: Path, board: str, page: str) -> Path:
@@ -74,7 +76,7 @@ def index_dir(pages_root: Path, board: str, page: str) -> Path:
 def file_of(pages_root: Path, board: str, page: str, paper: dict) -> Path | None:
     if not paper.get("sha256") or not paper.get("ext"):
         return None
-    return papers_dir(pages_root, board, page) / f"{paper['sha256']}.{paper['ext']}"
+    return inside(papers_dir(pages_root, board, page), f"{paper['sha256']}.{paper['ext']}")
 
 
 def _str(v, n: int) -> bool:

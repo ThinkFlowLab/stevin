@@ -42,6 +42,7 @@ from server import defs as page_defs
 from server import assumptions as page_assumptions
 from server import plans as page_plans
 from server import history
+from server.paths import inside
 from server import review as page_review
 from server import fix as page_fix
 from kernel import leanid
@@ -1880,7 +1881,7 @@ class PageStore:
         if not (valid_name(board) and valid_name(page)):
             raise ValueError("bad board or page name")
         self.board, self.page = board, page
-        self.path = Path(root) / board / f"{page}.jsonl"
+        self.path = inside(root, board, f"{page}.jsonl")
         self.events: list[dict] = []
         self.seq = 0
         self.format: int | None = None                 # the log's format (server/migrate.py); None while it is empty

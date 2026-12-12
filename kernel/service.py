@@ -54,6 +54,7 @@ from kernel.certificate import (CompileResult, Message, Step, certificate_accept
 
 from sandbox.runner import Native
 from server.config import load_config as endpoints
+from server.paths import inside
 
 ROOT = Path(__file__).resolve().parent.parent
 LEAN = ROOT / "kernel" / "lean"
@@ -72,6 +73,22 @@ def valid_part_module(m: object, name: str) -> bool:
     """`Parts.<Name>.<Module>`, two plain components below `Parts` (each certification has a project of its own, so the
     name need not be its challenge's: a re-check certifies the archive's modules under `Recheck_<name>`)."""
     return isinstance(m, str) and bool(re.fullmatch(r"Parts\.[A-Z][A-Za-z0-9_]*\.[A-Z][A-Za-z0-9]*", m))
+
+
+def lean_file(project: Path, folder: str, name: str) -> Path:
+    """`<project>/<folder>/<name>.lean` for a module's name (`valid_module_name`), else `ValueError`: every challenge's
+    and solution's file is built here, whoever asked for it (a route, a re-check reading an archive, the self-test)."""
+    if not valid_module_name(name):
+        raise ValueError(f"not a module's name: {name!r}")
+    return inside(project, folder, f"{name}.lean")
+
+
+def part_file(run: Path, module: str) -> Path:
+    """The file of a part's module `Parts.<Name>.<Module>` (`valid_part_module`) in a run's project, else `ValueError`."""
+    if not valid_part_module(module, ""):
+        raise ValueError(f"not a part's module: {module!r}")
+    *folders, last = module.split(".")
+    return inside(run, *folders, f"{last}.lean")
 
 
 def lake_checker(toolchain: str) -> bool:
@@ -298,7 +315,7 @@ class Kernel:
         name = f"SelfTest{uuid.uuid4().hex[:8]}"
         outside = tuple(o for o in confine.OUTSIDE if Path(o).exists())
         probe = lambda tag: confine.probe_source(home, ROOT, aliases=aliases, outside=outside, tag=tag)       # noqa: E731
-        ch = self.lean / "Challenges" / f"{name}.lean"
+        ch = lean_file(self.lean, "Challenges", name)
         ch.write_text(f"{probe('c-')}\ntheorem t : True := by\n  sorry\n", encoding="utf-8")
         try:
             d = await self._certify(name, f"{probe('')}\ntheorem t : True := trivial\n", ["t"], timeout=300, paranoid=False)
@@ -307,7 +324,7 @@ class Kernel:
             d, out = {"accepted": False}, f"{type(e).__name__}: {e}"
         finally:
             ch.unlink(missing_ok=True)
-            (self.lean / "Solutions" / f"{name}.lean").unlink(missing_ok=True)
+            lean_file(self.lean, "Solutions", name).unlink(missing_ok=True)
         persisted = any(f.exists() for f in confine.probe_paths(home, ROOT))
         checks, ok = {}, bool(d.get("accepted"))
         for tag in ("c-", ""):
@@ -404,7 +421,7 @@ class Kernel:
         fails without one is the run's own failure (`build`), and its output says why."""
         changed = False
         for m, text in modules.items():
-            f = run.joinpath(*m.split(".")).with_suffix(".lean")
+            f = part_file(run, m)
             f.parent.mkdir(parents=True, exist_ok=True)
             text = text.rstrip() + "\n"
             if not f.exists() or f.read_text(encoding="utf-8") != text:
@@ -525,8 +542,10 @@ class Kernel:
         return self.names.setdefault(name, asyncio.Lock())
 
     async def add_challenge(self, name: str, source: str) -> dict:
+        if not valid_module_name(name):
+            raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         async with self.name_lock(name):
-            path = self.lean / "Challenges" / f"{name}.lean"
+            path = lean_file(self.lean, "Challenges", name)
             if path.exists():        # which text it holds: the asker's may be another under the same name
                 held = grading.sha16(path.read_text(encoding="utf-8"))
                 raise web.HTTPConflict(text=json.dumps({"error": f"challenge {name} already exists; signed statements are frozen (R-14)",
@@ -545,6 +564,8 @@ class Kernel:
                       parts: dict[str, str] | None = None) -> dict:
         """`parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
         written into the certification's own project and built there with it, never kept."""
+        if not valid_module_name(name):
+            raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         for m in parts or {}:
             if not valid_part_module(m, name):
                 raise web.HTTPBadRequest(text=f"a part's module must be Parts.<Name>.<Name>: {m!r}")
@@ -557,7 +578,7 @@ class Kernel:
         challenge and the solution in its .lake, which no other run can write and which is deleted afterwards, so no
         .olean another certification's model code wrote can stand for a challenge. Lake trusts a saved trace without
         hashing the .olean beside it; until today every certification shared the kernel project's .lake."""
-        run = self.lean / ".runs" / f"{name}-{uuid.uuid4().hex[:10]}"
+        run = inside(self.lean, ".runs", f"{name}-{uuid.uuid4().hex[:10]}")
         for d in ("Challenges", "Solutions", ".lake"):
             (run / d).mkdir(parents=True, exist_ok=True)
         for f in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
@@ -567,8 +588,8 @@ class Kernel:
             (run / "mathlib-project").mkdir()       # the certify shape binds Mathlib's project here (kernel/confine.py)
         elif (self.lean / "mathlib-project").exists():
             (run / "mathlib-project").symlink_to((self.lean / "mathlib-project").resolve())
-        c = run / "Challenges" / f"{name}.lean"
-        c.write_bytes((self.lean / "Challenges" / f"{name}.lean").read_bytes())
+        c = lean_file(run, "Challenges", name)
+        c.write_bytes(lean_file(self.lean, "Challenges", name).read_bytes())
         c.chmod(0o444)
         return run
 
@@ -578,10 +599,10 @@ class Kernel:
         steps put together) builds for minutes: one of 157 000 characters takes 280 s to compile, and comparator (build, export,
         replays) would be cut at the default 300 s. `paranoid`: the configuration's unless given (the self-test's
         one run, `self_test_certify`)."""
-        if not (self.lean / "Challenges" / f"{name}.lean").exists():
+        if not lean_file(self.lean, "Challenges", name).exists():
             raise web.HTTPNotFound(text=f"no challenge {name}")
-        (self.lean / "Solutions" / f"{name}.lean").write_text(solution.rstrip() + "\n", encoding="utf-8")   # the record
-        challenge = (self.lean / "Challenges" / f"{name}.lean").read_text(encoding="utf-8")
+        lean_file(self.lean, "Solutions", name).write_text(solution.rstrip() + "\n", encoding="utf-8")   # the record
+        challenge = lean_file(self.lean, "Challenges", name).read_text(encoding="utf-8")
         cfg = comparator_config(name, leanid.qualified(challenge, theorem_names)[0], permitted_axioms=self.permitted,
                                 enable_nanoda=self.nanoda_enabled)
         env = grading.per_check(await asyncio.to_thread(self.grading_env), challenge=challenge,
@@ -590,7 +611,7 @@ class Kernel:
             env["partsSha"] = {m: grading.sha16(t.rstrip() + "\n") for m, t in sorted(parts.items())}
         run = await asyncio.to_thread(self.run_project, name)
         for m, text in (parts or {}).items():
-            f = run.joinpath(*m.split(".")).with_suffix(".lean")
+            f = part_file(run, m)
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(text.rstrip() + "\n", encoding="utf-8")
         try:
@@ -600,7 +621,7 @@ class Kernel:
 
     async def _certify_in(self, run: Path, name: str, solution: str, cfg: dict, env: dict, timeout: float | None,
                           paranoid: bool | None = None) -> dict:
-        (run / "Solutions" / f"{name}.lean").write_text(solution.rstrip() + "\n", encoding="utf-8")
+        lean_file(run, "Solutions", name).write_text(solution.rstrip() + "\n", encoding="utf-8")
         cpath = run / "comparator.json"
         cpath.write_text(json.dumps(cfg))
         if self.checker == "lake":
@@ -716,8 +737,8 @@ class Kernel:
     def _copy_run(self, run: Path, name: str) -> Path:
         """Another project of this certification's own, with the same challenge and solution (one per kernel)."""
         other = self.run_project(name)
-        sol = run / "Solutions" / f"{name}.lean"
-        (other / "Solutions" / f"{name}.lean").write_bytes(sol.read_bytes())
+        sol = lean_file(run, "Solutions", name)
+        lean_file(other, "Solutions", name).write_bytes(sol.read_bytes())
         if (run / "Parts").is_dir():                # the solution's part modules, the same bytes
             shutil.copytree(run / "Parts", other / "Parts")
         return other

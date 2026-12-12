@@ -12,6 +12,7 @@ import unicodedata
 from pathlib import Path
 
 from corpus import names
+from server.paths import inside, one_entry
 
 INDEX = Path(__file__).resolve().parent / "index"
 _WS = re.compile(r"\s+")
@@ -45,11 +46,11 @@ def load(paper_id: str, root: Path | None = None) -> dict | None:
     if paper_id.startswith(names.PREFIXES):
         return names.load_entry(paper_id)
     base = _root(root)
-    p = base / f"{paper_id.replace('/', '_')}.json"
     try:
+        p = inside(base, f"{paper_id.replace('/', '_')}.json")
         st = p.stat()
         mtime = (st.st_mtime_ns, st.st_size)       # a rewrite within one clock tick still shows, unless it has the same length too
-    except OSError:
+    except (OSError, ValueError):       # no such paper, or an id that names no file of the index
         return None
     key = (str(base), paper_id)
     hit = _LOADED.get(key)
@@ -121,7 +122,7 @@ _CORPUS: dict[str, dict] = {}          # one per root
 def _corpus(ids: list[str], root: Path | None = None) -> dict:
     """Every paragraph of the corpus with its term counts, rebuilt only when a paper was added or changed."""
     base = _root(root)
-    files = [(pid, base / f"{pid.replace('/', '_')}.json") for pid in ids]
+    files = [(pid, inside(base, f"{pid.replace('/', '_')}.json")) for pid in ids if one_entry(f"{pid.replace('/', '_')}.json")]
     sig = tuple((pid, str(f), f.stat().st_mtime_ns, f.stat().st_size) for pid, f in files if f.exists())
     cache = _CORPUS.setdefault(str(base), {"sig": None, "docs": [], "df": {}, "avg": 1.0})
     if cache["sig"] != sig:

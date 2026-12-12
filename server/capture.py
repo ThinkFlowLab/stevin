@@ -10,13 +10,15 @@ import json
 import time
 from pathlib import Path
 
+from server.paths import inside
+
 
 def marker(pages_root: Path, board: str, page: str) -> Path:
-    return Path(pages_root) / board / f"{page}.capture.on"
+    return inside(pages_root, board, f"{page}.capture.on")
 
 
 def path(pages_root: Path, board: str, page: str) -> Path:
-    return Path(pages_root) / board / f"{page}.capture.lines"
+    return inside(pages_root, board, f"{page}.capture.lines")
 
 
 def is_on(pages_root: Path, board: str, page: str) -> bool:

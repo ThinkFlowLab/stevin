@@ -61,6 +61,7 @@ from agents.kernel_client import KernelClient
 from server import app as srv
 from server import bearer, consent, history, spending, typed
 from server import origin as page_origin
+from server.paths import inside
 from server import review as page_review
 from server.archive import claims_markdown, sha16
 from server.marks import certificate_accepted, lane_of, provable, worked
@@ -129,7 +130,7 @@ def route(*, page: bool = True, exists: bool = True):
             pages = request.app["pages"]
             if board is not None and exists and not consent.available(acc, board):
                 return _bad(no_board(board), 404)
-            if board is not None and page and exists and not (pages.root / board).is_dir():
+            if board is not None and page and exists and not inside(pages.root, board).is_dir():
                 return _bad(no_board(board), 404)
             if name is not None and exists and name not in pages.page_names(board):
                 return _bad(f"no page {name} on board {board}", 404)
@@ -395,7 +396,7 @@ async def new_page(request: web.Request, client: str) -> web.Response:
     if not consent.available(acc, board):
         if not acc["newBoards"]:
             return _bad(no_board(board) + "; a program makes a new board only with New boards ticked there", 404)
-        if (request.app["pages"].root / board).exists():
+        if inside(request.app["pages"].root, board).exists():
             return _bad(f"a new board cannot be named {board}: choose another name", 409)
         made_board = True
     resp = await srv.new_page(request)
