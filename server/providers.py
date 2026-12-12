@@ -27,7 +27,7 @@ Three ways a provider is left out, and how it comes back:
 Trust (`trust`) is a number from 0 to 1: the share of its measured samples a provider answered, pulled towards 0.5,
 the trust of a provider nobody measured, the fewer the samples and the older the measurement, plus what its live calls
 added or took (`adjust`), which fades with time. It orders the providers a call asks first (`preferred`) and names the
-one a trial is held before (`most_trusted`); it never excludes.
+one a trial is held before (`best_ranked`); it never excludes.
 
 Every change of the learned file is one line in `logs/providers.jsonl`. Every process reads the files again when one
 changes, so a scan, an exclusion and a provider put back take effect at the next call with no restart.
@@ -216,9 +216,11 @@ def preferred(model: str, kind: str, root: Path | None = None, now: float | None
     return top if len(top) < len(order) else []
 
 
-def most_trusted(model: str, kind: str, but: tuple = (), root: Path | None = None, now: float | None = None) -> str | None:
+def best_ranked(model: str, kind: str, but: tuple = (), root: Path | None = None, now: float | None = None) -> str | None:
     """The provider a trial is held before: the most trusted one that is not among `but`, if it is trusted above a
-    provider nobody measured; None when there is no such provider."""
+    provider nobody measured; None when there is no such provider. It returns a provider's public name, which is
+    logged and stored as it stands; "trusted" is the specification's word for a provider's measured reliability
+    (R-250), not a secret."""
     skip = {slug(b) for b in but if b}
     for p, t in ranked(model, kind, root, now):
         if p not in skip:

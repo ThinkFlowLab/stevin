@@ -127,7 +127,7 @@ A scan writes `measurement` and, with the source `scan`, `excluded` (R-246); the
 | once for each trial | `convict` or `release`, or neither |
 | when a job starts | `when_a_job_starts`, which makes at most one `probe_asking` in `PROBE_EVERY` |
 | once for each probe asking | `probe_asking` |
-| wherever a trust is wanted | `trust`, `in_use`, `preferred`, `most_trusted`, `move_trust` |
+| wherever a trust is wanted | `trust`, `in_use`, `preferred`, `best_ranked`, `move_trust` |
 
 Every procedure names what it reads as a parameter, `now` included, or reads the stored values above.
 
@@ -204,7 +204,7 @@ on_loop(call, looped_reply, now) -> reply                      # at most once fo
        or leaving arrested out would leave none of the providers the installation allows the model:
         return loop_alone(call, looped_reply, now)             # no trial can be held
     call.avoid := call.avoid + {arrested}                      # the arrest: it does not get this call again
-    before := most_trusted(call.model, call.kind, call.avoid, now)
+    before := best_ranked(call.model, call.kind, call.avoid, now)
     call.on_trial := true
     reply  := ask(call, before, now)                           # the trial: the call unchanged; with before = none, the router chooses
     call.on_trial := false
@@ -284,7 +284,7 @@ preferred(model, kind, now) -> list of providers               # who is asked fi
     if top holds every provider of providers:  return []       # nobody to put them before
     return top
 
-most_trusted(model, kind, except, now) -> provider or none     # whom a trial is held before
+best_ranked(model, kind, except, now) -> provider or none     # whom a trial is held before
     for provider in in_use(model, kind, now), in order:
         if provider is not in except:
             return provider if trust(model, provider, kind, now) > UNMEASURED else none

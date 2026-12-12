@@ -781,7 +781,7 @@ class LLM:
                     self.log(f"{self.name} {tag}: the providers' list could not be written: {e}")
                 return await told_and_asked_again(note, spent, waited, files)
             if who and self.on_openrouter() and not _looped and not _patient and not all_left_out([*_avoid, who]):
-                before = provider_list.most_trusted(self.model, kind, but=(who, *_avoid))
+                before = provider_list.best_ranked(self.model, kind, but=(who, *_avoid))
                 self.log(f"{self.name} {tag}: {who} is arrested ({why}); the same call is asked of "
                          f"{before or 'another provider (none is trusted yet)'}")
                 r = await again(_avoid=(*_avoid, who), _trial=(who, why), _first=before, _looped=_looped + 1,

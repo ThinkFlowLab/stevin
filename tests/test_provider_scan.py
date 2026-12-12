@@ -189,7 +189,7 @@ def test_no_order_is_sent_when_every_known_provider_is_trusted_alike(tmp_path):
     clean = {"verdict": "passed", "asked": 30, "failed": 0}
     providers.write_scan({M: _scan(aco={"text": clean}, bco={"text": clean})}, tmp_path)
     assert providers.preferred(M, "text", tmp_path) == [], "the call's own routing sort decides"
-    assert providers.most_trusted(M, "text", ("ACo",), tmp_path) == "bco"
+    assert providers.best_ranked(M, "text", ("ACo",), tmp_path) == "bco"
     assert providers.trust(M, "aco", "text", tmp_path) == pytest.approx(32 / 34, abs=0.01)
     assert providers.trust(M, "nobody", "text", tmp_path) == 0.5
 
