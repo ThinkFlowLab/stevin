@@ -4,7 +4,7 @@ A release is the code at a tag with the index files a basic install downloads at
 `YYYY.MM-rcN` for a release candidate, `YYYY.MM` for a release. `scripts/release.sh` makes one, in three steps:
 
 1. `scripts/release.sh <tag>` says what the release would carry;
-2. `--write` stamps the files' sha256, the tag and the version in a pull request;
+2. `--write` stamps the files' sha256, the tag (in the README's Windows install too) and the version in a pull request;
 3. `--publish`, after that pull request is merged, tags `main` and makes the GitHub release.
 
 This file is the **release checklist**: what is tried before `--publish`, so that the most basic uses work for someone
