@@ -8,7 +8,7 @@
 #   (no flag)  says what it would do: the files, their sha256, the repository, the tag. Changes nothing.
 #   --write    builds any index file that is missing (server/install.py, as setup does), and writes the repository,
 #              the tag and every file's sha256 into config/indexes.toml, the version into pyproject.toml and the tag
-#              into the address of README.md's Windows install: a change that goes in by pull request like any other.
+#              into README.md's Windows install (as `release` moves, below): a change that goes in by pull request.
 #   --publish  after RELEASING.md's checklist, ticked in the --write pull request's description: on main, at that
 #              pull request's merge, tags the commit, pushes the tag, and makes a GitHub
 #              release (a pre-release for an -rcN tag) with the files attached, and moves the branch `release`, which
@@ -60,9 +60,13 @@ if [ "$MODE" = write ]; then
   run uv run python -m server.install stamp-release "$REPO" "$TAG"
   run sed -i "0,/^version = \"[^\"]*\"/s//version = \"$VERSION\"/" pyproject.toml
   run uv lock
-  section "README.md's Windows install"
-  run sed -i -E "s#(releases/download/)[^/]+(/install-stevin\\.ps1)#\\1$TAG\\2#" README.md
-  say "now a pull request with these three files and uv.lock; after its merge, --publish on main"
+  # README.md installs what the branch `release` is at, on both systems: every release, and a candidate only while
+  # no release is out yet
+  if [[ "$TAG" != *-rc* ]] || ! git tag --list '20[0-9][0-9].[01][0-9]' | grep -q .; then
+    section "README.md's Windows install"
+    run sed -i -E "s#(releases/download/)[^/]+(/install-stevin\\.ps1)#\\1$TAG\\2#" README.md
+  else say "README.md's Windows install stays at the newest release; $TAG is installed from https://github.com/$REPO/releases/download/$TAG/install-stevin.ps1"; fi
+  say "now a pull request with these files and uv.lock; after its merge, --publish on main"
   exit 0
 fi
 

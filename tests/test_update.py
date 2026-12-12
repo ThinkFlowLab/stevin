@@ -207,12 +207,18 @@ def test_the_readme_installs_the_branch_release_of_the_repository_releases_come_
 
 
 def test_the_readme_s_windows_install_is_the_script_of_the_release_the_index_files_come_from(tmp_path):
-    """One address, at the tag config/indexes.toml names; scripts/release.sh --write moves it to the next tag."""
+    """One address, at the release the branch `release` is at; scripts/release.sh --write moves it as that branch moves."""
     import tomllib
     spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
     readme = (ROOT / "README.md").read_text()
     lines = re.findall(r"^irm .*$", readme, re.M)
-    assert lines == [f"irm https://github.com/{spec['repo']}/releases/download/{spec['tag']}/install-stevin.ps1 | iex"], lines
+    assert len(lines) == 1, lines
+    named = re.fullmatch(rf"irm https://github\.com/{re.escape(spec['repo'])}/releases/download/([^/]+)/install-stevin\.ps1 \| iex", lines[0])
+    assert named, lines
+    # as the branch `release`: the newest release, or the newest candidate while no release is out
+    assert named.group(1) == spec["tag"] or ("-rc" in spec["tag"] and re.fullmatch(r"20\d\d\.[01]\d", named.group(1))), lines
+    script = (ROOT / "scripts" / "release.sh").read_text()
+    assert script.count("""[[ "$TAG" != *-rc* ]] || ! git tag --list '20[0-9][0-9].[01][0-9]' | grep -q .""") == 2    # one rule for both
     rule = re.search(r'run (sed -i -E "s#[^"]*install-stevin[^"]*") README\.md', (ROOT / "scripts" / "release.sh").read_text())
     assert rule, "release.sh --write no longer rewrites README.md's Windows install"
     copy = tmp_path / "README.md"
