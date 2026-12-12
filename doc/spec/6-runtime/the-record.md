@@ -45,7 +45,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `branch` | A branch of the page's history. | page, agents | — | R-157 |
 | `breakdown` | The Critic's readable account of a certified proof. | agents | `claimId`, `certificateId`, `text` | R-8 |
 | `cancel` | A job stopped by a second tap, naming the taps whose work it takes back. | agents | `claimId`, `lane`, `requestIds` | R-48, R-202 |
-| `certificate` | The certificate check's verdict on a proof, part by part, with the environment that graded it. | agents, server | `claimId`, `statementId`, `steps` | R-5, R-28, R-92, R-262 |
+| `certificate` | The certificate check's verdict on a proof, part by part, with the environment that graded it. | agents, server | `claimId`, `statementId`, `steps` | R-5, R-28, R-92, R-262, R-272 |
 | `chair` | The Chair's reply, or the Critic's reading of one. | agents | `text` | R-102 |
 | `check` | The record of Check answer on an exercise. | agents | `claimId` | R-148 |
 | `citation` | A verbatim passage with its locator, which states or negates a row. | agents, server | `claimId`, `paperId`, `passage`, `polarity`, `verified` | R-7 |

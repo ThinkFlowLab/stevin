@@ -110,13 +110,16 @@ export function el(tag, cls, text) {
   return e;
 }
 
-/** One swatch per mark, drawn as in the specification's mockups; a proved mark without its breakdown is dashed (R-8),
- *  and a `known` from a preprint is dashed with "(preprint)" beside it. */
+/** One swatch per mark, drawn as in the specification's mockups; a mark not final yet is dashed: proved without its
+ *  breakdown (R-8), or before its certificate (R-272, an answered exercise too); a `known` from a preprint is dashed
+ *  with "(preprint)" beside it. */
 export function swatches(marks, complete = true, preprint = false) {
   const frag = document.createDocumentFragment();
   for (const m of marks || []) {
     const i = el('i', `mk ${MARK_CLASS[m] || 'o'}`);
-    if (complete === false && (m === 'proved' || m === 'refuted')) { i.classList.add('incomplete'); i.title = `${m} · breakdown pending (R-8)`; }
+    if (complete === false && (m === 'proved' || m === 'refuted' || m === 'answered')) {
+      i.classList.add('incomplete'); i.title = `${m} · not final yet: the small print says what is pending (R-8, R-272)`;
+    }
     else if (preprint && m === 'known') { i.classList.add('preprint'); i.title = 'known · from a preprint'; }
     else if (m === 'answered') i.title = 'answered · the kernel proved the exercise from your answer, and the Critic found no gap in it';
     else i.title = m;
@@ -1173,7 +1176,10 @@ export class Margin {
     if ((marks.includes('proved') || marks.includes('refuted')) && r.certificate) {
       const ce = r.certificate;
       const secs = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
-      d.append(el('h4', null, marks.includes('refuted') ? 'Refuted by the kernel' : 'Proved by the kernel'));
+      d.append(el('h4', null, ce.pending ? 'Compiled by the kernel, its certificate pending'
+        : marks.includes('refuted') ? 'Refuted by the kernel' : 'Proved by the kernel'));
+      // compiled against the signed statement; the certificate check runs in the background and makes it final (R-272)
+      if (ce.pending) d.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
       d.append(el('div', 'small', [secs || 'kernel', ce.turns ? `${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : (ce.oracle ? 'oracle proof' : null),
         // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
         `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
@@ -1184,7 +1190,7 @@ export class Margin {
       if (ce.fromTree) d.append(el('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       d.append(el('h4', null, 'Breakdown, by the Critic'));
       d.append(r.breakdown ? mathEl('p', 'breakdown', r.breakdown.text) : el('p', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
-      if (ce.solution) { d.append(el('h4', null, 'Lean, as the kernel accepted it')); d.append(el('pre', 'lean', ce.solution)); }
+      if (ce.solution) { d.append(el('h4', null, ce.pending ? 'Lean, as the kernel compiled it' : 'Lean, as the kernel accepted it')); d.append(el('pre', 'lean', ce.solution)); }
     }
     if (marks.includes('known')) {
       // a step's passage is shown on its step; on the claim that step became when it was adopted, it is the claim's own

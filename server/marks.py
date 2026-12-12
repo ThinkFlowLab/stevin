@@ -6,6 +6,9 @@ list (kernel/certificate.py). No event carries a
 mark; this module is the only place a mark comes from, and it runs inside the page fold (server/store.py). An agent
 can append a certificate event, but only one whose steps all passed, for the statement the mathematician signed,
 followed by a breakdown, yields `proved`; or for that statement's negation as server/negation.py derives it, `refuted`.
+Before the certificate answers, a file the kernel compiled against the signed statement with the permitted axioms (a
+`search` event of status `compiled`) yields `proved` drawn dashed, "certificate pending" (R-272); a refusal of that
+file takes it back.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from server.tutor import RESULT_LABELS
 class Mark:
     marks: list[str]                 # subset of proved, refuted, known; or ["open"]; on an exercise row ["answered"] or ["open"]
     small_print: str
-    complete: bool = True            # False only for proved without the Critic's breakdown (R-8)
+    complete: bool = True            # False for proved without the Critic's breakdown (R-8) or before its certificate (R-272)
     kernel_seconds: float | None = None
     evidence: dict = field(default_factory=dict)
     progress: dict | None = None     # the agent note now in force for the claim, if any; the newest of `notes`
@@ -43,6 +46,22 @@ def certificate_accepted(cert: dict) -> bool:
     if isinstance(axioms, list) and not set(axioms) <= PERMITTED_AXIOM_SET:
         return False
     return True
+
+
+def pending_proofs(cid: str, by_type: dict[str, list[dict]]) -> list[dict]:
+    """A row's tentative proofs (R-272): the files the kernel compiled clean for one of its statements, with the permitted
+    axioms only (a `search` event of status `compiled`), that no certificate has answered yet (`compiledId`), oldest
+    first, each marked `pending`. A refused certificate takes its file out; an accepted one stands in its place."""
+    answered = {c.get("compiledId") for c in by_type.get("certificate", []) if c.get("compiledId")}
+    return [{**e, "pending": True} for e in by_type.get("search", [])
+            if e.get("claimId") == cid and e.get("status") == "compiled" and e.get("id") not in answered and e.get("solution")
+            and isinstance(e.get("axioms"), list) and set(e["axioms"]) <= PERMITTED_AXIOM_SET]
+
+
+def proof_ids(cert: dict | None) -> set[str]:
+    """The ids a proof is named by: its certificate's, and the compiled file's it answered (R-272), which a breakdown or
+    a comparison written before the certificate names."""
+    return {i for i in ((cert or {}).get("id"), (cert or {}).get("compiledId")) if i}
 
 
 def axioms_said(cert: dict) -> str:
@@ -613,6 +632,10 @@ def _mark_of(claim: dict, by_type: dict[str, list[dict]]) -> tuple[Mark, dict | 
     certs = [e for e in by_type.get("certificate", []) if e.get("claimId") == cid
              and signed is not None and e.get("statementId") == signed and certificate_accepted(e)]
     cert = certs[-1] if certs else None
+    if cert is None and signed is not None:
+        # compiled, its certificate not back yet: proved, dashed (R-272)
+        tentative = [e for e in pending_proofs(cid, by_type) if e.get("statementId") == signed]
+        cert = tentative[-1] if tentative else None
     if cert is None and signed in statements:
         # refuted (invariant 2): the kernel accepted a proof of the signed statement's negation, and that negation is
         # exactly what server/negation.py makes of the signed text, whoever wrote the event
@@ -623,7 +646,7 @@ def _mark_of(claim: dict, by_type: dict[str, list[dict]]) -> tuple[Mark, dict | 
         refuting = [e for e in by_type.get("certificate", []) if e.get("claimId") == cid and e.get("statementId") in negs
                     and certificate_accepted(e)]
         cert = refuting[-1] if refuting else None
-    breakdowns = [e for e in by_type.get("breakdown", []) if cert and e.get("certificateId") == cert["id"]]
+    breakdowns = [e for e in by_type.get("breakdown", []) if cert and e.get("certificateId") in proof_ids(cert)]
     # a passage the Librarian found for one step of a reply is about that step, not about the claim (R-59)
     # and a passage whose sense the second reader disputes is found, not known (R-6 checks the words, not their sense)
     # and a passage found on a Literature tap marks the row the server wrote for it, not the row that was tapped:
@@ -661,7 +684,10 @@ def _rules(claim, by_type, cid, signed, statements, cert, breakdowns, citations,
         kernel_s = round(sum(float(v) for v in secs.values() if isinstance(v, (int, float))), 1) if isinstance(secs, dict) else None
         negation = bool(statements.get(signed, {}).get("negation")) or cert.get("statementId") != signed
         marks.append("refuted" if negation else "proved")
-        line = ("counterexample · " if negation else "") + (f"kernel {kernel_s} s" if kernel_s is not None else "kernel")
+        line = ("counterexample · " if negation else "") + ("compiled · certificate pending" if cert.get("pending") else
+                                                             f"kernel {kernel_s} s" if kernel_s is not None else "kernel")
+        if cert.get("pending"):
+            complete = False
         # what graded it, not where (the Lean toolchain is what counts, not the machine): the toolchain of the
         # certificate's environment (invariant 5); a record without one says nothing
         tc = (cert.get("env") or {}).get("toolchain") if isinstance(cert.get("env"), dict) else None
@@ -693,7 +719,8 @@ def _rules(claim, by_type, cid, signed, statements, cert, breakdowns, citations,
         if active:
             prints.append(active["print"])
         return Mark(marks, " · ".join(prints), complete, kernel_s,
-                    {"certificateId": cert["id"] if cert else None, "citationIds": [c["id"] for c in citations]},
+                    {"certificateId": cert["id"] if cert else None, "citationIds": [c["id"] for c in citations],
+                     **({"pending": True} if cert and cert.get("pending") else {})},
                     preprint=bool(citations) and standing(citations[-1]) == "preprint")
 
     # open: say what evidence exists and what is being done (R-7)
@@ -831,14 +858,16 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
         if c.get("stage") == "statement":
             readings[c.get("statementId")] = c          # the newest reading of each statement
     agreed = [s for s, c in readings.items() if c.get("agree") is True]
-    for cert in reversed(mine("certificate")):
-        if cert.get("statementId") not in agreed or not certificate_accepted(cert):
+    # the accepted certificates, newest first, after them the files compiled whose certificate is not back (R-272)
+    for cert in [*reversed(mine("certificate")), *reversed(pending_proofs(cid, by_type))]:
+        if cert.get("statementId") not in agreed or not (cert.get("pending") or certificate_accepted(cert)):
             continue
-        comps = [c for c in checks if c.get("stage") == "comparison" and c.get("certificateId") == cert.get("id")]
+        comps = [c for c in checks if c.get("stage") == "comparison" and c.get("certificateId") in proof_ids(cert)]
         secs = cert.get("seconds") or {}
         kernel_s = round(sum(float(v) for v in secs.values() if isinstance(v, (int, float))), 1) if isinstance(secs, dict) else None
         tc = (cert.get("env") or {}).get("toolchain") if isinstance(cert.get("env"), dict) else None
-        line = (f"kernel {kernel_s} s" if kernel_s is not None else "kernel") + (f" · {str(tc).split(':')[-1]}" if tc else "")
+        line = ("compiled · certificate pending" if cert.get("pending") else
+                (f"kernel {kernel_s} s" if kernel_s is not None else "kernel") + (f" · {str(tc).split(':')[-1]}" if tc else ""))
         if not comps:
             if active:
                 return Mark(["open"], f"proved from your answer · {active['print']}", True, kernel_s, {"certificateId": cert["id"]})
@@ -856,7 +885,7 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
                         + hint_note, True, kernel_s, {"certificateId": cert["id"], "checkId": comps[-1].get("id")})
         nits = sum(1 for i in items if i.get("label") == "nitpick")      # a step that holds is no remark
         return Mark(["answered"], f"{line} · your answer holds" + (f" · {nits} remark{'s' if nits != 1 else ''}" if nits else "") + hint_note,
-                    True, kernel_s, {"certificateId": cert["id"], "checkId": comps[-1].get("id")})
+                    not cert.get("pending"), kernel_s, {"certificateId": cert["id"], "checkId": comps[-1].get("id")})
     if active:
         return Mark(["open"], active["print"], True, evidence={"progressId": active.get("id")})
     taps = [r for r in mine("request") if r.get("verb") in EXERCISE_VERBS and not r.get("stop")]
