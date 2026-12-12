@@ -162,8 +162,8 @@ class Reply(io.BytesIO):
 
 def test_the_gateway_asks_github_s_releases_only_with_the_consent(tmp_path, monkeypatch):
     cfg = tomllib.loads((ROOT / "config" / "egress.toml").read_text())
-    url, why = build_url(cfg, "releases", "releases", ident="ThinkFlowLab/stevin")
-    assert why is None and url == "https://api.github.com/repos/ThinkFlowLab/stevin/releases?per_page=10"
+    url, why = build_url(cfg, "releases", "releases", ident="wjsuijlenh/stevin")
+    assert why is None and url == "https://api.github.com/repos/wjsuijlenh/stevin/releases?per_page=10"
     assert build_url(cfg, "releases", "releases", ident="../../user")[0] is None
     assert cfg["services"]["releases"]["component"] == "updates" and cfg["services"]["releases"]["controlled"] is False
     monkeypatch.setattr(egress, "ROOT", tmp_path)
@@ -175,12 +175,12 @@ def test_the_gateway_asks_github_s_releases_only_with_the_consent(tmp_path, monk
             return Reply(b"[]")
     f = own_consent(tmp_path, monkeypatch, updates=False)
     gw = Gateway({**cfg, "gateway": {**cfg["gateway"], "log": "egress.jsonl", "cache": "cache"}}, "t", opener=Opener())
-    status, _, body = gw.fetch("releases", "releases", url, "ThinkFlowLab/stevin")
+    status, _, body = gw.fetch("releases", "releases", url, "wjsuijlenh/stevin")
     assert status == 403 and "Check for updates may not leave" in json.loads(body)["error"] and sent == []
     f.write_text("[consent]\nupdates = true\n")
     import os
     os.utime(f, ns=(1, 1))                                          # another change in the same second: read again
-    assert gw.fetch("releases", "releases", url, "ThinkFlowLab/stevin")[0] == 200 and sent == [url]
+    assert gw.fetch("releases", "releases", url, "wjsuijlenh/stevin")[0] == 200 and sent == [url]
 
 
 def test_the_gear_shows_where_the_check_goes():

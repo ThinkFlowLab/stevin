@@ -341,7 +341,7 @@ def test_the_key_is_copied_readable_by_this_account_alone(tmp_path):
 
 def test_the_committed_index_list_names_a_place_and_a_build_for_each_file_and_this_repositorys_releases():
     spec = tomllib.loads((ROOT / "config" / "indexes.toml").read_text())
-    assert spec.get("repo") == "ThinkFlowLab/stevin"
+    assert spec.get("repo") == "wjsuijlenh/stevin"
     plan = install.index_plan(spec)
     assert [f["name"] for f in plan] == ["constants.jsonl.gz", "names.sqlite", "mathlib.sqlite"]
     assert all(f["build"] and str(f["dest"]).startswith(str(ROOT)) for f in plan)
@@ -640,9 +640,9 @@ def test_the_consent_preview_shows_each_component_and_where_it_goes_and_writes_n
 
 def test_a_release_is_stamped_into_the_index_list_with_its_comments_kept():
     text = (ROOT / "config" / "indexes.toml").read_text()
-    out = install.stamp_release(text, "ThinkFlowLab/stevin", "2026.12-rc1", {"constants.jsonl.gz": "a" * 64, "names.sqlite": "b" * 64})
+    out = install.stamp_release(text, "wjsuijlenh/stevin", "2026.12-rc1", {"constants.jsonl.gz": "a" * 64, "names.sqlite": "b" * 64})
     spec = tomllib.loads(out)
-    assert spec["repo"] == "ThinkFlowLab/stevin" and spec["tag"] == "2026.12-rc1"
+    assert spec["repo"] == "wjsuijlenh/stevin" and spec["tag"] == "2026.12-rc1"
     assert spec["files"]["constants.jsonl.gz"]["sha256"] == "a" * 64 and spec["files"]["names.sqlite"]["sha256"] == "b" * 64
     assert "release = false" in out and out.count("\n#") == text.count("\n#")
 

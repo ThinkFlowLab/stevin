@@ -13,7 +13,7 @@ log = "logs/egress.jsonl"
 # Says what asks and where to read about it. A service that wants a contact (Crossref's and OpenAlex's polite pools)
 # gets the installation's: `[egress] user_agent` in config/endpoints.local.toml, which hosted/instance.py writes from
 # the worker's `librarian_contact`, so that no person's address is in the code.
-user_agent = "stevin librarian (+https://github.com/ThinkFlowLab/stevin)"
+user_agent = "stevin librarian (+https://github.com/wjsuijlenh/stevin)"
 max_query_chars = 160
 timeout_s = 60
 # Traffic control, for every service (zbMATH's API terms ask for it, and good manners do): `Retry-After` is obeyed up

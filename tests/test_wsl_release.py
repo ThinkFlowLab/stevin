@@ -20,7 +20,7 @@ spec = importlib.util.spec_from_file_location("wsl_release", ROOT / "vm" / "wsl_
 wr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(wr)
 TEMPLATE = (ROOT / "vm" / "wsl" / "install-stevin.ps1").read_text(encoding="utf-8")
-TAG, REPO = "2026.12-rc2", "ThinkFlowLab/stevin"
+TAG, REPO = "2026.12-rc2", "wjsuijlenh/stevin"
 
 
 def image(tmp_path, size=10_000) -> Path:

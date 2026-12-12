@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: A question, an idea, or feedback on an answer
-    url: https://github.com/ThinkFlowLab/stevin/discussions
+    url: https://github.com/wjsuijlenh/stevin/discussions
     about: Discussions, for everything that is not a defect, a change or a feature. A page is unpublished work; post it only if you would publish it.
   - name: Talk with other people who use Stevin
     url: https://leanprover.zulipchat.com
     about: Stevin's topic in the channel Machine Learning for Theorem Proving on the Lean Zulip; a direct message to the maintainer, named in SUPPORT.md, for what should not be public.
   - name: A security problem
-    url: https://github.com/ThinkFlowLab/stevin/security/advisories/new
+    url: https://github.com/wjsuijlenh/stevin/security/advisories/new
     about: Report it privately (SECURITY.md); never in an issue.
