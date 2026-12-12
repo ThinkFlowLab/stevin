@@ -86,16 +86,16 @@ wheels = [
 
 [[package]]
 name = "galois"
-version = "0.4.12"
+version = "0.4.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "numba" },
     { name = "numpy" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b8/d1/a49751c66c8fe0f220cc07a383e54bc75ce762e9c83ac39b2beb40d6e99e/galois-0.4.12.tar.gz", hash = "sha256:f1ce3a5b03f35b7f849e3945583a75a2415947a502acc9d630cbda17517fbec4", size = 7412285, upload-time = "2026-12-01T19:33:59.526Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8b/3b/f0a8519b7fb88b28783bb1070f9647d36f634673be7cca83ecd792b5daeb/galois-0.4.13.tar.gz", hash = "sha256:359b9a4a0c781b0f13e463eabe0202fc1521a30cae14571f6efd7a040f9c95a7", size = 7418206, upload-time = "2026-12-07T23:32:30.455Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/13/0d/3fc00754c85144ad396edd6d791fb024f6dd3fc47ddc4e15017929e40c21/galois-0.4.12-py3-none-any.whl", hash = "sha256:b36a2a2e5d6e9ab16a39588825272e6afdedb23598a56da412f7c904c62b62d8", size = 4197606, upload-time = "2026-12-01T19:33:58.012Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/0d/1166bdb5cc27773c37cbd6b8f8c4e16711c36cc94e652bec55e84115b629/galois-0.4.13-py3-none-any.whl", hash = "sha256:057fc3eea58c4db63f9fca51734b565b94f69424909bf182219268d53381ecbe", size = 4198663, upload-time = "2026-12-07T23:32:28.517Z" },
 ]
 
 [[package]]
@@ -298,11 +298,11 @@ wheels = [
 
 [[package]]
 name = "pypdf"
-version = "7.2.0"
+version = "7.3.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/89/7b/5dff016bef001c3556c5fdd7645ec80251b78bb496b049d2ab9ec497b087/pypdf-7.2.0.tar.gz", hash = "sha256:b2c637b6f0be3def1f762fd8be20118736bafdffc75badab80db003d7a9ed110", size = 7253070, upload-time = "2026-11-26T15:38:53.825Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e5/d0/f3a47dbd3f5b0cb678f4b58f0ee38e44eb168b0a9f0e1b462fa946be5a43/pypdf-7.3.1.tar.gz", hash = "sha256:b4ff1c72c540a8491e7bab197e34eb4f21db5d92e4c962a66b1cf4abf336e234", size = 7289174, upload-time = "2026-12-08T10:34:01.965Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/9d/b5/36b52010264f40f35fcd469f62586c0d88753c16682f2e156c42347f884b/pypdf-7.2.0-py3-none-any.whl", hash = "sha256:5edb9b033dd55cecead9303370e6854c1a3b979669bde1c46024cde0228405b1", size = 428449, upload-time = "2026-11-26T15:38:52.262Z" },
+    { url = "https://files.pythonhosted.org/packages/0c/27/855f823c6d03844599493065fe6128070150f623bd009eb1cb6c5aa9f7b3/pypdf-7.3.1-py3-none-any.whl", hash = "sha256:2068a8b29c28e498eb1c1fe531c53ef8f9be323252cb42fb9b3d1d3190ea91c3", size = 437077, upload-time = "2026-12-08T10:34:00.251Z" },
 ]
 
 [[package]]
