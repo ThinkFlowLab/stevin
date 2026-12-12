@@ -1,6 +1,6 @@
 [project]
 name = "stevin-math"
-version = "2026.12rc1"    # the next release candidate, tagged 2026.12-rc1 (scripts/release.sh)
+version = "2026.12rc2"    # the next release candidate, tagged 2026.12-rc1 (scripts/release.sh)
 description = "Stevin: the workspace server, the agents, the kernel service"
 requires-python = ">=3.11"
 license = "Apache-2.0"

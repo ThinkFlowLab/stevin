@@ -935,7 +935,7 @@ requires-dist = [
 
 [[package]]
 name = "stevin-math"
-version = "2026.12rc1"
+version = "2026.12rc2"
 source = { virtual = "." }
 dependencies = [
     { name = "aiohttp" },
