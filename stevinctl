@@ -39,8 +39,9 @@
 #   ./stevinctl test [slow|gpu] fast test suite, the slow one through the real checker, or the GPU one
 #   ./stevinctl proxy <cmd>    metering proxy for the agents (proxy/broker.py): start | stop | status
 #   ./stevinctl mcp <cmd>      stevin-mcp, Stevin as an MCP server for another system's agent (mcpserver/README.md):
-#                       start | stop | status | token | url. Off unless started here, or `[mcp] autostart = true`;
-#                       starting it turns consent to MCP on (the gear's Services tab, which chooses its boards)
+#                       start | stop | status | token | url. It starts and stops with the other services unless
+#                       `[mcp] autostart = false`; consent to MCP (the gear's Services tab, which chooses its boards) is
+#                       its switch, and `mcp start` here turns that on too
 #   ./stevinctl agents start --board B --page P [--idle 1800]   a driver by hand (the server starts one itself at a page's first lasso or tap)
 #   ./stevinctl agents stop [--board B --page P] | status | log [--board B --page P]
 #   ./stevinctl agents run ...  the driver in the foreground; with --answers file.json it runs headless from a script
@@ -271,14 +272,14 @@ stop_one() {
   rm -f ".run/$name.pid"
 }
 
-# stevin-mcp (mcpserver/README.md, R-263): off unless started by hand or `[mcp] autostart = true`
+# stevin-mcp (mcpserver/README.md, R-263): with the other services unless `[mcp] autostart = false`, or started by hand
 mcp_wanted() { [ "$(cfgval "['mcp'].get('autostart')")" = True ]; }
 mcp_token_file() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; from server.bearer import token_path
 print(token_path({'token_file': '.run/mcp.token', **load_config().get('mcp', {})}))"; }
-mcp_consent() { uv run python -m server.consent mcp-started "$1"; }   # starting it is consent to MCP: the component on (server/consent.py)
+mcp_consent() { uv run python -m server.consent mcp-started "$1"; }   # `mcp start` by hand is consent to MCP: the component on (server/consent.py)
 mcp_line() {
   if alive mcp; then echo "mcp: running, pid $(cat .run/mcp.pid), http://127.0.0.1:$MCP_PORT/mcp (the token: $(mcp_token_file))"
-  else echo "mcp: not running (./stevinctl mcp start)"; fi
+  else echo "mcp: not running (./stevinctl mcp start, or ./stevinctl start with [mcp] autostart, the default)"; fi
 }
 
 case "${1:-}" in
@@ -555,9 +556,9 @@ case "${1:-}" in
     egress_token; start_one egress || failed=1        # the Librarian's one door to the outside (config/egress.toml)
     service_tokens; link_mathlib || failed=1
     for n in server kernel sandbox; do start_one "$n" || failed=1; done
-    # one that runs is brought up to the checkout's code; one autostart starts afresh turns consent to MCP on (R-263)
-    if mcp_wanted && ! alive mcp; then start_one mcp && mcp_consent "./stevinctl start ([mcp] autostart)" || failed=1
-    elif mcp_wanted || alive mcp; then start_one mcp || failed=1; fi
+    # one that runs is brought up to the checkout's code; a start with the services leaves consent to MCP as it is: the
+    # gear's check-mark is its switch, and the process refuses every tool while it is off (R-263, R-264)
+    if mcp_wanted || alive mcp; then start_one mcp || failed=1; fi
     search_services             # Loogle, the zbMATH mirror and LeanSearch: one word on each
     [ "$failed" = 0 ] || { echo "start: not every service is up (exit 1)"; exit 1; } ;;
   stop)

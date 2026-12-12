@@ -1832,6 +1832,44 @@ async def consent_mcp_route(request: web.Request) -> web.Response:
     return web.json_response(consent_panel(request.app))
 
 
+def mcp_config(app: web.Application) -> dict:
+    """`[mcp]` with its defaults: the port (moved by the installation's offset in `load_config`) and the token's file."""
+    return {"port": 8620, "token_file": ".run/mcp.token", **(app["config"].get("mcp") or {})}
+
+
+def on_the_computer(request: web.Request) -> bool:
+    """Whether this browser is the computer's own: on the loopback address and not a paired device (`7-platform/door.md`)."""
+    return loopback_peer(request) and not request.get("device")
+
+
+async def mcp_route(request: web.Request) -> web.Response:
+    """GET what the gear's MCP section shows of stevin-mcp (R-263): whether it runs (its open `/info` answers), the
+    address a client is given, and whether this browser is the computer's own, the only one that may copy the token."""
+    cfg = mcp_config(request.app)
+    port = int(cfg["port"])
+    running = False
+    try:
+        import aiohttp
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=1)) as s:
+            async with s.get(f"http://127.0.0.1:{port}/info") as r:
+                running = r.status == 200
+    except Exception:  # noqa: BLE001 — not listening, refused or slow: not running, as far as the gear can tell
+        running = False
+    return web.json_response({"running": running, "url": f"http://127.0.0.1:{port}/mcp", "here": on_the_computer(request)})
+
+
+async def mcp_token_route(request: web.Request) -> web.Response:
+    """GET stevin-mcp's token for the gear's Copy (R-263): to the computer's own browser only, since the token opens what
+    MCP opens and what opens a board to a program is done on the computer itself (R-264); 404 while the server has not
+    written it yet. Never cached."""
+    if not on_the_computer(request):
+        return web.Response(status=403, text="the MCP token is copied on the computer itself")
+    t = server_bearer.token(mcp_config(request.app), request.app["config_root"])
+    if not t:
+        return web.Response(status=404, text="stevin-mcp has not written its token yet: it writes it when it starts")
+    return web.Response(text=t, headers={"Cache-Control": "no-store"})
+
+
 async def consent_route(request: web.Request) -> web.Response:
     """The gear's "Outside this computer" (invariant 6, server/consent.py): GET the check-marks and what is off; PUT
     {component: true|false} to change them, written at once and in force from the next request of every process."""
@@ -3294,6 +3332,8 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
     app.router.add_delete("/api/door/devices/{id}", door_revoke_route)
     app.router.add_put("/api/consent/domains", consent_domains_route)
     app.router.add_put("/api/consent/mcp", consent_mcp_route)
+    app.router.add_get("/api/mcp", mcp_route)
+    app.router.add_get("/api/mcp/token", mcp_token_route)
     app.router.add_get("/api/models/catalogue", catalogue_route)
     app.router.add_get("/api/log", log_route)
     app.router.add_put("/api/models/quick", quick_route)

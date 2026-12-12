@@ -342,14 +342,15 @@ docker_image = "stevin-sandbox-sage:1"    # built from sandbox/Dockerfile, which
 
 # stevin-mcp: Stevin as a server of the Model Context Protocol (mcpserver/README.md, R-263), for another system's agent.
 # A process of its own on the loopback address only; one more client of the workspace server (the routes of a program
-# that is a client) and of the kernel service for a compile. Off unless started: `./stevinctl mcp start`, or with
-# `autostart = true` together with the other services. A client sends the token as `Authorization: Bearer <token>`.
+# that is a client) and of the kernel service for a compile. With `autostart = true` it starts and stops with the other
+# services; consent to MCP (the gear's check-mark) is its switch, and it refuses every tool while that is off. A client
+# sends the token as `Authorization: Bearer <token>` (the gear's MCP section copies it, or `./stevinctl mcp token`).
 [mcp]
 port = 8620
 token_file = ".run/mcp.token"      # written when missing, readable by the account alone
 client = "mcp"                     # the name its events carry on a page's record, unless a client sends X-Stevin-Client;
                                    # never an agent's, the server's or the mathematician's (then "mcp")
-autostart = false
+autostart = true
 rechecks = 1                       # archive_recheck runs at once: each runs Lean beside the kernel's slots, one at a time
                                    # (mcpserver/tools.py AT_ONCE)
 

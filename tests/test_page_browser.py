@@ -87,6 +87,15 @@ def server(tmp_path_factory):
         def paper(self, *a):
             return {"status": 404, "error": "not found"}
     app["papers_io"]["egress"] = NoGateway()
+    # a stevin-mcp that answers its open /info, on a port of its own: the gear's MCP section shows it running (R-263)
+    info = web.Application()
+    info.router.add_get("/info", lambda _r: web.json_response({"name": "stevin-mcp"}))
+    mcp_port = free_port()
+    info_runner = web.AppRunner(info)
+    loop.run_until_complete(info_runner.setup())
+    loop.run_until_complete(web.TCPSite(info_runner, "127.0.0.1", mcp_port).start())
+    (pages / "mcp.token").write_text("t\n")
+    app["config"] = {**app["config"], "mcp": {"port": mcp_port, "token_file": str(pages / "mcp.token")}}
     runner = web.AppRunner(app)
     loop.run_until_complete(runner.setup())
     loop.run_until_complete(web.TCPSite(runner, "0.0.0.0", port).start())

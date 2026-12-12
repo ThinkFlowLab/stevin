@@ -142,7 +142,8 @@ after the reply (R-153), not by the Chair.
 ### R-105 · The Chair explains how the workspace works, from a text a test keeps in step with the code
 
 The Chair MUST be able to explain how the workspace works, from a text it is given whole on every turn, and a test
-MUST fail when a tool, a verb, a kind of row or a mark of the code is not named in that text. Asked whether the
+MUST fail when a tool, a verb, a kind of row, a mark or a component of consent of the code is not named in that
+text. Asked whether the
 mathematician is using the workspace wrongly, and on the fixed question, it MUST say whether the fault lies in the
 use, in the workspace's behaviour or in the mathematics; where the text does not say, it MUST say that it does not
 know. Asked what a row cost or why, it reads the records (`page.costs`) and names a cause only where they show it.

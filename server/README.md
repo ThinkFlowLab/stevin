@@ -58,7 +58,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   of the margin push), `GET /api/status` and `/api/budget` (the strip; with `?board=&page=` the models are that page's, and `choice` is what the gear offers), `GET /api/models/catalogue` (OpenRouter's models through the metering proxy, kept an hour) and `PUT /api/models/quick` (the gear's three, into `config/models.local.toml`), `GET /api/corpus`,
   the page's papers (`/api/pages/{b}/{p}/papers`: POST a file or {arxiv|url},
   GET the list, `…/search`, `…/{id}/file|at|results|cites|retry` (`results`: every result of the outline with its statement in full, for `client/results.html`), and `PUT …/{id}/pages` from the page's driver only;
-  `server/papers.py`), `PUT /api/consent/domains`, `PUT /api/consent/mcp` (the gear's MCP section: a board, All boards, New boards; R-264), `/probe/` (the pointer probe). `WS /ws?board=&page=`: the
+  `server/papers.py`), `PUT /api/consent/domains`, `PUT /api/consent/mcp` (the gear's MCP section: a board, All boards, New boards; R-264), `GET /api/mcp` and `GET /api/mcp/token` (whether `stevin-mcp` runs, its address, and its token for the computer's own browser alone; R-263), `/probe/` (the pointer probe). `WS /ws?board=&page=`: the
   client sends, the server validates, appends, acks with `seq` and broadcasts. After any
   claim-side event the server pushes the fold to every socket (`push_margin`; the client never
   computes a mark). The server itself: reads a lasso in the background (`recognise_selection`,
