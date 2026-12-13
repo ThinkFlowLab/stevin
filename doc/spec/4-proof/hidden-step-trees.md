@@ -26,6 +26,8 @@ proof names is searched at once, each as a node (R-194 in `4-proof/proof-plans.m
 The life of a node:
 
 - **compared** by the kernel with what the page already has; a match closes it without attack or search (R-188);
+  else **decided** as stated when a deciding tactic closes it alone, which closes it the same way (R-70 in
+  `5-agents/lemma-retriever-and-lean-tools.md`);
 - **attacked** by the Critic before its search (R-178; `5-agents/critic-and-attack.md`);
 - **searched** as any statement is, a briefing turn, compile turns, the name check (R-179;
   `4-proof/proof-search.md`); with a cheaper prover alone first, then once more with a cheat sheet

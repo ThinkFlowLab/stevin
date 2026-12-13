@@ -728,7 +728,8 @@ class Tree:
 
     async def same_as(self, node: dict) -> str | None:
         """The gate at stating: a node that follows by the kernel from a closed fact of the page is closed by
-        its proof, never attacked or searched. None when nothing on the page gives it."""
+        its proof, and one a deciding tactic closes as stated by that tactic (`decided`); never attacked or searched. None
+        when neither closes it."""
         if self.compare is None or not node.get("lean") or node.get("_resume"):
             return None
         try:
@@ -738,8 +739,11 @@ class Tree:
             return None
         if not got:
             return None
-        await self.put(node, state="closed", solution=got["solution"], sameRef=got.get("ref"),
-                       why=f"follows from {got.get('ref')}, closed already: its proof")
+        if got.get("decided"):
+            await self.put(node, state="closed", solution=got["solution"], why=f"decided as stated by `{got['decided']}`: no search")
+        else:
+            await self.put(node, state="closed", solution=got["solution"], sameRef=got.get("ref"),
+                           why=f"follows from {got.get('ref')}, closed already: its proof")
         await self.closed(node)
         return "closed"
 

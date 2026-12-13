@@ -120,6 +120,10 @@ async def breakdown(bus: PageBus, llm, claim: dict, statement: dict, certificate
         user += (f"\n\nThis proof was not searched for: the Lemma retriever found that the signed statement already is a theorem of the pinned Mathlib, "
                  f"`{certificate.get('decl')}`" + (f": {d.get('statement')}" if d.get("statement") else "") + (f" ({d.get('doc')})" if d.get("doc") else "")
                  + ". Say that first, name the declaration, and then say in a sentence or two how Mathlib's theorem gives the claim as signed.")
+    if certificate.get("decided"):         # no search found this either: a tactic decided the statement as signed
+        user += (f"\n\nThis proof was not searched for: Lean's `{certificate['decided']}` decided the signed statement as it stands, "
+                 "by computation or arithmetic. Say that first, and then say in a sentence or two why the claim is a finite or "
+                 "arithmetic check.")
     # no token limit of our own (R-109): read part by part; a breakdown cut at a fixed cap stops mid-sentence
     r = await llm.chat([{"role": "system", "content": CRITIC}, {"role": "user", "content": user}], tag="critic", cache=False)
     text = (r.get("content") or "").strip()

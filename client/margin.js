@@ -1185,8 +1185,9 @@ export class Margin {
         `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
           : (ce.steps || []).some(s => s.name === 'axioms' && s.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`,
         `steps: ${(ce.steps || []).map(s => s.name).join(', ')}`].filter(Boolean).join(' · ')));
-      // a proof taken from a closed hidden step that says the same (R-188): said, so that a Prove ending in
-      // seconds is not taken for a fault
+      // a statement a deciding tactic closed as stated (R-70): said, so that a Prove ending in seconds is not taken for a fault
+      if (ce.decided) d.append(el('div', 'small', `decided as stated by \`${ce.decided}\`, a check by computation, closed by the kernel · no search`));
+      // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
       if (ce.fromTree) d.append(el('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       d.append(el('h4', null, 'Breakdown, by the Critic'));
       d.append(r.breakdown ? mathEl('p', 'breakdown', r.breakdown.text) : el('p', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
@@ -1433,7 +1434,7 @@ export class Margin {
       if (x.source === 'goal') row.append(el('span', 'tag', ' · concludes what you signed'));      // found by Loogle from the signed statement's goal
       d.append(row);
     }
-    for (const k of lm.closings || []) d.append(el('div', 'small', `already in Mathlib? ${k.note}${k.seconds != null ? ` · ${k.seconds} s` : ''}`));
+    for (const k of lm.closings || []) d.append(el('div', 'small', `${k.deciding ? 'decided as stated?' : 'already in Mathlib?'} ${k.note}${k.seconds != null ? ` · ${k.seconds} s` : ''}`));
     return d;
   }
 
