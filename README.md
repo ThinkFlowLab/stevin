@@ -145,6 +145,7 @@ Nine [design invariants](doc/spec/8-invariants/README.md) hold whatever else cha
 | [Installing Stevin](doc/how-to/install.md) | What setup does, the distributions, the optional extras, the everyday commands |
 | [The tour](doc/how-to/tour.md) | Every feature, one at a time |
 | [A tablet through a hotspot](doc/how-to/tablet-hotspot.md) | Pairing a tablet on a network that keeps devices apart |
+| [Troubleshooting](doc/how-to/troubleshooting.md) | A symptom, its cause and what to do: what you see listed first, a red segment of the status strip among them |
 | [The specification](doc/spec/README.md) | What Stevin does and why, requirement by requirement |
 | [The design invariants](doc/spec/8-invariants/README.md) | The nine things that do not change, each with its reasons |
 | [Repository map](AGENTS.md#layout) | What each directory holds, the conventions, the suites, the dev-test cycle |

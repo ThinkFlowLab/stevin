@@ -82,3 +82,5 @@ distributions with systemd and Landlock should work the same way.
 | Change the models | `./stevinctl models` |
 | Change the daily spending limit | `./stevinctl spending` |
 | Move to the newest release, keeping your pages, key and settings | `./stevinctl update` |
+
+When something does not work, for example a segment of the status strip turns red, [Troubleshooting](troubleshooting.md) lists what you may see, its cause and what to do.
