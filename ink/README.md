@@ -2,7 +2,7 @@
 
 <p align="center">
 Handwriting recognition for scientific applications, extendable to any domain.<br>
-Pen strokes or a photo go in. The text with its formulas in LaTeX, a description of every sketch, and typed items come out.<br>
+Strokes or a photo go in. Text with LaTeX formulas, sketches described and typed items come out.<br>
 Mathematics is built in. An application that imports it adds a profile for its own domain.
 </p>
 

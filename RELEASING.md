@@ -118,8 +118,8 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 ## stevin-ink on PyPI
 
-The recognition library in `ink/` is published to PyPI as `stevin-ink`, with versions of its own: `YYYY.MM.N`, released
-when the library changes, not with every release of Stevin. The workflow `.github/workflows/publish-ink.yml` uploads
+The recognition library in `ink/` is published to PyPI as `stevin-ink`, with versions of its own: `MAJOR.MINOR.PATCH`, by
+semantic versioning, released when the library changes, not with every release of Stevin. The workflow `.github/workflows/publish-ink.yml` uploads
 it by PyPI's trusted publishing, so no token is kept anywhere; a version once on PyPI can never be replaced, only
 yanked, so a mistake is mended by the next version.
 
@@ -133,8 +133,8 @@ Once, before the first release, the maintainer:
 
 Each release:
 
-1. A pull request sets the version in `ink/pyproject.toml` and adds its entry to `ink/CHANGELOG.md`, saying first if
-   it breaks code written for the version before. The workflow `ink-package` builds the package and tests it
+1. A pull request sets the version in `ink/pyproject.toml` and adds its entry to `ink/CHANGELOG.md`, raising MAJOR,
+   and saying first, if it breaks code written for the version before; MINOR for a new feature; PATCH for a fix. The workflow `ink-package` builds the package and tests it
    installed, on every Python the package names.
 2. After the merge, the workflow `publish-ink` run by hand on `main` uploads that version to TestPyPI. Its page is
    looked at there, and it is installed once, in an empty environment:
@@ -144,5 +144,6 @@ Each release:
 4. The PyPI page says the version, and `pip install stevin-ink==<version>` in an empty environment installs it.
 
 What the library promises across versions is its interface as `ink/README.md` describes it: `read`, `items`, `Model`,
-`Profile`, `Context`, `Row`, and the fields of a `Reading` and an `Item`. A change to them is said in the changelog,
-and one that breaks code written for the version before is avoided where a deprecation over one version will do.
+`Profile`, `Context`, `Row`, and the fields of a `Reading` and an `Item`. A change to them is said in the changelog;
+one that breaks code written for the version before is a new MAJOR version, and is avoided where a deprecation over
+one MINOR version will do.
