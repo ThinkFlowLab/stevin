@@ -1131,6 +1131,9 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         cands = await retriever.by_goal(bus, kernel, claim, statement, cands, progress=progress, log=log)     # what concludes exactly this, from Loogle
         cert = await retriever.close(bus, kernel, claim, statement, cands, progress=progress, log=log,
                                      later=certify_later(ctx, claim, statement))
+        if not cert:                            # one that decides by computation as stated: no model, no search (R-70)
+            cert = await retriever.close_by_deciding(bus, kernel, claim, statement, cands, progress=progress, log=log,
+                                                     later=certify_later(ctx, claim, statement))
     if side is not None:
         if cert:
             side.cancel()
@@ -2818,15 +2821,18 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
 
     async def compare(t: "tree.Tree", node: dict) -> dict | None:
         """The gate at stating: the closed fact of the page (any tree's closed node, a proved row) the
-        stated node follows from by the kernel, and the whole file; None when there is none. Never the node itself or what
-        stands above it, whose proofs would rest on it."""
+        stated node follows from by the kernel, and the whole file; else the file a deciding tactic proves it in as stated
+        (`decided`, `retriever.decides`); None when neither. Never the node itself or what stands above it, whose proofs
+        would rest on it."""
         state = await bus.state()
         pool = closed_facts_on_page(await _events(bus, "subgoal"), await portable.usable(ctx, state["claims"]), skip=above(t, node),
                                     toolkits=await _events(bus, "toolkit"))
         got = await same_as_closed(ctx, node["lean"], node["theorem"], pool, type_h=node.get("typeHash"),
                                    defs=page_def_names(state), log=log)
         if not got:
-            return None
+            # a step that decides by computation as stated (R-70): closed by the tactic, never attacked or searched
+            decided = await retriever.decides(kernel, node["lean"], node["theorem"], log=log)
+            return {"solution": decided[1], "decided": decided[0]} if decided else None
         f, whole = got
         return {"solution": whole, "ref": f["ref"]}
 

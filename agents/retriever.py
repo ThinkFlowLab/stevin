@@ -34,6 +34,10 @@ from search import client as services
 MAX_CANDIDATES = 12
 CLOSE_WITH = 5                      # how many candidates the closing turn tries by name before `exact?`
 CLOSE_TIMEOUT_S = 120               # a cold start is 70 s; `exact?` on a goal it cannot close takes about 30 s
+# The deciding attempt: tactics that settle a statement by computation or arithmetic, without a lemma to credit. Each is
+# `(t; done)`, so that one that only makes progress does not count; in this order, the cheap and the readable first.
+DECIDING = ("decide", "decide +kernel", "omega", "norm_num")
+DECIDE_TIMEOUT_S = 90
 _TRY = re.compile(r"Try this:\s*(?:\[[a-z]+\]\s*)?(.+)", re.S)
 
 
@@ -334,6 +338,68 @@ async def close(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[
     await bus.append({"type": "lemmas", "id": new_id("lm"), "claimId": claim["id"], "author": "retriever", "statementId": statement["id"],
                       "query": "closing attempt", "candidates": cands[:MAX_CANDIDATES],
                       "closing": {"closed": closed, "decl": decl if closed else None, "seconds": round(time.monotonic() - t0, 1), "note": note}})
+    log(f"retriever: {claim['short']}: {note} ({time.monotonic() - t0:.0f} s)")
+    return cert if closed else None
+
+
+def deciding_source(lean: str, theorem: str, tactics: tuple[str, ...] = DECIDING) -> str | None:
+    """The frozen statement proved by the first of `tactics` that closes it; None when its theorem cannot be found."""
+    try:
+        before, header, after = theorem_parts(lean, theorem)
+    except ValueError:
+        return None
+    tac = tactics[0] if len(tactics) == 1 else "first | " + " | ".join(f"({t}; done)" for t in tactics)
+    return f"{before}{header}\n  {tac}\n{after.lstrip(chr(10))}"     # what follows it (a namespace's `end`) kept
+
+
+async def decides(kernel, lean: str, theorem: str, *, log=print) -> tuple[str, str, list[str]] | None:
+    """(the tactic, the file it proves the statement in, the axioms it rests on) when a deciding tactic closes the frozen statement as stated, by
+    the compiler's word: no error, the theorem declared, only the permitted axioms; else None. One compile under
+    DECIDE_TIMEOUT_S with every tactic in one `first`; only when that closes it, one compile a tactic, in order, to
+    name the one that does (a file that says `decide` is read, a `first | …` is not)."""
+    await lean_read.outlines(kernel, [lean], log=log)
+    source = deciding_source(lean, theorem)
+    if source is None or forbidden_tokens(source):
+        return None
+
+    def proved(c: dict) -> list[str] | None:
+        errors = [m for m in c.get("messages") or [] if m.get("severity") == "error"]
+        axioms = (c.get("axioms") or {}).get(theorem)
+        return sorted(axioms) if c.get("ok") and not errors and axioms is not None and set(axioms) <= PERMITTED else None
+
+    together = proved(await kernel.compile(source, [theorem], timeout_s=DECIDE_TIMEOUT_S))
+    if together is None:
+        return None
+    for t in DECIDING:
+        one = deciding_source(lean, theorem, (t,))
+        if (axioms := proved(await kernel.compile(one, [theorem], timeout_s=DECIDE_TIMEOUT_S))) is not None:
+            return t, one, axioms
+    return "first", source, together        # only together (a tactic's time limit): the file that compiled
+
+
+async def close_by_deciding(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[dict] = (), *, progress=_nop, log=print) -> dict | None:
+    """The signed statement decided as stated (`DECIDING`), once per statement after the closing attempt: the accepted
+    certificate, or None. The attempt is recorded on a `lemmas` event (`closing`) beside the closing attempt's, with the
+    same candidates (the page shows the newest event's)."""
+    t0 = time.monotonic()
+    await progress("Lemma retriever", "does it decide by computation? · one compile turn, up to a minute and a half")
+    got = await decides(kernel, statement["lean"], statement["theorem"], log=log)
+    cert, note = None, "not decided by " + ", ".join(f"`{t}`" for t in DECIDING)
+    tactic = got[0] if got else None
+    if got:
+        _, proof, axioms = got
+        await progress("Lemma retriever", f"decided by `{tactic}` · certificate check (about a minute)")
+        res = await kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean"))
+        cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"], "author": "kernel",
+                                 "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
+                                 "axioms": axioms, "sandbox": res.get("sandbox"), "solution": proof,
+                                 "solutionSha": hashlib.sha256(proof.encode()).hexdigest()[:16], "turns": 0, "decided": tactic,
+                                 "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
+        note = f"decided by `{tactic}`" if cert["accepted"] else f"`{tactic}` compiled, but the certificate check refused it"
+    closed = bool(cert and cert.get("accepted"))
+    await bus.append({"type": "lemmas", "id": new_id("lm"), "claimId": claim["id"], "author": "retriever", "statementId": statement["id"],
+                      "query": "deciding attempt", "candidates": list(cands)[:MAX_CANDIDATES],
+                      "closing": {"closed": closed, "decided": tactic if closed else None, "seconds": round(time.monotonic() - t0, 1), "note": note}})
     log(f"retriever: {claim['short']}: {note} ({time.monotonic() - t0:.0f} s)")
     return cert if closed else None
 
