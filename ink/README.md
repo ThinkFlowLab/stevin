@@ -30,7 +30,8 @@ Python 3.11 or later, on any system. The only packages it needs are Pillow and a
 configuration file and no environment variable.
 
 Reading needs a vision model, which you supply: any OpenAI-compatible endpoint that reads images, given by its
-address, a key and a model name.
+address, a key and a model name. If it is a reasoning model, turn its reasoning off for reading
+([Reasoning models](#reasoning-models-turn-reasoning-off)).
 
 ## First use
 
@@ -118,6 +119,30 @@ found = await items(model, reading, profile=CHEMISTRY)
 
 The mathematics profile (below) also settles a row's kind by rules in code and composes its own messages. A profile
 can do the same through `compose`, `parse` and `split` (*Interface*).
+
+## Reasoning models: turn reasoning off
+
+A reading is a transcription: a model that reasons (thinks) first gains nothing from it, and spends time and tokens
+before it writes. With its reasoning on, a reading can run past the Model's timeout (30 seconds unless you set
+`timeout`), and the reading's error then says so: `no answer within 30 s, the Model's timeout`.
+
+stevin-ink does not turn reasoning off by itself. Each service has its own field for it, and a server that does not
+know a field may refuse the whole request, so the field is yours to send, through `body`:
+
+| Service | `body` |
+|---|---|
+| OpenRouter | `{"reasoning": {"enabled": False}}` |
+| DeepSeek's own API | `{"thinking": {"type": "disabled"}}` |
+| Qwen served by vLLM or SGLang | `{"chat_template_kwargs": {"enable_thinking": False}}` |
+| Gemini's OpenAI-compatible API | `{"reasoning_effort": "none"}` |
+
+```python
+model = Model("https://openrouter.ai/api/v1", "sk-...", "deepseek/deepseek-v4.1-flash",
+              body={"reasoning": {"enabled": False}})
+```
+
+A model without reasoning needs nothing. An application with a model client of its own, passed in place of `Model`
+(*Interface*), turns reasoning off there.
 
 ## Interface
 

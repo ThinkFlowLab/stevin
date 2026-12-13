@@ -5,6 +5,15 @@ the version before raises MAJOR, and its entry says so first and what to change;
 raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
 repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
+## 1.0.1
+
+- A call that times out says so, and what to do: `no answer within 30 s, the Model's timeout. A reasoning model may
+  still be thinking: turn its reasoning off for reading […], or give the Model a longer timeout.` It said only
+  `TimeoutError:` before. A timeout is still not `unreachable`.
+- The README's new section *Reasoning models: turn reasoning off* gives the `body` that turns reasoning off on
+  OpenRouter, DeepSeek's own API, Qwen served by vLLM or SGLang, and Gemini's OpenAI-compatible API. stevin-ink does
+  not send one by itself.
+
 ## 1.0.0
 
 The first release on PyPI.

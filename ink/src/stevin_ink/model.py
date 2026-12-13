@@ -77,10 +77,16 @@ class Model:
                     return Reply(None, f"{self.model} at {self.url}: HTTP {r.status} {(await r.text())[:300]}", seconds=secs,
                                  unreachable=r.status in (502, 503, 504))
                 data = await r.json()
-        except (aiohttp.ClientError, TimeoutError) as e:
+        except TimeoutError:
+            # Up, but no answer in time: most often a reasoning model thinking before it writes.
+            return Reply(None, f"{self.model} at {self.url}: no answer within {float(self.timeout):g} s, the Model's "
+                               "timeout. A reasoning model may still be thinking: turn its reasoning off for reading "
+                               "(stevin-ink's README, \"Reasoning models\"), or give the Model a longer timeout.",
+                         seconds=time.monotonic() - t0)
+        except aiohttp.ClientError as e:
             # No connection, or one closed at once: nothing answers on the far side yet (a server still loading its
-            # weights refuses the port). A timeout is a model that is up.
-            unreachable = isinstance(e, aiohttp.ClientConnectionError) and not isinstance(e, TimeoutError)
+            # weights refuses the port). A timeout, above, is a model that is up.
+            unreachable = isinstance(e, aiohttp.ClientConnectionError)
             return Reply(None, f"{self.model} at {self.url}: {type(e).__name__}: {e}", seconds=time.monotonic() - t0,
                          unreachable=unreachable)
         except ValueError as e:                  # a 200 whose body is not JSON
