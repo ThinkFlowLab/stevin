@@ -185,6 +185,8 @@ consent: an application that needs them passes its own caller. No key of its own
 `uv build` in this directory makes the wheel and the sdist in `dist/`. In Stevin's checkout it is a member of the uv
 workspace, installed editable by `uv sync`. Tests: `tests/test_ink.py` in the repository.
 
+What changed in each version: [CHANGELOG.md](https://github.com/ThinkFlowLab/stevin/blob/main/ink/CHANGELOG.md).
+
 ## Licence
 
 Apache-2.0.

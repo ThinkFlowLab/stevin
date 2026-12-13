@@ -1,15 +1,37 @@
 [project]
 name = "stevin-ink"
-version = "2026.12rc1"
+version = "2026.12.0"    # its own calendar versions, YYYY.MM.N, released by a tag ink-vYYYY.MM.N (RELEASING.md)
 description = "Handwriting and sketch recognition with a vision model: strokes or an image in, a reading and typed items out"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+authors = [{ name = "The Stevin authors" }]
+keywords = ["handwriting", "handwriting-recognition", "sketch", "latex", "vision-language-model", "mathematics", "pen", "ink"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Scientific/Engineering :: Mathematics",
+]
 dependencies = [
     "aiohttp>=3.9",
     "pillow>=11",
 ]
+
+[project.urls]
+Homepage = "https://github.com/ThinkFlowLab/stevin/tree/main/ink"
+Source = "https://github.com/ThinkFlowLab/stevin/tree/main/ink"
+Issues = "https://github.com/ThinkFlowLab/stevin/issues"
+Changelog = "https://github.com/ThinkFlowLab/stevin/blob/main/ink/CHANGELOG.md"
 
 [build-system]
 requires = ["uv_build>=0.9,<0.14"]

@@ -1,0 +1,82 @@
+# stevin-ink (ink/) as the package PyPI serves: built into a wheel and an sdist, the wheel installed into an empty
+# environment of each Python the package names, and its tests run there against the installed wheel, with none of
+# Stevin's other dependencies installed. It catches what the fast suite cannot, where the library is the workspace's editable copy: a file
+# the wheel leaves out, an import that works only from the repository, a README PyPI cannot render.
+#
+# It runs on a pull request or a push to main that touches the library, by hand, and from publish-ink.yml before an
+# upload. Not a required check: most pull requests do not touch ink/.
+name: ink-package
+on:
+  pull_request:
+    paths: ["ink/**", "tests/test_ink.py", ".github/workflows/ink-package.yml", ".github/workflows/publish-ink.yml"]
+  push:
+    branches: [main]
+    paths: ["ink/**", "tests/test_ink.py", ".github/workflows/ink-package.yml", ".github/workflows/publish-ink.yml"]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - run: uv build --package stevin-ink --out-dir dist
+      - name: the wheel and the sdist hold the library, its README and its licence, and nothing else
+        run: |
+          python3 - <<'EOF'
+          import glob, tarfile, zipfile
+          whl, = glob.glob("dist/*.whl"); sdist, = glob.glob("dist/*.tar.gz")
+          w = zipfile.ZipFile(whl).namelist()
+          extra = [n for n in w if not n.startswith(("stevin_ink/", "stevin_ink-"))]
+          assert not extra, f"the wheel carries {extra}"
+          assert any(n.endswith("/licenses/LICENSE") for n in w), "the wheel has no LICENSE"
+          s = [n.split("/", 1)[1] for n in tarfile.open(sdist).getnames() if "/" in n]
+          for need in ("LICENSE", "README.md", "pyproject.toml", "src/stevin_ink/__init__.py"):
+              assert need in s, f"the sdist has no {need}"
+          extra = [n for n in s if not n.startswith("src/") and n not in
+                   ("LICENSE", "README.md", "pyproject.toml", "pyproject.toml.orig", "PKG-INFO", "src")]
+          assert not extra, f"the sdist carries {extra}"
+          print(whl, len(w), "files;", sdist, len(s), "files")
+          EOF
+      - name: PyPI can render the README and the metadata is complete
+        run: uvx twine@6 check --strict dist/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: stevin-ink-dist
+          path: dist/
+          if-no-files-found: error
+  installed:
+    name: installed (${{ matrix.python }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: stevin-ink-dist
+          path: dist/
+      - name: the wheel, in an empty environment, with the test tools and none of Stevin's other dependencies
+        run: |
+          uv venv --python "${{ matrix.python }}" "$RUNNER_TEMP/env"
+          uv pip install --python "$RUNNER_TEMP/env/bin/python" dist/*.whl "pytest>=8" "pytest-aiohttp>=1.0"
+      - name: the library imported is the installed wheel, not the repository's copy
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/env/bin/python" -I -c '
+          import stevin_ink, sys
+          assert "site-packages" in stevin_ink.__file__, stevin_ink.__file__
+          print(stevin_ink.__file__)'
+      - name: tests/test_ink.py against the installed wheel
+        # The two tests that compare with Stevin's own agents (they import agents.*) need Stevin, so they are left out.
+        run: |
+          "$RUNNER_TEMP/env/bin/python" -m pytest -p no:cacheprovider -q tests/test_ink.py \
+            -k "not byte_identical_to_stevins and not give_the_rows_parse_claims_gives"

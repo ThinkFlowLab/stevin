@@ -115,3 +115,34 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 - [ ] **Publishing:** `scripts/release.sh <tag> --publish`, on the maintainer's word, from `main` at the merged
       `--write` pull request.
 - [ ] **The published release:** a fresh clone of the tag installs with the index files downloaded from it.
+
+## stevin-ink on PyPI
+
+The recognition library in `ink/` is published to PyPI as `stevin-ink`, with versions of its own: `YYYY.MM.N`, released
+when the library changes, not with every release of Stevin. The workflow `.github/workflows/publish-ink.yml` uploads
+it by PyPI's trusted publishing, so no token is kept anywhere; a version once on PyPI can never be replaced, only
+yanked, so a mistake is mended by the next version.
+
+Once, before the first release, the maintainer:
+
+- has an account on PyPI and one on TestPyPI, each with two-factor login;
+- registers on each a trusted publisher for the project `stevin-ink`: owner `ThinkFlowLab`, repository `stevin`,
+  workflow `publish-ink.yml`, environment `pypi` (on TestPyPI `testpypi`);
+- makes the two environments in the repository's settings: `pypi`, with the maintainer as required reviewer and
+  deployments from tags `ink-v*` only, and `testpypi`.
+
+Each release:
+
+1. A pull request sets the version in `ink/pyproject.toml` and adds its entry to `ink/CHANGELOG.md`, saying first if
+   it breaks code written for the version before. The workflow `ink-package` builds the package and tests it
+   installed, on every Python the package names.
+2. After the merge, the workflow `publish-ink` run by hand on `main` uploads that version to TestPyPI. Its page is
+   looked at there, and it is installed once, in an empty environment:
+   `uv pip install --index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/ stevin-ink==<version>`.
+3. The tag on that commit, `git tag -a ink-v<version> -m "stevin-ink <version>" && git push origin ink-v<version>`,
+   starts the upload to PyPI, which waits for the maintainer's approval in the run.
+4. The PyPI page says the version, and `pip install stevin-ink==<version>` in an empty environment installs it.
+
+What the library promises across versions is its interface as `ink/README.md` describes it: `read`, `items`, `Model`,
+`Profile`, `Context`, `Row`, and the fields of a `Reading` and an `Item`. A change to them is said in the changelog,
+and one that breaks code written for the version before is avoided where a deprecation over one version will do.
