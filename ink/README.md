@@ -1,9 +1,9 @@
 <h1 align="center">stevin-ink</h1>
 
 <p align="center">
-Handwritten mathematics, read the way a colleague would read it.<br>
-Pen strokes or a photo go in; the text with its formulas in LaTeX, a description of every sketch,<br>
-and typed items (a claim, a definition, a question) come out, from a vision model of your choice.
+Handwriting recognition for scientific applications, extendable to any domain.<br>
+Pen strokes or a photo go in; the text with its formulas in LaTeX, a description of every sketch, and typed items come out.<br>
+Mathematics is built in; an application that imports it adds a profile for its own domain.
 </p>
 
 <p align="center">
@@ -50,8 +50,11 @@ async def main(strokes, photo: bytes):
 
 ## What it does
 
-stevin-ink is the handwriting recognition of [Stevin](https://github.com/ThinkFlowLab/stevin), a research partner for
-mathematicians, and a library of its own that any Python application can import.
+stevin-ink is a library that reads scientific handwriting with a vision model, for any Python application to
+import. What a domain's notes contain is a **profile**, and an application adds its own: the mathematics profile
+ships with the library, and chemistry, below, is an example of another. It began as the handwriting recognition of
+[Stevin](https://github.com/ThinkFlowLab/stevin), a research partner for mathematicians, which is one such
+application.
 
 ### Read
 
@@ -68,8 +71,8 @@ mathematics profile the kinds are claim, definition, assumption, example, questi
 
 ### Extend to another domain
 
-A **profile** says what a domain's notes contain: what the model is told when it reads them, and which kinds of items
-it may return. Mathematics is the profile that ships; chemistry, below, is a few lines.
+A profile says what the model is told when it reads a domain's notes, and which kinds of items it may return. An
+application defines one in a few lines and passes it to `read` and `items`; nothing in the library changes.
 
 ## Another domain: a profile of one's own
 
