@@ -2,6 +2,7 @@
 through a model endpoint, splits a reading into a profile's items, returns failures as values, and its mathematics
 profile sends the texts the Conjecturer and the recogniser have always sent, byte for byte."""
 
+import asyncio
 import base64
 import hashlib
 import io
@@ -117,6 +118,9 @@ async def endpoint(aiohttp_server):
         r = state["replies"].pop(0) if state["replies"] else "plain"
         if isinstance(r, int):
             return web.Response(status=r, text="refused")
+        if isinstance(r, float):                                   # a model that takes this long to answer
+            await asyncio.sleep(r)
+            r = "late"
         return web.json_response({"model": "served-m", "usage": {"prompt_tokens": 3},
                                   "choices": [{"message": {"content": r}}]})
 
@@ -215,6 +219,14 @@ async def test_failures_come_back_as_values(endpoint):
     assert not nobody.ok and nobody.unreachable
     got = await items(nobody_model := Model("http://127.0.0.1:9/v1", "k", "m", timeout=2), Reading(text="x", kind="group"))
     assert not got.ok and got.error and got.why == got.error and nobody_model.trust_env is False
+
+
+async def test_a_timeout_says_so_and_suggests_turning_reasoning_off(endpoint):
+    endpoint["replies"] = [3.0]
+    r = await read(Model(endpoint["url"], "k", "m", timeout=0.5), image=png_bytes())
+    assert not r.ok and not r.unreachable
+    assert "no answer within 0.5 s, the Model's timeout" in r.error
+    assert "turn its reasoning off" in r.error and "longer timeout" in r.error
 
 
 async def test_extra_fields_and_headers_are_opt_in_and_the_environment_s_proxy_is_not_read(endpoint, monkeypatch):

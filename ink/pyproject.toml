@@ -1,6 +1,6 @@
 [project]
 name = "stevin-ink"
-version = "1.0.0"    # its own versions, MAJOR.MINOR.PATCH (semantic versioning), released by a tag ink-vX.Y.Z (RELEASING.md)
+version = "1.0.1"    # its own versions, MAJOR.MINOR.PATCH (semantic versioning), released by a tag ink-vX.Y.Z (RELEASING.md)
 description = "Handwriting and sketch recognition with a vision model: strokes or an image in, a reading and typed items out"
 readme = "README.md"
 requires-python = ">=3.11"
