@@ -1,7 +1,9 @@
 # No machine attribution in the repository's record (AGENTS.md, Attribution; scripts/attribution.py says what counts).
 # A pull request: its commits (message, author, committer), title and body are checked, and every commit must be
 # signed off by its author (CONTRIBUTING.md, the DCO); the job `attribution` fails on any, and the ruleset on main
-# requires it, so the squash commit made from them is clean and carries their sign-offs. A push to main: its new
+# requires it, so the squash commit made from them is clean and carries their sign-offs. A pull request already
+# closed (its body edited after the merge) has its title and body checked only: its commits were checked while it was
+# open, a merged branch's are gone from the repository, and main's push checks the squash commit. A push to main: its new
 # commits are checked for attribution; a commit without a parent, alone. An issue, an issue's or a pull request's comment: the line is removed from the text, the rest
 # kept as written. The text of an event reaches the script through the environment and a file, never the shell's code.
 name: attribution
@@ -32,6 +34,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: commits
+        if: github.event_name != 'pull_request' || github.event.pull_request.state == 'open'
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -45,7 +48,7 @@ jobs:
           else range="HEAD"; fi
           python3 -I scripts/attribution.py commits "$range"
       - name: sign-off
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.state == 'open'
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}

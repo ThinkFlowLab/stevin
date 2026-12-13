@@ -207,3 +207,36 @@ def test_the_cli_says_how_to_sign_off(tmp_path):
     r = subprocess.run([sys.executable, str(ROOT / "scripts" / "attribution.py"), "signoff", "HEAD"], cwd=tmp_path,
                        capture_output=True, text=True)
     assert r.returncode == 1 and "git rebase --signoff origin/main" in r.stdout
+
+
+def _step_conditions(workflow: str) -> dict[str, str]:
+    """Each step's name and its `if:` ('' for none), read from the workflow's text."""
+    steps, name = {}, None
+    for line in workflow.splitlines():
+        s = line.strip()
+        if s.startswith("- name: "):
+            name = s.removeprefix("- name: ")
+            steps[name] = ""
+        elif name and s.startswith("if: ") and not steps[name]:
+            steps[name] = s.removeprefix("if: ")
+        elif line and not line.startswith(" " * 6):              # a job's key or its fields: no step's any more
+            name = None
+        elif s.startswith("- uses: ") or s.startswith("- run: "):
+            name = None
+    return steps
+
+
+def test_a_closed_pull_request_has_its_title_and_body_checked_and_not_its_commits(tmp_path, monkeypatch):
+    """A merged branch's commits are gone from the repository, so `git log BASE..HEAD` fails for a body edited after
+    the merge: that run checks the title and body only. Its commits were checked while it was open."""
+    git = _repo(tmp_path)
+    git("commit", "-q", "--allow-empty", "-s", "-m", "base")
+    monkeypatch.chdir(tmp_path)
+    gone = "166ffec8ec8e3743f5c2abb59af0c3bc58f5003f"
+    with pytest.raises(subprocess.CalledProcessError):
+        attribution.commit_problems(f"HEAD..{gone}")
+    steps = _step_conditions((ROOT / ".github" / "workflows" / "attribution.yml").read_text())
+    open_only = "github.event.pull_request.state == 'open'"
+    assert open_only in steps["commits"] and "github.event_name != 'pull_request'" in steps["commits"]
+    assert open_only in steps["sign-off"]
+    assert steps["title and body"] == "github.event_name == 'pull_request'"
