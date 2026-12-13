@@ -12,12 +12,12 @@
   <a href="#requirements">Requirements</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#documentation">Documentation</a> ·
-  <a href="https://github.com/wjsuijlenh/stevin/issues">Report an issue</a>
+  <a href="https://github.com/ThinkFlowLab/stevin/issues">Report an issue</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/wjsuijlenh/stevin/actions/workflows/fast.yml?query=branch%3Amain"><img src="https://github.com/wjsuijlenh/stevin/actions/workflows/fast.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/wjsuijlenh/stevin/releases"><img src="https://img.shields.io/github/v/release/wjsuijlenh/stevin?include_prereleases&label=release" alt="Release"></a>
+  <a href="https://github.com/ThinkFlowLab/stevin/actions/workflows/fast.yml?query=branch%3Amain"><img src="https://github.com/ThinkFlowLab/stevin/actions/workflows/fast.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/ThinkFlowLab/stevin/releases"><img src="https://img.shields.io/github/v/release/ThinkFlowLab/stevin?include_prereleases&label=release" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
 </p>
 
@@ -33,7 +33,7 @@ You need a key for [OpenRouter](https://openrouter.ai/), [OpenAI](https://platfo
 and takes under ten minutes with a decent internet connection:
 
 ```sh
-git clone --branch release https://github.com/wjsuijlenh/stevin.git
+git clone --branch release https://github.com/ThinkFlowLab/stevin.git
 cd stevin
 ./stevinctl setup
 ```
@@ -42,7 +42,7 @@ cd stevin
 with Lean and Mathlib already built inside; the download is about 5 GB:
 
 ```powershell
-irm https://github.com/wjsuijlenh/stevin/releases/download/2026.12-rc2/install-stevin.ps1 | iex
+irm https://github.com/ThinkFlowLab/stevin/releases/download/2026.12-rc2/install-stevin.ps1 | iex
 ```
 
 When it finishes, Stevin opens the page in your browser or prints its address. Make a new page, write a claim, lasso
