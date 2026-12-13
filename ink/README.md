@@ -26,9 +26,11 @@ Mathematics is built in; an application that imports it adds a profile for its o
 pip install stevin-ink
 ```
 
-Python 3.11 or later, on any system. It needs Pillow and aiohttp and nothing else: no configuration file, no
-environment variable, no server. The model is yours: any OpenAI-compatible endpoint that reads images, given by its
-address, a key and a model name.
+Python 3.11 or later, on any system. The only packages it needs are Pillow and aiohttp, and it reads no
+configuration file and no environment variable.
+
+It does need a vision model to do the reading, and that one is yours: any OpenAI-compatible endpoint that reads
+images, given by its address, a key and a model name.
 
 ## First use
 
