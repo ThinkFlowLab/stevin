@@ -1,7 +1,7 @@
 # Publishes stevin-ink (ink/) to PyPI, by PyPI's trusted publishing: PyPI accepts the upload from this workflow, in
 # this repository, in the named environment, and no token is kept anywhere.
 #
-# - A tag ink-vYYYY.MM.N on main publishes that version to PyPI, after the maintainer approves the run (the
+# - A tag ink-vMAJOR.MINOR.PATCH on main publishes that version to PyPI, after the maintainer approves the run (the
 #   environment `pypi` names the maintainer as its required reviewer). The tag must name the version in
 #   ink/pyproject.toml, and ink/CHANGELOG.md must have its entry.
 # - Run by hand, it publishes the version in ink/pyproject.toml of the chosen ref to TestPyPI (environment

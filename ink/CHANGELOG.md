@@ -1,10 +1,11 @@
 # stevin-ink: changes
 
-Versions are calendar names, `YYYY.MM.N`: the year and month of the release and a number counted from 0 within that
-month. A version that would break code written for the one before it says so at the top of its entry, and what to
-change. Releases are made from Stevin's repository by a tag `ink-vYYYY.MM.N` (its `RELEASING.md`).
+Versions are `MAJOR.MINOR.PATCH`, by [semantic versioning](https://semver.org/): a change that breaks code written for
+the version before raises MAJOR, and its entry says so first and what to change; a new feature that breaks nothing
+raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
+repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
-## 2026.12.0
+## 1.0.0
 
 The first release on PyPI.
 
