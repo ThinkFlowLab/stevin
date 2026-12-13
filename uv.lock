@@ -920,7 +920,7 @@ wheels = [
 
 [[package]]
 name = "stevin-ink"
-version = "2026.12rc1"
+version = "2026.12.0"
 source = { editable = "ink" }
 dependencies = [
     { name = "aiohttp" },
