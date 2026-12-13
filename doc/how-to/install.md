@@ -20,7 +20,7 @@ of setup does and changes, which Linux distributions it was tried on, and what c
 ## The three commands, on Linux
 
 ```sh
-git clone --branch release https://github.com/wjsuijlenh/stevin.git
+git clone --branch release https://github.com/ThinkFlowLab/stevin.git
 cd stevin
 ./stevinctl setup
 ```
