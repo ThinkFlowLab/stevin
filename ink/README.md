@@ -34,21 +34,37 @@ images, given by its address, a key and a model name.
 
 ## First use
 
+<p align="center">
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/stevin/main/ink/figures/first-use.gif" width="900"
+     alt="A capital sigma is drawn on a sketchpad through five points. Beside it the same stroke appears as code: a list holding one dict, whose points are five pairs of coordinates. An arrow labelled read leads to a reading of kind expression with the text $\sum$; an arrow labelled items leads to one item with its kind, name and text.">
+</p>
+
+The strokes are a list, one dict per stroke, each with the `points` the pen went through. Here a capital sigma is
+drawn in one stroke through five points; the library draws it as a picture and asks the model.
+
 ```python
 import asyncio
-from stevin_ink import Context, Model, Profile, Row, items, read
+from stevin_ink import Model, items, read
 
+strokes = [
+    {"points": [[160, 40], [40, 40], [100, 120], [40, 200], [160, 200]]},
+]
 model = Model("https://api.example.org/v1", "sk-...", "some-vision-model")
 
-async def main(strokes, photo: bytes):
-    reading = await read(model, strokes=strokes)          # or: await read(model, image=photo)
+async def main():
+    reading = await read(model, strokes=strokes)          # or: await read(model, image=png_or_jpeg_bytes)
     if not reading.ok:
         return print("not read:", reading.error)
-    print(reading.kind, reading.text, reading.description)
-    found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
+    print(reading.kind, reading.text)                     # expression $\sum$
+    found = await items(model, reading)
     for item in found.items if found.ok else []:
-        print(item.kind, item.name, item.text, item.fields)
+        print(item.kind, item.name, item.text)            # other lone-sum-sign A bare summation symbol ...
+
+asyncio.run(main())
 ```
+
+The comments show what one model answered; another may word it differently. A pen gives more than `[x, y]`:
+pressure, and the time of every point (*Strokes*, below).
 
 ## What it does
 
@@ -60,7 +76,7 @@ application.
 
 ### Read
 
-`read` takes strokes from a canvas, or a PNG or JPEG, and returns a **reading**: the writing as text with its formulas
+`read` takes the strokes a canvas recorded, or a picture as PNG or JPEG bytes, and returns a **reading**: the writing as text with its formulas
 in LaTeX, any drawing described in words, and the kind of ink (an expression, a group of lines, a diagram). Strokes
 are drawn to an image as the writer saw them, with the pen's pressure as line width. A failure is a reading that says
 so; nothing raises.
@@ -70,6 +86,11 @@ so; nothing raises.
 `items` takes a reading and returns typed **items**: each a kind, a name, its text and its fields. With the
 mathematics profile the kinds are claim, definition, assumption, example, question, note, diagram and other. A
 `Context` carries what the page already holds, so that a claim can use a name an earlier definition gave.
+
+```python
+from stevin_ink import Context, Row
+found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
+```
 
 ### Extend to another domain
 
