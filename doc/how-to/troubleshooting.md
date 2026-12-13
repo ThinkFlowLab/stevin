@@ -1,4 +1,15 @@
-# Troubleshooting: when the status strip turns red
+# Troubleshooting
+
+Each entry starts from what you see: a message, a red segment, something that does not happen. It then says how to
+find the cause, and what to do about each one. Look for your symptom in the list below; when it is not there, see
+[When your problem is not listed](#when-your-problem-is-not-listed) at the end.
+
+| What you see | Entry |
+|---|---|
+| The status strip's sandbox segment is red: **sandbox UNSAFE, runs nothing** | [The sandbox refuses to run programs](#the-sandbox-refuses-to-run-programs-sandbox-unsafe-runs-nothing) |
+| The status strip's kernel segment is red or amber: **walls UNSAFE**, **walls off** | [The kernel refuses Lean](#the-kernel-refuses-lean-walls-unsafe-or-walls-off) |
+
+## The status strip
 
 The status strip at the top of the page has one segment per part of Stevin: the kernel, the models, the sandbox, the
 spending. Green means the part works; amber means it is starting or limited; red means it does nothing until the cause
@@ -9,7 +20,7 @@ nothing**. Both come from a self-test that Stevin runs at every start: the known
 and every one of them must be refused. When the test fails, the part refuses all work, so nothing runs unconfined. What
 stops is that part's work: Lean for the kernel, the Experimenter's programs for the sandbox.
 
-## The sandbox: "sandbox UNSAFE, runs nothing"
+### The sandbox refuses to run programs: "sandbox UNSAFE, runs nothing"
 
 The sandbox runs the programs the agents write (Python, and Sage, GAP, PARI/GP, Maxima and Singular in a container).
 While it is red, tests and computations on a page fail; formalising, proving and the rest go on.
@@ -27,11 +38,11 @@ The checks are of three kinds:
 
 | Checks | What they test | When one fails |
 |---|---|---|
-| `tcp`, `udp`, `vsock`, `dockerSock`, `userBus`, `ioUring`, `readHome`, `readKeys`, `readSsh`, `readRepo`, `readLocalKeys`, `writeOutside`, `writeTmp`, `otherProcesses`, `noCapabilities`, `mount` | that a program cannot reach the network, your keys and files, other processes, or gain privileges | an escape was not refused. Keep the sandbox red and [report it](https://github.com/wjsuijlenh/stevin/issues/new/choose) with the verdict line |
+| `tcp`, `udp`, `vsock`, `dockerSock`, `userBus`, `ioUring`, `readHome`, `readKeys`, `readSsh`, `readRepo`, `readLocalKeys`, `writeOutside`, `writeTmp`, `otherProcesses`, `noCapabilities`, `mount` | that a program cannot reach the network, your keys and files, other processes, or gain privileges | an escape was not refused. Keep the sandbox red and [report it](https://github.com/ThinkFlowLab/stevin/issues/new/choose) with the verdict line |
 | `memoryCapKills` | that a program over its memory cap is killed | the memory limit is not enforced; see below |
 | `poolWorks`, `scratchWrites` | that a program can start its workers and write its scratch directory | the sandbox cannot run programs at all; report it with the verdict line |
 
-### Only `memoryCapKills` failed: the memory limit is not enforced
+#### Only `memoryCapKills` failed: the memory limit is not enforced
 
 Every Python program runs as a systemd user unit with `MemoryMax`, so a runaway program is killed at its cap instead
 of filling the computer's memory. That needs cgroup v2 with the memory controller handed to your user's systemd, and
@@ -73,7 +84,7 @@ cat $u/app.slice/cgroup.subtree_control
   `[wsl2]` in `%UserProfile%\.wslconfig` on Windows, then `wsl --shutdown`; elsewhere, boot with cgroup v2 (the
   kernel option `systemd.unified_cgroup_hierarchy=1`).
 
-## The kernel: "walls UNSAFE" or "walls off"
+### The kernel refuses Lean: "walls UNSAFE" or "walls off"
 
 Lean runs code while it reads a file, so the kernel runs every Lean file confined and tests its walls at start. Amber
 **kernel starting: its self-test first** is that test running (a few minutes on a fresh install); proving waits for it.
@@ -82,7 +93,20 @@ Lean runs code while it reads a file, so the kernel runs every Lean file confine
   `walls:` under `-- kernel /info`, and the segment's details show the failed check or the error. A timeout on a busy
   machine is the usual cause: `./stevinctl restart` runs the test again. If a named check fails again (`key`, `ssh`,
   `home`, `token`, `localkey`, `write`, `tmp`, `tcp`, `docker`), an escape was not refused:
-  [report it](https://github.com/wjsuijlenh/stevin/issues/new/choose) with the line
+  [report it](https://github.com/ThinkFlowLab/stevin/issues/new/choose) with the line
   `grep -h 'sandbox self-test' logs/*.log | tail -1` prints.
 - **walls off**: the confinement is switched off in `config/endpoints.toml` (`[kernel] sandbox`). Lean then runs
   unconfined; switch it back on unless you know why it is off.
+
+## When your problem is not listed
+
+[Open an issue](https://github.com/ThinkFlowLab/stevin/issues/new/choose) with what you did, what you saw and what you
+expected, and with what these print:
+
+```sh
+./stevinctl --version
+./stevinctl status
+```
+
+The service logs are in `logs/`; the last lines of the one for the part that misbehaves help most. Look through them
+before you attach them: they can name your pages and your files.
