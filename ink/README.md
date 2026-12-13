@@ -42,6 +42,9 @@ images, given by its address, a key and a model name.
 The strokes are a list, one dict per stroke, each with the `points` the pen went through. Here a capital sigma is
 drawn in one stroke through five points; the library draws it as a picture and asks the model.
 
+`read` returns a `Reading` object: what the model read, with the picture that was sent. `items` takes that object as
+it is, as its second argument, and returns the items found in it.
+
 ```python
 import asyncio
 from stevin_ink import Model, items, read
@@ -56,7 +59,7 @@ async def main():
     if not reading.ok:
         return print("not read:", reading.error)
     print(reading.kind, reading.text)                     # expression $\sum$
-    found = await items(model, reading)
+    found = await items(model, reading)                   # the Reading that read returned
     for item in found.items if found.ok else []:
         print(item.kind, item.name, item.text)            # other lone-sum-sign A bare summation symbol ...
 
