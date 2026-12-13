@@ -1,36 +1,104 @@
-# stevin-ink
+<h1 align="center">stevin-ink</h1>
 
-stevin-ink is Stevin's handwriting recognition: the component that reads what the mathematician writes and draws on
-the page. Strokes or an image go in, and a **reading** comes out: the writing as text with its formulas in LaTeX, any
-drawing described on its own, and the kind of ink. A **profile** then splits the reading into typed **items**.
+<p align="center">
+Handwriting recognition for scientific applications, extendable to any domain.<br>
+Pen strokes or a photo go in; the text with its formulas in LaTeX, a description of every sketch, and typed items come out.<br>
+Mathematics is built in; an application that imports it adds a profile for its own domain.
+</p>
 
-It is built to be extended. A profile says what a domain's notes contain: what the model is told when it reads them,
-and which kinds of items it may return. Stevin uses the mathematics profile, whose items are claims, definitions,
-examples, questions and the like. Another domain needs only a profile of its own; the chemistry profile below is an
-example, with reactions, compounds and conditions as its items.
+<p align="center">
+<a href="#install">Install</a> ·
+<a href="#first-use">First use</a> ·
+<a href="#what-it-does">What it does</a> ·
+<a href="#another-domain-a-profile-of-ones-own">Other domains</a> ·
+<a href="#interface">Interface</a> ·
+<a href="https://github.com/ThinkFlowLab/stevin/issues">Report an issue</a>
+</p>
 
-stevin-ink is a library of its own, so any other Python application (3.11 or later) can import it too. It needs
-Pillow and aiohttp, and nothing of Stevin: no configuration file, no environment variable, no kernel, no server,
-nothing POSIX-only. The model is the caller's: an OpenAI-compatible endpoint that reads images, given by its address,
-a key and a model name. Apache-2.0.
+<p align="center">
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/stevin/main/ink/figures/reading.gif" width="900"
+     alt="A page of handwriting is written stroke by stroke: a circle with four marked points, a definition, a contour integral equal to the limit of a sum, and a question. As each part is finished it appears below as a typed item, with its formula typeset and its LaTeX source.">
+</p>
 
-## Use
+## Install
+
+```
+pip install stevin-ink
+```
+
+Python 3.11 or later, on any system. The only packages it needs are Pillow and aiohttp, and it reads no
+configuration file and no environment variable.
+
+It does need a vision model to do the reading, and that one is yours: any OpenAI-compatible endpoint that reads
+images, given by its address, a key and a model name.
+
+## First use
+
+<p align="center">
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/stevin/main/ink/figures/first-use.gif" width="900"
+     alt="A capital sigma is drawn on a sketchpad through five points. Beside it the same stroke appears as code: a list holding one dict, whose points are five pairs of coordinates. An arrow labelled read leads to a reading of kind expression with the text $\sum$; an arrow labelled items leads to one item with its kind, name and text.">
+</p>
+
+The strokes are a list, one dict per stroke, each with the `points` the pen went through. Here a capital sigma is
+drawn in one stroke through five points; the library draws it as a picture and asks the model.
+
+`read` returns a `Reading` object: what the model read, with the picture that was sent. `items` takes that object as
+it is, as its second argument, and returns the items found in it.
 
 ```python
 import asyncio
-from stevin_ink import Context, Model, Profile, Row, items, read
+from stevin_ink import Model, items, read
 
+strokes = [
+    {"points": [[160, 40], [40, 40], [100, 120], [40, 200], [160, 200]]},
+]
 model = Model("https://api.example.org/v1", "sk-...", "some-vision-model")
 
-async def main(strokes, photo: bytes):
-    reading = await read(model, strokes=strokes)          # or: await read(model, image=photo)
+async def main():
+    reading = await read(model, strokes=strokes)          # or: await read(model, image=png_or_jpeg_bytes)
     if not reading.ok:
         return print("not read:", reading.error)
-    print(reading.kind, reading.text, reading.description)
-    found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
+    print(reading.kind, reading.text)                     # expression $\sum$
+    found = await items(model, reading)                   # the Reading that read returned
     for item in found.items if found.ok else []:
-        print(item.kind, item.name, item.text, item.fields)
+        print(item.kind, item.name, item.text)            # other lone-sum-sign A bare summation symbol ...
+
+asyncio.run(main())
 ```
+
+The comments show what one model answered; another may word it differently. A pen gives more than `[x, y]`:
+pressure, and the time of every point (*Strokes*, below).
+
+## What it does
+
+stevin-ink is a library that reads scientific handwriting with a vision model, for any Python application to
+import. What a domain's notes contain is a **profile**, and an application adds its own: the mathematics profile
+ships with the library, and chemistry, below, is an example of another. It began as the handwriting recognition of
+[Stevin](https://github.com/ThinkFlowLab/stevin), a research partner for mathematicians, which is one such
+application.
+
+### Read
+
+`read` takes the strokes a canvas recorded, or a picture as PNG or JPEG bytes, and returns a **reading**: the writing as text with its formulas
+in LaTeX, any drawing described in words, and the kind of ink (an expression, a group of lines, a diagram). Strokes
+are drawn to an image as the writer saw them, with the pen's pressure as line width. A failure is a reading that says
+so; nothing raises.
+
+### Split into items
+
+`items` takes a reading and returns typed **items**: each a kind, a name, its text and its fields. With the
+mathematics profile the kinds are claim, definition, assumption, example, question, note, diagram and other. A
+`Context` carries what the page already holds, so that a claim can use a name an earlier definition gave.
+
+```python
+from stevin_ink import Context, Row
+found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
+```
+
+### Extend to another domain
+
+A profile says what the model is told when it reads a domain's notes, and which kinds of items it may return. An
+application defines one in a few lines and passes it to `read` and `items`; nothing in the library changes.
 
 ## Another domain: a profile of one's own
 
@@ -117,3 +185,7 @@ application that needs them passes its own caller. No key of its own and no conf
 
 `uv build` in this directory makes the wheel and the sdist in `dist/`. In Stevin's checkout it is a member of the uv
 workspace, installed editable by `uv sync`. Tests: `tests/test_ink.py` in the repository.
+
+## Licence
+
+Apache-2.0.
