@@ -1922,11 +1922,13 @@ def step(t, name="p_s1"):
     return t.new_node(level=1, theorem=name, lean=f"theorem {name} : True := by\n  sorry", title="s", origin="answer", item="s1")
 
 
-def test_a1_the_cheap_prover_searches_alone_then_with_what_its_failure_earned_then_the_plan():
-    """cheap-prover-rollout A1: the bench's policy, 18/18 where a sheet up front closed 11 to 13 of 18."""
+def test_a1_the_cheap_prover_searches_alone_then_with_what_each_failure_earned_then_the_plan():
+    """cheap-prover-rollout A1: the bench's policy, 18/18 where a sheet up front closed 11 to 13 of 18; then a third
+    round (tree.ROUNDS), a fresh context after a fresh sheet closing more than more turns in one context."""
     T, t, calls = cheap_tree({"p_s1": {"plan": ["p_s1_a"]}}, True)
     run_nodes(t, [step(t)])
-    assert [c for c in calls if c[1] == "p_s1" and c[0] != "attack"] == [("search", "p_s1"), ("second", "p_s1"), ("search", "p_s1"), ("plan", "p_s1")]
+    assert [c for c in calls if c[1] == "p_s1" and c[0] != "attack"] == [("search", "p_s1"), ("second", "p_s1"), ("search", "p_s1"),
+                                                                       ("second", "p_s1"), ("search", "p_s1"), ("plan", "p_s1")]
 
 
 def test_a1_a_node_closed_alone_costs_no_sheet():
@@ -1945,7 +1947,7 @@ def test_a1_a_resumed_node_with_its_own_attempt_starts_from_the_sheet():
     n = t.resumed_node({"node": "n1", "level": 1, "item": "s1", "origin": "answer", "theorem": "p_s1", "state": "searching", "turn": 7,
                         "lean": "theorem p_s1 : True := by\n  sorry", "readback": "True."})
     run_nodes(t, [n])
-    assert [c[0] for c in calls if c[1] == "p_s1"] == ["second", "search", "plan"]
+    assert [c[0] for c in calls if c[1] == "p_s1"] == ["second", "search", "second", "search", "plan"]
 
 
 def test_a_toolkit_past_the_old_bounds_is_a_valid_event():
@@ -2458,15 +2460,15 @@ def test_a_decline_the_attack_cannot_refute_goes_to_the_second_round_whose_sheet
     assert "with a reply in words, with no Lean file" in told[0] and WORDS in told[0] and "```lean\n" + WORDS not in told[0]
 
 
-def test_no_decline_no_second_attack_and_a_decline_in_the_second_round_goes_to_the_plan():
-    # (c) a search that does not decline is attacked once; a decline in the second round is not attacked again
+def test_no_decline_no_second_attack_and_a_decline_in_a_later_round_goes_on_to_the_plan():
+    # (c) a search that does not decline is attacked once; a decline in a later round is not attacked again
     t, bus, calls, _ = decline_tree({}, {})
     a = t.new_node(level=1, theorem="p_s1", lean="theorem p_s1 : True := by\n  sorry", title="a", origin="answer", item="s1")
     assert asyncio.run(t.run(a)) == "closed" and [c[0] for c in calls] == ["attack", "search"]
 
     async def second(t, node):
         return True
-    t, bus, calls, _ = decline_tree({}, {"p_s1": 2}, second=second)
+    t, bus, calls, _ = decline_tree({}, {"p_s1": 3}, second=second)
     a = t.new_node(level=1, theorem="p_s1", lean="theorem p_s1 : True := by\n  sorry", title="a", origin="answer", item="s1")
     asyncio.run(t.run(a))
-    assert [c[0] for c in calls] == ["attack", "search", "attack", "search", "plan"], calls
+    assert [c[0] for c in calls] == ["attack", "search", "attack", "search", "search", "plan"], calls

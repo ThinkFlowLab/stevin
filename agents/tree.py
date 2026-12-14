@@ -27,6 +27,9 @@ from kernel import leanid
 from server.plans import node_fault, unfinished  # noqa: F401  (the fold and Prove agree on what is unfinished)
 
 NODE_TURNS = 10
+# a step's search: at most ROUNDS fresh contexts of NODE_TURNS turns, the first alone, each after it with a sheet and
+# the toolkit written after the round before failed (R-179); more turns in one context close less than a fresh one
+ROUNDS = 3
 MAX_LEVEL = 3
 _ALIAS = re.compile(rf"^\s*(?:noncomputable\s+)?(?:def|abbrev)\s+({leanid.IDENT})\s*(?P<args>(?:\([^()]*\)\s*)*)(?::[^=]*)?:=\s*"
                     rf"(?P<body>{leanid.IDENT}(?:\s+[^\s()]+)*)\s*$", re.S)
@@ -38,11 +41,14 @@ DOING = {"stated": "waiting to start", "attacking": "under the Critic's attack",
          "planning": "being planned one level down", "planned": "waiting for the lemmas of its plan"}
 
 
+ORDINAL = {2: "second", 3: "third"}
+
+
 def cut_why(state: str | None, round_: int | None = None) -> str:
     """The why of a node a stop cut: "stopped while <what it was doing>"; a plain "stopped" when that is not known."""
     if state == "searching":
-        doing = ("in its second round (the planner's sheet and toolkit, then 10 more turns)" if (round_ or 0) >= 2
-                 else "in its first search")
+        doing = (f"in its {ORDINAL.get(round_, f'{round_}th')} round (the planner's sheet and toolkit, then {NODE_TURNS} more turns)"
+                 if (round_ or 0) >= 2 else "in its first search")
     else:
         doing = DOING.get(state or "")
     return f"stopped while {doing}" if doing else "stopped"
@@ -902,7 +908,8 @@ class Tree:
             resumed = node.pop("_resume", False) and self.second
             if resumed:
                 await self.after_firsts(node)
-            again = not (resumed and await self.second(self, node))
+            if resumed:
+                await self.second(self, node)
             async with self.slots:
                 await self.put(node, state="searching", round=node["_round"])
                 got = await self.search(self, node)
@@ -917,13 +924,15 @@ class Tree:
                     # stated again: compared, read back, attacked and searched again from the start, as after a
                     # restatement on the planner's word
                     return await self._run(node) if await self.refuted(node, witness, again=False) == "restated" else "false"
-            if not (got and got.get("status") == "closed") and again and self.second:
-                node["_round"] = 2              # the sheet and the toolkit are written now, outside the slots
-                await self.after_firsts(node)   # every step's first round before any sheet
-                if await self.second(self, node):
-                    async with self.slots:      # the bench's policy: alone, then a sheet and the toolkit after that failure
-                        await self.put(node, state="searching", round=2)
-                        got = await self.search(self, node)
+            while not (got and got.get("status") == "closed") and self.second and node["_round"] < ROUNDS:
+                node["_round"] += 1             # the sheet and the toolkit are written now, outside the slots
+                if node["_round"] == 2:
+                    await self.after_firsts(node)   # every step's first round before any sheet
+                if not await self.second(self, node):
+                    break
+                async with self.slots:          # alone, then a sheet and the toolkit after each failure, in a fresh context
+                    await self.put(node, state="searching", round=node["_round"])
+                    got = await self.search(self, node)
             if got and got.get("status") == "closed":
                 await self.put(node, state="closed", solution=got.get("solution"), why=None)
                 await self.closed(node)

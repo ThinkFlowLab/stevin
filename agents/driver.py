@@ -1222,18 +1222,28 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                 sh = await sheet_for(ctx, llm_for("prover"), llm_for("sheet"), statement, step_text=cur_now.get("prose") or "",
                                      route=route_block(cur_now, now), attempt=attempt,
                                      given_again=given_again(before, before_file, attempt))
-                async with ctx.setdefault("formal_slots", asyncio.Semaphore(int(ctx["budgets"].get("formal", {}).get("max_concurrent", 8)))):
-                    return await beside_route(route, prove_or_refute(ctx, claim, statement, lambda on_turn: search.search(
+
+                async def one(on_turn, *, turns: int, sheet_text: str, start: str | None, max_cost: float | None):
+                    return await search.search(
                         bus, llm_for("prover"), kernel, ledger, claim, statement,
-                        max_turns=ledger.max_turns_per_claim, log=log, lemmas=retriever.prompt_block(cands, purpose="prove"),
+                        max_turns=turns, log=log, lemmas=retriever.prompt_block(cands, purpose="prove"),
                         proved=search.proved_block(siblings, left=left_out),
                         notes="\n\n".join(x for x in (row_notes(ctx, cur_now, now), papers_block(whole=True), before,
                                                          (computed or {}).get("note") if first == (computed or {}).get("file") else "") if x),
                         route=route_block(cur_now, now),
-                        stubs=[] if whole else use, own_names=in_plan or bool(use), start=whole or first, on_turn=on_turn,
+                        stubs=[] if whole else use, own_names=in_plan or bool(use), start=start, on_turn=on_turn,
                         turn_key=f"{claim['id']}#{run}", briefing=prover_briefing(ctx, bus, kernel),
                         left_out=[] if whole else [{"ref": s.get("ref") or s["theorem"], "names": s["names"]} for s in clashing],
-                        sheet=sh.get("text", ""), certify_later=certify_later(ctx, claim, statement))))
+                        sheet=sheet_text, certify_later=certify_later(ctx, claim, statement), restart=False, max_cost=max_cost)
+
+                async def next_sheet(attempt: dict) -> str:
+                    sh = await sheet_for(ctx, llm_for("prover"), llm_for("sheet"), statement, step_text=cur_now.get("prose") or "",
+                                         route=route_block(cur_now, now), attempt=attempt)
+                    return sh.get("text", "")
+                async with ctx.setdefault("formal_slots", asyncio.Semaphore(int(ctx["budgets"].get("formal", {}).get("max_concurrent", 8)))):
+                    return await beside_route(route, prove_or_refute(ctx, claim, statement, lambda on_turn: row_contexts(
+                        ctx, claim, statement, one, on_turn=on_turn, turns=ledger.max_turns_per_claim, sheet_text=sh.get("text", ""),
+                        start=whole or first, next_sheet=next_sheet)))
             hidden = [h for h in ((cur_now.get("record") or {}).get("plan") or {}).get("hidden") or [] if h.get("kind") == "claim"]
             if hidden and not whole:
                 # the row's hidden steps: Prove starts the tree; the row's search runs inside it
@@ -2373,7 +2383,8 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
                                                               else TREE_NOTE_AGAIN, node_notes(cur, node, claims), told_tk, told_before) if x),
                                    stubs=[toolkit.stub(tk)] if tk else None,
                                    route=route, turn_key=f"{parent['id']}#{node['node']}",
-                                   briefing=brief, sheet=node.get("sheet") or "")
+                                   briefing=brief, sheet=node.get("sheet") or "", restart=False,
+                                   max_cost=float(ctx["budgets"].get("formal", {}).get("context_usd", 1.0) or 0) or None)
 
     def facts_now(t: "tree.Tree", node: dict, rows: list[dict] = ()) -> list[dict]:
         """Closed siblings and other closed nodes of the tree, and the proved rows' certificates, as stubs that carry their
@@ -3580,6 +3591,46 @@ async def earlier_search(bus: PageBus, claim: dict, statement: dict) -> tuple[st
         return "", None
     note = earlier_search_note(searches, files, declined)
     return note, (earlier_file(searches, files) if note else None)
+
+
+async def row_contexts(ctx: dict, claim: dict, statement: dict, one, *, on_turn, turns: int, sheet_text: str,
+                       start: str | None, next_sheet) -> dict | None:
+    """A row's proof search: `turns` compile turns spent over at most `[formal] contexts` fresh contexts, each with an
+    equal share (the last with what is left), as a step's rounds are (tree.ROUNDS). The first starts as the search always
+    did (`start`, the sheet when there is one); each after it, when the one before stopped without a proof, is given a
+    sheet the planner writes from that context's last file and message (`next_sheet(attempt)`), or, when no sheet can
+    be written, that file to start from. The search on the negation starts when the first context ends (`on_turn`).
+    Each context stops after IDLE_RESTART turns without progress instead of restarting (`search.search`, `restart`),
+    and past `[formal] context_usd` of the prover's money. `one(on_turn, turns=, sheet_text=, start=, max_cost=)` runs
+    one context. Returns what the last context returned."""
+    fcfg = ctx["budgets"].get("formal", {})
+    n = max(1, int(fcfg.get("contexts", 3)))
+    cap = fcfg.get("context_usd", 1.0)
+    cap = float(cap) if cap else None
+    left, share = turns, -(-turns // n)
+    got = None
+    for k in range(n):
+        got = await one(on_turn, turns=left if k == n - 1 else min(share, left), sheet_text=sheet_text, start=start, max_cost=cap)
+        if got:
+            return got
+        mine = [e for e in await _events(ctx["bus"], "search") if e.get("claimId") == claim["id"] and e.get("statementId") == statement["id"]
+                and not e.get("node")]
+        last = mine[-1] if mine else {}
+        if last.get("status") != "stopped" or str(last.get("note") or "").startswith("budget"):
+            return got                          # a hold, the turn limit of the ledger, a model gone: no next context
+        left -= int(last.get("turn") or 0)
+        if left <= 0 or k == n - 1:
+            return got
+        if k == 0:
+            await on_turn(10**9)                # the negation's search starts beside the next context
+        attempt = await last_attempt(ctx["bus"], claim["id"], statement_id=statement["id"])
+        if not attempt:
+            return got
+        sheet_text = await next_sheet(attempt)
+        start = None if sheet_text or attempt.get("declined") else attempt["file"]
+        ctx["log"](f"{name(claim)}: context {k + 2} of {n}, {left} turns left, "
+                   + ("with a sheet written after that failure" if sheet_text else "from the last file" if start else "fresh"))
+    return got
 
 
 async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -> dict | None:
