@@ -16,3 +16,20 @@ For the pull request that adds Stevin as a built-in source to
 | `2b-sd-mcp-servers-en.webp`, `-zh.webp` | ScienceDiscovery's Settings, MCP servers: Stevin built in, connected, switched on for sessions. |
 | `3a-sd-permission-en.webp`, `-zh.webp` | A session asks before it calls a Stevin tool. |
 | `3b-sd-answer-en.webp`, `-zh.webp` | A question about a claim on that page, answered from Stevin's records: the claim, its signed statement and the kernel's certificate. |
+
+## `sciencediscovery/d3/`
+
+For the pull request that adds reading handwriting and sketches to ScienceDiscovery's composer, with Stevin's
+`stevin-ink` library. Taken on Linux with Chrome at 1600×1000, device scale 1; each frame in English (`-en`) and
+Chinese (`-zh`). The handwriting is the test fixture `tests/fixtures/ink/handwriting-sum-free-16.json`, written on a
+tablet; the readings are real, by DeepSeek's `deepseek-flash`.
+
+| File | What it shows |
+| --- | --- |
+| `1a-composer-before-*.webp` | The composer on ScienceDiscovery's `main`. |
+| `1b-composer-after-*.webp` | The same composer with the change: the pen button. |
+| `2a-sketch-drawn-*.webp` | The pad with one handwritten line from the fixture, replayed stroke by stroke. |
+| `2b-sketch-read-*.webp` | What was read, as text with LaTeX, to check before inserting. |
+| `2c-sketch-inserted-*.webp` | The composer afterwards: the text, and the drawing attached. |
+| `3a-file-card-*.webp` | An attached image, drawn from two other lines of the fixture, with its Read action. |
+| `3b-file-read-*.webp` | What was read from it. |
