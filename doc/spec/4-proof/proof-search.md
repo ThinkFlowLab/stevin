@@ -27,9 +27,9 @@ failure left work undone.
 A Prove runs in this order:
 
 1. **The closing attempt**: one compile turn tries the Lemma retriever's declarations and then `exact?`, and a term
-   Lean itself suggests goes through the certificate check with no search; when it does not close the row, one
-   compile turn tries the deciding tactics (`decide`, `decide +kernel`, `omega`, `norm_num`) on the statement as
-   signed, and the file of the first that closes it goes through the certificate check (R-70 in
+   Lean itself suggests goes through the certificate check with no search; when it does not close the row, the
+   deciding tactics (`decide`, `decide +kernel`, `omega`, `norm_num`) are tried on the statement as signed, one file
+   each, at once, and the file of the first that closes it goes through the certificate check (R-70 in
    `5-agents/lemma-retriever-and-lean-tools.md`). The row is also compared with the page's closed facts (R-188).
 2. **The briefing turn**: the prover's first turn, and its first after each restart, may look up Mathlib's names, a
    row of the page and the page's papers, in at most six calls (R-79 in `5-agents/context.md`).
