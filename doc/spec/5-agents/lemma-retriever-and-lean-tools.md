@@ -43,9 +43,10 @@ unreachable.
 
 The closing attempt is one Lean file with the frozen statement, the attached declarations tried by name, then
 `exact?`; what closes it is Lean's "Try this: exact …". The row then says "Mathlib has it". When the attempt does not
-close the statement, the deciding attempt follows: one Lean file with the frozen statement proved by the first of
-`decide`, `decide +kernel`, `omega` and `norm_num` that closes it alone, then, only when that compiles, one file a
-tactic to name the one that does. A finite or arithmetic statement is then proved as stated, by computation, with no
+close the statement, the deciding attempt follows: the frozen statement proved by each of `decide`, `decide +kernel`,
+`omega` and `norm_num` alone, one Lean file each, compiled at once; the first in that order that closes it is the
+proof. Not one file with all four in `first`: a `decide` that runs past Lean's recursion limit stops the combinator,
+and the tactics after it are never tried. A finite or arithmetic statement is then proved as stated, by computation, with no
 model and no search; the detail says which tactic decided it. When neither closes the statement, the proof search goes
 on with the candidates as lemmas that exist. A hidden step is tried the same way when it is stated (R-188's gate,
 `4-proof/hidden-step-trees.md`).
@@ -95,8 +96,8 @@ R-5 (`3-statements/certificate-and-kernel.md`) like any proof, and the breakdown
 (`5-agents/critic-and-attack.md`). A tactic that can close a goal without the named lemma (a simplifier given the lemma
 as a hint) MUST NOT be used for the attempt: it credits a lemma that was not used. The attempt MUST run under a wall
 clock shorter than the kernel service's own. When it does not close the statement, a deciding attempt MUST follow once
-per statement: tactics that credit no lemma (`decide`, `decide +kernel`, `omega`, `norm_num`), each required to close
-the goal alone; the file of the first that closes it MUST pass the same certificate check, and the breakdown MUST say
+per statement: tactics that credit no lemma (`decide`, `decide +kernel`, `omega`, `norm_num`), each tried in a file
+of its own and required to close the goal alone; the file of the first that closes it MUST pass the same certificate check, and the breakdown MUST say
 that the statement was decided as signed and by which tactic. A hidden step MUST be tried the same way when it is
 stated, before its attack; one it closes is closed by that file, never attacked or searched.
 

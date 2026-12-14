@@ -130,18 +130,15 @@ CLAIM2 = {"id": "c2", "short": "fin", "kind": "claim", "prose": "No square is 2 
 
 
 class Deciding(Kernel):
-    """Closes a file whose proof is a deciding tactic only when that tactic is scripted to (`closes`), or a `first` of
-    tactics that holds one; `slow`: the tactics close only together, never one by one."""
+    """Closes a file whose proof is one deciding tactic only when that tactic is scripted to (`closes`)."""
 
-    def __init__(self, closes=(), slow=False, **kw):
+    def __init__(self, closes=(), **kw):
         super().__init__(**kw)
-        self.closes, self.slow = set(closes), slow
+        self.closes = set(closes)
 
     async def compile(self, source, names=None, timeout_s=None, **kw):
         self.compiled.append((source, timeout_s))
-        proof = source.split(":= by\n  ", 1)[1].split("\n", 1)[0]
-        tried = [t.strip("() ").removesuffix("; done") for t in proof.removeprefix("first | ").split(" | ")]
-        ok = bool(self.closes & set(tried)) and (len(tried) > 1 or not self.slow)
+        ok = source.split(":= by\n  ", 1)[1].split("\n", 1)[0] in self.closes
         return {"ok": ok, "messages": [] if ok else [{"severity": "error", "line": 4, "col": 2, "text": "decide failed"}],
                 "axioms": {names[0]: ["propext"]} if ok and names else {}, "seconds": 0.1}
 
@@ -149,8 +146,8 @@ class Deciding(Kernel):
 async def test_a_statement_that_decides_as_stated_is_closed_by_the_tactic_and_certified():
     bus, kernel = Bus(), Deciding(closes={"decide"})
     cert = await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None)
-    together, limit = kernel.compiled[0]
-    assert "first | (decide; done) | (decide +kernel; done) | (omega; done) | (norm_num; done)" in together and limit == retriever.DECIDE_TIMEOUT_S
+    assert sorted(f.split(":= by\n  ")[1].split("\n")[0] for f, _ in kernel.compiled) == sorted(retriever.DECIDING)    # one file a tactic
+    assert {limit for _, limit in kernel.compiled} == {retriever.DECIDE_TIMEOUT_S}
     proof = kernel.certified[0][1]
     assert proof.endswith(":= by\n  decide\n") and proof.startswith("import Mathlib\n\ntheorem claim_fin") and "sorry" not in proof
     assert cert["accepted"] and cert["decided"] == "decide" and cert["turns"] == 0 and cert["solution"] == proof and "retriever" not in cert
@@ -161,14 +158,14 @@ async def test_a_statement_that_decides_as_stated_is_closed_by_the_tactic_and_ce
 async def test_the_first_tactic_that_closes_alone_is_named_and_only_the_compiler_and_the_certificate_close():
     _, proof, axioms = await retriever.decides(Deciding(closes={"omega", "norm_num"}), FINITE["lean"], "claim_fin", log=lambda *_: None)
     assert proof.endswith(":= by\n  omega\n") and axioms == ["propext"]               # in DECIDING's order
-    assert await retriever.decides(Deciding(closes={"decide"}, slow=True), FINITE["lean"], "claim_fin", log=lambda *_: None) == \
-        ("first", retriever.deciding_source(FINITE["lean"], "claim_fin"), ["propext"])   # only together: the file that compiled
+    t, proof, _ = await retriever.decides(Deciding(closes={"decide +kernel"}), FINITE["lean"], "claim_fin", log=lambda *_: None)
+    assert t == "decide +kernel" and proof.endswith(":= by\n  decide +kernel\n")      # tried apart from `decide`, never behind it
     for kernel, note in ((Deciding(), "not decided by"), (Deciding(closes={"decide"}, certify_ok=False), "refused")):
         bus = Bus()
         assert await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None) is None
         assert bus.events[-1]["closing"]["closed"] is False and note in bus.events[-1]["closing"]["note"]
         assert [e for e in bus.events if e["type"] == "certificate" and e["accepted"]] == []
-    assert retriever.deciding_source("no theorem here", "claim_fin") is None
+    assert retriever.deciding_source("no theorem here", "claim_fin", "decide") is None
 
 
 async def test_loogle_adds_lemmas_that_exist_here_and_another_revision_is_refused(index, monkeypatch):
