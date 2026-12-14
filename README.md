@@ -28,7 +28,7 @@
 You need a key for [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
 [Anthropic](https://console.anthropic.com/).
 
-**Linux** with systemd and Landlock (kernel 5.13 or later), 8 GB of RAM and 25 GB of free disk; git, curl,
+**Linux** with systemd and Landlock (kernel 5.19 or later), 8 GB of RAM and 25 GB of free disk; git, curl,
 [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap. Setup names the command for whichever is missing,
 and takes under ten minutes with a decent internet connection:
 
@@ -96,7 +96,7 @@ The page becomes a report: a PDF with its LaTeX, the programs that ran and the L
 
 ## Requirements
 
-- **Linux**, kernel 5.13 or later with Landlock turned on, and systemd.
+- **Linux**, kernel 5.19 or later with Landlock turned on, and systemd.
 - **25 GB of free disk and 8 GB of RAM.**
 - **git, curl, [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap.** uv gets a Python 3.11 or later when
   the computer's is older.

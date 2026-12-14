@@ -76,9 +76,11 @@ LANDRUN="$GOBIN/landrun"
 if [ -x "$LANDRUN" ]; then
   # The flags comparator itself passes (Main.lean, buildLandrunArgs). Without --best-effort landrun refuses a kernel whose
   # Landlock ABI is below the newest, and --ro alone grants no exec, so without them this test fails while the
-  # service uses landrun anyway. Rules must also bite: /etc/hostname is not granted, so reading it has to fail.
-  if "$LANDRUN" --best-effort --ldd --add-exec --rox /usr -- /bin/true >/dev/null 2>&1 \
-     && ! "$LANDRUN" --best-effort --ldd --add-exec --rox /usr -- /usr/bin/cat /etc/hostname >/dev/null 2>&1; then
+  # service uses landrun anyway. Rules must also bite: /etc/hostname is not granted, so reading it has to fail. A
+  # directory given read-write, as every Lean run has one (/dev/shm), carries Landlock's `refer` right, which a kernel
+  # below 5.19 lacks; best effort then applies no rule at all, so the test grants one as the service does.
+  if "$LANDRUN" --best-effort --ldd --add-exec --rox /usr --rw /dev/shm -- /bin/true >/dev/null 2>&1 \
+     && ! "$LANDRUN" --best-effort --ldd --add-exec --rox /usr --rw /dev/shm -- /usr/bin/cat /etc/hostname >/dev/null 2>&1; then
     note "landrun: $LANDRUN, Landlock file rules hold under this kernel ($(uname -r)); the kernel service's own self-test (GET /info, sandbox) is the authority"
   else note "landrun: $LANDRUN present but FAILED smoke test: Landlock's rules do not hold under this kernel ($(uname -r)), so no Lean run can be confined and nothing can become proved"; LANDRUN_FAILED=1; fi
 else note "landrun: MISSING (go install failed)"; LANDRUN_FAILED=1; fi
