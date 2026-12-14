@@ -70,7 +70,7 @@ def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeyp
     which_all(monkeypatch)
     files = {"/proc/sys/kernel/osrelease": "5.10.0-28-amd64"}
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
-    assert len(out) == 1 and "Landlock" in out[0] and "5.13 or later" in out[0] and "5.10.0-28-amd64" in out[0]
+    assert len(out) == 1 and "Landlock" in out[0] and "5.19 or later" in out[0] and "5.10.0-28-amd64" in out[0]
     files["/proc/sys/kernel/osrelease"] = "6.6.0-175.0.0.5.oe2609.x86_64"    # new enough, built without it
     out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: "absent")
     assert len(out) == 1 and "built without it" in out[0] and "newer kernel" not in out[0]
@@ -81,7 +81,31 @@ def test_a_kernel_without_landlock_is_said_before_anything_is_downloaded(monkeyp
     wsl = {"/proc/version": "Linux version 5.15.90.1-microsoft-standard-WSL2"}.get
     out = install.check(system="Linux", env=ALL_TOOLS, read=wsl, landlock=lambda: "absent")
     assert len(out) == 1 and "wsl --update" in out[0]
-    assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, landlock=lambda: 1) == []
+    assert install.check(system="Linux", env=ALL_TOOLS, read=lambda p: None, landlock=lambda: 2) == []
+
+
+def test_a_kernel_with_landlock_abi_1_is_too_old_and_is_told_the_way_to_a_newer_one(monkeypatch):
+    # on ABI 1 (Linux before 5.19) landrun's best effort applies no rule once a directory is read-write
+    which_all(monkeypatch)
+    files = {"/proc/sys/kernel/osrelease": "5.15.0-203-generic",
+             "/etc/os-release": 'NAME="Ubuntu"\nVERSION_ID="22.04"\nID=ubuntu\nID_LIKE=debian\n'}
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: 1)
+    assert len(out) == 1 and "5.19 or later" in out[0] and "5.15.0-203-generic" in out[0]
+    assert "sudo apt install linux-generic-hwe-22.04" in out[0]
+    files["/etc/os-release"] = "ID=debian\nVERSION_ID=\"11\"\n"
+    out = install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: 1)
+    assert len(out) == 1 and "newer kernel of your distribution" in out[0] and "hwe" not in out[0]
+    wsl = {"/proc/version": "Linux version 5.15.90.1-microsoft-standard-WSL2"}.get
+    out = install.check(system="Linux", env=ALL_TOOLS, read=wsl, landlock=lambda: 1)
+    assert len(out) == 1 and "wsl --update" in out[0]
+    assert install.check(system="Linux", env=ALL_TOOLS, read=files.get, landlock=lambda: 2) == []
+
+
+def test_setups_landrun_smoke_test_grants_a_directory_read_write_as_the_service_does():
+    # without one, the test holds on a kernel where the service's runs have no rules at all
+    text = (ROOT / "kernel" / "tools" / "setup.sh").read_text()
+    tests = [line for line in text.splitlines() if '"$LANDRUN" --best-effort' in line]
+    assert len(tests) == 2 and all("--rw /dev/shm" in line for line in tests)
 
 
 def test_a_landlock_the_kernel_runs_but_a_filter_refuses_is_said_as_refused_not_missing(monkeypatch):

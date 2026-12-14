@@ -166,7 +166,8 @@ def install_line(tool: str, fam: str | None) -> str:
 def landlock_abi() -> int | str:
     """The kernel's Landlock ABI version (1 or more), or why there is none: 'absent' (a kernel before 5.13, or built
     without it) or 'disabled' (built in, not among the boot's security modules). Asked of the kernel directly, before
-    anything is downloaded; landrun's own smoke test in kernel/tools/setup.sh comes later and checks that rules bite."""
+    anything is downloaded; landrun's own smoke test in kernel/tools/setup.sh comes later and checks that rules bite.
+    Version 1 is too old (LANDLOCK_ABI_MIN)."""
     import ctypes
     import errno
     libc = ctypes.CDLL(None, use_errno=True)
@@ -177,9 +178,26 @@ def landlock_abi() -> int | str:
     return "disabled" if ctypes.get_errno() == errno.EOPNOTSUPP else "absent"
 
 
-def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | None:
+# Landlock's ABI 2 (Linux 5.19) brought the `refer` right. landrun grants it on every directory it is given read-write,
+# and go-landlock's best effort, on ABI 1, cannot grant it and then applies no rule at all; the kernel's Lean runs always
+# have such a directory (/dev/shm, the build's .lake), so on ABI 1 they would run without Landlock.
+LANDLOCK_ABI_MIN = 2
+
+
+def _newer_kernel(os_release: str | None) -> str:
+    fields = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', os_release or "", re.M))
+    if fields.get("ID") == "ubuntu" and fields.get("VERSION_ID") in ("20.04", "22.04"):
+        return f"sudo apt install linux-generic-hwe-{fields['VERSION_ID']}, then restart"
+    return "install a newer kernel of your distribution and restart"
+
+
+def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None, os_release: str | None = None) -> str | None:
     if isinstance(abi, int):
-        return None
+        if abi >= LANDLOCK_ABI_MIN:
+            return None
+        return (f"Landlock, which confines every Lean run (landrun), is too old in this kernel ({kernel}, Landlock ABI "
+                f"{abi}): Linux 5.19 or later is needed, since on an older one landrun applies none of its rules; "
+                + ("`wsl --update` in Windows gives a newer WSL kernel" if wsl else _newer_kernel(os_release)))
     if abi == "absent" and lsm and "landlock" in lsm.strip().split(","):
         # the kernel runs Landlock, yet the call is refused: a seccomp filter of the container or service around setup
         return ("Landlock, which confines every Lean run (landrun), is turned on in this kernel "
@@ -195,7 +213,7 @@ def _landlock_problem(abi, wsl: bool, kernel: str, lsm: str | None) -> str | Non
         if nums and (int(nums[1]), int(nums[2])) >= (5, 13):      # new enough, built without it (openEuler's kernels)
             return (f"{what} ({kernel}): this kernel was built without it (CONFIG_SECURITY_LANDLOCK); a kernel of "
                     "this distribution or another built with Landlock is needed")
-        return f"{what} ({kernel}): Linux 5.13 or later built with Landlock is needed; install a newer kernel and restart"
+        return f"{what} ({kernel}): Linux 5.19 or later built with Landlock is needed; {_newer_kernel(os_release)}"
     now = f" (now {lsm})" if lsm else ""
     return (f"{what} ({kernel}): set the boot parameter lsm= to landlock followed by the list in "
             f"/sys/kernel/security/lsm{now}, then restart")
@@ -234,7 +252,7 @@ def check(*, system: str | None = None, env: dict | None = None, read=_read, fre
         return out + _disk(free_gb)
     abi = landlock() if landlock else landlock_abi()
     said = _landlock_problem(abi, wsl, (read("/proc/sys/kernel/osrelease") or "Linux ?"),
-                             read("/sys/kernel/security/lsm"))
+                             read("/sys/kernel/security/lsm"), read("/etc/os-release"))
     if said:
         out.append(said)
     if read("/proc/sys/user/max_user_namespaces") == "0":        # how RHEL and Fedora turn them off

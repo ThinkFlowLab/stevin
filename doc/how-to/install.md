@@ -5,7 +5,7 @@ of setup does and changes, which Linux distributions it was tried on, and what c
 
 ## What you need
 
-- **Linux** with a kernel of 5.13 or later that has Landlock turned on, and systemd. Lean's toolchain and the
+- **Linux** with a kernel of 5.19 or later that has Landlock turned on, and systemd. Lean's toolchain and the
   confinement of every Lean run need them. WSL2 on Windows 11 counts; macOS and native Windows do not, and there setup
   stops in one sentence and changes nothing. On Windows 11 the simpler way is Stevin as a WSL distribution of its
   own, with Lean and Mathlib already built inside: one command in PowerShell, which the

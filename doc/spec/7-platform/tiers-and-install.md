@@ -49,7 +49,9 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
 1. **What the computer lacks**, asked before anything is downloaded, one sentence each with the command that supplies
    it for the distribution `/etc/os-release` names (`apt`, `dnf`, `pacman`, `zypper`; a plain sentence for any other):
    git, curl, uv, Go, bubblewrap, `which` (Lake's comparator finds bwrap with it); Landlock, asked of the kernel itself
-   (a kernel before 5.13, one built without it, or one where it is not among the boot's security modules, `lsm=`);
+   (a kernel before 5.13, one built without it, or one where it is not among the boot's security modules, `lsm=`),
+   and its version: ABI 2 or later (Linux 5.19), since ABI 1 lacks the `refer` right that landrun grants on every
+   read-write directory, and its best effort then applies no rule at all (on Ubuntu 20.04 and 22.04, the HWE kernel);
    user namespaces, made both ways the confinement makes them, by bwrap and by `unshare` (Ubuntu's AppArmor
    restriction, whose profile lets bwrap through and not `unshare`, included); the account's systemd user manager and
    its D-Bus socket (the kernel confines every Lean run in a unit of it; over SSH, `loginctl enable-linger`; without
@@ -57,7 +59,8 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
    computer or VM of 8 GB passes, though the kernel counts less of it: below 7 GiB is refused). Setup runs no
    `sudo`; it prints the line, and stops. A Python 3.11 or later is not asked for: where the computer's is older,
    `./stevinctl` takes one from uv (`uv python install`, at setup), so git, curl and uv are all a computer needs to
-   begin. landrun's own test at step 5, that Landlock's rules bite, stops setup too.
+   begin. landrun's own test at step 5, that Landlock's rules bite with a directory granted read-write as every Lean
+   run has one, stops setup too.
 2. **The Python environments**: the workspace's and the sandbox's own.
 3. **The configuration**, `config/endpoints.local.toml`, laid over the committed one: the model service asked for or
    given (`--model-service openrouter|openai|anthropic`) and its key, pasted or given (`--key-file`), kept readable by the
