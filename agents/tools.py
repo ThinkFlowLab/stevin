@@ -75,11 +75,11 @@ class Tool:
 
 def params(required: tuple[str, ...] = (), **props) -> dict:
     """A JSON Schema of an object: `name="description"` a string, `name=("array", "description")` a list of strings,
-    `name=("object", "description")` an object."""
+    `name=("object", "description")` an object, `name=("boolean", "description")` true or false."""
     out = {}
     for k, v in props.items():
-        if isinstance(v, tuple) and v[0] == "object":
-            out[k] = {"type": "object", "description": v[1]}
+        if isinstance(v, tuple) and v[0] in ("object", "boolean"):
+            out[k] = {"type": v[0], "description": v[1]}
         elif isinstance(v, tuple):
             out[k] = {"type": "array", "items": {"type": "string"}, "description": v[1]}
         else:

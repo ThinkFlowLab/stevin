@@ -292,3 +292,28 @@ def test_an_open_objection_is_a_footnote_on_the_sentence_it_quotes(tmp_path):
     tex = build_files("t", "1", events, info=INFO, prose=prose, objections=objs)["files"]["report/report.tex"].decode()
     assert r"is open; so we stop.\footnote{The Critic objects: No row says so.} Nothing else." in tex
     assert "The Critic, an open objection: “a sentence that is not there" in tex      # not found: under its section
+
+
+async def test_a_report_without_tex_is_refused_before_anything_is_spent(aiohttp_client, tmp_path, monkeypatch):
+    # the sandbox says it has no pdflatex: the Report button and the Chair are refused before a model is asked (R-137);
+    # asked for knowingly, the sources come without the PDF
+    import server.app as sa
+    from server.app import make_app
+
+    async def info(url):
+        return {**INFO, "tex": False}
+    monkeypatch.setattr(sa, "kernel_info", info)
+    monkeypatch.setattr(sa, "report_sandbox", lambda app: object())
+    app = make_app(pages_root=tmp_path, recogniser={}, kernel_url="http://127.0.0.1:1")
+    client = await aiohttp_client(app)
+    page_events(tmp_path)
+    app["pages"].stores.clear()
+    monkeypatch.setattr(sa, "ensure_driver", lambda *a, **k: _none())
+    r = await client.post("/api/pages/t/1/reports", json={"action": "write"})
+    d = await r.json()
+    assert r.status == 409 and d["noTex"] is True and "./stevinctl setup tex" in d["error"]
+    assert not app["pages"].store("t", "1").state()["reports"]                       # nothing was asked for
+    r = await client.post("/api/pages/t/1/reports", json={"action": "write", "sources": True})
+    assert r.status == 201
+    assert app["pages"].store("t", "1").state()["reports"][-1]["status"] == "requested"
+    assert (await sa.tex_missing(app)) == sa.NO_TEX

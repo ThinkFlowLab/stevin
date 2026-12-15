@@ -98,8 +98,8 @@ export class ReportButton {
 
   say(text, warn) { this.said = { text, warn, until: Date.now() + SAID_MS }; this.changed(); setTimeout(() => this.changed(), SAID_MS + 50); }
 
-  async post(action) {
-    const r = await fetch(`${this.base}/reports`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) });
+  async post(action, extra = {}) {
+    const r = await fetch(`${this.base}/reports`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok && r.status !== 409) throw new Error(d.error || `${r.status}`);
     return d;
@@ -127,6 +127,8 @@ export class ReportButton {
       return b;
     };
     item('Write the report', 'the Chair writes it around the facts, the Critic reads it; a few minutes', () => this.write());
+    // refused for want of TeX (R-137): the sources alone, asked for knowingly, before anything is spent
+    if (this.noTex) item('Write it without a PDF', `${this.noTex}; the LaTeX sources and the programs only`, () => this.write({ sources: true }));
     item('Quick report', 'the facts alone, prose by code; seconds', () => this.quick());
     if (last) {
       const when = new Date(last.updated || last.ts || Date.now()).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
@@ -134,9 +136,10 @@ export class ReportButton {
     }
   }
 
-  async write() {
+  async write(extra = {}) {
     try {
-      const d = await this.post('write');
+      const d = await this.post('write', extra);
+      if (d.noTex) { this.noTex = d.error; this.say(`report: ${d.error}`, true); return; }
       if (d.id) this.mine.add(d.id);
       this.said = null;
       this.changed();
