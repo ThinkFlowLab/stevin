@@ -5,6 +5,18 @@ the version before raises MAJOR, and its entry says so first and what to change;
 raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
 repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
+## 1.1.0
+
+- `read_items(model, strokes=…)` or `read_items(model, image=…)` reads the ink and writes its items in one call: the
+  ink is made a picture as `read` makes it and sent to the items step with no transcription, so the model reads the
+  writing and any drawing itself. This is how Stevin's page reads a selection of ink. It returns `Items`, whose new
+  field `ink` is the Reading of what was sent, with the model's reading as its text and the kind of ink settled from
+  the items. With the mathematics profile it sends the same bytes as `items(model, Reading.of_image(png))`.
+- `read` followed by `items` is unchanged, and is now described as the route for two models: a vision model that
+  transcribes, and one for the items that may read text only.
+- The README's first use shows `read_items`, and a second animation shows the two models; the animation under the
+  title names `read_items`.
+
 ## 1.0.1
 
 - A call that times out says so, and what to do: `no answer within 30 s, the Model's timeout. A reasoning model may

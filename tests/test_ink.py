@@ -17,7 +17,7 @@ from aiohttp import web
 from PIL import Image
 
 from stevin_ink import (MATHEMATICS, Context, Model, Profile, Reading, Row, items, joined, profiles, read,
-                        reading_profile, strokes_of)
+                        read_items, reading_profile, strokes_of)
 from stevin_ink import mathematics
 from stevin_ink.prompts import PROMPTS, UNIFIED
 
@@ -319,6 +319,62 @@ async def test_a_reply_not_of_the_profile_s_shape_is_asked_again_once_then_said(
     assert not got.ok and got.unparsed and "no JSON object" in got.unparsed and "required shape" in got.why
     assert "kind 'element' is not one of reaction, compound" in endpoint["seen"][1]["body"]["messages"][-1]["content"]
     assert len(said) == 2 and len(endpoint["seen"]) == 2
+
+
+# ---- read_items: one call ----
+
+WHEEL = json.dumps({"reading": "A drawing: a circle resting on a line, a point $P$ on it and its radius $r$.",
+                    "agrees_with_record": True, "disagreement": None,
+                    "claims": [{"short": "wheel", "prose": "A circle resting on a line, a point $P$ on it, radius $r$.",
+                                "kind": "diagram"}]})
+
+
+async def test_read_items_sends_stevins_one_call_with_the_image_read_would_send(endpoint):
+    strokes = [wave("s-1", 0, 0, 120, 30, 0), wave("s-2", 140, 0, 60, 30, 400)]
+    endpoint["replies"] = ["plain", CLAIMS, CLAIMS]
+    model = Model(endpoint["url"], "k", "m")
+    r = await read(model, strokes=strokes)
+    await items(model, Reading.of_image(r.image), context=Context([Row("c1", "one", "$1 > 0$")]))  # Stevin's lasso
+    found = await read_items(model, strokes=strokes, context=Context([Row("c1", "one", "$1 > 0$")]))
+    by_hand, one_call = endpoint["seen"][1], endpoint["seen"][2]
+    assert len(endpoint["seen"]) == 3                                    # one call, not two
+    assert one_call["body"] == by_hand["body"]                           # the same bytes as items on the rendered image
+    assert sent_image(one_call)[1] == r.image
+    assert one_call["body"]["messages"][0] == {"role": "system", "content": mathematics.CONJECTURER}
+    assert "There is no transcription" in one_call["body"]["messages"][1]["content"][1]["text"]
+    assert found.ok and found.reading.startswith("Let") and [i.name for i in found.items][:2] == ["f-def", "convex"]
+    ink = found.ink
+    assert ink.ok and ink.image == r.image and ink.png == r.image and ink.ids == r.ids and ink.transform == r.transform
+    assert ink.text == found.reading and ink.kind == "group" and ink.model == "served-m" and ink.usage == {"prompt_tokens": 3}
+
+
+async def test_read_items_settles_the_kind_from_the_items_and_reads_an_image_as_it_is(endpoint):
+    endpoint["replies"] = [WHEEL, json.dumps({"reading": "$x^2$", "claims": [{"short": "sq", "prose": "$x^2$", "kind": "other"}]}),
+                           WHEEL]
+    model = Model(endpoint["url"], "k", "m")
+    jpeg = jpeg_bytes()
+    wheel = await read_items(model, image=jpeg)
+    assert wheel.ok and wheel.ink.kind == "diagram" and [i.kind for i in wheel.items] == ["diagram"]
+    assert wheel.ink.mime == "image/jpeg" and wheel.ink.image == jpeg and wheel.ink.png is None
+    assert sent_image(endpoint["seen"][0]) == ("data:image/jpeg;base64", jpeg)
+    one = await read_items(model, image=png_bytes())
+    assert one.ink.kind == "expression"
+    told = await read_items(model, image=png_bytes(), kind="group")       # the caller's kind wins
+    assert told.ink.kind == "group"
+
+
+async def test_read_items_says_why_without_a_call_and_returns_a_failed_call_as_a_value(endpoint):
+    model = Model(endpoint["url"], "k", "m")
+    for got, why in [(await read_items(model), "strokes or an image"),
+                     (await read_items(model, strokes=[{"points": []}]), "cannot be read"),
+                     (await read_items(model, image=b"GIF89a"), "neither PNG nor JPEG"),
+                     (await read_items(Model(endpoint["url"], "k", "m", vision=False), image=png_bytes()), "reads text only")]:
+        assert not got.ok and why in got.error and got.ink is None
+    assert endpoint["seen"] == []
+    endpoint["replies"] = [500]
+    failed = await read_items(model, image=png_bytes())
+    assert not failed.ok and failed.error and failed.ink is not None and not failed.ink.ok and failed.ink.error == failed.why
+    assert failed.ink.image == png_bytes()
 
 
 async def test_reading_profile_picks_another_prompt_and_its_split():

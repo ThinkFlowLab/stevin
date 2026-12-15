@@ -30,25 +30,27 @@ Python 3.11 or later, on any system. The only packages it needs are Pillow and a
 configuration file and no environment variable.
 
 Reading needs a vision model, which you supply: any OpenAI-compatible endpoint that reads images, given by its
-address, a key and a model name. If it is a reasoning model, turn its reasoning off for reading
+address, a key and a model name. Read in two steps, the items may come from a second model that reads text only.
+If it is a reasoning model, turn its reasoning off for reading
 ([Reasoning models](#reasoning-models-turn-reasoning-off)).
 
 ## First use
 
 <p align="center">
 <img src="https://raw.githubusercontent.com/ThinkFlowLab/stevin/main/ink/figures/first-use.gif" width="900"
-     alt="A capital sigma is drawn on a sketchpad through five points. Beside it the same stroke appears as code: a list holding one dict, whose points are five pairs of coordinates. An arrow labelled read leads to a reading of kind expression with the text $\sum$. An arrow labelled items leads to one item with its kind, name and text.">
+     alt="A capital sigma is drawn on a sketchpad through five points. Beside it the same stroke appears as code: a list holding one dict, whose points are five pairs of coordinates. An arrow labelled read_items leads to what the model read, of kind expression, and below it to one item with its kind, name and text.">
 </p>
 
 The strokes are a list, one dict per stroke, each with the `points` the pen went through. Here a capital sigma is
-drawn in one stroke through five points. The library draws it as a picture and asks the model.
+drawn in one stroke through five points.
 
-`read` returns a `Reading` object: what the model read, with the picture that was sent. `items` takes that object as
-it is, as its second argument, and returns the items found in it.
+`read_items` draws the strokes as a picture and asks the model once. The model reads the writing and any drawing in
+the picture, and writes the items from what it saw. This is how Stevin's own page reads handwriting. The model must
+read images.
 
 ```python
 import asyncio
-from stevin_ink import Model, items, read
+from stevin_ink import Model, read_items
 
 strokes = [
     {"points": [[160, 40], [40, 40], [100, 120], [40, 200], [160, 200]]},
@@ -56,19 +58,55 @@ strokes = [
 model = Model("https://api.example.org/v1", "sk-...", "some-vision-model")
 
 async def main():
-    reading = await read(model, strokes=strokes)          # or: await read(model, image=png_or_jpeg_bytes)
-    if not reading.ok:
-        return print("not read:", reading.error)
-    print(reading.kind, reading.text)                     # expression $\sum$
-    found = await items(model, reading)                   # the Reading that read returned
-    for item in found.items if found.ok else []:
-        print(item.kind, item.name, item.text)            # other lone-sum-sign A bare summation symbol ...
+    found = await read_items(model, strokes=strokes)      # or: await read_items(model, image=png_or_jpeg_bytes)
+    if not found.ok:
+        return print("not read:", found.why)
+    print(found.ink.kind, found.reading)                  # expression The ink is a single large handwritten capital letter $\Sigma$ ...
+    for item in found.items:
+        print(item.kind, item.name, item.text)            # other sigma-letter The ink is the capital Greek letter $\Sigma$.
 
 asyncio.run(main())
 ```
 
-The comments show what one model answered. Another may word it differently. A pen gives more than `[x, y]`:
-pressure, and the time of every point (*Strokes*, below).
+`found.reading` is what the model read, and `found.items` the items it wrote. `found.ink` is the picture that was
+sent, with the kind of ink settled from the items: a diagram among them makes it a diagram.
+
+The comments show what one model answered (DeepSeek's `deepseek-flash`). Another may word it differently. A pen gives
+more than `[x, y]`: pressure, and the time of every point (*Strokes*, below).
+
+### Two models: a transcription first
+
+<p align="center">
+<img src="https://raw.githubusercontent.com/ThinkFlowLab/stevin/main/ink/figures/first-use-two-models.gif" width="900"
+     alt="The same sigma and its strokes. An arrow labelled read with a vision model leads to a reading of kind expression, whose record describes a large symbol resembling a capital sigma. A second arrow, labelled items with a model that reads text only, leads to one item of kind diagram, written from that description.">
+</p>
+
+When the model that should write the items reads text only, or the picture must stay with a vision model of your
+own, the work is split in two. `read` has the vision model transcribe the ink, and returns a `Reading` object.
+`items` takes that object as it is and has the second model write the items from the transcription.
+
+```python
+from stevin_ink import Model, items, read
+
+vision_model = Model("http://localhost:8000/v1", "none", "some-local-vision-model")
+text_model = Model("https://api.example.org/v1", "sk-...", "some-text-model", vision=False)
+
+async def main():
+    reading = await read(vision_model, strokes=strokes)   # or: await read(vision_model, image=png_or_jpeg_bytes)
+    if not reading.ok:
+        return print("not read:", reading.error)
+    print(reading.kind, reading.record)                   # expression Diagram: A large black symbol resembling a capital Greek letter Sigma ...
+    found = await items(text_model, reading)              # the Reading that read returned
+    for item in found.items if found.ok else []:
+        print(item.kind, item.name, item.text)            # diagram sigma-symbol A large symbol resembling a capital Greek letter $\Sigma$ ...
+```
+
+This costs two calls instead of one, and the second model sees only the words. Here the transcription described the
+sigma as a drawing, and the items followed it; in one call the same model read it as the letter. Stevin first read
+handwriting this way, with a recognition model of its own. On the selections where only one of the two ways was
+right, reading the picture in one call was right six times in seven, and Stevin's page has read it that way since.
+
+`read` alone gives the transcription, for an application that needs only the text.
 
 ## What it does
 
@@ -77,28 +115,34 @@ import. A **profile** defines what a domain's notes contain, and an application 
 profile ships with the library, and chemistry, below, is a second one. The library began as the handwriting
 recognition of [Stevin](https://github.com/ThinkFlowLab/stevin), a research partner for mathematicians.
 
-### Read
+### Read and split in one call
 
-`read` takes the strokes a canvas recorded, or a picture as PNG or JPEG bytes, and returns a **reading**: the writing as text with its formulas
-in LaTeX, any drawing described in words, and the kind of ink (an expression, a group of lines, a diagram). Strokes
-are drawn to an image as the writer saw them, with the pen's pressure as line width. A failure is a reading that says
-so. Nothing raises.
+`read_items` takes the strokes a canvas recorded, or a picture as PNG or JPEG bytes, and returns typed **items**: each
+a kind, a name, its text and its fields, with the model's **reading** of the ink (the writing as text with its
+formulas in LaTeX, any drawing described in words). Strokes are drawn to an image as the writer saw them, with the
+pen's pressure as line width. A failure is a value that says so. Nothing raises.
 
-### Split into items
+### Or in two steps
 
-`items` takes a reading and returns typed **items**: each a kind, a name, its text and its fields. With the
-mathematics profile the kinds are claim, definition, assumption, example, question, note, diagram and other. A
-`Context` holds what the page already contains, so that a claim can use a name an earlier definition gave.
+`read` takes the same strokes or picture and returns a **reading** only: a transcription, and the kind of ink (an
+expression, a group of lines, a diagram). `items` takes a reading and returns its items, and needs no image when the
+reading has a transcription, so its model may read text only.
+
+### Items
+
+With the mathematics profile the kinds of item are claim, definition, assumption, example, question, note, diagram
+and other. A `Context` holds what the page already contains, so that a claim can use a name an earlier definition gave.
 
 ```python
 from stevin_ink import Context, Row
-found = await items(model, reading, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
+found = await read_items(model, strokes=strokes, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
 ```
 
 ### Extend to another domain
 
 A profile says what the model is told when it reads a domain's notes, and which kinds of items it may return. An
-application defines one in a few lines and passes it to `read` and `items`, without changes to the library.
+application defines one in a few lines and passes it to `read_items`, or to `read` and `items`, without changes to
+the library.
 
 ## Another domain: a profile of one's own
 
@@ -113,8 +157,9 @@ CHEMISTRY = Profile(
     items='Split the notes into items. Reply with JSON only: {"reading": "...", "items": [{"kind": "reaction"|"compound"|"condition", "text": "...", "name": "..."}]}',
     kinds=("reaction", "compound", "condition"))
 
-reading = await read(model, strokes=strokes, profile=CHEMISTRY)
-found = await items(model, reading, profile=CHEMISTRY)
+found = await read_items(model, strokes=strokes, profile=CHEMISTRY)       # one call
+reading = await read(model, strokes=strokes, profile=CHEMISTRY)           # or two: the transcription is
+found = await items(model, reading, profile=CHEMISTRY)                    # told by the `reading` prompt
 ```
 
 The mathematics profile (below) also settles a row's kind by rules in code and composes its own messages. A profile
@@ -122,7 +167,7 @@ can do the same through `compose`, `parse` and `split` (*Interface*).
 
 ## Reasoning models: turn reasoning off
 
-A reading is a transcription: a model that reasons (thinks) first gains nothing from it, and spends time and tokens
+Reading ink is a transcription: a model that reasons (thinks) first gains nothing from it, and spends time and tokens
 before it writes. With its reasoning on, a reading can run past the Model's timeout (30 seconds unless you set
 `timeout`), and the reading's error then says so: `no answer within 30 s, the Model's timeout`.
 
@@ -155,6 +200,9 @@ A model without reasoning needs nothing. An application with a model client of i
 - Any object with `async complete(messages, *, image, mime, sampling) -> Reply` (and optionally `vision = False` for a
   model that reads text only) can stand in for `Model`: an application with a model client of its own (a metering
   proxy, a ledger) passes one, and every call goes through it, as Stevin's do.
+- `await read_items(model, *, strokes=None, image=None, profile=MATHEMATICS, ids=None, kind=None, mime=None,
+  max_bytes=5 MB, context=None, log=None) -> Items`. One call: the ink made a picture as `read` makes it, and sent to
+  the items step with no transcription. `kind` overrides the kind settled from the items.
 - `await read(model, *, strokes=None, image=None, profile=MATHEMATICS, ids=None, kind=None, mime=None, max_bytes=5 MB) -> Reading`.
 - `await items(model, reading, *, profile=MATHEMATICS, context=None, settled=None, log=None) -> Items`.
 - `Reading`: `ok`, `error`, `kind` (expression, group or diagram), `text`, `description`, `latex`, `image` and `mime`
@@ -163,7 +211,10 @@ A model without reasoning needs nothing. An application with a model client of i
   `unreachable`, and `record` (the writing and the drawing together). `Reading.of_image(bytes)` is an image with no
   transcription, for `items` to read itself. `Reading.typed(text)` is text known exactly.
 - `Items`: `ok`, `items` (each an `Item`: `kind`, `text`, `name`, `fields`), `reading`, `agrees`, `disagreement`,
-  `error` (the call failed), `unparsed` (the reply was not of the profile's shape, twice), `why`.
+  `error` (the call failed), `unparsed` (the reply was not of the profile's shape, twice), `why`, and from
+  `read_items` `ink`: the Reading of what was sent (`image`, `mime`, `transform`, `ids`), its `text` the model's
+  reading and its `kind` settled from the items (a diagram among them makes a diagram, one item on one line an
+  expression, anything else a group).
 - `Profile(id, label, description, reading, items, kinds, items_image=True, compose=None, parse=None, split=None,
   reading_sampling, items_sampling)`, and `profile.facts()` / `profiles(*extra)` for a chooser.
 - Pure: `group`, `render`, `strokes_of`, `stevin_ink.prompts` (the reading prompts and `split`),
@@ -193,11 +244,13 @@ PNG or JPEG, told apart by their bytes, at most `max_bytes` (5 MB by default), s
 
 ## The mathematics profile
 
-`MATHEMATICS` sends, word for word, what Stevin's page sends: the reading prompt `stevin_ink.prompts.UNIFIED` and, for
-the items, the Conjecturer's prompt `stevin_ink.mathematics.CONJECTURER` with the user messages of
-`stevin_ink.mathematics.compose`. The kinds are claim, definition, assumption, example, question, note, diagram and
-other, and rules in code (`settle_kind`) settle a row's kind whatever the model said. `reading_profile(prompt)` reads
-with one of the other prompts of `stevin_ink.prompts.PROMPTS` instead (expression, group, diagram).
+`MATHEMATICS` sends, word for word, what Stevin sends. Its items step is the Conjecturer's prompt
+`stevin_ink.mathematics.CONJECTURER` with the user messages of `stevin_ink.mathematics.compose`, which is what Stevin's
+page sends for a selection of ink, in one call, as `read_items` does. Its reading prompt, which `read` sends, is
+`stevin_ink.prompts.UNIFIED`, which Stevin keeps for its recognition benchmark. The kinds are claim, definition,
+assumption, example, question, note, diagram and other, and rules in code (`settle_kind`) settle a row's kind
+whatever the model said. `reading_profile(prompt)` reads with one of the other prompts of `stevin_ink.prompts.PROMPTS`
+instead (expression, group, diagram).
 
 ## What it does not do
 
