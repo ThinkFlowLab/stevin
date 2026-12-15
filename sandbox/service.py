@@ -102,6 +102,8 @@ class Sandbox:
                            "wallSDefault": self.limits.wall_s, "wallSMax": self.wall_max, "swap": "forbidden",
                            "network": "none"},
                 "python": f"{sys.version_info.major}.{sys.version_info.minor}", "cores": os.cpu_count(),
+                # no program run here reaches a GPU: the Experimenter's and the Chair's prompts say so
+                "gpu": False,
                 # a report's PDF is compiled here (server/report_build.py): said before a report is asked for (R-137)
                 "tex": shutil.which("pdflatex") is not None,
                 "tools": tool_versions(), "runs": self.runs, "held": self.held}

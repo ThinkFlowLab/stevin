@@ -259,6 +259,8 @@ signed by the mathematician on the page, and only the kernel marks a row proved.
    (`[mcp] autostart`); `./stevinctl mcp start` starts it on its own and ticks MCP, and where no board was open, All
    boards and New boards, saying so.
 
+**What the sandbox cannot run.** The Experimenter's programs run without a GPU, PyTorch or the network, with 1 GiB of memory and ten minutes a run. For more, the mathematician can use a coding agent that runs on this same computer, such as Claude Code, Codex CLI, OpenCode, Cursor or Copilot in VS Code. Connected to Stevin through MCP, it runs the program and writes the result on the page as a note: evidence, not a mark. Agents that run in the cloud cannot reach Stevin.
+
 Work a program starts is paid for by this installation's models, under its daily limit and hold, as a tap's is; what the
 program sends on to a model service of its own is not Stevin's to stop, which is why MCP is a component of consent.
 

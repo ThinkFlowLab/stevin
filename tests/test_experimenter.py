@@ -336,3 +336,9 @@ def test_a_rows_figures_are_told_with_the_programs_that_drew_them():
     told = programs_told(evs, "c-q")
     assert "least squares" in told and "ys = [1, 2, 2, 4, 3]" in told and "re-run it" in told
     assert "elsewhere" not in told and "by hand" not in told and programs_told(evs, "c-none") == ""
+
+
+def test_the_program_author_and_the_chair_are_told_there_is_no_gpu():
+    from agents.prompts import CHAIR, EXPERIMENTER
+    assert "no GPU" in EXPERIMENTER.format(cores=4, wall_s=60, languages="", page_tools="")
+    assert "Programs run on CPUs only, without PyTorch: offer a GPU computation on the CPU, or decline it and point to a coding agent on this computer, through MCP (below)." in CHAIR

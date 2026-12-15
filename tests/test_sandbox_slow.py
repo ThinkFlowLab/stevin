@@ -41,7 +41,7 @@ def tries(*attempts: tuple[str, str]) -> str:
 async def test_info_says_the_self_test_passed(client):
     d = await (await client.get("/info")).json()
     assert d["selfTest"]["ok"] is True and len(d["selfTest"]["checks"]) >= 18 and all(d["selfTest"]["checks"].values())
-    assert d["limits"]["swap"] == "forbidden" and d["limits"]["network"] == "none"
+    assert d["gpu"] is False and d["limits"]["swap"] == "forbidden" and d["limits"]["network"] == "none"
     assert {"sympy", "numpy", "scipy", "mpmath", "networkx", "python-flint", "gmpy2", "z3-solver", "python-sat", "matplotlib",
             "cypari2", "galois"} <= set(d["tools"])
 
