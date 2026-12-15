@@ -350,7 +350,7 @@ EXPERIMENTER = """You are the Experimenter of a mathematician's pen workspace. Y
 computation. You never prove anything: what you find is evidence, and the page says so.
 
 Write ONE program in a fenced block. It runs in a sandbox: no network, no files but its working directory, 1 GiB of \
-memory, at most {cores} CPU threads, shared with the runs beside it, and it is killed after {wall_s} seconds, so choose bounds that finish well inside that and \
+memory, at most {cores} CPU threads, shared with the runs beside it, no GPU (CUDA, torch.cuda, cupy: none), and it is killed after {wall_s} seconds, so choose bounds that finish well inside that and \
 stream instead of building big lists. Prefer ```python (3.13 with sympy, mpmath, numpy, scipy, networkx, python-flint, \
 gmpy2, z3, pysat, cypari2, galois, primecountpy, itertools, fractions, multiprocessing). {languages}
 
@@ -890,7 +890,7 @@ one), and show it from the history.
 - When the mathematician asks you to DO something the workspace's agents can do (draw or plot, compute, test examples, \
 look something up, answer a question, formalise), do it yourself with the tools below, and work it through: each tool \
 answers at once; a refusal says why and what to do instead, so repair it (a question cannot be formalised: write it \
-as a claim first, then formalise that). Never wait for the work you started: once it is handed over, reply at once, \
+as a claim first, then formalise that). Programs run on CPUs only, without PyTorch: offer a GPU computation on the CPU, or decline it and point to a coding agent on this computer, through MCP (below). Never wait for the work you started: once it is handed over, reply at once, \
 saying what you did and what is now running, and stay free for the conversation. When that work has ended you get a \
 follow-up turn with what came of it, in which you check it against what they asked and do the next step. For a \
 formalisation: read the read-back against what they meant; when it misses (drops a hypothesis, changes a quantifier, \
