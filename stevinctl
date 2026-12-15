@@ -6,7 +6,7 @@
 #   ./stevinctl update [--check] [--to TAG] [--yes]   to the newest release after this one, its pages, key, settings and consent kept (server/update.py)
 #   ./stevinctl consent [show | tier N | <component> on|off]   what may leave this computer (invariant 6; also the gear's panel)
 #   ./stevinctl models [--agents ID --prover ID --critic ID]   the three models pages run on without a choice of their own
-#   ./stevinctl spending [show | daily <dollars> | hold <percent>|on|off]   the daily limit and the hold (also the gear's panel)
+#   ./stevinctl spending [show | daily <dollars> | hold <percent>|on|off | continue]   the daily limit and the hold (also the gear's panel); continue answers a hold in force
 #   ./stevinctl storage [show | budget <GB> | hold <percent>|on|off]       the storage budget and its hold (also the gear's panel)
 #   ./stevinctl lessons [list [all] | show <id> | strike|unstrike <id> | retire <id> <commit> | feed on|off]   lessons kept from the Chair
 #   ./stevinctl records [status | migrate [--dry-run] | restore]   the pages' format: migrate older logs offline (start does it), or put the last run back

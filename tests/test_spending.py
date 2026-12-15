@@ -132,6 +132,55 @@ def test_the_command(tmp_path, monkeypatch, capsys):
     assert "no hold" in capsys.readouterr().out
 
 
+def test_show_says_a_hold_in_force_though_the_setting_is_off(tmp_path, monkeypatch, capsys):
+    """A part hold the money set is kept until answered, across a restart and a new key; with the share hold off,
+    `show` said only "no hold" while every call waited."""
+    monkeypatch.setenv("SPENDING_FILE", str(tmp_path / "s.toml"))
+    sp.save({"hold": False})
+    week = {"limit": 100.0, "week_spent": 0.0, "key_left": 100.0, "wallet": None, "day_start": 0, "day_end": 1, "day_usd": 20.0,
+            "spent_day": 0.0, "part": "Monday morning", "part_start": 0, "part_end": 1, "part_usd": 10.0, "taken_usd": 0.0,
+            "spent_part": 0.0, "left": 10.0}
+    rep = {"mode": "weekly", "weekly": week, "held": {"reason": "part", "at": 1797220080.0, "part_start": 0}}
+    monkeypatch.setattr(sp, "proxy_report", lambda root=sp.ROOT: rep)
+    assert sp.main(["show"]) == 0
+    out = capsys.readouterr().out
+    assert "held since" in out and "half day's money was spent" in out and "$10.00 left now" in out
+    assert "./stevinctl spending continue" in out
+    monkeypatch.setattr(sp, "proxy_report", lambda root=sp.ROOT: {**rep, "held": None})
+    assert sp.main(["show"]) == 0 and "held since" not in capsys.readouterr().out
+
+
+def test_continue_answers_the_hold_through_the_workspace_else_the_proxy(tmp_path, monkeypatch, capsys):
+    import urllib.request
+    monkeypatch.setenv("SPENDING_FILE", str(tmp_path / "s.toml"))
+    monkeypatch.setattr(sp, "proxy_report", lambda root=sp.ROOT: None)
+    asked, up = [], {"server": True, "proxy": True}
+
+    class R:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def urlopen(req, timeout=None):
+        asked.append((req.full_url, req.data))
+        if req.full_url.endswith("/api/hold") and up["server"] or "/release" in req.full_url and up["proxy"]:
+            return R()
+        raise OSError("refused")
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(sp.Proxy, "configured", property(lambda self: True))
+    tok = tmp_path / "t"
+    tok.write_text("x")
+    monkeypatch.setattr(sp.Proxy, "__init__", lambda self, cfg, root=sp.ROOT: (setattr(self, "token_path", tok),
+                        setattr(self, "url", "http://127.0.0.1:1"), setattr(self, "app", "agents"))[0])
+    assert sp.main(["continue"]) == 0 and json.loads(asked[-1][1]) == {"choice": "continue"}
+    assert "continued: the hold is lifted" in capsys.readouterr().out
+    up["server"] = False
+    assert sp.main(["continue"]) == 0 and asked[-1][0].endswith("/api/apps/agents/release")
+    assert "at the proxy" in capsys.readouterr().out
+    up["proxy"] = False
+    assert sp.main(["continue"]) == 1 and "nothing was lifted" in capsys.readouterr().out
+
+
 async def test_a_held_call_waits_for_the_answer_and_then_goes_on(monkeypatch):
     """A 423 is waited out, asking the proxy's hold report, and the call is sent again once the hold is lifted; the call is
     sized by the money left before the hold."""

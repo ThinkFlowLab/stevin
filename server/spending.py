@@ -10,6 +10,9 @@ doc/spec/6-runtime/money-and-storage.md). The metering proxy counts and holds (p
                            limit over the week (proxy/budget.py) and the daily limit is not used.
     Proxy                  the proxy's admin API: the hold report, a checkpoint, continue, the limit.
     Checkpoints            every action of the mathematician is a checkpoint, sent at most once a second.
+    held_line, answer_continue
+                           `./stevinctl spending show` says a hold in force (the setting does not: a hold the money set is
+                           kept until answered, across restarts and a new key); `./stevinctl spending continue` answers it.
 
 The proxy reads the same file when it changes, so a change of the share holds from the next call; the limit is sent to
 it at once as well, so that `./stevinctl proxy status` and the dashboard agree.
@@ -208,11 +211,65 @@ def describe(rep: dict | None) -> list[str]:
            if w.get("own_usd") is not None else [])
 
 
+WHY_HELD = {"part": "this half day's money was spent", "past_part": "an earlier half day's money was spent",
+            "week": "the key's week (or its wallet) was spent", "cap": "this installation spent its share of the half day",
+            "share": "the share of today's allowance since your last action was spent", "daily": "today's limit was spent"}
+
+
+def held_line(rep: dict | None) -> str | None:
+    """The hold in force, if any, in one line: the setting (`hold = false`) says nothing of it, since a hold set by
+    the money, a key's or this installation's, is kept until it is answered, across a restart and a new key."""
+    h = (rep or {}).get("held")
+    if not h:
+        return None
+    reason = str(h.get("reason") or "?")
+    since = time.strftime("%a %H:%M UTC", time.gmtime(h["at"])) if isinstance(h.get("at"), (int, float)) else "?"
+    w = (rep or {}).get("weekly") or {}
+    left = (f"; this half day has ${w['left']:.2f} left now" if reason in ("part", "past_part") and (w.get("left") or 0) > 0
+            else "")
+    return (f"held since {since}: {WHY_HELD.get(reason, reason)}{left}. Every agent call waits until it is answered: "
+            "Continue on the page, or ./stevinctl spending continue")
+
+
+def answer_continue(root: Path = ROOT) -> str:
+    """`./stevinctl spending continue`: the page's Continue, through the workspace server (which also counts it as an
+    action and tells the open pages); the proxy's own release when the server is not running."""
+    import urllib.request
+    from server.config import load_config
+    cfg = load_config(root)
+    srv = cfg.get("server") or {}
+    try:
+        req = urllib.request.Request(f"http://{srv.get('host', '127.0.0.1')}:{srv.get('port', 8765)}/api/hold",
+                                     data=b'{"choice": "continue"}', headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            if r.status == 200:
+                return "continued: the hold is lifted"
+    except Exception:  # noqa: BLE001
+        pass
+    p = Proxy(cfg.get("proxy") or {}, root)
+    try:
+        req = urllib.request.Request(f"{p.url}/api/apps/{p.app}/release", data=b"{}", method="POST",
+                                     headers={"Authorization": f"Bearer {p.token_path.read_text().strip()}",
+                                              "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            if r.status == 200:
+                return "continued at the proxy (the workspace is not running): the hold is lifted"
+    except Exception:  # noqa: BLE001
+        pass
+    return "neither the workspace nor the proxy answered: nothing was lifted"
+
+
 def main(argv: list[str] | None = None) -> int:
-    """./stevinctl spending [show] · daily <dollars> · hold <percent>|off|on · markers <day hour> <split hour>"""
+    """./stevinctl spending [show] · daily <dollars> · hold <percent>|off|on · markers <day hour> <split hour> · continue"""
     import sys
     a = list(sys.argv[1:] if argv is None else argv) or ["show"]
     change: dict | None = None
+    if a == ["continue"]:
+        said = answer_continue()
+        print(said)
+        if said.startswith("neither"):
+            return 1
+        a = ["show"]
     if len(a) == 2 and a[0] == "daily":
         change = {"daily_usd": float(a[1])} if a[1].replace(".", "", 1).isdigit() else {}
     elif len(a) == 2 and a[0] == "hold":
@@ -225,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     if change is not None:
         why = valid_change(change)
         if why:
-            print(f"usage: ./stevinctl spending [show] | daily <dollars> | hold <percent>|on|off | markers <day> <split>  ({why})")
+            print(f"usage: ./stevinctl spending [show] | daily <dollars> | hold <percent>|on|off | markers <day> <split> | continue  ({why})")
             return 2
         save(change, who="./stevinctl spending " + " ".join(a))
         print("written; the proxy reads it at its next call (./stevinctl proxy start sends the limit at once)")
@@ -234,13 +291,16 @@ def main(argv: list[str] | None = None) -> int:
     if rep and rep.get("mode") == "weekly":
         print(f"spending ({spending_path()}): the key's weekly limit, by day (from {s['day_marker_utc']:02d}:00 UTC) and half day "
               f"(split at {s['split_marker_utc']:02d}:00 UTC); "
-              + (f"all agent work held at {s['hold_percent']:g}% of today's allowance spent since your last action" if s["hold"] else "no hold"))
+              + (f"all agent work held at {s['hold_percent']:g}% of today's allowance spent since your last action" if s["hold"] else "no hold at a share"))
         for line in describe(rep):
             print("  " + line)
     else:
         print(f"spending ({spending_path()}): ${s['daily_usd']:.2f} a day over all agents; "
-              + (f"all agent work held at {s['hold_percent']:g}% of it spent since your last action" if s["hold"] else "no hold")
+              + (f"all agent work held at {s['hold_percent']:g}% of it spent since your last action" if s["hold"] else "no hold at a share")
               + ("" if rep else " (the proxy is not answering)") + (f"; the key could not be read: {rep['key_error']}" if rep and rep.get("key_error") else ""))
+    held = held_line(rep)
+    if held:
+        print("  " + held)
     return 0
 
 
