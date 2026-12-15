@@ -45,8 +45,7 @@ The strokes are a list, one dict per stroke, each with the `points` the pen went
 drawn in one stroke through five points.
 
 `read_items` draws the strokes as a picture and asks the model once. The model reads the writing and any drawing in
-the picture, and writes the items from what it saw. This is how Stevin's own page reads handwriting. The model must
-read images.
+the picture, and writes the items from what it saw. The model must read images.
 
 ```python
 import asyncio
@@ -81,9 +80,10 @@ more than `[x, y]`: pressure, and the time of every point (*Strokes*, below).
      alt="The same sigma and its strokes. An arrow labelled read with a vision model leads to a reading of kind expression, whose record describes a large symbol resembling a capital sigma. A second arrow, labelled items with a model that reads text only, leads to one item of kind diagram, written from that description.">
 </p>
 
-When the model that should write the items reads text only, or the picture must stay with a vision model of your
-own, the work is split in two. `read` has the vision model transcribe the ink, and returns a `Reading` object.
-`items` takes that object as it is and has the second model write the items from the transcription.
+When no vision model strong enough to write the items is at hand, for example because it has to run on limited
+hardware, it is sometimes better to split the transcription and the items over two specialised models, in two calls.
+The first call is `read`, with the vision model. It returns the transcription in a `Reading` object. The second call
+is `items`, which takes that object and has the text-only model write the items from it.
 
 ```python
 from stevin_ink import Model, items, read
@@ -101,10 +101,8 @@ async def main():
         print(item.kind, item.name, item.text)            # diagram sigma-symbol A large symbol resembling a capital Greek letter $\Sigma$ ...
 ```
 
-This costs two calls instead of one, and the second model sees only the words. Here the transcription described the
-sigma as a drawing, and the items followed it; in one call the same model read it as the letter. Stevin first read
-handwriting this way, with a recognition model of its own. On the selections where only one of the two ways was
-right, reading the picture in one call was right six times in seven, and Stevin's page has read it that way since.
+This costs two calls instead of one, and the second model sees only the text. Here the transcription described the
+sigma as a drawing, and the items followed it. In one call the same model read it as the letter.
 
 `read` alone gives the transcription, for an application that needs only the text.
 
