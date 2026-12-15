@@ -498,7 +498,14 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         if counts["jobs"] >= jobs:
             return f"refused: this task has started {jobs} jobs, the most it may; say what is left in your reply"
         rid = new_id("rp")
-        await bus.append({"type": "report", "id": rid, "reportId": rid, "status": "requested", "author": "chair", "by": "chair"})
+        sources = args.get("sources") is True          # the bundle without its PDF, when the mathematician said yes to that
+        try:
+            await bus.append({"type": "report", "id": rid, "reportId": rid, "status": "requested", "author": "chair", "by": "chair",
+                              **({"sources": True} if sources else {})})
+        except RuntimeError as e:
+            # no TeX (server/app.tex_missing): nothing was spent; the mathematician chooses to install it or to have the sources
+            return (f"refused: {e}. Tell the mathematician, and offer the report's sources without a PDF "
+                    "(page.do report with sources true) only if they want it now")
         counts["jobs"] += 1
         task.acting = True
         await tick.step("writing the page up as a report")
@@ -600,6 +607,8 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                    + ("verify (during Fix: a derived result of the tutor's stated again, read by the Critic and proved, on the page's current models), " if fixing else "")
                                    + "or report (the whole page written up as a technical report with its programs and proofs; no row)",
                                    row="The row's identifier, such as c6 (not for report).",
+                                   sources=("boolean", "For report only: true for the report's sources without a PDF, when "
+                                            "there is no TeX and the mathematician wants them anyway."),
                                    why="Optional: a few words for the mathematician on why, e.g. the read-back dropped uniqueness."))]
     # no page.wait: the Chair never waits on a job it started; it replies,
     # stays free for the conversation, and follows up when the work has ended (follow_up)

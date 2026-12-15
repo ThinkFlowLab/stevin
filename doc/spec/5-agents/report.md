@@ -52,8 +52,9 @@ memory. Prose MAY come from a model, and then refers to rows, figures and source
 the writer never sees or writes the Lean, the programs or the proofs. A gate in code MUST refuse a row or
 bibliography key the page does not have, a theorem-like environment written by hand, a mark set as one outside a
 macro, and every command that reads or writes a file, runs a program or redefines a command. The PDF MUST be compiled
-on a machine the mathematician controls, inside the sandbox's walls, offline and without shell escape; without TeX the
-bundle comes without it and says why. The toolbar MUST offer it beside the archive (R-20). A figure whose program
+on a machine the mathematician controls, inside the sandbox's walls, offline and without shell escape. Where the
+sandbox has no TeX, a report MUST be refused before anything is spent on it, from the Report button and from the Chair
+alike, saying how to install it (`./stevinctl setup tex`); asked for knowingly, the bundle comes without the PDF and says why. The toolbar MUST offer it beside the archive (R-20). A figure whose program
 made a plot SHOULD be drawn again by that program for the report, with real text, and kept only when it leaves the
 ink on the record (R-142).
 

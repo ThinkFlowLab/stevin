@@ -605,3 +605,30 @@ def test_a_job_the_page_holds_is_an_answer_to_the_chair_not_the_end_of_its_turn(
         return await chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None)
     out = asyncio.run(go())
     assert "refused by the page: held: a change of `S` is pending" in llm.calls[2]["last"] and out["text"] == "c1 is held."
+
+
+def test_a_report_without_tex_is_refused_to_the_chair_and_the_sources_go_when_asked_for():
+    """The server refuses the Chair's report when there is no TeX (R-137); the Chair reads the refusal, with what to
+    offer, and its report with sources true goes through."""
+    class NoTex(Bus):
+        async def append(self, ev):
+            if ev["type"] == "report" and not ev.get("sources"):
+                raise RuntimeError(f"server refused report {ev['id']}: no TeX on this computer, so a report would have "
+                                   "no PDF: ./stevinctl setup tex installs it")
+            return await super().append(ev)
+    script = [call("page.do", verb="report"),
+              call("page.do", verb="report", sources=True),
+              {"tag": "chair", "match": "", "reply": "There is no TeX here; the report's sources are being written.", "once": True}]
+    llm = FakeLLM(script, Ledger())
+
+    async def go():
+        bus = NoTex()
+        bus.log.append(dict(say("Write the page up as a report"), seq=len(bus.log) + 1, ts=5000, board="t", page="1"))
+        out = await chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None)
+        return bus, out
+    bus, out = asyncio.run(go())
+    results = [c["last"] for c in llm.calls[1:3]]
+    assert "refused: server refused report" in results[0] and "./stevinctl setup tex" in results[0] and "sources true" in results[0]
+    assert "started: the report is written" in results[1]
+    reports = [e for e in bus.log if e["type"] == "report"]
+    assert len(reports) == 1 and reports[0]["sources"] is True

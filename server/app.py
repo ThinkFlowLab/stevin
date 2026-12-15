@@ -553,6 +553,18 @@ def report_sandbox(app: web.Application):
     return None
 
 
+NO_TEX = "no TeX on this computer, so a report would have no PDF: ./stevinctl setup tex installs it"
+
+
+async def tex_missing(app: web.Application) -> str | None:
+    """Why a report would come without its PDF, asked before anything is spent on it (R-137): the sandbox that compiles it
+    says it has no pdflatex. A sandbox that does not answer, or does not say, is not held against the report."""
+    if report_sandbox(app) is None:
+        return None
+    info = await kernel_info(app["sandbox_url"])
+    return NO_TEX if info and info.get("tex") is False else None
+
+
 async def report_versions(app: web.Application) -> tuple[dict | None, dict]:
     info = await kernel_info(await current_kernel(app))
     kcfg = app.get("kernel_cfg") or {}
@@ -645,8 +657,12 @@ async def reports_route(request: web.Request) -> web.Response:
             return _bad("empty page", 404)
         if current:
             return web.json_response({"error": "a report is being written", "id": current["id"], "status": current["status"]}, status=409)
+        sources = (body or {}).get("sources") is True        # the bundle without its PDF, asked for knowingly
+        if not sources and (why := await tex_missing(app)):
+            return web.json_response({"error": why, "noTex": True}, status=409)
         rid = f"rp-{int(time.time() * 1000)}-{random_hex(6)}"
-        await append_server(app, board, page, {"type": "report", "id": rid, "reportId": rid, "status": "requested", "author": author})
+        await append_server(app, board, page, {"type": "report", "id": rid, "reportId": rid, "status": "requested", "author": author,
+                                               **({"sources": True} if sources else {})})
         await ensure_driver(app, board, page, int(time.time() * 1000))
         return web.json_response({"id": rid}, status=201)
     if action in ("stop", "go"):
@@ -2050,6 +2066,7 @@ async def status_route(request: web.Request) -> web.Response:
         test = sb.get("selfTest") or {}
         sandbox = {"available": True, "safe": test.get("ok") is True, "python": sb.get("python"), "cores": sb.get("cores"),
                    "limits": sb.get("limits"), "languages": sb.get("languages"), "where": sb.get("where"), "runs": sb.get("runs"),
+                   "tex": sb.get("tex"),
                    "failed": [k for k, v in (test.get("checks") or {}).items() if v is not True] or test.get("error")}
     else:
         sandbox = {"available": False, "reason": "sandbox service not answering", "url": request.app.get("sandbox_url")}
@@ -2916,6 +2933,9 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 reason = "stop and go are the mathematician's taps"
             if reason is None and ev["type"] == "report" and is_agent and ev.get("status") == "requested" and ev.get("author") != "chair":
                 reason = "the driver asks for a report only as the Chair's tap (page.do report)"
+            if (reason is None and ev["type"] == "report" and is_agent and ev.get("status") == "requested"
+                    and ev.get("sources") is not True):
+                reason = await tex_missing(request.app)
             if reason is None and not is_agent and ev["type"] == "paperState":
                 reason = "a paper's state is its reading's; Retry is POST …/papers/{id}/retry"
             if reason is None and not is_agent and ev["type"] == "output":
