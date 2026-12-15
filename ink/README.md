@@ -136,6 +136,19 @@ from stevin_ink import Context, Row
 found = await read_items(model, strokes=strokes, context=Context(rows=[Row("d1", "sum-free", "A set is sum-free if ...")]))
 ```
 
+### In the reader's language
+
+`language` names the language the model writes in itself: the description of a drawing, and the text and name of
+each item. What is written is transcribed as written, in its own language and notation, and never translated. Without
+`language` the prompts say nothing about language.
+
+```python
+found = await read_items(model, strokes=strokes, language="Simplified Chinese")
+# found.reading: "图中画有一个位于水平直线上的圆，圆心以黑点标出；从圆心到圆周顶端画有一条蓝色竖直双向箭头，旁标 $r$；……"
+```
+
+The same handwritten "Plot $f(x) = x^3$ on $x \in [-1, 1]$" stays in English with `language="Simplified Chinese"`.
+
 ### Extend to another domain
 
 A profile says what the model is told when it reads a domain's notes, and which kinds of items it may return. An
@@ -199,10 +212,13 @@ A model without reasoning needs nothing. An application with a model client of i
   model that reads text only) can stand in for `Model`: an application with a model client of its own (a metering
   proxy, a ledger) passes one, and every call goes through it, as Stevin's do.
 - `await read_items(model, *, strokes=None, image=None, profile=MATHEMATICS, ids=None, kind=None, mime=None,
-  max_bytes=5 MB, context=None, log=None) -> Items`. One call: the ink made a picture as `read` makes it, and sent to
+  max_bytes=5 MB, context=None, log=None, language=None) -> Items`. One call: the ink made a picture as `read` makes it, and sent to
   the items step with no transcription. `kind` overrides the kind settled from the items.
-- `await read(model, *, strokes=None, image=None, profile=MATHEMATICS, ids=None, kind=None, mime=None, max_bytes=5 MB) -> Reading`.
-- `await items(model, reading, *, profile=MATHEMATICS, context=None, settled=None, log=None) -> Items`.
+- `await read(model, *, strokes=None, image=None, profile=MATHEMATICS, ids=None, kind=None, mime=None, max_bytes=5 MB, language=None) -> Reading`.
+- `await items(model, reading, *, profile=MATHEMATICS, context=None, settled=None, log=None, language=None) -> Items`.
+- `language`: a language's name as the model reads it ("Simplified Chinese", "English"). When given, one sentence is
+  added to the prompt (`stevin_ink.prompts.LANGUAGE`): drawings are described, and items written, in that language;
+  what is written is never translated. When not given, the prompts are as they were before the parameter existed.
 - `Reading`: `ok`, `error`, `kind` (expression, group or diagram), `text`, `description`, `latex`, `image` and `mime`
   (what was sent: `png` is the image when it is a PNG, which it always is for strokes, and None for a JPEG), `transform`
   (for strokes: page (x, y) to pixel ((x − x0)·scale, (y − y0)·scale)), `ids`, `rows`, `model`, `seconds`, `raw`,
@@ -215,7 +231,7 @@ A model without reasoning needs nothing. An application with a model client of i
   expression, anything else a group).
 - `Profile(id, label, description, reading, items, kinds, items_image=True, compose=None, parse=None, split=None,
   reading_sampling, items_sampling)`, and `profile.facts()` / `profiles(*extra)` for a chooser.
-- Pure: `group`, `render`, `strokes_of`, `stevin_ink.prompts` (the reading prompts and `split`),
+- Pure: `group`, `render`, `strokes_of`, `stevin_ink.prompts` (the reading prompts, `LANGUAGE`, `language_line` and `split`),
   `stevin_ink.mathematics` (the Conjecturer's prompt, `settle_kind`, `parse`, `compose`), `stevin_ink.replies`
   (`extract_json`, `fix_latex_escapes`).
 

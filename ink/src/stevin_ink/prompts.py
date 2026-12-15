@@ -37,6 +37,19 @@ UNIFIED = ("Transcribe this handwritten page exactly as written, and describe an
            "or oddity you see; do not correct, solve, simplify or complete anything. No preamble and no "
            "commentary: output those lines only.")
 
+# What the model writes itself, in a language the caller names; what is written is never translated, since the
+# reading is the record. Added to the prompts only when a language is given: without one they are as before.
+LANGUAGE = ("Language: write every description of a drawing, and the text and name of every item, in {language}. "
+            "Transcribe what is written exactly as written, in its own language and notation: never translate it.")
+
+
+def language_line(language: str | None) -> str:
+    """The sentence to append to a prompt for `language` (a language's name as the model reads it, such as
+    "Simplified Chinese"), after a blank line; empty when no language is given."""
+    name = (language or "").strip()
+    return f"\n\n{LANGUAGE.format(language=name)}" if name else ""
+
+
 PROMPTS = {"expression": EXPRESSION, "group": GROUP, "diagram": DIAGRAM, "unified": UNIFIED}
 
 # Uni-MuMER's evaluation used temperature 0.2 (README); the transcription and description are greedy. No token limit:

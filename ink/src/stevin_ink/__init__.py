@@ -2,6 +2,7 @@
 
     found = await read_items(Model(url, key, model), strokes=strokes)   # or image=png_or_jpeg_bytes: one call
     found.reading, found.items                                          # what the model read, and its typed items
+    found = await read_items(model, strokes=strokes, language="Simplified Chinese")   # descriptions and items in it
 
     reading = await read(vision_model, strokes=strokes)                 # or two steps, a transcription first,
     found = await items(text_model, reading)                            # for a model that reads text only

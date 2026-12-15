@@ -12,7 +12,7 @@ from typing import Callable
 from stevin_ink.group import group
 from stevin_ink.mathematics import MATHEMATICS
 from stevin_ink.model import Caller
-from stevin_ink.prompts import split as split_reply
+from stevin_ink.prompts import language_line, split as split_reply
 from stevin_ink.render import render
 from stevin_ink.replies import extract_json, text_field
 from stevin_ink.shapes import Context, Item, Items, Parsed, Profile, Reading, sniff
@@ -86,17 +86,19 @@ def _ink(caller: str, model: Caller, strokes: list | None, image: bytes | None, 
 
 async def read(model: Caller, *, strokes: list | None = None, image: bytes | None = None, profile: Profile = MATHEMATICS,
                ids: list[str] | None = None, kind: str | None = None, mime: str | None = None,
-               max_bytes: int = MAX_IMAGE_BYTES) -> Reading:
+               max_bytes: int = MAX_IMAGE_BYTES, language: str | None = None) -> Reading:
     """Strokes or an image read by the model with the profile's reading prompt.
 
     `strokes`: in the page's own shape or a short one (`strokes_of`); grouped into lines, classified, rendered to a
     PNG and sent; `ids` reads only those strokes, `kind` overrides the grouping's kind. `image`: PNG or JPEG bytes,
     recognised by their content (`mime` overrides that), at most `max_bytes`, sent as they are; the Reading keeps them
-    in `image` with their `mime` (`png` is None for a JPEG) and has no transform."""
+    in `image` with their `mime` (`png` is None for a JPEG) and has no transform. `language`: the name of the language
+    the model describes a drawing in, such as "Simplified Chinese" (`prompts.LANGUAGE`, added to the prompt only when
+    given); what is written is transcribed as written, never translated."""
     base, error = _ink("read", model, strokes, image, ids, kind, mime, max_bytes)
     if base is None:
         return Reading(ok=False, error=error)
-    reply = await model.complete([{"role": "user", "content": profile.reading}], image=base["image"], mime=base["mime"],
+    reply = await model.complete([{"role": "user", "content": profile.reading + language_line(language)}], image=base["image"], mime=base["mime"],
                                  sampling=profile.reading_sampling)
     if reply.content is None:
         return Reading(ok=False, error=reply.error or "no reply", seconds=reply.seconds, unreachable=reply.unreachable,
@@ -146,7 +148,8 @@ def json_items(text: str, kinds: tuple[str, ...]) -> Parsed:
 
 
 async def items(model: Caller, reading: Reading, *, profile: Profile = MATHEMATICS, context: Context | None = None,
-                settled: str | None = None, log: Callable[[str], None] | None = None) -> Items:
+                settled: str | None = None, log: Callable[[str], None] | None = None,
+                language: str | None = None) -> Items:
     """The reading split into the profile's kinds of item, in one call, asked once more when the reply is not of the
     profile's shape.
 
@@ -155,7 +158,9 @@ async def items(model: Caller, reading: Reading, *, profile: Profile = MATHEMATI
     no transcription, or when the profile's `items_image` asks for it beside one and the model reads images. A caller
     that keeps only the text passes Reading(text=..., kind=...) and no image is needed. `context`: the items already
     there and the parts known exactly. `settled`: a person chose the transcription over the model's differing reading,
-    which said this; the items are written again from the transcription alone. `log` is told of a retry."""
+    which said this; the items are written again from the transcription alone. `log` is told of a retry. `language`:
+    the name of the language the model writes the items and any drawing's description in, such as "Simplified
+    Chinese" (`prompts.LANGUAGE`, added to the system message only when given); what is written is never translated."""
     context = context or Context()
     sees = getattr(model, "vision", True) is not False
     transcribed = reading.text is not None or reading.description is not None
@@ -166,7 +171,7 @@ async def items(model: Caller, reading: Reading, *, profile: Profile = MATHEMATI
     if sees and not reading.exact and settled is None and (not transcribed or profile.items_image):
         image = reading.image
     parse = profile.parse or (lambda t: json_items(t, profile.kinds))
-    messages = [{"role": "system", "content": profile.items}, {"role": "user", "content": user}]
+    messages = [{"role": "system", "content": profile.items + language_line(language)}, {"role": "user", "content": user}]
     reply, why = None, None
     for _ in range(2):
         reply = await model.complete(messages, image=image, mime=reading.mime or "image/png", sampling=profile.items_sampling)
@@ -203,19 +208,19 @@ def _items_kind(found: Items, given: str | None) -> str:
 async def read_items(model: Caller, *, strokes: list | None = None, image: bytes | None = None,
                      profile: Profile = MATHEMATICS, ids: list[str] | None = None, kind: str | None = None,
                      mime: str | None = None, max_bytes: int = MAX_IMAGE_BYTES, context: Context | None = None,
-                     log: Callable[[str], None] | None = None) -> Items:
+                     log: Callable[[str], None] | None = None, language: str | None = None) -> Items:
     """Strokes or an image read and split into the profile's items in one call, by a model that reads images.
 
     The ink is made an image as `read` makes it (the same PNG for the same strokes) and sent to the items step with no
     transcription, so the model reads the writing and any drawing itself and writes the items from what it saw: this is
     how Stevin's page reads a lasso. The Items' `reading` is the model's reading; `ink` is the Reading of what was sent,
     its `text` that reading and its `kind` settled from the items (`kind` here overrides it). `strokes`, `image`, `ids`,
-    `mime` and `max_bytes` are as for `read`; `context` and `log` as for `items`."""
+    `mime` and `max_bytes` are as for `read`; `context`, `log` and `language` as for `items`."""
     base, error = _ink("read_items", model, strokes, image, ids, None if strokes is None else kind, mime, max_bytes)
     if base is None:
         return Items(ok=False, error=error)
     sent = Reading(**base)
-    found = await items(model, sent, profile=profile, context=context, log=log)
+    found = await items(model, sent, profile=profile, context=context, log=log, language=language)
     reply = found.reply
     found.ink = Reading(ok=found.ok, error=found.why, text=found.reading or None,
                         kind=_items_kind(found, kind) if found.ok else sent.kind, model=found.model,

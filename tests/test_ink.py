@@ -19,7 +19,7 @@ from PIL import Image
 from stevin_ink import (MATHEMATICS, Context, Model, Profile, Reading, Row, items, joined, profiles, read,
                         read_items, reading_profile, strokes_of)
 from stevin_ink import mathematics
-from stevin_ink.prompts import PROMPTS, UNIFIED
+from stevin_ink.prompts import LANGUAGE, PROMPTS, UNIFIED
 
 ROOT = Path(__file__).resolve().parent.parent
 INK = ROOT / "ink" / "src" / "stevin_ink"
@@ -375,6 +375,32 @@ async def test_read_items_says_why_without_a_call_and_returns_a_failed_call_as_a
     failed = await read_items(model, image=png_bytes())
     assert not failed.ok and failed.error and failed.ink is not None and not failed.ink.ok and failed.ink.error == failed.why
     assert failed.ink.image == png_bytes()
+
+
+# ---- language: only when asked ----
+
+ZH = "\n\n" + LANGUAGE.format(language="Simplified Chinese")
+
+
+async def test_a_language_is_added_to_every_prompt_only_when_one_is_given(endpoint):
+    """With `language`, the reading prompt and the items' system message end with the sentence naming it (the retry
+    keeps it); without one, or with a blank one, what is sent is what was sent before the parameter existed."""
+    endpoint["replies"] = ["plain", "plain", "plain", "no json", CLAIMS, CLAIMS, CLAIMS]
+    model = Model(endpoint["url"], "k", "m")
+    await read(model, image=png_bytes())
+    await read(model, image=png_bytes(), language="  ")
+    await read(model, image=png_bytes(), language="Simplified Chinese")
+    await items(model, Reading(text="x", kind="expression"), language="Simplified Chinese", log=lambda _: None)
+    await read_items(model, image=png_bytes())
+    await read_items(model, image=png_bytes(), language="Simplified Chinese")
+    seen = [r["body"]["messages"] for r in endpoint["seen"]]
+    assert seen[0][0]["content"][1]["text"] == UNIFIED and seen[1] == seen[0]
+    assert seen[2][0]["content"][1]["text"] == UNIFIED + ZH
+    assert seen[3][0] == {"role": "system", "content": mathematics.CONJECTURER + ZH}
+    assert seen[4][0] == seen[3][0] and len(seen[4]) == 4                     # the retry keeps it
+    assert seen[5][0] == {"role": "system", "content": mathematics.CONJECTURER}
+    assert seen[6][0] == {"role": "system", "content": mathematics.CONJECTURER + ZH} and seen[6][1:] == seen[5][1:]
+    assert "Simplified Chinese" in ZH and "never translate" in ZH
 
 
 async def test_reading_profile_picks_another_prompt_and_its_split():
