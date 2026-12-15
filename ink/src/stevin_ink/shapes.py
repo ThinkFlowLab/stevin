@@ -127,7 +127,9 @@ class Parsed:
 class Items:
     """The items of a reading. `reading` is the model's own reading of the ink (the record when there was no
     transcription); `agrees` false with `disagreement` when the model read the image differently from the
-    transcription. `error`: the call failed; `unparsed`: the reply was not of the profile's shape, twice, and why."""
+    transcription. `error`: the call failed; `unparsed`: the reply was not of the profile's shape, twice, and why.
+    `ink`: from `read_items` only, the Reading of what was sent (the image, its `transform` and `ids`), with `text` the
+    model's reading and `kind` settled from the items; None from `items`, and when the ink could not be made an image."""
     ok: bool
     items: list[Item] = field(default_factory=list)
     reading: str = ""
@@ -138,6 +140,7 @@ class Items:
     model: str | None = None
     seconds: float | None = None
     reply: Reply | None = None
+    ink: Reading | None = None
 
     @property
     def why(self) -> str | None:

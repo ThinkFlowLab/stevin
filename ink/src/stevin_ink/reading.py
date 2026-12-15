@@ -1,5 +1,7 @@
-"""The two steps: `read` turns strokes or an image into a Reading, `items` splits a Reading into typed items.
-Both return a value whatever happens; neither raises for a model, a network or the ink."""
+"""Reading ink. `read_items` reads strokes or an image and splits them into typed items in one call, the model reading
+the image itself; this is how Stevin's page reads a lasso. The two steps it joins are also there: `read` turns strokes or
+an image into a Reading (a transcription), `items` splits a Reading into typed items, for an application whose model
+for the items reads text only. Each returns a value whatever happens; none raises for a model, a network or the ink."""
 
 from __future__ import annotations
 
@@ -55,6 +57,33 @@ def _ink_kind(text: str | None, description: str | None) -> str:
     return "expression" if text and "\n" not in text and not description else "group"
 
 
+def _ink(caller: str, model: Caller, strokes: list | None, image: bytes | None, ids: list[str] | None, kind: str | None,
+         mime: str | None, max_bytes: int) -> tuple[dict | None, str | None]:
+    """The image a model is sent for strokes or an image, as a Reading's fields, or None and why it cannot be made.
+    Strokes are grouped, classified and rendered to a PNG; an image is checked and kept as it is."""
+    if (strokes is None) == (image is None):
+        return None, f"{caller} takes strokes or an image, one of the two"
+    if getattr(model, "vision", True) is False:
+        return None, "this model reads text only, and reading ink needs an image"
+    if strokes is not None:
+        try:
+            chosen = strokes_of(strokes)
+            g = group(chosen, ids, kind)
+            by_id = {s["id"]: s for s in chosen}
+            png, tf = render([by_id[i] for i in g.ids], g.row_height)
+        except (ValueError, KeyError, TypeError, IndexError) as e:
+            return None, f"the strokes cannot be read: {e}"
+        return {"kind": g.kind, "image": png, "mime": "image/png", "transform": tf, "ids": g.ids, "rows": len(g.rows)}, None
+    if not isinstance(image, (bytes, bytearray)) or not image:
+        return None, "the image must be bytes"
+    if len(image) > max_bytes:
+        return None, f"the image is {len(image)} bytes, more than {max_bytes}"
+    mime = mime or sniff(bytes(image))
+    if mime is None:
+        return None, "the image is neither PNG nor JPEG"
+    return {"kind": kind, "image": bytes(image), "mime": mime}, None
+
+
 async def read(model: Caller, *, strokes: list | None = None, image: bytes | None = None, profile: Profile = MATHEMATICS,
                ids: list[str] | None = None, kind: str | None = None, mime: str | None = None,
                max_bytes: int = MAX_IMAGE_BYTES) -> Reading:
@@ -64,28 +93,9 @@ async def read(model: Caller, *, strokes: list | None = None, image: bytes | Non
     PNG and sent; `ids` reads only those strokes, `kind` overrides the grouping's kind. `image`: PNG or JPEG bytes,
     recognised by their content (`mime` overrides that), at most `max_bytes`, sent as they are; the Reading keeps them
     in `image` with their `mime` (`png` is None for a JPEG) and has no transform."""
-    if (strokes is None) == (image is None):
-        return Reading(ok=False, error="read takes strokes or an image, one of the two")
-    if getattr(model, "vision", True) is False:
-        return Reading(ok=False, error="this model reads text only, and reading ink needs an image")
-    if strokes is not None:
-        try:
-            chosen = strokes_of(strokes)
-            g = group(chosen, ids, kind)
-            by_id = {s["id"]: s for s in chosen}
-            png, tf = render([by_id[i] for i in g.ids], g.row_height)
-        except (ValueError, KeyError, TypeError, IndexError) as e:
-            return Reading(ok=False, error=f"the strokes cannot be read: {e}")
-        base = {"kind": g.kind, "image": png, "mime": "image/png", "transform": tf, "ids": g.ids, "rows": len(g.rows)}
-    else:
-        if not isinstance(image, (bytes, bytearray)) or not image:
-            return Reading(ok=False, error="the image must be bytes")
-        if len(image) > max_bytes:
-            return Reading(ok=False, error=f"the image is {len(image)} bytes, more than {max_bytes}")
-        mime = mime or sniff(bytes(image))
-        if mime is None:
-            return Reading(ok=False, error="the image is neither PNG nor JPEG")
-        base = {"kind": kind, "image": bytes(image), "mime": mime}
+    base, error = _ink("read", model, strokes, image, ids, kind, mime, max_bytes)
+    if base is None:
+        return Reading(ok=False, error=error)
     reply = await model.complete([{"role": "user", "content": profile.reading}], image=base["image"], mime=base["mime"],
                                  sampling=profile.reading_sampling)
     if reply.content is None:
@@ -178,3 +188,38 @@ async def items(model: Caller, reading: Reading, *, profile: Profile = MATHEMATI
         return Items(ok=True, items=parsed.items, reading=parsed.reading, agrees=parsed.agrees,
                      disagreement=parsed.disagreement, model=reply.model, seconds=reply.seconds, reply=reply)
     return Items(ok=False, unparsed=why, model=reply.model, seconds=reply.seconds, reply=reply)
+
+
+def _items_kind(found: Items, given: str | None) -> str:
+    """The kind of the ink read in one call, from its items as Stevin's page settles it: a diagram among them makes a
+    diagram, one item on one line an expression, anything else a group. `given`, the caller's `kind`, wins."""
+    if given:
+        return given
+    if any(i.kind == "diagram" for i in found.items):
+        return "diagram"
+    return "expression" if len(found.items) == 1 and "\n" not in found.reading else "group"
+
+
+async def read_items(model: Caller, *, strokes: list | None = None, image: bytes | None = None,
+                     profile: Profile = MATHEMATICS, ids: list[str] | None = None, kind: str | None = None,
+                     mime: str | None = None, max_bytes: int = MAX_IMAGE_BYTES, context: Context | None = None,
+                     log: Callable[[str], None] | None = None) -> Items:
+    """Strokes or an image read and split into the profile's items in one call, by a model that reads images.
+
+    The ink is made an image as `read` makes it (the same PNG for the same strokes) and sent to the items step with no
+    transcription, so the model reads the writing and any drawing itself and writes the items from what it saw: this is
+    how Stevin's page reads a lasso. The Items' `reading` is the model's reading; `ink` is the Reading of what was sent,
+    its `text` that reading and its `kind` settled from the items (`kind` here overrides it). `strokes`, `image`, `ids`,
+    `mime` and `max_bytes` are as for `read`; `context` and `log` as for `items`."""
+    base, error = _ink("read_items", model, strokes, image, ids, None if strokes is None else kind, mime, max_bytes)
+    if base is None:
+        return Items(ok=False, error=error)
+    sent = Reading(**base)
+    found = await items(model, sent, profile=profile, context=context, log=log)
+    reply = found.reply
+    found.ink = Reading(ok=found.ok, error=found.why, text=found.reading or None,
+                        kind=_items_kind(found, kind) if found.ok else sent.kind, model=found.model,
+                        seconds=found.seconds, usage=reply.usage if reply else None, raw=reply.content if reply else None,
+                        unreachable=reply.unreachable if reply else False, reply=reply,
+                        **{k: v for k, v in base.items() if k != "kind"})
+    return found

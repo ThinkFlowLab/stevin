@@ -1,7 +1,10 @@
 """stevin_ink: handwriting and sketch recognition, and nothing else.
 
-    reading = await read(Model(url, key, model), strokes=strokes)       # or image=png_or_jpeg_bytes
-    found = await items(model, reading)                                 # the reading as typed items
+    found = await read_items(Model(url, key, model), strokes=strokes)   # or image=png_or_jpeg_bytes: one call
+    found.reading, found.items                                          # what the model read, and its typed items
+
+    reading = await read(vision_model, strokes=strokes)                 # or two steps, a transcription first,
+    found = await items(text_model, reading)                            # for a model that reads text only
 
 A `Profile` says what the model is told and how its replies are read; `MATHEMATICS` is built in. Failures are values:
 a Reading or Items with `ok` false says why. The pure parts (grouping, rendering, the prompts) are importable alone.
@@ -10,7 +13,7 @@ a Reading or Items with `ok` false says why. The pure parts (grouping, rendering
 from stevin_ink.group import KINDS as INK_KINDS, group
 from stevin_ink.mathematics import MATHEMATICS, reading_profile
 from stevin_ink.model import Caller, Model
-from stevin_ink.reading import MAX_IMAGE_BYTES, items, json_items, plain_compose, read, strokes_of
+from stevin_ink.reading import MAX_IMAGE_BYTES, items, json_items, plain_compose, read, read_items, strokes_of
 from stevin_ink.render import render
 from stevin_ink.shapes import Context, Item, Items, Parsed, Profile, Reading, Reply, Row, joined, sniff
 
@@ -24,4 +27,4 @@ def profiles(*extra: Profile) -> list[dict]:
 
 __all__ = ["Caller", "Context", "INK_KINDS", "Item", "Items", "MATHEMATICS", "MAX_IMAGE_BYTES", "Model", "PROFILES",
            "Parsed", "Profile", "Reading", "Reply", "Row", "group", "items", "joined", "json_items", "plain_compose",
-           "profiles", "read", "reading_profile", "render", "sniff", "strokes_of"]
+           "profiles", "read", "read_items", "reading_profile", "render", "sniff", "strokes_of"]
