@@ -197,6 +197,7 @@ class Gateway:
         self.failures: dict[str, int] = {}          # consecutive, per service
         self.pauses: dict[str, float] = {}          # the length of the service's last pause, to double it
         self.paused_until: dict[str, float] = {}
+        self.paused_why: dict[str, str] = {}        # what the service answered last before its pause, said beside it
         self.day, self.counts, self.cached = time.strftime("%Y-%m-%d"), {}, 0
         f = cfg["gateway"].get("server_token_file")
         self.server_token = server_token if server_token is not None else (
@@ -233,7 +234,8 @@ class Gateway:
             self._today()
             now = self.clock()
             return {"day": self.day, "requests": dict(self.counts), "total": sum(self.counts.values()), "cached": self.cached,
-                    "paused": {s: round(t - now) for s, t in self.paused_until.items() if t > now}}
+                    "paused": {s: round(t - now) for s, t in self.paused_until.items() if t > now},
+                    "pausedWhy": {s: self.paused_why[s] for s, t in self.paused_until.items() if t > now and s in self.paused_why}}
 
     # ---- the cache: the same search is asked once a month, a record by its identifier once ----
     def _cache_file(self, service: str, kind: str, url: str) -> Path:       # a posted search's url carries its body after '#'
@@ -330,6 +332,7 @@ class Gateway:
             failed = status in (406, 429) or status >= 500
             if failed:
                 self.failures[service] = self.failures.get(service, 0) + 1
+                self.paused_why[service] = pause_reason(status, err)
                 if status in (429, 503) and after is not None and after > float(self.gw.get("max_retry_after_s", 30)):
                     self._pause(service, svc, after)
                 elif self.failures[service] >= int(svc.get("breaker_failures", self.gw.get("breaker_failures", 3))):
@@ -358,6 +361,16 @@ class Gateway:
             return e.code, "", b"", str(e.reason), retry_after_seconds(e.headers.get("Retry-After") if e.headers else None, self.clock())
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             return 504, "", b"", f"{type(e).__name__}: {e}", None
+
+
+def pause_reason(status: int, err: str | None) -> str:
+    """What a service's failure was, in a few words, for the notice beside its pause: _once answers 504 with the
+    exception's name when nothing came back, 502 with what was wrong with a reply, and the service's own status otherwise."""
+    if status == 504 and err and err.split(":")[0].endswith(("Error", "Timeout")):
+        return f"it did not answer ({err})"[:120]
+    if status == 502 and err:
+        return err[:120]
+    return f"it answered HTTP {status}" + (" (too many requests)" if status == 429 else "")
 
 
 def handler_for(gw: Gateway):

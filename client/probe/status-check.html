@@ -14,6 +14,10 @@ check('a_paused_search_service_is_a_notice_in_the_strip_2026_10_14', () => {
   const v = servicesView({ kernel: { state: 'ok', text: '' }, search: d });
   ok(v.state === 'warn' && v.text.includes('LeanSearch paused'), JSON.stringify(v));
 });
+check('a_paused_search_service_says_why_and_how_to_turn_it_off', () => {
+  const d = degradedOf({ paused: { leansearch: 600 }, pausedWhy: { leansearch: 'it answered HTTP 500' } });
+  ok(d.detail.startsWith('LeanSearch: it answered HTTP 500\n') && d.detail.endsWith("untick Mathlib search in the gear's consent panel"), JSON.stringify(d));
+});
 check('nothing_paused_says_nothing', () => {
   ok(degradedOf({ paused: {} }) === null && degradedOf(null) === null, 'null');
   ok(degradedOf({ paused: { arxiv: 60 } }) === null, 'a literature service is the Librarian\'s, not a search the agents work around');

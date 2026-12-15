@@ -224,3 +224,17 @@ def test_a_posted_search_carries_only_the_checked_keywords_and_is_cached_by_its_
         status, _, answer = gw.fetch("leansearch", "search", url, "commutative addition", body)
         assert status == 200 and b"add_comm" in answer
     assert len(bodies) == 1 and bodies[0][0] == "POST" and bodies[0][1] == body and bodies[0][2] == "application/json"
+
+
+def test_a_pause_says_what_the_service_answered(tmp_path, monkeypatch):
+    from proxy.egress import pause_reason
+    up = Upstream(500)
+    gw, clock = gateway(tmp_path, monkeypatch, up, retries=0)
+    for i in range(3):
+        gw.fetch("zbmath", "search", f"{URL}{i}", str(i))
+    assert gw.stats()["pausedWhy"] == {"zbmath": "it answered HTTP 500"}
+    clock.now += 121
+    assert gw.stats()["pausedWhy"] == {}                                                                    # over with the pause
+    assert pause_reason(504, "URLError: <urlopen error timed out>") == "it did not answer (URLError: <urlopen error timed out>)"
+    assert pause_reason(502, "unexpected content type 'text/html'") == "unexpected content type 'text/html'"
+    assert pause_reason(429, None) == "it answered HTTP 429 (too many requests)"
