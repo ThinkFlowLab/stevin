@@ -283,10 +283,12 @@ def _save(consent: dict[str, bool], path: Path, log: Path, who: str, domains: li
             "# and a board a program makes with new_boards, named here from its creation.",
             "[mcp]", "boards = [" + ", ".join(json.dumps(b) for b in progs["boards"]) + "]",
             f"all_boards = {'true' if progs['allBoards'] else 'false'}", f"new_boards = {'true' if progs['newBoards'] else 'false'}"]
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text("\n".join(body) + "\n")
-    tmp.replace(path)
+    text = "\n".join(body) + "\n"
+    if not (path.exists() and path.read_text() == text):    # unchanged, it is not written: its time stays the consent's stamp
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(text)
+        tmp.replace(path)
     changed: dict = {c: now[c] for c in COMPONENTS if now[c] != before[c]}
     if keep != had:
         changed["paperDomains"] = {"added": [d for d in keep if d not in had], "removed": [d for d in had if d not in keep]}

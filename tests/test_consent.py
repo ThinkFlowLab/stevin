@@ -387,3 +387,23 @@ def test_the_tiers_are_defaults_and_the_command_sets_them(tmp_path, monkeypatch,
     assert not cs.TIERS[1]["updates"]                                             # a hosted account's person does not update
     assert cs.main(["tier", "4"]) == 2 and cs.main(["kernel", "maybe"]) == 2
     assert "off  Kernel checks" in capsys.readouterr().out
+
+
+def test_a_save_that_changes_nothing_leaves_the_file_and_its_time_as_they_were(tmp_path):
+    # setup run again saves the same consent: the file's time is the consent's stamp (`stamp`), and a services' check for
+    # changed sources must not take it for a change
+    import os
+    p, log = tmp_path / "consent.toml", tmp_path / "consent.jsonl"
+    cs.save({"models": True}, path=p, log=log, who="setup")
+    os.utime(p, (1_000_000_000, 1_000_000_000))
+    cs.save({"models": True}, path=p, log=log, who="setup")
+    assert p.stat().st_mtime == 1_000_000_000
+    cs.save({"models": False}, path=p, log=log, who="gear")
+    assert p.stat().st_mtime > 1_000_000_000
+
+
+def test_a_change_of_consent_restarts_no_service():
+    # the services read consent at every use, so `./stevinctl start` must not restart them when only it changed
+    text = (Path(__file__).resolve().parent.parent / "stevinctl").read_text()
+    body = text[text.index("code_newer() {"):text.index("start_one() {")]
+    assert "-not -name consent.toml" in body

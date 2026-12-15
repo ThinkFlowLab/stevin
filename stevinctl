@@ -230,7 +230,8 @@ code_newer() {   # the first source file of a running service changed since it s
     egress) src="proxy/egress.py config/egress.toml config/endpoints.toml server/consent.py server/filelock.py" ;;
     mcp)    src="mcpserver server/config.py server/bearer.py server/origin.py server/consent.py agents/kernel_client.py config pyproject.toml uv.lock" ;;
   esac
-  find $src -newer ".run/$1.pid" \( -name '*.py' -o -name '*.toml' -o -name uv.lock \) -not -path '*/lean/*' -print -quit 2>/dev/null
+  # consent.toml is read where it is used, at every use (server/consent.py), so the gear and setup change it without a restart
+  find $src -newer ".run/$1.pid" \( -name '*.py' -o -name '*.toml' -o -name uv.lock \) -not -path '*/lean/*' -not -name consent.toml -print -quit 2>/dev/null
 }
 
 start_one() {
@@ -441,26 +442,39 @@ case "${1:-}" in
         # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,
         # said as such. Through uv: the check imports the workspace's modules, which the computer's python3 has not
         rc=""                # the key check's answer, which the speech check below waits for
-        check_key() {
-          out="$(uv run --quiet python -m server.install check-key --drop-refused 2>&1)"; rc=$?
+        check_key() {   # a refused key is removed only where it can be pasted again at once
+          out="$(uv run --quiet python -m server.install check-key $([ -t 0 ] && echo --drop-refused) 2>&1)"; rc=$?
           case "$rc" in 0|3|4) say "$out" ;; *) say "key: it could not be checked (exit $rc): ${out##*$'\n'}" ;; esac
         }
         # the key is checked with the service it belongs to as soon as it is there, and a refused one is asked again at
         # once: found out later, it means editing a file by hand. One already in place is checked too (setup run again
-        # after a wrong paste); a service that cannot be asked leaves the key as it is.
-        if [ "$kf" != - ] && [ -s "$kf" ] && [ -t 0 ]; then
+        # after a wrong paste, or by a script); a service that cannot be asked leaves the key as it is.
+        if [ "$kf" != - ] && [ -s "$kf" ]; then
           check_key
         fi
         if [ "$kf" != - ] && [ ! -s "$kf" ]; then
           if [ -t 0 ]; then
             for _ in 1 2 3; do
-              read_secret key "Paste your key for the model service (it goes to $kf, readable by you alone, and is checked with that service; Enter alone to skip):"
-              [ -n "$key" ] || { say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again"; break; }
+              read_secret key "Paste your key for the model service (it goes to $kf, readable by you alone, and is checked with that service; Enter alone stops setup):"
+              [ -n "$key" ] || break
               (umask 077; mkdir -p "$(dirname "$kf")"; printf '%s\n' "$key" > "$kf") && say "key: pasted into $kf (mode 600)"
               unset key
               check_key; [ "$rc" = 3 ] || break
             done
-          else say "setup: no key at $kf yet: put your model service's key there (chmod 600), or run setup again with --key-file FILE"; fi
+          fi
+        fi
+        # a model service that needs a key and has none, or refused the one given: setup stops here, before the long
+        # steps, since nothing Stevin does works without it. A service on your own machines that asks for no key (vLLM,
+        # SGLang) has no key file ("-"), and one that could not be asked keeps its key and goes on.
+        if [ "$kf" != - ] && { [ ! -s "$kf" ] || [ "${rc:-}" = 3 ]; }; then
+          say "setup: stopped: Stevin needs a key for its model service that the service takes. Put it at $kf (chmod 600),"
+          say "  or give it with --key-file FILE, and run ./stevinctl setup again."
+          exit 1
+        fi
+        # a key the service could not be asked about: whether to go on is the person's, going on by default (a script's too)
+        if [ "$kf" != - ] && [ -n "${rc:-}" ] && [ "$rc" != 0 ] && [ -t 0 ]; then
+          read -r -p "The model service could not be reached to check the key, so it is not known whether it works. Continue the installation anyway? [Y/n] " go_on || go_on=""
+          case "${go_on,,}" in n|no) say "setup: stopped: run ./stevinctl setup again when the model service can be reached."; exit 1 ;; esac
         fi
         # with a key the service took: whether it transcribes speech, and how it spells the model (server/install.py
         # speech_step); voice is off on the page when it does not, so the model picker below does not ask again
