@@ -58,7 +58,11 @@ def test_metered_call_and_a_hold_at_the_daily_limit():
     # the daily limit reached holds the call: it waits, charges nothing, and goes on when released
     if (ROOT / "config" / "spending.toml").exists():
         pytest.skip("config/spending.toml sets the limit here; the hold is checked by tests/test_consent_gates.py")
-    budget = admin("/api/apps/agents/hold")["daily_usd"]
+    hold = admin("/api/apps/agents/hold")
+    if hold.get("mode") == "weekly":
+        pytest.skip("the key has a weekly limit, which sets the day's limit here (R-210); the hold is checked by "
+                    "tests/test_weekly_proxy.py")
+    budget = hold["daily_usd"]
     admin("/api/apps/agents/budget_usd", {"budget_usd": 1e-9})
 
     async def held_then_released():
