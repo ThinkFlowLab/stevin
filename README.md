@@ -23,7 +23,8 @@ For the pull request that adds reading handwriting and sketches to ScienceDiscov
 `stevin-ink` library. Taken on Linux with Chrome at 1600×1000, device scale 1; each frame in English (`-en`) and
 Chinese (`-zh`). The handwriting is the test fixture `tests/fixtures/ink/handwriting-sum-free-16.json`, written on a
 tablet; the drawing is a wheel drawn on a Stevin page. The readings are real, by DeepSeek's `deepseek-flash`, with
-`stevin-ink` 1.1.0, which reads the picture and writes its items in one call.
+`stevin-ink` 1.2.0, which reads the picture and writes its items in one call, in the interface's language: a
+drawing is described in it, and writing is transcribed as written.
 
 | File | What it shows |
 | --- | --- |
@@ -33,4 +34,4 @@ tablet; the drawing is a wheel drawn on a Stevin page. The readings are real, by
 | `2b-sketch-read-*.webp` | What was read, as text with LaTeX, to check before inserting. |
 | `2c-sketch-inserted-*.webp` | The composer afterwards: the text, and the drawing attached. |
 | `3a-file-card-*.webp` | An attached image with its Read action: the wheel's strokes drawn on white (a circle on a line, a point $P$ on top, its radius $r$, a curved arrow for the turning). |
-| `3b-file-read-*.webp` | What was read from it: a drawing, described with its labels. |
+| `3b-file-read-*.webp` | What was read from it: a drawing, described with its labels, in English or in Chinese. |
