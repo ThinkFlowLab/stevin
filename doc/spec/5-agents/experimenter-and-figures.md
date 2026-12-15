@@ -28,6 +28,12 @@ in the Genius's test of its own answer (`5-agents/genius.md`), and in the Critic
 a decidable statement; only a kernel-accepted proof of the negation, through the certificate check, makes the claim
 `refuted` (`3-statements/marks.md`, R-25), and the repairs of the refuted claim follow from there.
 
+**Worked examples.** A re-run of a worked example, the mathematician's or numbers an answer reports, lists one check
+per stated value: the value computed, the value stated, and whether they match. Code sets "agrees" or "disagrees" from
+those checks, never from the program's own word, and a disagreement is recomputed by a second program before the page
+shows it (R-269). A figure a program drew is checked by running that program, whose code the figure keeps; points read
+off the drawing are estimates and never show the figure wrong.
+
 **Figures.** There is no verb for a figure: a question that asks for a picture ("Draw a triangle with its incircle") is
 answered by the Genius, which either draws a diagram itself or asks the Experimenter for a plot. Either is drawn by a
 program in the sandbox with a small drawing library (`sandbox/stevindraw`: plots captured as lines, plane figures, solids
@@ -56,6 +62,7 @@ badly laid out and for one the mathematician edited by hand (R-84).
 |---|---|---|
 | Experimenter → program author | The page index (definitions in full, the notes for the row, one line per other row), the claim's symbols, and the statement to test with its kind; or the mathematician's hand-worked example and the claim it illustrates; the instruction to estimate growth and ramp input sizes (R-136); the CPU threads of the sandbox's slice, shared with the runs beside it, and the languages besides Python only where the sandbox's `/info` lists them (else that only Python runs). On its first turn it may pull rows with the page tools. Each further turn: the run's failure (an output past the 64 kB the sandbox keeps said as the reason its result line was lost) and its output, stderr then stdout, each from its start. | The other rows in full unless it pulls them. |
 | Experimenter → re-check of a counterexample | The same task text and the reported witness. | The first program, its output and its conversation: the point of the re-check (R-69). |
+| Experimenter → recomputation of a disagreement | The same task text and the checks that did not match, each with the value computed and the value stated. | The first program, its output and its conversation (R-269). |
 | Experimenter → the first author, after a failed re-check | Back in the first conversation: the witness and why it failed. | The second program. |
 | Genius → Experimenter, a plot (tool) | The page index, the item on the page, and what to plot in the Genius's words; the plotting rules and the drawing library's summary. Up to three program turns. | The Genius's conversation and its draft. |
 | Genius → its own model, a diagram (tool) | The same, with the drawing rules: a fresh context that holds the task and nothing of the answer being written. | The Genius's conversation and its draft. |
@@ -76,6 +83,19 @@ that fails goes back to the first program's author once, with the reason. A witn
 statement (a parameter of the test method) or at which the statement holds MUST be recorded as withdrawn, and the run
 as inconclusive. For example (illustrative), a program that tests ∫₀¹ x² dx = 1/3 with a midpoint sum and reports
 "fails at n = 10 subintervals" names a witness that is not an instance: the statement has no variable n. A result that contradicts itself MUST go back to its author without a second program.
+
+### R-269 · A worked example's verdict is its checks', and a disagreement is recomputed
+
+A program that re-runs a worked example MUST report one check per value the page or the answer states (the value
+computed, the value stated, whether they match), and code MUST set the result from them: "agrees" when all match,
+"disagrees" when one does not; a result without checks goes back to its author. A value expected rather than stated
+(what a random draw usually gives) MUST NOT be a check. A disagreement MUST NOT be shown until a second program, in a
+fresh context with the task and the failing checks and nothing of the first program, has recomputed those values and
+confirmed it; one it does not confirm goes back to the first author once, and is recorded as inconclusive if it stands.
+A check of a figure a program drew MUST be given that program; a check from points read off the drawing MUST NOT be
+"disagrees". For example (illustrative), a program that reproduces every reported value of a seeded least-squares run
+and prints "disagrees" because a norm lies above its expected size is recorded as "agrees", with what code changed in
+its notes.
 
 ### R-83 · Plots and diagrams reach the page as ink the server places
 

@@ -68,7 +68,8 @@ async def test_every_path_ends_in_evidence_and_nothing_carries_a_mark():
         bus = Bus()
         claim = {"id": "c1", "short": "sum-free", "prose": "Every finite A has a sum-free subset of size ≥ |A|/3.", "kind": "claim", "symbols": {}}
         example = {"id": "c2", "short": "ex", "prose": "A = {1,…,5}, θ = 0.4 gives B = {1, 4}.", "kind": "example", "dependsOn": ["sum-free"]}
-        llm = FakeLLM([{"tag": "experimenter", "match": "worked this example", "reply": program({"status": "agrees", "value": "B = {1, 4}"})},
+        llm = FakeLLM([{"tag": "experimenter", "match": "worked this example", "reply": program({"status": "agrees", "value": "B = {1, 4}",
+                                                                                               "checks": [{"name": "B", "got": "{1, 4}", "claimed": "{1, 4}", "ok": True}]})},
                        {"tag": "experimenter", "match": "", "reply": program(OK)}], Ledger())
         evs = await experimenter.test(bus, llm, sb, claim, [claim, example], verb="test examples", budget={"turns": 2}, request_id="rq1")
         assert [(e["purpose"], e["status"]) for e in evs] == [("own-example", "agrees"), ("examples", "no counterexample")]
@@ -245,3 +246,93 @@ async def test_a_program_that_prints_past_what_the_sandbox_keeps_is_told_why_its
         assert res["status"] == "no counterexample"
     finally:
         await srv.close()
+
+
+# ---- a re-run of an example: the status is its checks', and a disagreement is recomputed by a second program ----
+
+SEEDED = "Recompute the example: least squares on a 200x30 matrix from default_rng(42); reported residual 0.318048, rank 30."
+MATCHED = [{"name": "residual", "got": "0.318048", "claimed": "0.318048", "ok": True},
+           {"name": "rank", "got": "30", "claimed": "30", "ok": True}]
+
+
+async def test_a_disagrees_over_checks_that_all_match_is_agrees_and_no_second_program_runs():
+    """The program prints "disagrees" while every check it computed matches, arguing from what it expected a random
+    draw to be: the status is the checks', agrees, and nothing is sent to a second program."""
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(
+            {"status": "disagrees", "value": "residual 0.318048, rank 30", "checks": MATCHED,
+             "notes": "||b|| = 194.6 where about 173 was expected: internally inconsistent"})}], Ledger())
+        res = await experimenter.experiment(llm, sb, SEEDED, purpose="refute")
+        assert res["status"] == "agrees" and "the program said disagrees, and its checks say agrees" in res["notes"]
+        assert [c["tag"] for c in llm.calls] == ["experimenter"] and not res.get("rechecks")
+        assert res["text"].startswith("your example checks out")
+    finally:
+        await srv.close()
+
+
+async def test_a_disagreement_stands_only_when_a_second_program_recomputes_it():
+    srv, sb = await sandbox()
+    try:
+        wrong = [{"name": "residual", "got": "0.318048", "claimed": "0.3", "ok": False}, MATCHED[1]]
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program({"status": "disagrees", "checks": wrong})},
+                       {"tag": "experimenter.confirm", "match": "said not to match", "reply": verdict("confirmed", "0.318048 is not 0.3")}],
+                      Ledger())
+        res = await experimenter.experiment(llm, sb, SEEDED, purpose="refute")
+        assert res["status"] == "disagrees" and res["rechecks"][0]["verdict"] == "confirmed"
+        assert res["text"] == "your example does not check out: residual: computed 0.318048, stated 0.3 · recomputed by a second program"
+        ev = experimenter.evidence_event("c1", res)
+        assert validate({"board": "t", "page": "1", "t0": 1, **ev}) is None
+    finally:
+        await srv.close()
+
+
+async def test_a_disagreement_a_second_program_does_not_confirm_goes_back_and_the_corrected_run_lands():
+    srv, sb = await sandbox()
+    try:
+        wrong = [{"name": "residual", "got": "0.3170", "claimed": "0.318048", "ok": False}]
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program({"status": "disagrees", "checks": wrong})},
+                       {"tag": "experimenter.confirm", "match": "", "reply": verdict("not confirmed", "recomputed 0.318048")},
+                       {"tag": "experimenter.fix", "match": "does not check out", "reply": program({"status": "agrees", "checks": MATCHED})}],
+                      Ledger())
+        res = await experimenter.experiment(llm, sb, SEEDED, purpose="refute")
+        assert res["status"] == "agrees" and [c["tag"] for c in llm.calls] == ["experimenter", "experimenter.confirm", "experimenter.fix"]
+        assert "a second program recomputed the values" in llm.calls[-1]["last"]
+    finally:
+        await srv.close()
+
+
+async def test_a_figure_read_off_its_drawing_is_never_shown_wrong():
+    """Points read off a drawn figure are estimates: a check from them is inconclusive, and no second program runs."""
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(
+            {"status": "disagrees", "source": "image", "value": "polyfit m=0.65 c=1.25; plotted m=0.6 c=1.2",
+             "checks": [{"name": "slope", "got": "0.65", "claimed": "0.6", "ok": False}]})}], Ledger())
+        res = await experimenter.experiment(llm, sb, "Check the figure f1: the least-squares line through its points.", purpose="refute")
+        assert res["status"] == "inconclusive" and "read off the drawn figure" in res["notes"] and not res.get("rechecks")
+        assert [c["tag"] for c in llm.calls] == ["experimenter"]
+    finally:
+        await srv.close()
+
+
+async def test_an_example_without_checks_goes_back_for_them():
+    srv, sb = await sandbox()
+    try:
+        llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program({"status": "agrees", "value": "30"})},
+                       {"tag": "experimenter.fix", "match": "must list its checks", "reply": program({"status": "agrees", "checks": MATCHED})}],
+                      Ledger())
+        res = await experimenter.experiment(llm, sb, SEEDED, purpose="refute")
+        assert res["status"] == "agrees" and res["turns"] == 2
+    finally:
+        await srv.close()
+
+
+def test_a_rows_figures_are_told_with_the_programs_that_drew_them():
+    from agents.figure import programs_told
+    evs = [{"type": "figure", "id": "fg-1", "claimId": "c-q", "caption": "least squares", "code": "xs = [0, 1, 2, 3, 4]\nys = [1, 2, 2, 4, 3]"},
+           {"type": "figure", "id": "fg-2", "claimId": "c-other", "caption": "elsewhere", "code": "print(1)"},
+           {"type": "figure", "id": "fg-3", "claimId": "c-q", "caption": "by hand"}]
+    told = programs_told(evs, "c-q")
+    assert "least squares" in told and "ys = [1, 2, 2, 4, 3]" in told and "re-run it" in told
+    assert "elsewhere" not in told and "by hand" not in told and programs_told(evs, "c-none") == ""

@@ -403,7 +403,11 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
                 async def note_exp(text: str) -> None:
                     await progress("Experimenter", f"testing the Genius's answer · {text}")
                 # the programmer must see what the symbols mean: without the page it tests a statement of its own making
-                task = f"{whole}\n\nThe question on the page: {question}\nThe answer under test: {draft['short']}\n\nYour task: {task}"
+                from agents.figure import programs_told
+                events = getattr(bus, "events", None)       # a page's bus has them; a bus that keeps none tells no program
+                drawn = programs_told(await events() if callable(events) else [], claim["id"])
+                task = (f"{whole}\n\nThe question on the page: {question}\nThe answer under test: {draft['short']}"
+                        + (f"\n\n{drawn}" if drawn else "") + f"\n\nYour task: {task}")
                 test = await experimenter.experiment(tools["experimenter_llm"], tools["sandbox"], task, purpose="refute", log=log, progress=note_exp,
                                                      tools=page, **tools.get("experiment_kw", {}))
                 spent.usd += test.get("cost") or 0.0
