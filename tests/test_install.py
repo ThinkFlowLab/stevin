@@ -1006,3 +1006,64 @@ def test_the_status_kernel_line_names_the_checker_in_use():
             ({"checker": "leanprover/comparator", "comparator": {"tag": "v4.35.0", "present": True}}, "checker leanprover/comparator v4.35.0 ·", "None")):
         out = subprocess.run([sys.executable, "-c", code], input=json.dumps({**base, **info}), capture_output=True, text=True, check=True).stdout
         assert want in out and not_want not in out, out
+
+@pytest.mark.parametrize("key,check,stops", [(None, None, True), ("sk-wrong", 3, True), ("sk-right", 0, False),
+                                             ("sk-unasked", 4, False), ("-", None, False)])
+def test_setup_stops_before_the_long_steps_without_a_key_the_service_takes(tmp_path, key, check, stops):
+    """Setup's key step, run as written there without a terminal (as a script or an update runs it), with `uv` standing
+    in for the key's check: no key, or a key the service refused, stops it at once; a key it took, one it could not be
+    asked about, or a service that asks for none ("-": vLLM, SGLang on your own machines) go on."""
+    text = (ROOT / "stevinctl").read_text()
+    block = text[text.index('        rc=""                # the key check'):]
+    block = block[:block.index("exit 1 ;; esac\n        fi\n") + len("exit 1 ;; esac\n        fi\n")]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "uv").write_text(f'#!/bin/sh\necho "uv $*" >> {tmp_path}/uv.log\necho "key: checked"\nexit {check if check is not None else 9}\n')
+    (bin_ / "uv").chmod(0o755)
+    kf = "-" if key == "-" else str(tmp_path / "key")
+    if key not in (None, "-"):
+        (tmp_path / "key").write_text(key + "\n")
+    script = f'say() {{ echo "$*"; }}\nkf="{kf}"\n' + block + 'echo "went on"\n'
+    r = subprocess.run(["bash", "-c", script], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60,
+                       env={"PATH": f"{bin_}:/usr/bin:/bin"})
+    assert (r.returncode == 1 and "setup: stopped: Stevin needs a key" in r.stdout) if stops else \
+        (r.returncode == 0 and r.stdout.rstrip().endswith("went on")), r.stdout + r.stderr
+    log = (tmp_path / "uv.log").read_text() if (tmp_path / "uv.log").exists() else ""
+    assert ("check-key" in log) is (key not in (None, "-")) and "--drop-refused" not in log   # no terminal: kept, never removed
+
+
+
+def _key_step(tmp_path, check, answer):
+    """Setup's key step at a terminal (stdin a pseudo-terminal), with a key in place and `uv` answering `check`."""
+    import os
+    import pty
+    text = (ROOT / "stevinctl").read_text()
+    block = text[text.index('        rc=""                # the key check'):]
+    block = block[:block.index("exit 1 ;; esac\n        fi\n") + len("exit 1 ;; esac\n        fi\n")]
+    bin_ = tmp_path / "bin"
+    bin_.mkdir()
+    (bin_ / "uv").write_text(f'#!/bin/sh\necho "uv $*" >> {tmp_path}/uv.log\necho "key: not asked"\nexit {check}\n')
+    (bin_ / "uv").chmod(0o755)
+    (tmp_path / "key").write_text("sk-x\n")
+    script = f'say() {{ echo "$*"; }}\nkf="{tmp_path}/key"\n' + block + 'echo "went on"\n'
+    main, sub = pty.openpty()
+    os.write(main, answer.encode())
+    r = subprocess.run(["bash", "-c", script], stdin=sub, capture_output=True, text=True, timeout=60,
+                       env={"PATH": f"{bin_}:/usr/bin:/bin"})
+    os.close(main)
+    os.close(sub)
+    return r
+
+
+@pytest.mark.parametrize("answer,goes_on", [("\n", True), ("y\n", True), ("n\n", False), ("No\n", False)])
+def test_a_key_the_service_could_not_be_asked_about_asks_whether_to_go_on_going_on_by_default(tmp_path, answer, goes_on):
+    r = _key_step(tmp_path, 4, answer)
+    assert "Continue the installation anyway? [Y/n]" in r.stderr, r.stderr
+    assert (r.returncode == 0 and r.stdout.rstrip().endswith("went on")) if goes_on else \
+        (r.returncode == 1 and "setup: stopped: run ./stevinctl setup again when the model service can be reached" in r.stdout), \
+        r.stdout + r.stderr
+
+
+def test_a_key_the_service_took_asks_nothing(tmp_path):
+    r = _key_step(tmp_path, 0, "n\n")
+    assert r.returncode == 0 and r.stdout.rstrip().endswith("went on") and "Continue the installation" not in r.stdout + r.stderr
