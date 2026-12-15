@@ -1067,3 +1067,52 @@ def test_a_key_the_service_could_not_be_asked_about_asks_whether_to_go_on_going_
 def test_a_key_the_service_took_asks_nothing(tmp_path):
     r = _key_step(tmp_path, 0, "n\n")
     assert r.returncode == 0 and r.stdout.rstrip().endswith("went on") and "Continue the installation" not in r.stdout + r.stderr
+
+
+def _setup_sage(tmp_path, docker_body: str, sock: bool):
+    """`./stevinctl setup sage` in a bare clone with a stand-in `docker`; `sock`: a socket where rootless Docker keeps it."""
+    import shutil
+    import socket
+    import subprocess
+    clone, fake, run = tmp_path / "clone", tmp_path / "bin", tmp_path / "run"
+    for d in (clone, fake, run, clone / "config"):
+        d.mkdir()
+    shutil.copy(ROOT / "stevinctl", clone / "stevinctl")
+    shutil.copy(ROOT / "config" / "endpoints.toml", clone / "config" / "endpoints.toml")
+    (fake / "docker").write_text(f"#!/bin/sh\necho \"$@\" >> {tmp_path}/docker-args\n{docker_body}\n")
+    (fake / "docker").chmod(0o755)
+    s = None
+    if sock:
+        s = socket.socket(socket.AF_UNIX)
+        s.bind(str(run / "docker.sock"))
+    try:
+        return subprocess.run(["bash", str(clone / "stevinctl"), "setup", "sage"], capture_output=True, text=True, timeout=30,
+                              env={"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(run)})
+    finally:
+        if s:
+            s.close()
+
+
+def test_setup_sage_says_how_to_reach_a_rootless_daemon_no_context_names(tmp_path):
+    """Rootless Docker's own setup registers the context `rootless`; when that step failed, `docker` reached no daemon
+    though one ran, and setup sage failed in its build with Docker's own error."""
+    r = _setup_sage(tmp_path, 'case "$1" in info|context) exit 1 ;; esac', sock=True)
+    assert r.returncode == 1 and "no Docker context names it" in r.stdout
+    assert f"docker context create rootless --docker host=unix://{tmp_path}/run/docker.sock && docker context use rootless" in r.stdout
+    assert "build" not in (tmp_path / "docker-args").read_text()
+
+
+def test_setup_sage_selects_a_context_that_exists_and_says_when_no_daemon_runs(tmp_path):
+    (tmp_path / "a").mkdir(); (tmp_path / "b").mkdir()
+    r = _setup_sage(tmp_path / "a", '[ "$1" = info ] && exit 1; exit 0', sock=True)
+    assert r.returncode == 1 and "docker context use rootless" in r.stdout and "create" not in r.stdout
+    r = _setup_sage(tmp_path / "b", '[ "$1" = info ] && exit 1; exit 0', sock=False)
+    assert r.returncode == 1 and "no Docker daemon answers" in r.stdout
+
+
+def test_setup_sage_builds_once_the_daemon_answers_and_says_which(tmp_path):
+    r = _setup_sage(tmp_path, '[ "$1" = info ] && [ "$2" = --format ] && echo \'["name=seccomp","name=rootless"]\'\n'
+                              '[ "$1" = context ] && echo rootless; exit 0', sock=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "docker: rootless daemon, context rootless" in r.stdout and "sandbox image:" in r.stdout
+    assert "build -t" in (tmp_path / "docker-args").read_text()

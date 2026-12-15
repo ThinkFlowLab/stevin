@@ -22,8 +22,8 @@ attached to the page for whether it is already known.
 ## Ask, and experiment
 
 Write a question and lasso it. The Genius answers, step by step, and
-a second model checks the answer before you see it. The Experimenter runs programs (Python, or Sage, GAP and PARI/GP
-once their container is built) to test examples, look for counterexamples and draw plots, which you can
+a second model checks the answer before you see it. The Experimenter runs programs (Python, or Sage, GAP, PARI/GP,
+Maxima and Singular once their container is built) to test examples, look for counterexamples and draw plots, which you can
 edit and annotate further, if you like.
 
 ![Stevin: the Gaussian primes, those with norm 1 mod 8 in red](../spec/figures/readme-question.webp)

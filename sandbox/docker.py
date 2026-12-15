@@ -4,7 +4,7 @@ The argv is a fixed template. The image comes from the configuration, never from
 right to talk to dockerd, which is root. No network, the memory cap with swap equal to it (so none), a pid cap, a
 read-only root, every capability dropped, the plain user, one writable directory. Pure except `Docker.run`.
 
-Rootless Docker (dockerd run by the user, `DOCKER_HOST` naming its socket) shifts user IDs: the container's uid 0 is the
+Rootless Docker (dockerd run by the user, the Docker context `rootless` naming its socket) shifts user IDs: the container's uid 0 is the
 user on the host, and any other uid a subordinate ID that owns nothing, so the bind-mounted work directory is writable
 only by uid 0. There the container runs as 0:0, which is the plain user outside, every capability still dropped
 (`Docker.user`).

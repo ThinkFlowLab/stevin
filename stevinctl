@@ -297,6 +297,32 @@ case "${1:-}" in
       if [ -z "$missing" ]; then echo "tex: ready ($(pdflatex --version | head -1))"
       else echo "tex: missing$missing; on Debian or Ubuntu: sudo apt install texlive-latex-base texlive-latex-recommended texlive-fonts-recommended lmodern"; exit 1; fi
     elif [ "${2:-}" = sage ]; then   # the container backend's image: SageMath with GAP, PARI/GP, Maxima, Singular; several GB, once
+      # First the daemon: rootless Docker (no administrator) registers itself as the Docker context `rootless`; when that
+      # step of its own setup failed, `docker` finds no daemon though one runs, and neither does the sandbox service,
+      # which calls the same `docker` and so follows the same context. Said, with the command that mends it, never run.
+      if ! command -v docker >/dev/null; then
+        echo "sage: docker is not installed. Rootless Docker needs no administrator for its daemon:"
+        echo "  https://docs.docker.com/engine/security/rootless/ (then: dockerd-rootless-setuptool.sh install)"
+        echo "or the distribution's Docker, with this account in the group docker"
+        exit 1
+      fi
+      if ! docker info >/dev/null 2>&1; then
+        sock="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+        if [ -S "$sock" ] && docker context inspect rootless >/dev/null 2>&1; then
+          echo "sage: a rootless Docker daemon runs at $sock, but the context that names it is not selected; run:"
+          echo "  docker context use rootless"
+        elif [ -S "$sock" ]; then
+          echo "sage: a rootless Docker daemon runs at $sock, but no Docker context names it; run:"
+          echo "  docker context create rootless --docker host=unix://$sock && docker context use rootless"
+        else
+          echo "sage: no Docker daemon answers. Rootless: systemctl --user start docker (after dockerd-rootless-setuptool.sh"
+          echo "install); else the system's daemon, started by an administrator, with this account in the group docker"
+        fi
+        echo "then ./stevinctl setup sage again"
+        exit 1
+      fi
+      if docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q rootless; then mode=rootless; else mode="the system's"; fi
+      echo "docker: $mode daemon, context $(docker context show 2>/dev/null || echo default)"
       img="$(python3 -c "import tomllib; print(tomllib.load(open('config/endpoints.toml','rb'))['sandbox']['docker_image'])")"
       docker build -t "$img" -f sandbox/Dockerfile sandbox/ && echo "sandbox image: $img (base pinned by digest in sandbox/Dockerfile); ./stevinctl start picks it up"
     else
