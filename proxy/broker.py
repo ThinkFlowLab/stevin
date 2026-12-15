@@ -51,6 +51,7 @@ import ssl
 import sys
 import threading
 import time
+import traceback
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -325,7 +326,7 @@ class KeyBudget:
                     if str(t) not in self.snapshots and t != week:
                         self.snapshots[str(t)] = r["usage_weekly"]
                         if now - t > 3 * KEY_POLL_S:
-                            print(f"broker: the snapshot of {time.strftime('%a %H:%M UTC', time.gmtime(t))} was taken late, "
+                            say(f"broker: the snapshot of {time.strftime('%a %H:%M UTC', time.gmtime(t))} was taken late, "
                                   f"{int((now - t) // 60)} min after it: what was spent before it is not counted", flush=True)
                 self.snapshots = {s: v for s, v in self.snapshots.items() if int(s) >= week}
                 self.taken = {s: v for s, v in self.taken.items() if int(s) >= week}
@@ -1410,35 +1411,57 @@ class AdminHandler(Base):
 
 # --- boot ---------------------------------------------------------------------
 
+def say(*parts, flush=True) -> None:
+    """A line of logs/proxy.log, dated, as every process's line in the central log is."""
+    print(time.strftime("%Y-%m-%d %H:%M:%S"), *parts, flush=True)
+
+
+# A client that hangs up (a stopped job, a closed tab, a health check's probe) is the client's business: the request it
+# left is gone and nothing on this side failed. socketserver prints a traceback for it, which buried the proxy's own
+# errors in its log; it is dropped here, and anything else is one dated line with its traceback.
+HUNG_UP = (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        err = sys.exc_info()[1]
+        if isinstance(err, HUNG_UP):
+            return
+        say(f"broker: error while serving {client_address[0]}: {type(err).__name__}: {err}")
+        traceback.print_exc(file=sys.stdout)
+        sys.stdout.flush()
+
+
 def main():
     STATE.upgrade()
     for name in (n.strip() for n in os.environ.get("APPS", "").split(",")):
         if name and APP_RE.match(name):
             STATE.add_app(name)
 
-    proxy = ThreadingHTTPServer((BIND, PROXY_PORT), ProxyHandler)
-    admin = ThreadingHTTPServer((BIND, ADMIN_PORT), AdminHandler)
-    proxy.daemon_threads = admin.daemon_threads = True
+    proxy = Server((BIND, PROXY_PORT), ProxyHandler)
+    admin = Server((BIND, ADMIN_PORT), AdminHandler)
 
     for up in UPS:
-        print(f"broker: model service {up.name} ({up.kind}{', default' if up.default else ''}"
+        say(f"broker: model service {up.name} ({up.kind}{', default' if up.default else ''}"
               f"{', on the author’s machines' if up.controlled else ''}): {up.url}", flush=True)
-    print(f"broker: proxy on :{PROXY_PORT}, admin on :{ADMIN_PORT}", flush=True)
+    say(f"broker: proxy on :{PROXY_PORT}, admin on :{ADMIN_PORT}", flush=True)
     # a token never goes into the log, which a person may attach to an issue: only where it is kept
     if ADMIN_TOKEN_GIVEN:
-        print("broker: admin token as given (ADMIN_TOKEN)", flush=True)
+        say("broker: admin token as given (ADMIN_TOKEN)", flush=True)
     else:
         held = os.path.join(os.path.dirname(STATE_PATH) or ".", "admin-token")
         os.makedirs(os.path.dirname(held), exist_ok=True)
         with os.fdopen(os.open(held, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
             f.write(ADMIN_TOKEN + "\n")
-        print(f"broker: admin token made for this run, in {held} (mode 600)", flush=True)
+        say(f"broker: admin token made for this run, in {held} (mode 600)", flush=True)
     if CONFINED_CIDRS:
-        print("broker: admin refused from " +
+        say("broker: admin refused from " +
               ", ".join(str(c) for c in CONFINED_CIDRS), flush=True)
     with STATE.lock:
         for name, app in STATE.apps.items():
-            print(f"broker: app {name}, its token in {STATE_PATH}", flush=True)
+            say(f"broker: app {name}, its token in {STATE_PATH}", flush=True)
 
     threading.Thread(target=admin.serve_forever, daemon=True).start()
     if os.environ.get("KEY_BUDGET", "1") != "0":   # an upstream other than OpenRouter has no key to read (./stevinctl)
