@@ -147,7 +147,7 @@ Each release:
    starts the upload to PyPI, which waits for the maintainer's approval in the run.
 4. The PyPI page says the version, and `pip install stevin-ink==<version>` in an empty environment installs it.
 
-What the library promises across versions is its interface as `ink/README.md` describes it: `read`, `items`, `Model`,
-`Profile`, `Context`, `Row`, and the fields of a `Reading` and an `Item`. A change to them is said in the changelog;
+What the library promises across versions is its interface as `ink/README.md` describes it: `read_items`, `read`,
+`items`, `Model`, `Profile`, `Context`, `Row`, and the fields of a `Reading`, an `Items` and an `Item`. A change to them is said in the changelog;
 one that breaks code written for the version before is a new MAJOR version, and is avoided where a deprecation over
 one MINOR version will do.
