@@ -134,10 +134,12 @@ glue_here() {
   took=$(( $(date +%s) - started ))
   grep -E '^glue replay:|^  ' "$ROOT/logs/glue-replay.log" | tail -n 30 | sed 's/^/  /'
   if [ "$code" = 124 ]; then say "  -> glue HIT ITS WALL CLOCK after ${took}s"; return 124; fi
-  # the records' invariants, checked by Lean; a new violation fails the suite
+  # the records' invariants, checked by Lean; a new violation fails the suite. Its Lean runs shrink to the memory left
+  # free, so beside the other suites of `all --here` it takes twice as long as alone (about 1000 s alone on the worker)
   local icode=0
-  timeout 1200 uv run python "$ROOT/scripts/record-invariants.py" > "$ROOT/logs/record-invariants.log" 2>&1 || icode=$?
+  timeout "${RECORD_INVARIANTS_S:-2400}" uv run python "$ROOT/scripts/record-invariants.py" > "$ROOT/logs/record-invariants.log" 2>&1 || icode=$?
   grep -E '^record invariants:|^  (NEW|checked|violations)' "$ROOT/logs/record-invariants.log" | tail -n 20 | sed 's/^/  /'
+  [ "$icode" = 124 ] && say "  -> record invariants HIT THEIR WALL CLOCK (RECORD_INVARIANTS_S=${RECORD_INVARIANTS_S:-2400})"
   [ "$icode" != 0 ] && [ "$code" = 0 ] && code=$icode
   # every recorded page's archive and report built again, and one through the running server with its PDF
   local ecode=0
