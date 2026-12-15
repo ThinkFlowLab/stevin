@@ -14,11 +14,13 @@ import time
 
 from agents.bus import PageBus, new_id
 from agents.context import page_context
-from agents.prompts import EXPERIMENTER, EXPERIMENTER_CONFIRM, EXPERIMENTER_FIX, EXPERIMENTER_SAME, EXPERIMENTER_WITHDRAWN, page_tools_block
+from agents.prompts import (EXPERIMENTER, EXPERIMENTER_CONFIRM, EXPERIMENTER_FIX, EXPERIMENTER_RECOMPUTE, EXPERIMENTER_SAME,
+                            EXPERIMENTER_WITHDRAWN, page_tools_block)
 from agents.views import handle_of, limit, marked, output_event, view
 from agents.tools import page_tools, run_with_tools
 from agents import edits
-from agents.schemas import evidence_text, extract_program, parse_confirm_line, parse_result_line, parse_same_line, result_flaw
+from agents.schemas import (evidence_text, extract_program, failing_checks, parse_confirm_line, parse_result_line, parse_same_line,
+                            result_flaw, settle_example)
 
 OTHERS = ("sage", "gap", "gp")         # the languages besides Python the Experimenter's prompt offers, where they run
 
@@ -180,6 +182,19 @@ async def recheck(llm, sandbox, task: str, witness: str, *, wall_s: float, spent
             "code": run["code"], "stdout": run.get("stdoutWhole") or run["stdout"], "turns": run["turns"]}
 
 
+async def recompute(llm, sandbox, task: str, failing: str, *, wall_s: float, spent: dict, log=print, progress=_nop) -> dict:
+    """A reported disagreement, before the page may say an example does not check out: a second program, in a fresh
+    context with the task and the values said not to match and nothing of the first program, recomputes those values.
+    Returns {verdict: confirmed | not confirmed | not re-checked, why, code, stdout, turns}, as `recheck` does."""
+    messages = [{"role": "system", "content": EXPERIMENTER_RECOMPUTE.format(wall_s=int(wall_s))},
+                {"role": "user", "content": f"{task}\n\nThe values said not to match: {failing}"}]
+    run = await _program(llm, sandbox, messages, parse=parse_confirm_line, tags=("experimenter.confirm", "experimenter.confirm"), turns=2,
+                         wall_s=wall_s, spent=spent, what="a second program for the disagreement", log=log, progress=progress)
+    res = run["result"] or {}
+    return {"verdict": res.get("verdict") or "not re-checked", "why": " ".join(str(res.get("why") or run["problem"] or "").split()),
+            "code": run["code"], "stdout": run.get("stdoutWhole") or run["stdout"], "turns": run["turns"]}
+
+
 async def same_result(llm, sandbox, quoted: str, step: str, *, wall_s: float = 60,
                       log=print, progress=_nop) -> dict:
     """Is a step that quotes a named theorem that theorem written differently? A short program puts both forms in the
@@ -206,8 +221,10 @@ async def experiment(llm, sandbox, task: str, *, purpose: str, turns: int = 4, w
                      log=print, progress=_nop, tools=None, page_calls: int = 8) -> dict:
     """Run one experiment to a result. Always returns a dict with `status` and `text`; a run that could not be made
     to work ends `failed`, with the reason, so the page never waits on it (R-49). A counterexample is only reported
-    as one after `recheck` confirmed it; one that fails goes back to the first program's author once, with the reason,
-    and what is still unconfirmed after that ends `inconclusive` with the witness under `withdrawn`."""
+    as one after `recheck` confirmed it, and an example as not checking out only after its checks say so (code sets the
+    status from them, `schemas.settle_example`) and `recompute` confirmed it; one that fails goes back to the first
+    program's author once, with the reason, and what is still unconfirmed after that ends `inconclusive` with the witness
+    or the values under `withdrawn`."""
     from agents.figure import from_files, stevindraw_files     # here: agents.figure builds on this module
     given = await grant(sandbox)
     system = EXPERIMENTER.format(cores=given["cores"], wall_s=int(wall_s), languages=languages_told(given["languages"]),
@@ -231,11 +248,23 @@ async def experiment(llm, sandbox, task: str, *, purpose: str, turns: int = 4, w
         result, problem = run["result"], run["problem"]
         if result is None:                              # a correction that did not run leaves the withdrawn result standing
             break
+        result = settle_example(result)                 # an example's status is its checks', not the program's word
         final = result
         flaw = result_flaw(result)
-        if flaw is None and result["status"] != "counterexample":
+        if flaw is None and result["status"] == "disagrees":
+            failing = failing_checks(result)
+            await progress("an example was reported not to check out · a second program recomputes it")
+            check = await recompute(llm, sandbox, task, failing, wall_s=wall_s, spent=spent, log=log, progress=progress)
+            rechecks.append({"disagreement": failing, **check})
+            log(f"experimenter: disagreement {failing[:80]!r}: {check['verdict']}" + (f" ({check['why'][:120]})" if check["why"] else ""))
+            if check["verdict"] == "confirmed":
+                break
+            flaw = ("a second program recomputed the values from the example's own data, and they matched what was stated"
+                    if check["verdict"] == "not confirmed" else "a second program could not recompute the values")
+            flaw += f": {check['why']}" if check["why"] else ""
+        elif flaw is None and result["status"] != "counterexample":
             break
-        if flaw is None:
+        elif flaw is None:
             await progress("a counterexample was reported · a second program checks it")
             check = await recheck(llm, sandbox, task, str(result["counterexample"]), wall_s=wall_s, spent=spent,
                                   log=log, progress=progress)
@@ -246,13 +275,18 @@ async def experiment(llm, sandbox, task: str, *, purpose: str, turns: int = 4, w
             flaw = {"not confirmed": "a second program evaluated the statement at it, and the statement held there",
                     "not an instance": "it is not an object the statement speaks about, so it cannot contradict it"}.get(
                         check["verdict"], "a second program could not evaluate the statement at it") + (f": {check['why']}" if check["why"] else "")
-        withdrawn = result.get("counterexample")
+        disagreed = result["status"] == "disagrees" and bool(rechecks)
+        withdrawn = result.get("counterexample") if not disagreed else failing_checks(result)
         final = {"status": "inconclusive", "bound": result.get("bound"), "checked": result.get("checked"), "counterexample": None,
                   "value": result.get("value"), "withdrawn": None if withdrawn is None else str(withdrawn),
-                  "notes": "a reported counterexample did not survive a second program" if rechecks else "the test program's result disagreed with itself"}
+                  "notes": ("a reported disagreement did not survive a second program" if disagreed
+                            else "a reported counterexample did not survive a second program" if rechecks
+                            else "the test program's result disagreed with itself")}
         if len(rechecks) >= 2 or out["turns"] >= turns or (rechecks and rechecks[-1]["verdict"] == "not re-checked"):
             break
-        messages.append({"role": "user", "content": EXPERIMENTER_WITHDRAWN.format(witness=str(withdrawn), flaw=flaw)})
+        what = (f"that the example does not check out ({withdrawn})" if disagreed
+                else f"the counterexample {withdrawn}" if withdrawn is not None else f"the status \"{result['status']}\"")
+        messages.append({"role": "user", "content": EXPERIMENTER_WITHDRAWN.format(what=what, flaw=flaw)})
         log(f"experimenter: the result goes back to its author: {flaw[:160]}")
     if final is not None:
         out.update(status=final["status"], bound=final.get("bound"), checked=final.get("checked"), counterexample=final.get("counterexample"),

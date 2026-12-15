@@ -100,6 +100,17 @@ def figure_event(claim_id: str, res: dict, *, author: str, reply_id: str | None 
     return ev
 
 
+def programs_told(events: list[dict], claim_id: str, cap: int = 6000) -> str:
+    """The programs that drew a row's figures, for a check of that row: a figure a program drew is checked by running
+    that program, never by reading points off its ink. Empty when the row has none."""
+    figs = [e for e in events if e.get("type") == "figure" and e.get("claimId") == claim_id and e.get("code")]
+    if not figs:
+        return ""
+    parts = [f"Figure \u201c{e.get('caption') or e['id']}\u201d was drawn by this program (its data are here; re-run it to check the "
+             f"figure):\n```python\n{e['code'][:cap]}\n```" for e in figs[-3:]]
+    return "\n\n".join(parts)
+
+
 def from_files(files: dict, code: str | None = None) -> dict | None:
     """A figure an experiment left beside its result (the Experimenter's own plot), checked; None if there is none."""
     fig, _ = read_figure({"files": files or {}})

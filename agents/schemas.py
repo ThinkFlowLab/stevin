@@ -198,6 +198,50 @@ def parse_same_line(stdout: str) -> dict | None:
     return d if isinstance(d, dict) and d.get("verdict") in SAME_VERDICTS else None
 
 
+# A re-run of a worked example ("agrees"/"disagrees") lists its checks, each a value computed against the value the page or
+# the answer states; the status is code's, from them: a model once printed "disagrees" over checks that all matched, and
+# argued from what it expected a random draw to be (doc/spec/5-agents/experimenter-and-figures.md).
+EXAMPLE_STATUS = ("agrees", "disagrees")
+
+
+def checks_of(result: dict) -> list[dict] | None:
+    """The result's checks when they are a list of {name, ok: bool, …}; None when there are none or one is malformed."""
+    cs = result.get("checks")
+    if not isinstance(cs, list) or not cs:
+        return None
+    if not all(isinstance(c, dict) and isinstance(c.get("ok"), bool) and str(c.get("name") or "").strip() for c in cs):
+        return None
+    return cs
+
+
+def status_from_checks(checks: list[dict]) -> str:
+    return "agrees" if all(c["ok"] for c in checks) else "disagrees"
+
+
+def failing_checks(result: dict) -> str:
+    """The checks that did not match, one line each, for the second program and the page's small print."""
+    return "; ".join(f"{c['name']}: computed {c.get('got')!s}, stated {c.get('claimed')!s}"
+                     for c in (checks_of(result) or []) if not c["ok"])
+
+
+def settle_example(result: dict) -> dict:
+    """An "agrees"/"disagrees" result with its status set from its checks, and what code changed said in `notes`; a figure
+    checked from its image (`source: "image"`) is at most inconclusive, since points read off a drawing are estimates."""
+    if result.get("status") not in EXAMPLE_STATUS or checks_of(result) is None:
+        return result
+    out = dict(result)
+    got = status_from_checks(out["checks"])
+    if got != out["status"]:
+        out["notes"] = (f"the program said {out['status']}, and its checks say {got}"
+                        + (f"; {out['notes']}" if out.get("notes") else ""))
+        out["status"] = got
+    if out["status"] == "disagrees" and out.get("source") == "image":
+        out["status"] = "inconclusive"
+        out["notes"] = ("read off the drawn figure, not from the program that drew it: an estimate cannot show a figure wrong"
+                        + (f"; {out['notes']}" if out.get("notes") else ""))
+    return out
+
+
 def result_flaw(result: dict) -> str | None:
     """What a result says against itself, checked here and not left to a reader: a counterexample without a witness, or a
     witness under another status. (Whether a witness is one is not decided here: experimenter.recheck runs it.)"""
@@ -207,6 +251,9 @@ def result_flaw(result: dict) -> str | None:
         return "the status is \"counterexample\" and no counterexample is given"
     if result.get("status") in ("no counterexample", "agrees") and has:
         return f"the status is \"{result.get('status')}\" and a counterexample is given"
+    if result.get("status") in EXAMPLE_STATUS and checks_of(result) is None:
+        return ("a re-run of an example must list its checks: each value computed, the value stated on the page or in the "
+                "answer, and whether they match")
     return None
 
 
@@ -231,7 +278,8 @@ def evidence_text(result: dict, *, confirmed: bool = False) -> str:
     if status == "agrees":
         return _clip("your example checks out" + (f": {_clip(result.get('value'), 80)}" if result.get("value") is not None else ""), 150)
     if status == "disagrees":
-        return _clip(f"your example does not check out: {_clip(result.get('value') or result.get('notes') or '?', 100)}", 150)
+        said = failing_checks(result) or result.get("value") or result.get("notes") or "?"
+        return _clip(f"your example does not check out: {_clip(said, 100)}", 150) + (" · recomputed by a second program" if confirmed else "")
     if status == "value":
         return _clip(f"computed {_clip(result.get('value'), 90)}", 125) + " · not kernel-checked"
     return _clip("inconclusive" + (f": {_clip(result.get('notes'), 100)}" if result.get("notes") else ""), 150)

@@ -372,7 +372,13 @@ up to 37; N = 38 not reached in 10 s".
     "bound": "<what was covered>", "checked": <number of cases, an integer>,
     "counterexample": <the smallest one found, as a short string, or null>,
     "value": <a computed value or the recomputed example, as a short string, or null>, "notes": "<one sentence or null>"}}
-  "agrees"/"disagrees" are for re-running the mathematician's own worked example; "value" for a requested number.
+  "agrees"/"disagrees" are for re-running a worked example (the mathematician's, or numbers an answer reports); "value" \
+for a requested number.
+- Re-running an example, add "checks": one per value the page or the answer states, {{"name": "<what>", "got": "<computed>", \
+"claimed": "<stated>", "ok": <true if they match>}} (a Python bool: bool(...) of a numpy comparison); code sets agrees or disagrees from them. Compare only with a stated \
+value: what you expected a random draw or an estimate to be is not a check, and goes in notes.
+- Checking a figure, re-run the program that drew it when the task gives it, and add "source": "program"; points read off \
+the drawing are estimates ("source": "image"), never enough to call the figure wrong.
 - Where a picture says more than the numbers (the task asks for a plot, or the data has a shape worth seeing), the program \
 may also draw it: matplotlib, then `import stevindraw; stevindraw.capture(fig, "<one-line caption>")`, lines only, no imshow or \
 colorbar, at most a few thousand points. It becomes ink on the page beside the evidence. Print the JSON line last all the same.
@@ -407,10 +413,24 @@ The LAST line the program prints must be one JSON object and nothing else:
   {{"verdict": "confirmed" | "not confirmed" | "not an instance", "why": "<one sentence with the values compared>"}}
 Reply with the fenced program only."""
 
-EXPERIMENTER_WITHDRAWN = """Your program reported the counterexample {witness}. It is withdrawn: {flaw}
+EXPERIMENTER_WITHDRAWN = """Your program reported {what}. It is withdrawn: {flaw}
 
-So your test is at fault, not (so far) the statement. Find the error in the test, correct the program and run the search \
+So your test is at fault, not (so far) the statement. Find the error in the test, correct the program and run it \
 again. Reply with the corrected program only, in one fenced block, under the same rules."""
+
+EXPERIMENTER_RECOMPUTE = """A program re-ran a worked example and reported that some of its values do not match the values \
+stated for them. You have not seen that program and you do not trust it. Decide one thing: is a stated value wrong?
+
+Write ONE short ```python program (numpy, sympy, mpmath, fractions and the usual are there; no network; killed after \
+{wall_s} seconds) that recomputes each listed value from the example's own data (its numbers, its seed, its formula), \
+exactly where it can, and prints the values it compared. Do not test anything else.
+
+- "confirmed": a value, recomputed, differs from the value stated for it.
+- "not confirmed": every listed value, recomputed, matches what was stated (to the precision stated).
+
+The LAST line the program prints must be one JSON object and nothing else:
+  {{"verdict": "confirmed" | "not confirmed", "why": "<one sentence with the values compared>"}}
+Reply with the fenced program only."""
 
 # A figure as ink (agents/figure.py): the program draws with sandbox/stevindraw, sent along as input files, and
 # leaves figure.json; the server places it and cuts it into short strokes. The API summary is kept in step with stevindraw.py.
