@@ -5,6 +5,13 @@ the version before raises MAJOR, and its entry says so first and what to change;
 raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
 repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
+## 1.2.0
+
+- `read_items`, `read` and `items` take `language`, a language's name such as `"Simplified Chinese"`: the model
+  describes drawings, and writes the text and name of each item, in that language, and transcribes what is written
+  as written, never translated. It adds one sentence to the prompt (`stevin_ink.prompts.LANGUAGE`). Without
+  `language` nothing changes: the prompts are byte for byte those of 1.1.0.
+
 ## 1.1.0
 
 - `read_items(model, strokes=…)` or `read_items(model, image=…)` reads the ink and writes its items in one call: the
