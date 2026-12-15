@@ -713,3 +713,38 @@ async def test_no_call_has_a_token_limit_of_its_own_and_a_reply_stopped_at_the_m
     finally:
         await srv.close()
 
+
+
+async def test_a_call_stopped_before_anything_came_back_is_charged_nothing(tmp_path, monkeypatch):
+    """A stop before the first token (a Chair reply stopped by a new message while the model service was still reading
+    its prompt) costs nothing at the model service, and the metering proxy counts nothing for it: the ledger agrees."""
+    import asyncio as aio
+    from agents import reasoning
+    monkeypatch.setattr(reasoning, "DIR", tmp_path / "reasoning")
+
+    async def silent(req):
+        await req.json()
+        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+        await resp.prepare(req)
+        await resp.write(b": OPENROUTER PROCESSING\n\n")
+        await aio.sleep(30)
+        return resp
+
+    app = web.Application()
+    app.router.add_post("/chat/completions", silent)
+    srv = TestServer(app)
+    await srv.start_server()
+    try:
+        from agents import llm as llm_mod
+        monkeypatch.setitem(llm_mod._LIMITS, "test/priced", {"max_out": 100000, "out_price": 0.000001, "in_price": 0.0000005})
+        logs, ledger = [], Ledger()
+        llm = LLM({"url": f"http://127.0.0.1:{srv.port}", "model": "test/priced"}, {}, ledger, name="chair", log=logs.append)
+        call = aio.create_task(llm.chat([{"role": "user", "content": "x" * 60000}], tag="chair.followup"))
+        await aio.sleep(0.5)
+        call.cancel()
+        with pytest.raises(aio.CancelledError):
+            await call
+        assert ledger.cost_usd == 0.0, ledger.cost_usd
+        assert any("nothing came back, so nothing charged" in l for l in logs), logs
+    finally:
+        await srv.close()

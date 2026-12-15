@@ -841,13 +841,16 @@ class LLM:
                                      f"${est:.4f}, and asked again" + (f" without {', '.join(avoid)}" if avoid else ""))
                             return await again(_slow=_slow + 1, _avoid=tuple(avoid))
                         except asyncio.CancelledError:
-                            # stopped while it was written: what was written is charged at an estimate, never free
+                            # stopped while it was written: what was written is charged at an estimate, never free; stopped
+                            # before anything came back, nothing is charged, as the model service and the proxy charge
+                            # nothing for it (R-109)
                             tin, tout = live["partial"]()
-                            est = estimate_cost(self.model, tin, tout) or 0.0
-                            self.ledger.charge({"prompt_tokens": tin, "completion_tokens": tout, "cost": est, "cost_estimated": True},
-                                               tag, time.monotonic() - t0)
-                            self.log(f"{self.name} {tag}: stopped after about {tout} tokens out, {time.monotonic() - t0:.0f} s; charged "
-                                     f"${est:.4f} at the catalogue's prices{served(self.model, live['served_by'])}")
+                            est = (estimate_cost(self.model, tin, tout) or 0.0) if tout else 0.0
+                            self.ledger.charge({"prompt_tokens": tin if tout else 0, "completion_tokens": tout, "cost": est,
+                                                "cost_estimated": True}, tag, time.monotonic() - t0)
+                            self.log(f"{self.name} {tag}: stopped after about {tout} tokens out, {time.monotonic() - t0:.0f} s; "
+                                     + (f"charged ${est:.4f} at the catalogue's prices" if tout else "nothing came back, so nothing charged")
+                                     + served(self.model, live["served_by"]))
                             self._keep_stopped(live["reasoning"](), tag=tag, provider=live["served_by"], reasoning=sent, temperature=temperature)
                             raise
                     else:
