@@ -55,7 +55,9 @@ The egress gateway MUST control its traffic per service:
 - answers cached on disk, a search for a month and a record fetched by its identifier for good;
 - a cap on requests per day.
 
-What it did not send, and why, MUST reach the page with the lookup. The terms of use of a service MUST be read before it is added, and accepting them is the maintainers' decision.
+What it did not send, and why, MUST reach the page with the lookup. A paused service MUST keep what it last answered
+(its status, or that it did not answer), and the workspace's notice of the pause MUST say it and name the consent
+check-mark that turns the service off. The terms of use of a service MUST be read before it is added, and accepting them is the maintainers' decision.
 
 ## Not built / open
 

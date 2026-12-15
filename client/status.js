@@ -93,7 +93,8 @@ function spendOf(b, l, h) {
   const held = h && h.held ? ` · on hold` : '';
   // What left this machine besides model calls: the Librarian's keyword queries (R-18 as amended), counted like cloud calls.
   const lookups = l && !l.error && l.total != null ? l.total : null;
-  const paused = Object.entries((l && l.paused) || {}).map(([s, secs]) => `${s} paused ${Math.max(1, Math.round(secs / 60))} min`);
+  const why = (l && l.pausedWhy) || {};
+  const paused = Object.entries((l && l.paused) || {}).map(([s, secs]) => `${s} paused ${Math.max(1, Math.round(secs / 60))} min${why[s] ? `: ${why[s]}` : ''}`);
   // the weekly key budget: this part's money, until its end; the week in the detail
   const w = h && h.weekly;
   const until = w ? new Date(w.part_end * 1000).toLocaleTimeString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
@@ -113,15 +114,21 @@ function spendOf(b, l, h) {
 }
 
 const SEARCH_NAMES = { leansearch: 'LeanSearch', loogle: 'Loogle', zbmath: 'zbMATH' };
+// the consent check-mark that turns each off (server/consent.py COMPONENTS), and with it the agents use the local index
+const SEARCH_CONSENT = { leansearch: 'Mathlib search', loogle: 'Mathlib search', zbmath: 'Literature search' };
 
 /** A search service the gateway has paused after failures in a row (doc/spec/6-runtime/jobs-waits-and-failures.md):
  *  said once here, as a notice, instead of as the warning sign of every job that worked around it. */
 export function degradedOf(l) {
   const paused = Object.entries((l && l.paused) || {}).filter(([s]) => s in SEARCH_NAMES);
   if (!paused.length) return null;
+  const why = (l && l.pausedWhy) || {};
   const names = paused.map(([s, secs]) => `${SEARCH_NAMES[s]} paused ${Math.max(1, Math.round(secs / 60))} min`);
+  const said = paused.filter(([s]) => why[s]).map(([s]) => `${SEARCH_NAMES[s]}: ${why[s]}`);
   return { state: 'warn', text: `${names.join(', ')}: searches use the workspace's own index`,
-    detail: 'the agents work around it; a statement or gap written meanwhile was checked against the local index only' };
+    detail: (said.length ? `${said.join('\n')}\n` : '')
+      + 'the agents work around it; a statement or gap written meanwhile was checked against the local index only\n'
+      + `to use the local index alone: untick ${[...new Set(paused.map(([s]) => SEARCH_CONSENT[s]))].join(' and ')} in the gear's consent panel` };
 }
 
 /** An index the agents read and no service reports (server/indexes.py): missing, or of another Mathlib.
