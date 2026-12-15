@@ -600,7 +600,8 @@ for i in sorted(ids, key=lambda i: (shelf(i).get('by') == 'librarian', i)):
       echo "-- kernel /info"; curl -s "http://127.0.0.1:$KERNEL_PORT/info" | python3 -c "
 import json,sys; d=json.load(sys.stdin)
 print(f\"  {d['kernel']} {d['toolchain']} · Mathlib {(d['mathlib_rev'] or '?')[:10]} · {d['where']} ({d['machine']})\")
-print(f\"  comparator {d['comparator']['tag']} · landrun {'real' if d['landrun']['real'] else 'FAKE'} · nanoda {'on' if d['nanoda']['enabled'] else 'off'} · systemd-run {d['systemd_run']}\")
+ck=d.get('checker') or 'comparator'; tag=(d.get('comparator') or {}).get('tag') if ck != 'lake comparator' else None
+print(f\"  checker {ck}{' ' + tag if tag else ''} · landrun {'real' if d['landrun']['real'] else 'FAKE'} · nanoda {'on' if d['nanoda']['enabled'] else 'off'} · systemd-run {d['systemd_run']}\")
 s=d.get('sandbox') or {}; print('  walls: ' + ('OFF in the config' if not s.get('on') else 'self-test passed, %d escapes refused' % len(s.get('checks') or {}) if s.get('ok') else 'UNSAFE, the service answers 503: %s' % (s.get('error') or s.get('checks'))))"
     fi
     if listening "$SANDBOX_PORT"; then
