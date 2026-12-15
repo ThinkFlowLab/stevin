@@ -22,7 +22,8 @@ For the pull request that adds Stevin as a built-in source to
 For the pull request that adds reading handwriting and sketches to ScienceDiscovery's composer, with Stevin's
 `stevin-ink` library. Taken on Linux with Chrome at 1600×1000, device scale 1; each frame in English (`-en`) and
 Chinese (`-zh`). The handwriting is the test fixture `tests/fixtures/ink/handwriting-sum-free-16.json`, written on a
-tablet; the readings are real, by DeepSeek's `deepseek-flash`.
+tablet; the drawing is a wheel drawn on a Stevin page. The readings are real, by DeepSeek's `deepseek-flash`, with
+`stevin-ink` 1.1.0, which reads the picture and writes its items in one call.
 
 | File | What it shows |
 | --- | --- |
@@ -31,5 +32,5 @@ tablet; the readings are real, by DeepSeek's `deepseek-flash`.
 | `2a-sketch-drawn-*.webp` | The pad with one handwritten line from the fixture, replayed stroke by stroke. |
 | `2b-sketch-read-*.webp` | What was read, as text with LaTeX, to check before inserting. |
 | `2c-sketch-inserted-*.webp` | The composer afterwards: the text, and the drawing attached. |
-| `3a-file-card-*.webp` | An attached image, drawn from two other lines of the fixture, with its Read action. |
-| `3b-file-read-*.webp` | What was read from it. |
+| `3a-file-card-*.webp` | An attached image with its Read action: the wheel's strokes drawn on white (a circle on a line, a point $P$ on top, its radius $r$, a curved arrow for the turning). |
+| `3b-file-read-*.webp` | What was read from it: a drawing, described with its labels. |
