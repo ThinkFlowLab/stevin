@@ -194,7 +194,8 @@ async def test_status_route(aiohttp_client, app, monkeypatch):
     monkeypatch.setattr(sa, "kernel_info", info)
     app["proxy_cfg"] = {}
     app["models"] = sa.models_from_config({"upstream": {"openrouter": {"url": "https://openrouter.ai/api/v1"}},
-                                           "agents": {"critic": {"model": "m", "machine": "cloud box"}, "formaliser": {"model": "m"}},
+                                           "agents": {"critic": {"model": "m", "machine": "cloud box"}, "formaliser": {"model": "m"},
+                                                      "efforts": {"sheet": "medium", "toolkit": "medium"}},
                                            "recogniser": {"model": "qwen", "machine": "gpu (A40)"}})
     client = await aiohttp_client(app)
     d = await (await client.get("/api/status")).json()

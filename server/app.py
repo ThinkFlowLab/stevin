@@ -173,7 +173,9 @@ def models_from_config(cfg: dict, settings: dict | None = None) -> list[dict]:
         if not isinstance(a, dict):           # [agents] carries autostart and idle_s beside the per-agent tables
             continue
         a = role_config(agents, role, settings, upstreams=cfg.get("upstream"))
-        out.append({"role": role, "model": a.get("model", "?"), "machine": a.get("machine") or (f"{upstream} (cloud, via proxy)" if upstream else "?")})
+        if not a.get("model"):                # a table of settings, not a role: [agents.efforts]
+            continue
+        out.append({"role": role, "model": a["model"], "machine": a.get("machine") or (f"{upstream} (cloud, via proxy)" if upstream else "?")})
     r = cfg.get("recogniser") or {}
     if r:
         out.append({"role": "recogniser", "model": r.get("model", "?"), "machine": r.get("machine", "?")})
