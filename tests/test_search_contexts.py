@@ -1,6 +1,6 @@
-"""A row's search over fresh contexts (driver.row_contexts): its turns shared out, each context after a failure given a
-sheet written from it (or its last file), the negation started when the first ends, and no next context after a stop
-that is not the prover's (a budget). And one context of `search.search` (`restart` off) stopping where it restarted."""
+"""A row's search over fresh contexts (driver.row_contexts, agents/contexts.py, a hidden step's rule): ten turns each,
+each context after a failure given a sheet written from it (or its last file), the negation started when the first
+ends, and no next context after a stop that is not the prover's (a budget). And one context of `search.search` (`restart` off) stopping where it restarted."""
 
 import asyncio
 
@@ -19,16 +19,16 @@ class Bus:
 
 
 def ctx_for(bus, **formal):
-    return {"bus": bus, "log": lambda *a: None, "budgets": {"formal": {"contexts": 3, "context_usd": 1.0, **formal}}}
+    return {"bus": bus, "log": lambda *a: None, "budgets": {"formal": {"contexts": 4, "context_turns": 10, **formal}}}
 
 
-def run(bus, stops, *, sheets=("", "", ""), turns=40, **formal):
+def run(bus, stops, *, sheets=("", "", "", ""), **formal):
     """`stops`: per context, (turn it stopped on, its note), or "closed"."""
     asked, ran, negated = [], [], []
 
-    async def one(on_turn, *, turns, sheet_text, start, max_cost):
+    async def one(on_turn, *, turns, sheet_text, start):
         k = len(ran)
-        ran.append({"turns": turns, "sheet": sheet_text, "start": start, "max_cost": max_cost})
+        ran.append({"turns": turns, "sheet": sheet_text, "start": start})
         if stops[k] == "closed":
             return {"type": "certificate", "accepted": True}
         turn, note = stops[k]
@@ -44,18 +44,18 @@ def run(bus, stops, *, sheets=("", "", ""), turns=40, **formal):
         asked.append(attempt)
         return sheets[len(asked)]
     got = asyncio.run(driver.row_contexts(ctx_for(bus, **formal), {"id": "c1", "short": "c1"}, {"id": "st1"}, one, on_turn=on_turn,
-                                          turns=turns, sheet_text=sheets[0], start="START", next_sheet=next_sheet))
+                                          sheet_text=sheets[0], start="START", next_sheet=next_sheet))
     return got, ran, asked, negated
 
 
-def test_the_turns_go_over_three_contexts_each_after_a_failure_with_a_sheet_from_it():
-    got, ran, asked, negated = run(Bus(), [(5, "the prover gave up"), (14, "no progress in 8 turns"), (3, "x")],
-                                   sheets=("", "SHEET 2", "SHEET 3"))
-    assert got is None and [r["turns"] for r in ran] == [14, 14, 21]          # a share each, the last what is left
-    assert [r["sheet"] for r in ran] == ["", "SHEET 2", "SHEET 3"] and ran[0]["start"] == "START"
-    assert ran[1]["start"] is None and ran[2]["start"] is None                 # a sheet: a fresh context, not the old file
-    assert [a["file"] for a in asked] == ["FILE 0", "FILE 1"] and asked[0]["message"] == "error 0"
-    assert negated == [10**9] and {r["max_cost"] for r in ran} == {1.0}       # the negation once, after the first
+def test_four_contexts_of_ten_turns_each_after_a_failure_with_a_sheet_from_it():
+    got, ran, asked, negated = run(Bus(), [(5, "the prover gave up"), (10, "no progress in 8 turns"), (3, "x"), (2, "x")],
+                                   sheets=("", "SHEET 2", "SHEET 3", "SHEET 4"))
+    assert got is None and [r["turns"] for r in ran] == [10, 10, 10, 10]      # a step's contexts: ten turns each
+    assert [r["sheet"] for r in ran] == ["", "SHEET 2", "SHEET 3", "SHEET 4"] and ran[0]["start"] == "START"
+    assert all(r["start"] is None for r in ran[1:])                            # a sheet: a fresh context, not the old file
+    assert [a["file"] for a in asked] == ["FILE 0", "FILE 1", "FILE 2"] and asked[0]["message"] == "error 0"
+    assert negated == [10**9]                                                 # the negation once, after the first
 
 
 def test_without_a_sheet_the_next_context_starts_from_the_last_file():
@@ -68,5 +68,27 @@ def test_a_stop_that_is_not_the_provers_opens_no_next_context_and_one_proof_ends
     assert len(ran) == 1 and not asked and not negated
     got, ran, _, negated = run(Bus(), ["closed"])
     assert got["accepted"] and len(ran) == 1 and not negated
-    _, ran, _, _ = run(Bus(), [(5, "x"), (5, "x"), (5, "x")], contexts=1, context_usd=0)
-    assert [r["turns"] for r in ran] == [40] and ran[0]["max_cost"] is None   # one context: the search as it was
+    _, ran, _, _ = run(Bus(), [(5, "x"), (5, "x"), (5, "x")], contexts=1, context_turns=40)
+    assert [r["turns"] for r in ran] == [40]                                  # one context of 40: the search as it was
+
+
+def test_one_loop_and_one_setting_for_a_row_and_a_step():
+    """agents/contexts.py: the loop both run; `[formal] contexts` and `context_turns` set a row's contexts and a step's
+    rounds alike."""
+    from agents import contexts, tree
+    assert contexts.of({}) == (4, 10) and contexts.of({"formal": {"contexts": 2, "context_turns": 7}}) == (2, 7)
+    ran, prepared = [], []
+
+    async def run(k):
+        ran.append(k)
+        return {"ok": True} if k == 2 else None
+
+    async def next_(k, got):
+        prepared.append(k)
+        return True
+    assert asyncio.run(contexts.over(4, run, bool, next_)) == {"ok": True} and ran == [0, 1, 2] and prepared == [0, 1]
+    ran.clear()
+    assert asyncio.run(contexts.over(4, run, bool, lambda k, g: asyncio.sleep(0, result=False))) is None and ran == [0]
+    t = tree.Tree({"bus": None, "budgets": {"formal": {"contexts": 2}}}, {"id": "c"}, {"id": "s"}, reply=None, slots=asyncio.Semaphore(1),
+                  attack=None, search=None, plan=None, restate=None, recheck=None)
+    assert t.contexts == 2

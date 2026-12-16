@@ -19,17 +19,14 @@ import asyncio
 import re
 import time
 
-from agents import assemble, definitions, faults, leanfile, page_lean, planner, well_formed
+from agents import assemble, contexts, definitions, faults, leanfile, page_lean, planner, well_formed
 from agents.bus import new_id
 from agents.schemas import extract_json, step_title
 from agents.views import marked
 from kernel import leanid
 from server.plans import node_fault, unfinished  # noqa: F401  (the fold and Prove agree on what is unfinished)
 
-NODE_TURNS = 10
-# a step's search: at most ROUNDS fresh contexts of NODE_TURNS turns, the first alone, each after it with a sheet and
-# the toolkit written after the round before failed (R-179); more turns in one context close less than a fresh one
-ROUNDS = 3
+NODE_TURNS = contexts.CONTEXT_TURNS   # a step's context; its search is a row's (agents/contexts.py): the rounds are its contexts
 MAX_LEVEL = 3
 _ALIAS = re.compile(rf"^\s*(?:noncomputable\s+)?(?:def|abbrev)\s+({leanid.IDENT})\s*(?P<args>(?:\([^()]*\)\s*)*)(?::[^=]*)?:=\s*"
                     rf"(?P<body>{leanid.IDENT}(?:\s+[^\s()]+)*)\s*$", re.S)
@@ -41,7 +38,7 @@ DOING = {"stated": "waiting to start", "attacking": "under the Critic's attack",
          "planning": "being planned one level down", "planned": "waiting for the lemmas of its plan"}
 
 
-ORDINAL = {2: "second", 3: "third"}
+ORDINAL = {2: "second", 3: "third", 4: "fourth"}
 
 
 def cut_why(state: str | None, round_: int | None = None) -> str:
@@ -378,7 +375,8 @@ class Tree:
         # an adopted step that says what a node says: `link` compares them by the kernel, `on_closed` gives a
         # closed node's proof to the step's row; `conditions` are the adopted steps, signed, as stubs
         self.link, self.on_closed = link, on_closed
-        self.second = second                       # with a cheaper prover: what a failure earns the node, one more search
+        self.second = second                       # what a failure earns the node's next context (a sheet, or its last file)
+        self.contexts = contexts.of(ctx.get("budgets"))[0]   # a step's rounds: the contexts of agents/contexts.py
         # a restatement's fit, its adaptation and its write are one step, so two siblings see each other
         self.plan_lock = asyncio.Lock()
         self.at_rows: set[str] = set()             # adopted rows proved while a node saying the same was at work
@@ -904,35 +902,44 @@ class Tree:
                     return "false"
                 break
             # a node taken up again with its own failed attempt goes straight to what that failure earns
-            node["_round"] = 2 if node.get("_resume") and self.second else 1
             resumed = node.pop("_resume", False) and self.second
+            node["_round"] = 2 if resumed else 1
             if resumed:
                 await self.after_firsts(node)
-            if resumed:
                 await self.second(self, node)
-            async with self.slots:
-                await self.put(node, state="searching", round=node["_round"])
-                got = await self.search(self, node)
-            await self.first_done(node)
-            if node["_round"] == 1 and (got or {}).get("declined") and not node.get("_lead_attacked"):
-                # the prover said in words that the step is false: put to the test once per node, by the Critic's attack
-                # with its words as the lead; only a witness a second program confirms counts, as at the first attack
-                node["_lead_attacked"] = True
-                await self.put(node, state="attacking")
-                witness = await self.attack(self, node, lead=str(got["declined"]))
-                if witness:
-                    # stated again: compared, read back, attacked and searched again from the start, as after a
-                    # restatement on the planner's word
-                    return await self._run(node) if await self.refuted(node, witness, again=False) == "restated" else "false"
-            while not (got and got.get("status") == "closed") and self.second and node["_round"] < ROUNDS:
-                node["_round"] += 1             # the sheet and the toolkit are written now, outside the slots
-                if node["_round"] == 2:
-                    await self.after_firsts(node)   # every step's first round before any sheet
-                if not await self.second(self, node):
-                    break
+            ended: list[str] = []
+
+            async def run(k: int) -> dict | None:
                 async with self.slots:          # alone, then a sheet and the toolkit after each failure, in a fresh context
                     await self.put(node, state="searching", round=node["_round"])
                     got = await self.search(self, node)
+                if k == 0:
+                    await self.first_done(node)
+                return got
+
+            async def next_(k: int, got: dict | None) -> bool:
+                if node["_round"] == 1 and (got or {}).get("declined") and not node.get("_lead_attacked"):
+                    # the prover said in words that the step is false: put to the test once per node, by the Critic's
+                    # attack with its words as the lead; only a witness a second program confirms counts
+                    node["_lead_attacked"] = True
+                    await self.put(node, state="attacking")
+                    witness = await self.attack(self, node, lead=str(got["declined"]))
+                    if witness:
+                        # stated again: compared, read back, attacked and searched again from the start, as after a
+                        # restatement on the planner's word
+                        ended.append(await self._run(node) if await self.refuted(node, witness, again=False) == "restated"
+                                     else "false")
+                        return False
+                if not self.second:
+                    return False
+                node["_round"] += 1             # the sheet and the toolkit are written now, outside the slots
+                if node["_round"] == 2:
+                    await self.after_firsts(node)   # every step's first round before any sheet
+                return bool(await self.second(self, node))
+            got = await contexts.over(max(1, self.contexts - (node["_round"] - 1)), run,
+                                      lambda g: bool(g and g.get("status") == "closed"), next_)
+            if ended:
+                return ended[0]
             if got and got.get("status") == "closed":
                 await self.put(node, state="closed", solution=got.get("solution"), why=None)
                 await self.closed(node)

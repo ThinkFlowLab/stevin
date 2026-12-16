@@ -26,11 +26,11 @@ max_concurrent = 8
 # it, with turns of its own; the first certificate either finds ends both.
 refute_after_turns = 30
 refute_turns = 20
-# A row's search spends its turns over at most this many fresh contexts, as a step's rounds do (agents/tree.py ROUNDS):
-# the next opens when one stops without a proof, with a sheet written after that failure; the negation's search starts
-# when the first ends. Each context stops past this much of the prover's money (0: no cap).
-contexts = 3
-context_usd = 1.0
+# A row's and a hidden step's proof search alike (agents/contexts.py): at most `contexts` fresh contexts of
+# `context_turns` turns each; the next opens when one stops without a proof, with a sheet written after that failure;
+# a row's negation search starts when its first ends. Money is the installation's hold, not a cap per search (R-50).
+contexts = 4
+context_turns = 10
 
 # What a model's programs may use on this machine: every thread, at low weight and with one left
 # for the rest of the machine; 2 GiB over all runs, swap forbidden, so a run past its cap is killed and never swapped.

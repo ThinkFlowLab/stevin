@@ -36,9 +36,10 @@ A Prove runs in this order:
    the current file (R-212 in `6-runtime/models.md`); code compiles the whole file; the prover gets the compiler's
    message whole (R-111): every error, what Lean printed for `#check` and `#eval`, Lean's "Try
    this:" lines, the goal at each `sorry`, and the names near those Lean did not find (R-127).
-4. **The next context**: a row's search spends its 40 turns over at most three fresh contexts, a share each and the
-   last what is left (`[formal] contexts`). A context ends when it would stop: five turns in a row with no proof,
-   eight turns without progress, or past its money (a hidden step's also at a decline, R-131) (`[formal] context_usd`); the next one is given a
+4. **The next context**: a row's search and a hidden step's are one rule (`agents/contexts.py`): at most four fresh
+   contexts of ten turns each (`[formal] contexts`, `[formal] context_turns`). A context ends when it would stop: five
+   turns in a row with no proof, eight turns without progress, or its ten turns (a hidden step's also at a decline,
+   R-131); the next one is given a
    cheat sheet the planner writes from that context's last file and message, or, where no sheet is written, that
    file to start from, and none of the earlier turns (R-114). A hidden step's rounds are the same (R-179). A search on
    the negation, and an exercise's Check answer, restart from the proof file after eight turns without progress
@@ -60,8 +61,8 @@ The counts of turns in one search, as the requirements state them:
 |---|---|---|---|
 | 5 turns in a row that wrote no proof | ends the context (the search, in its last) | code | R-114 |
 | 8 turns without progress | ends the context; on the negation and a Check answer, restarts from the proof file | code | R-114 |
-| 3 contexts, 40 turns shared out | a row's search: each after a failure with a sheet written from it | `[formal] contexts` | R-114, R-131 |
-| $1.00 of the prover's money | ends the context | `[formal] context_usd` | R-114 |
+| 4 contexts | a row's and a hidden step's search: each after a failure with a sheet written from it | `[formal] contexts` | R-114, R-131, R-179 |
+| 10 turns | one context | `[formal] context_turns` | R-114, R-179 |
 | the end of the first context, or the first decline, or an end without a proof before it | starts the search on the negation beside it | code (`[formal] refute_after_turns` with one context) | R-93, R-131 |
 | 20 turns | the search on the negation, its own | `[formal] refute_turns` | R-93 |
 | 40 compile turns | the limit of one search run | `[session] max_turns_per_claim` | R-131 |
@@ -143,10 +144,10 @@ proof: it MUST NOT be sent to Lean or put into the next turn's context. It is ke
 file Lean could not read: the prover is told its size and writes the whole file again, and the search stops on the
 third such turn in a row, its reason on the row.
 
-A row's search and a hidden step's MUST spend their turns over at most three fresh contexts (R-179 for a step's
-rounds). A context ends after five turns in a row that wrote no proof (a file with `sorry` that cached no new helper, a
-refusal, or a reply with no Lean in it), after eight turns without progress (fewer errors or a new helper), and past
-its money; the next context MUST be given a cheat sheet written from the last file and message of the context before
+A row's search and a hidden step's MUST follow one rule: at most four fresh contexts of ten turns each (R-179 for a
+step's rounds), both numbers settings. A context ends after five turns in a row that wrote no proof (a file with `sorry` that cached no new helper, a
+refusal, or a reply with no Lean in it), after eight turns without progress (fewer errors or a new helper), and after
+its turns; no context has a money limit of its own (R-50); the next context MUST be given a cheat sheet written from the last file and message of the context before
 (R-196), or, where none is written, that file, and none of the earlier turns. The search stops when its last context
 does. A search on the negation and an exercise's Check answer run in one context: five turns in a row that wrote no
 proof stop it, eight turns without progress restart it from the proof file, and a restart on the same error as the

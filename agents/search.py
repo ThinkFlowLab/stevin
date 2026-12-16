@@ -581,7 +581,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                  route: str = "", briefing: dict | None = None, repair=None, negation: bool = False,
                  left_out: list[dict] | None = None, certify: bool = True, sheet: str = "", ask=None, asks: int = 0,
                  prover_asks: bool = False, edits: bool = True, whole_after_refusal: bool = False,
-                 decline_ends: bool = False, certify_later=None, restart: bool = True, max_cost: float | None = None) -> dict | None:
+                 decline_ends: bool = False, certify_later=None, restart: bool = True) -> dict | None:
     """Returns the certificate event if the kernel accepted a proof; the `search` event of a conditional proof when
     `stubs` were given and the proof used some (R-91); else None (a stopped search event is appended). `own_names`:
     the file may not restate a stub or take another step's name (a row of a plan, whose proof is put together with
@@ -608,9 +608,8 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
     `edits` (on by default; a cheap model is offered no edit tool unless the gear allows it, llm.may_edit): a compile
     turn with a current file may send edits to it instead of the whole file (EDIT_TOOL, or apply_patch on the Responses
     API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed.
-    `restart` false: one context, as a row's search runs now (`driver.row_contexts`): IDLE_RESTART turns without progress
-    stop it ("no progress in … turns") instead of restarting it, and the caller opens the next context. `max_cost`: the
-    prover's money in this search, past which it stops ("this context's money").
+    `restart` false: one context, as a row's and a step's search run now (`agents/contexts.py`): IDLE_RESTART turns without progress
+    stop it ("no progress in … turns") instead of restarting it, and the caller opens the next context.
     `certify_later(event)`: a clean compile with the permitted axioms ends the search at once with a `search` event of
     status "compiled" carrying the file (a tentative proof, R-272), which the caller certifies in the background;
     without it, the certificate check runs here and a refusal is told to the prover."""
@@ -1104,9 +1103,6 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                 feedback += ("\n\nCode removed " + ", ".join(fix[1]) + ", where the compiler said no goals were left, and "
                              "compiles the file again: the reply after this message is that file.")
                 log(f"search: {claim['short']} turn {turn}: code removes {', '.join(fix[1])}")
-            if max_cost is not None and spent["cost"] > max_cost:
-                await progress("stopped", turn, f"this context's money: ${spent['cost']:.2f} of ${max_cost:.2f}", file=kept["id"])
-                return None
             if idle >= IDLE_RESTART and repaired is None and not restart:
                 # one context: what a restart would do, the caller's next context does, with what it is given
                 await progress("stopped", turn, f"no progress in {IDLE_RESTART} turns: {(last_msg.splitlines() or [''])[0][:120]}", file=kept["id"])

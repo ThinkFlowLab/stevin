@@ -1247,10 +1247,9 @@ class FakeLLM:
         delay = float((chosen or {}).get("delay") or 0)
         if delay:                                        # a model still writing: what comes meanwhile (a Stop, a message) meets it
             await asyncio.sleep(delay)
-        cost = float((chosen or {}).get("cost") or 0.0)   # what the call is said to cost (a test of a money cap)
-        usage = {"prompt_tokens": len(last) // 4, "completion_tokens": len(reply or "") // 4, "cost": cost}
+        usage = {"prompt_tokens": len(last) // 4, "completion_tokens": len(reply or "") // 4, "cost": 0.0}
         self.ledger.charge(usage, tag, 0.0)
-        out = {"content": reply, "usage": usage, "cost": cost, "seconds": 0.0, "model": "fake"}
+        out = {"content": reply, "usage": usage, "cost": 0.0, "seconds": 0.0, "model": "fake"}
         if plugins and (chosen or {}).get("citations"):           # a web search's pages, as the script gives them
             out["citations"] = url_citations([{"type": "url_citation", "url_citation": c} for c in chosen["citations"]])
         if item_calls and tools:

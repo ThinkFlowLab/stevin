@@ -127,8 +127,8 @@ def test_a_restart_that_does_not_change_the_error_stops_the_search(tmp_path, mon
     assert last["turn"] == 2 * IDLE_RESTART + 1 <= 20, "Calculus page 1 ran to 40 (turn 1 sets the best count, then two idle runs)"
 
 
-def test_one_context_stops_where_it_would_restart_and_past_its_money(tmp_path, monkeypatch):
-    """`restart` off (a row's or a step's context, driver.row_contexts): no restart; the next context is the caller's."""
+def test_one_context_stops_where_it_would_restart(tmp_path, monkeypatch):
+    """`restart` off (a row's or a step's context, agents/contexts.py): no restart; the next context is the caller's."""
     monkeypatch.setattr(mi, "DB", tmp_path / "none.sqlite")
     ledger = Ledger(max_turns_per_claim=40)
     llm = FakeLLM([{"tag": "prover", "match": "", "reply": file("exact hf.prod hg")}], ledger)
@@ -137,12 +137,6 @@ def test_one_context_stops_where_it_would_restart_and_past_its_money(tmp_path, m
                               log=lambda *a: None, restart=False)) is None
     last = bus.events[-1]
     assert last["status"] == "stopped" and last["note"].startswith(f"no progress in {IDLE_RESTART} turns") and last["turn"] == IDLE_RESTART + 1
-    bus = Bus()
-    assert asyncio.run(search(bus, FakeLLM([{"tag": "prover", "match": "", "reply": file("exact hf.prod hg"), "cost": 0.4}], ledger),
-                              NameKernel(), ledger, {"id": "c-2", "short": "arc"}, STATEMENT, max_turns=40, log=lambda *a: None,
-                              max_cost=1.0)) is None
-    last = bus.events[-1]
-    assert last["status"] == "stopped" and last["note"].startswith("this context's money") and last["turn"] == 3
 
 
 class MovingKernel(NameKernel):
