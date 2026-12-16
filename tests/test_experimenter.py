@@ -33,6 +33,16 @@ async def sandbox():
     return srv, SandboxClient(f"http://127.0.0.1:{srv.port}")
 
 
+def test_every_language_the_container_runs_is_offered_to_the_experimenter_and_read_from_its_reply():
+    from agents.experimenter import OTHERS, languages_told
+    from sandbox.docker import LANGUAGES
+    from server.report_tex import LANG_EXT
+    assert set(OTHERS) == set(LANGUAGES) == set(LANG_EXT) - {"python"}
+    for lang in LANGUAGES:
+        assert f"```{lang}" in languages_told(["python", *LANGUAGES])
+        assert extract_program(f"```{lang}\n1;\n```") == (lang, "1;\n")
+
+
 def test_the_page_text_is_composed_from_the_numbers_not_by_the_model():
     assert evidence_text(OK) == "no counterexample: every A ⊆ {1,…,16} with |A| ≤ 6 · 14 892 cases · evidence"
     ce = evidence_text({"status": "counterexample", "counterexample": "A = {1, 2, 3}", "notes": "THIS PROVES THE CLAIM IS FALSE"})
@@ -211,10 +221,10 @@ async def test_the_experimenter_is_told_the_threads_and_the_languages_its_sandbo
     `/info` lists are offered; without them, only Python, since a run in another language is refused with no fix turn."""
     import os
     for info, threads, said in (({"limits": {"cpuQuotaPercent": 300}, "languages": ["python", "gap", "gp", "maxima"]}, 3,
-                                 "Use ```gap or ```gp only when the task needs them; they start slowly."),
+                                 ("gap", "gp", "maxima")),
                                 ({"limits": {"cpuQuotaPercent": 700}, "languages": ["python", "gap", "gp", "maxima", "sage", "singular"]}, 7,
-                                 "Use ```sage, ```gap or ```gp only when the task needs them; they start slowly."),
-                                (None, os.cpu_count() or 1, "Only ```python runs on this installation.")):
+                                 ("sage", "gap", "gp", "maxima", "singular")),
+                                (None, os.cpu_count() or 1, ())):
         srv = TestServer(fake_sandbox_app(info))
         await srv.start_server()
         try:
@@ -222,8 +232,9 @@ async def test_the_experimenter_is_told_the_threads_and_the_languages_its_sandbo
             llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": program(OK)}], Ledger())
             await experimenter.experiment(llm, sb, "Test it.", purpose="examples")
             told = llm.prompts[0]
-            assert f"at most {threads} CPU threads, shared with the runs beside it," in told and said in told, info
-            assert ("```sage" in told) is ("sage" in ((info or {}).get("languages") or []))
+            assert f"at most {threads} CPU threads, shared with the runs beside it," in told, info
+            assert ("Only ```python runs on this installation." in told) is (not said) and ("Installed here as well" in told) is bool(said)
+            assert tuple(x for x in experimenter.OTHERS if f"```{x} (" in told) == said, info
         finally:
             await srv.close()
 
@@ -342,3 +353,27 @@ def test_the_program_author_and_the_chair_are_told_there_is_no_gpu():
     from agents.prompts import CHAIR, EXPERIMENTER
     assert "no GPU" in EXPERIMENTER.format(cores=4, wall_s=60, languages="", page_tools="")
     assert "Programs run on CPUs only, without PyTorch: offer a GPU computation on the CPU, or decline it and point to a coding agent on this computer, through MCP (below)." in CHAIR
+
+
+async def test_a_python_fence_that_imports_sage_runs_as_sage_where_the_container_is():
+    """Without the container it stays Python, whose error the model can mend; Sage's own numbers are made json's."""
+    from agents.experimenter import SAGE_JSON
+    from sandbox.client import SandboxClient as Client
+    code = "import json\nfrom sage.all import QQ\nprint(json.dumps({'checked': 2}))"
+    for languages, lang, ran in ((["python", "sage"], "sage", SAGE_JSON + code + "\n"), (["python"], "python", None)):
+        srv = TestServer(fake_sandbox_app({"languages": languages}))
+        await srv.start_server()
+        try:
+            sent = []
+
+            class Recording(Client):
+                async def run(self, code, language="python", **kw):
+                    sent.append((language, code))
+                    return {"exit": 0, "stdout": '{"status": "value", "value": "1", "checked": 1}', "stderr": ""}
+            llm = FakeLLM([{"tag": "experimenter", "match": "", "reply": f"```python\n{code}\n```"}], Ledger())
+            res = await experimenter.experiment(llm, Recording(f"http://127.0.0.1:{srv.port}"), "Test it.", purpose="examples")
+            assert sent[0][0] == lang == res["language"] and code in sent[0][1]
+            if ran:
+                assert sent[0][1] == ran == res["code"]
+        finally:
+            await srv.close()

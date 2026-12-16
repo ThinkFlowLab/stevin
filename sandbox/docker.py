@@ -4,7 +4,7 @@ The argv is a fixed template. The image comes from the configuration, never from
 right to talk to dockerd, which is root. No network, the memory cap with swap equal to it (so none), a pid cap, a
 read-only root, every capability dropped, the plain user, one writable directory. Pure except `Docker.run`.
 
-Rootless Docker (dockerd run by the user, `DOCKER_HOST` naming its socket) shifts user IDs: the container's uid 0 is the
+Rootless Docker (dockerd run by the user, the Docker context `rootless` naming its socket) shifts user IDs: the container's uid 0 is the
 user on the host, and any other uid a subordinate ID that owns nothing, so the bind-mounted work directory is writable
 only by uid 0. There the container runs as 0:0, which is the plain user outside, every capability still dropped
 (`Docker.user`).
@@ -23,12 +23,18 @@ from sandbox.chain import Limits
 from sandbox.supervise import disk_bytes
 
 SAGE = "/home/sage/sage/sage"       # the image's PATH entry is a symlink to it
-LANGUAGES = {                        # language -> (file name, command inside the image); `sage -sh -c` sets the tools' environment
+# language -> (file name, command inside the image); `sage -sh -c` sets the tools' environment. Each command keeps two
+# promises an agent's program relies on (its last line is one JSON object): a long line is printed whole, where GAP and
+# Maxima break it at 80 columns, and a program that fails exits non-zero, where PARI/GP and Singular go on to the next
+# statement and Maxima exits 0. Singular has no switch for it, so its own error message is read from its output.
+LANGUAGES = {
     "sage": ("main.sage", (SAGE, "main.sage")),
-    "gap": ("main.g", (SAGE, "-sh", "-c", "gap -q -b --quitonbreak main.g < /dev/null")),
-    "gp": ("main.gp", (SAGE, "-sh", "-c", "gp -q main.gp < /dev/null")),
-    "maxima": ("main.mac", (SAGE, "-sh", "-c", "maxima --very-quiet -b main.mac")),
-    "singular": ("main.sing", (SAGE, "-sh", "-c", "Singular -q main.sing < /dev/null")),
+    "gap": ("main.g", (SAGE, "-sh", "-c", "gap -q -b -x 4096 --quitonbreak main.g < /dev/null")),
+    "gp": ("main.gp", (SAGE, "-sh", "-c", "gp -q -D recover=0 main.gp < /dev/null")),
+    "maxima": ("main.mac", (SAGE, "-sh", "-c", "maxima --very-quiet -r 'linel: 100000$ "
+                              "if errcatch(batchload(\"main.mac\")) = [] then quit(1)$' < /dev/null")),
+    "singular": ("main.sing", (SAGE, "-sh", "-c", "set -o pipefail; Singular -q main.sing < /dev/null | awk '{ print; fflush() } "
+                                 "/^   \\? error occurred in or before /{ bad = 1 } END { exit bad }'")),
 }
 
 

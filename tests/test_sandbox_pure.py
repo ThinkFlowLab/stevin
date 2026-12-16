@@ -1,5 +1,6 @@
 """The sandbox's argv builders and request checks (fast; runs nothing)."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -58,5 +59,6 @@ def test_rootless_docker_is_read_from_its_security_options():
 
 
 def test_every_container_language_has_a_fixed_command():
+    """No placeholder (`{}`, `{name}`) is left to fill; awk's own braces hold statements."""
     for lang, (fname, cmd) in dk.LANGUAGES.items():
-        assert fname.startswith("main.") and cmd[0] == dk.SAGE and all("{" not in c for c in cmd), lang
+        assert fname.startswith("main.") and cmd[0] == dk.SAGE and not any(re.search(r"\{\w*\}", c) for c in cmd), lang

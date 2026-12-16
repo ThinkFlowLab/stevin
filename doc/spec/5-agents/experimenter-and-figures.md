@@ -19,7 +19,8 @@ was misread), then enumerates: small cases exhaustively, larger ones by sampling
 and the smallest counterexample, if any, on the row. The claim stays `open`, and the small print under the mark records
 the bound tested (`3-statements/marks.md`, R-7). Programs are written to finish (R-136) and run confined, with no
 network (`7-platform/confinement.md`, R-63): Python in an environment of its own, and Sage, GAP, PARI/GP, Maxima and
-Singular in a container. They are written by the page's prover model when the mathematician has set one, and by the
+Singular in a container, where a program that fails exits with an error, so that no result printed after one is taken as
+evidence. They are written by the page's prover model when the mathematician has set one, and by the
 page's model otherwise (`4-proof/prover-model-and-toolkit.md`, R-196).
 
 **Counterexamples.** The re-check of R-69 applies wherever a program reports a counterexample: on a Test examples tap,
@@ -46,6 +47,8 @@ badly laid out and for one the mathematician edited by hand (R-84).
 
 - **The program author** keeps one conversation over a few turns: each further turn is the run's failure and the last
   lines of its output. On its first turn it may pull rows with the page tools.
+  A program fenced as Python that imports Sage runs as a Sage program where the container is, and a Sage program's own
+  numbers are written as JSON numbers, so that its result line can be printed.
 - **The re-check** is a new conversation given the same task text and the reported witness, nothing else.
 - **A plot or a diagram inside an answer** is a tool call of the Genius. The plot goes to the Experimenter; the diagram
   goes to the Genius's own model in a fresh context that holds the task and nothing of the answer being written. Either
@@ -60,7 +63,7 @@ badly laid out and for one the mathematician edited by hand (R-84).
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Experimenter → program author | The page index (definitions in full, the notes for the row, one line per other row), the claim's symbols, and the statement to test with its kind; or the mathematician's hand-worked example and the claim it illustrates; the instruction to estimate growth and ramp input sizes (R-136); the CPU threads of the sandbox's slice, shared with the runs beside it, and that there is no GPU, and the languages besides Python only where the sandbox's `/info` lists them (else that only Python runs). On its first turn it may pull rows with the page tools. Each further turn: the run's failure (an output past the 64 kB the sandbox keeps said as the reason its result line was lost) and its output, stderr then stdout, each from its start. | The other rows in full unless it pulls them. |
+| Experimenter → program author | The page index (definitions in full, the notes for the row, one line per other row), the claim's symbols, and the statement to test with its kind; or the mathematician's hand-worked example and the claim it illustrates; the instruction to estimate growth and ramp input sizes (R-136); the CPU threads of the sandbox's slice, shared with the runs beside it, and that there is no GPU, and the languages besides Python only where the sandbox's `/info` lists them, each with what it is for and that it is installed, to be used when the task names it or when it has built in what Python would need written out by hand (else that only Python runs). On its first turn it may pull rows with the page tools. Each further turn: the run's failure (an output past the 64 kB the sandbox keeps said as the reason its result line was lost) and its output, stderr then stdout, each from its start. | The other rows in full unless it pulls them. |
 | Experimenter → re-check of a counterexample | The same task text and the reported witness. | The first program, its output and its conversation: the point of the re-check (R-69). |
 | Experimenter → recomputation of a disagreement | The same task text and the checks that did not match, each with the value computed and the value stated. | The first program, its output and its conversation (R-269). |
 | Experimenter → the first author, after a failed re-check | Back in the first conversation: the witness and why it failed. | The second program. |

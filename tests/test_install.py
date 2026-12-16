@@ -1067,3 +1067,117 @@ def test_a_key_the_service_could_not_be_asked_about_asks_whether_to_go_on_going_
 def test_a_key_the_service_took_asks_nothing(tmp_path):
     r = _key_step(tmp_path, 0, "n\n")
     assert r.returncode == 0 and r.stdout.rstrip().endswith("went on") and "Continue the installation" not in r.stdout + r.stderr
+
+
+# A stand-in `docker` that resolves its daemon as the real one does: DOCKER_HOST, else DOCKER_CONTEXT, else the selected
+# context; a daemon answers where the file `daemons` names the address. `contexts/<name>` holds a context's address.
+FAKE_DOCKER = r"""#!/bin/bash
+S="$(dirname "$0")/../state"; echo "$*" >> "$S/args"
+selected() { [ -n "$DOCKER_HOST" ] && echo default || echo "${DOCKER_CONTEXT:-$(cat "$S/current")}"; }
+case "$1 $2" in
+  "info "*) at="${DOCKER_HOST:-$(cat "$S/contexts/$(selected)")}"; grep -qxF "$at" "$S/daemons" || exit 1
+            [ "$2" = --format ] && case "$at" in *run/docker.sock) echo '["name=seccomp","name=rootless"]' ;; *) echo '["name=seccomp"]' ;; esac; exit 0 ;;
+  "context show") selected ;;
+  "context inspect") [ -f "$S/contexts/$3" ] && cat "$S/contexts/$3" ;;
+  "context create") [ ! -f "$S/contexts/$3" ] && echo "${5#host=}" > "$S/contexts/$3" ;;
+  "context update") [ -f "$S/contexts/$3" ] && echo "${5#host=}" > "$S/contexts/$3" ;;
+  "context use") [ -f "$S/contexts/$3" ] && echo "$3" > "$S/current" ;;
+  "build "*) [ ! -f "$S/build-fails" ] ;;
+  *) exit 64 ;;
+esac
+"""
+SYSTEM = "unix:///nonexistent/system/docker.sock"
+
+
+class SageSetup:
+    """`./stevinctl setup sage` in a bare clone, with FAKE_DOCKER and a socket where rootless Docker keeps it."""
+
+    def __init__(self, tmp_path, *, rootless=None, selected="default", daemons=("rootless",), sock=True, **env):
+        import socket
+        self.clone, self.state, fake, run = tmp_path / "clone", tmp_path / "state", tmp_path / "bin", tmp_path / "run"
+        for d in (self.clone / "config", self.state / "contexts", fake, run):
+            d.mkdir(parents=True)
+        shutil.copy(ROOT / "stevinctl", self.clone / "stevinctl")
+        shutil.copy(ROOT / "config" / "endpoints.toml", self.clone / "config" / "endpoints.toml")
+        (fake / "docker").write_text(FAKE_DOCKER)
+        (fake / "docker").chmod(0o755)
+        self.here = f"unix://{run}/docker.sock"
+        (self.state / "contexts" / "default").write_text(SYSTEM + "\n")
+        if rootless:
+            (self.state / "contexts" / "rootless").write_text((self.here if rootless == "here" else rootless) + "\n")
+        (self.state / "current").write_text(selected + "\n")
+        (self.state / "daemons").write_text("".join({"rootless": self.here, "system": SYSTEM}[d] + "\n" for d in daemons))
+        if sock:
+            s = socket.socket(socket.AF_UNIX)
+            s.bind(str(run / "docker.sock"))
+            s.close()                       # the file stays, as a socket
+        self.env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(run), **env}
+
+    def run(self):
+        return subprocess.run(["bash", str(self.clone / "stevinctl"), "setup", "sage"], capture_output=True, text=True, timeout=30,
+                              env=self.env)
+
+    def follow(self, said: str) -> list[str]:
+        """Run the commands the advice prints, the indented lines, in one shell, and keep the environment they leave."""
+        cmds = [line.strip() for line in said.splitlines() if line.startswith("  ")]
+        left = subprocess.run(["bash", "-c", "set -e\n" + "\n".join(cmds) + "\nenv -0"], capture_output=True, text=True, env=self.env, check=True)
+        self.env = dict(kv.split("=", 1) for kv in left.stdout.rsplit("\n", 1)[-1].split("\0") if "=" in kv)
+        return cmds
+
+    def built(self) -> bool:
+        return any(a.startswith("build ") for a in (self.state / "args").read_text().splitlines())
+
+
+@pytest.mark.parametrize("given, steps", [
+    ({}, ["docker context create rootless"]),
+    ({"rootless": "here"}, ["docker context use rootless"]),
+    ({"rootless": "unix:///old/docker.sock", "selected": "rootless"}, ["docker context update rootless"]),
+    ({"rootless": "here", "selected": "rootless", "DOCKER_HOST": "unix:///old/docker.sock"}, ["unset DOCKER_HOST"]),
+    ({"rootless": "here", "selected": "rootless", "DOCKER_CONTEXT": "default"}, ["unset DOCKER_CONTEXT"]),
+    ({"DOCKER_HOST": "unix:///old/docker.sock"}, ["unset DOCKER_HOST", "docker context create rootless"]),
+], ids=["no context", "not selected", "a dead address", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_HOST and no context"])
+def test_setup_sage_s_advice_followed_as_printed_reaches_the_rootless_daemon(tmp_path, given, steps):
+    """Rootless Docker runs and `docker` does not reach it: each run says one step, and the last run builds."""
+    s = SageSetup(tmp_path, **given)
+    for step in steps:
+        r = s.run()
+        assert r.returncode == 1 and not s.built(), r.stdout + r.stderr
+        assert s.follow(r.stdout)[0].startswith(step), r.stdout
+    r = s.run()
+    assert r.returncode == 0 and s.built(), r.stdout + r.stderr
+    assert "docker: rootless daemon, context rootless" in r.stdout and "sandbox image:" in r.stdout
+
+
+def test_setup_sage_says_when_no_daemon_runs_and_when_the_socket_is_dead(tmp_path):
+    r = SageSetup(tmp_path / "a", daemons=(), sock=False).run()
+    assert r.returncode == 1 and "no Docker daemon answers" in r.stdout and "systemctl --user start docker" in r.stdout
+    s = SageSetup(tmp_path / "b", rootless="here", selected="rootless", daemons=())
+    r = s.run()
+    assert r.returncode == 1 and "systemctl --user restart docker" in r.stdout and not s.built()
+
+
+def test_setup_sage_builds_on_the_system_s_daemon_and_says_so(tmp_path):
+    s = SageSetup(tmp_path, daemons=("system",), sock=False)
+    r = s.run()
+    assert r.returncode == 0 and s.built() and "docker: the system's daemon, context default" in r.stdout
+
+
+def test_setup_sage_fails_when_the_build_fails(tmp_path):
+    s = SageSetup(tmp_path, daemons=("system",), sock=False)
+    (s.state / "build-fails").touch()
+    r = s.run()
+    assert r.returncode != 0 and s.built() and "sandbox image:" not in r.stdout
+
+
+def test_setup_sage_without_docker_says_how_to_install_it(tmp_path):
+    """A PATH of links to the system's commands, `docker` left out."""
+    s = SageSetup(tmp_path)
+    tools = tmp_path / "tools"
+    tools.mkdir()
+    for d in ("/bin", "/usr/bin"):
+        for f in Path(d).iterdir():
+            if f.name != "docker" and not (tools / f.name).is_symlink():
+                (tools / f.name).symlink_to(f)
+    s.env["PATH"] = str(tools)
+    r = s.run()
+    assert r.returncode == 1 and "docker is not installed" in r.stdout and "rootless" in r.stdout

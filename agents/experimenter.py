@@ -10,6 +10,7 @@ own worked examples are re-run first, because a disagreement there usually means
 from __future__ import annotations
 
 import os
+import re
 import time
 
 from agents.bus import PageBus, new_id
@@ -22,7 +23,12 @@ from agents import edits
 from agents.schemas import (evidence_text, extract_program, failing_checks, parse_confirm_line, parse_result_line, parse_same_line,
                             result_flaw, settle_example)
 
-OTHERS = ("sage", "gap", "gp")         # the languages besides Python the Experimenter's prompt offers, where they run
+# the languages besides Python the Experimenter's prompt offers, where they run, and what it says each is for
+OTHERS = {"sage": "SageMath: elliptic curves, number fields, modular forms, combinatorics, graphs",
+          "gap": "GAP: groups, their libraries, representations and characters",
+          "gp": "PARI/GP: number theory, class groups, L-functions",
+          "maxima": "Maxima: symbolic integrals, sums, limits, differential equations; print the JSON line with print(sconcat(...))$",
+          "singular": "Singular: ideals, Gröbner bases, dimensions, singularities; it has if and else, no ?: operator"}
 
 
 async def grant(sandbox) -> dict:
@@ -50,14 +56,17 @@ async def grant(sandbox) -> dict:
 
 
 def languages_told(languages: list[str] | None) -> str:
-    """The prompt's sentence on the languages besides Python: those of `OTHERS` the sandbox runs (its `/info`); without
-    any, that only Python runs (a run in another language is refused, and its search ends with no turn to fix it)."""
+    """The prompt's sentences on the languages besides Python: those of `OTHERS` the sandbox runs (its `/info`), each
+    with what it is for; without any, that only Python runs (a run in another language is refused, and its search ends
+    with no turn to fix it). That they are installed is said outright: told only to use them when needed, a model takes
+    them for missing and writes their algorithms by hand, wrongly."""
     have = [x for x in OTHERS if x in (languages or [])]
     if not have:
         return "Only ```python runs on this installation."
-    fences = [f"```{x}" for x in have]
-    said = fences[0] if len(fences) == 1 else ", ".join(fences[:-1]) + " or " + fences[-1]
-    return f"Use {said} only when the task needs {'it' if len(have) == 1 else 'them'}; {'it starts' if len(have) == 1 else 'they start'} slowly."
+    return ("Installed here as well, each run by a fence of its own and started in a few seconds, not to be imported or called from Python: "
+            + "; ".join(f"```{x} ({OTHERS[x]})" for x in have)
+            + ". Write the program in one of them when the task names it, or when it has built in what Python would need you "
+              "to write out by hand: its own function is the surer one. Otherwise Python.")
 
 
 # the sandbox keeps the first 64 kB of each stream (`sandbox.chain.Limits.output_kb`): past that, the last line is lost
@@ -65,6 +74,12 @@ TRUNCATED = ("It printed more than 64 kB; only the first 64 kB is kept, so its l
              "Print less.")
 
 IMPORT_HERE = "import sys; sys.path.insert(0, '.')  # the modules sent beside this program (stevindraw)\n"
+# a Python fence that imports Sage is a Sage program: the tool venv has no `sage` module, the container runs it as it stands
+IMPORTS_SAGE = re.compile(r"^[ \t]*(?:from|import)[ \t]+sage\b", re.M)
+# in a Sage program every number written out is Sage's own, which json refuses: without this the line the rules ask for
+# ("checked": 2) cannot be printed. One line, so that a traceback's line is off by one; kept with the program on the record
+SAGE_JSON = ("import json as _j; _d = _j.JSONEncoder.default; _j.JSONEncoder.default = lambda s, o: int(o) if isinstance(o, Integer) "
+             "else float(o) if isinstance(o, sage.rings.real_mpfr.RealNumber) else _d(s, o)  # Sage's numbers in json\n")
 PURPOSE_OF_VERB = {"test examples": "examples", "more examples": "examples", "check my example": "own-example"}
 
 
@@ -83,7 +98,9 @@ async def _program(llm, sandbox, messages: list[dict], *, parse, tags: tuple[str
 
     For a figure (agents/figure.py): `files` go with every run (the stevindraw modules), the files the program left come
     back under `files`, and with `parse_rep` the parser reads the whole report and returns (result, why not). A Redraw
-    sends the ink as it is now as `image_png`, with the first turn only: a fix turn is about the program."""
+    sends the ink as it is now as `image_png`, with the first turn only: a fix turn is about the program.
+
+    A Python program that imports Sage runs as a Sage program where the container is; `IMPORTS_SAGE` reads Python, not Lean."""
     run = {"result": None, "problem": f"no {what} was written", "turns": 0, "code": None, "language": None, "stdout": "", "sandbox": None,
            "files": {}}
     holder: dict = {"text": ""}              # the model's last program, as it wrote it (file.edit)
@@ -112,6 +129,9 @@ async def _program(llm, sandbox, messages: list[dict], *, parse, tags: tuple[str
             run["problem"] = f"the model did not answer: {r.get('error')}"
             break
         prog = extract_program(r["content"])
+        if prog is not None and prog[0] == "python" and not languages and IMPORTS_SAGE.search(prog[1]) \
+                and "sage" in ((await grant(sandbox))["languages"] or []):
+            prog = ("sage", prog[1])
         if prog is None and last_lang and holder["text"] and holder["text"] != before:
             prog = (last_lang, holder["text"])           # edited with file.edit, not sent again whole
         if prog is not None and languages and prog[0] not in languages:
@@ -125,6 +145,8 @@ async def _program(llm, sandbox, messages: list[dict], *, parse, tags: tuple[str
             continue
         lang, code = prog
         holder["text"], last_lang = code, lang
+        if lang == "sage" and "json" in code:
+            code = SAGE_JSON + code
         run.update(language=lang, code=code)
         await progress(f"running it in the sandbox · {lang} · up to {int(wall_s)} s")
         # Python runs isolated (-I) in the sandbox, so the files sent beside a program are importable only from here
@@ -138,7 +160,7 @@ async def _program(llm, sandbox, messages: list[dict], *, parse, tags: tuple[str
         run["files"] = rep.get("files") or {}
         run["sandbox"] = {"backend": rep.get("backend"), "wallS": rep.get("wallS"), "cpuS": rep.get("cpuS"), "memPeakMb": rep.get("memPeakMb"),
                           "exit": rep.get("exit"), "killed": rep.get("killed")}
-        messages.append({"role": "assistant", "content": f"```{lang}\n{code}```"})      # whole: file.edit quotes it exactly
+        messages.append({"role": "assistant", "content": f"```{lang}\n{holder['text']}```"})      # whole: file.edit quotes it exactly
         not_read = None
         if rep.get("exit") != 0:
             run["result"] = None

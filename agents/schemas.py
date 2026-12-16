@@ -127,7 +127,7 @@ def forbidden_tokens(source: str) -> list[str]:
 
 # ---- the Experimenter (R-7): a program, its last line, and the text the page shows ----
 
-PROGRAM_LANGUAGES = ("python", "sage", "gap", "gp")
+PROGRAM_LANGUAGES = ("python", "sage", "gap", "gp", "maxima", "singular")
 RESULT_STATUS = ("agrees", "disagrees", "no counterexample", "counterexample", "value", "inconclusive")
 _CODE = re.compile(r"```([A-Za-z]*)[ \t]*\n(.*?)```", re.S)
 

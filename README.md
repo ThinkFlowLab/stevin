@@ -67,8 +67,8 @@ such a claim.
 
 Write a question and lasso it. The Genius answers step by step, and a second model checks the answer before you see
 it. Stevin reads sketches too: here it recognises a hand-drawn circle rolling on a line, the Genius says how long one
-arc of the curve is, and the Experimenter draws the curve. The Experimenter runs programs (Python, or Sage, GAP and
-PARI/GP once their container is built) to test examples, look for counterexamples and draw plots, which you can edit
+arc of the curve is, and the Experimenter draws the curve. The Experimenter runs programs (Python, or Sage, GAP, PARI/GP, Maxima and
+Singular once their container is built) to test examples, look for counterexamples and draw plots, which you can edit
 and annotate.
 
 ![A hand-drawn circle rolling on a line with a point P on its rim and two handwritten questions; beside it the answer, each arc has length 8r, with its derivation, and under it the Experimenter's plot of the cycloid](doc/spec/figures/readme-drawing.webp)
