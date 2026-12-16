@@ -27,11 +27,14 @@ notions and names are then looked up, with no model, in three places:
 | Service | What it answers | Asked with |
 |---|---|---|
 | The Mathlib index | Every declaration of the pinned Mathlib, by name and by words, on the workspace's machine. | The notions and names the naming call gave, and words of the claim. |
-| LeanSearch | Declarations near an English sentence (approximate). | The notions the naming call gave, then the claim's prose, bounded in length. |
+| LeanSearch | Declarations near an English sentence (approximate). | The names and notions the naming call gave, then the claim's prose, bounded in length. |
 | Loogle | Declarations whose type matches a pattern (exact). | The notions of the statement's definitions audit; and, once the statement is signed, its goal as Lean prints it, with every local name a hole. |
 
 A word search has LaTeX and filler taken out, and a candidate is shown only where it matches a notion or a name
-(`3-statements/sign-off.md`, R-132). All three run on machines the mathematician controls; LeanSearch and Loogle are search
+(`3-statements/sign-off.md`, R-132). What LeanSearch answers to the statement's name is the exception: it is kept as
+LeanSearch ranked it, since Mathlib's name often shares no word with the everyday one (Pascal's rule is
+`Nat.choose_succ_succ`). The public LeanSearch is sent words only; a query without any (a claim written as a formula
+alone) is not sent, and that is not reported as the service being unreachable. All three run on machines the mathematician controls; LeanSearch and Loogle are search
 services (`7-platform/egress-and-search-services.md`, R-71) that index the very revision the kernel checks against.
 When they are down the retriever goes on with the index on the workspace's machine, and the page says what was
 unreachable.
