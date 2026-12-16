@@ -1,8 +1,8 @@
 """The sandbox's argv builders and request checks (fast; runs nothing)."""
 
+import re
 from pathlib import Path
 
-import re
 import pytest
 
 from sandbox import docker as dk

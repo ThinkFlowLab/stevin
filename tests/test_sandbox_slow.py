@@ -175,6 +175,16 @@ async def test_a_container_program_s_result_line_is_whole_and_its_error_is_an_er
 
 
 @docker
+async def test_a_sage_program_prints_its_own_numbers_as_json(client):
+    from agents.experimenter import SAGE_JSON
+    if not (await (await client.get("/info")).json())["backends"]["docker"]:
+        pytest.skip("no sandbox image; ./stevinctl setup sage")
+    d = await run(client, SAGE_JSON + "import json\nfrom sage.all import EllipticCurve, QQ\n"
+                  "print(json.dumps({'n': 2, 'x': 0.5, 'c': EllipticCurve(QQ, [0, -1, 1, -10, -20]).conductor()}))", language="sage")
+    assert d["exit"] == 0 and json.loads(d["stdout"].strip().splitlines()[-1]) == {"n": 2, "x": 0.5, "c": 11}, d
+
+
+@docker
 async def test_the_container_has_no_network_a_read_only_root_and_the_caps(client):
     if not (await (await client.get("/info")).json())["backends"]["docker"]:
         pytest.skip("no sandbox image; ./stevinctl setup sage")
