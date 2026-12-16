@@ -1243,6 +1243,8 @@ def test_setup_over_a_kept_configuration_refuses_another_model_service_and_says_
     assert f"put it in {key} (chmod 600)" in capsys.readouterr().out and key.read_text() == "sk-or-old\n"
     assert _config("--model-service", "openrouter", tmp_path=tmp_path) == 0
     assert "kept as it is (--force-config writes a basic install's)" in capsys.readouterr().out
+    from server import install
+    assert install.main(["model-service"]) == 0 and capsys.readouterr().out == "openrouter\n"   # setup's "model service:"
 
 
 def test_setup_over_a_kept_configuration_takes_a_key_where_there_is_none_or_the_same_one(installed, capsys):

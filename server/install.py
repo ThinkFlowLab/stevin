@@ -1054,6 +1054,9 @@ def main(argv: list[str]) -> int:
     if cmd == "model-services":               # the names setup offers, for its question
         print(" ".join(UPSTREAMS))
         return 0
+    if cmd == "model-service":                # the one this installation is configured for, after `config`
+        print(str((load_config(ROOT).get("proxy") or {}).get("upstream") or "?"))
+        return 0
     if cmd == "config":
         asked = _arg(argv, "--model-service")
         upstream = asked or "openrouter"
