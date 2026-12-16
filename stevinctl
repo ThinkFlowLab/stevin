@@ -232,7 +232,7 @@ code_newer() {   # the first source file of a running service changed since it s
             local kf
             while IFS= read -r kf; do
               [ -n "$kf" ] && [ -e "$kf" ] && [ "$kf" -nt ".run/proxy.pid" ] && { echo "$kf"; return; }
-            done < <(python3 -c "import json, os; [print(os.path.expanduser(u.get('key_file') or '')) for u in json.load(open('.run/upstreams.json')).get('upstreams', {}).values()]" 2>/dev/null) ;;
+            done < <(python3 -m proxy.upstreams key-files .run/upstreams.json 2>/dev/null) ;;
     egress) src="proxy/egress.py config/egress.toml config/endpoints.toml server/consent.py server/filelock.py" ;;
     mcp)    src="mcpserver server/config.py server/bearer.py server/origin.py server/consent.py agents/kernel_client.py config pyproject.toml uv.lock" ;;
   esac

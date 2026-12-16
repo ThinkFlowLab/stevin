@@ -423,7 +423,8 @@ def test_the_proxy_is_restarted_after_its_model_service_or_key_changed(tmp_path)
     import os
     for d in ("proxy", "config", ".run", "keys"):
         (tmp_path / d).mkdir()
-    files = {"proxy/broker.py": "", "proxy/upstreams.py": "", "config/endpoints.toml": "", "config/endpoints.local.toml": "",
+    real = Path(__file__).resolve().parent.parent / "proxy/upstreams.py"   # it lists the key files for stevinctl
+    files = {"proxy/broker.py": "", "proxy/upstreams.py": real.read_text(), "config/endpoints.toml": "", "config/endpoints.local.toml": "",
              "config/consent.toml": "", "keys/anthropic": "k"}
     for f, t in files.items():
         (tmp_path / f).write_text(t)
