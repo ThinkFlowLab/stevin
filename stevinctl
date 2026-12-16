@@ -339,6 +339,24 @@ case "${1:-}" in
       if docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q rootless; then mode=rootless; else mode="the system's"; fi
       echo "docker: $mode daemon, context $(docker context show 2>/dev/null || echo default)"
       img="$(python3 -c "import tomllib; print(tomllib.load(open('config/endpoints.toml','rb'))['sandbox']['docker_image'])")"
+      # a saved image a machine shares (a hosted worker's /srv/stevin/images, hosted/sage-image.sh): loaded, not built
+      file="$(python3 -c "
+import os, tomllib
+f = ''
+for name in ('config/endpoints.toml', 'config/endpoints.local.toml'):
+    if os.path.exists(name):
+        f = tomllib.load(open(name, 'rb')).get('sandbox', {}).get('docker_image_file', f)
+print(f or '')" 2>/dev/null || true)"
+      if [ -n "$file" ] && [ -r "$file" ]; then
+        echo "sage: loading $img from $file (about a minute)"
+        if docker load -q -i "$file" >/dev/null && docker image inspect "$img" >/dev/null 2>&1; then
+          echo "sandbox image: $img, loaded from $file; ./stevinctl start picks it up, ./stevinctl restart where Stevin runs already"
+          exit 0
+        fi
+        echo "sage: $file did not give $img; building it instead"
+      elif [ -n "$file" ]; then
+        echo "sage: $file (the configuration's docker_image_file) cannot be read; building $img instead"
+      fi
       docker build -t "$img" -f sandbox/Dockerfile sandbox/ && echo "sandbox image: $img (base pinned by digest in sandbox/Dockerfile); ./stevinctl start picks it up, ./stevinctl restart where Stevin runs already"
     else
       # The basic install (R-96, doc/spec/7-platform/tiers-and-install.md), from a fresh clone or again over an existing

@@ -339,6 +339,8 @@ machine = "laptop"
 landrun = "~/go/bin/landrun"
 scratch = ".run/sandbox"            # on disk: /tmp is RAM-backed here and would count against the memory it is meant to spare
 docker_image = "stevin-sandbox-sage:1"    # built from sandbox/Dockerfile, which pins the upstream image by digest
+# docker_image_file = "…"   a saved image (docker save, gzip) that `./stevinctl setup sage` loads instead of building;
+#                           a hosted worker's accounts share one (hosted/sage-image.sh)
 
 # stevin-mcp: Stevin as a server of the Model Context Protocol (mcpserver/README.md, R-263), for another system's agent.
 # A process of its own on the loopback address only; one more client of the workspace server (the routes of a program
