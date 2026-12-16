@@ -611,6 +611,19 @@ def prefix(recs: list[dict]) -> list[dict]:
     return out
 
 
+def within(recs: list[dict], usd: float | None = None, cpu_h: float | None = None) -> list[dict]:
+    """The prefix a budget would have bought: statements in order while the money and the proving CPU they spent,
+    each one's own summed, stay within it. A run made with a larger budget, cut to a smaller one."""
+    out, spent, cpu = [], 0.0, 0.0
+    for r in recs:
+        spent += r.get("usd") or 0.0
+        cpu += r.get("proving_cpu_s") or 0.0
+        if (usd is not None and spent > usd) or (cpu_h is not None and cpu > cpu_h * 3600):
+            break
+        out.append(r)
+    return out
+
+
 def anytime(recs: list[dict], key: str, step: float) -> list[tuple[float, int]]:
     """Proved after each `step` of `key` (cumulative $ or proving CPU-s), in the order's sequence."""
     rows, spent, proved, mark = [], 0.0, 0, step
@@ -636,11 +649,15 @@ def summary(recs: list[dict]) -> dict:
             "wall_s": sum(r.get("wall_s") or 0 for r in recs)}
 
 
-def report_text(dirs: list[Path]) -> str:
+def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None = None) -> str:
     runs = []
     for d in dirs:
         hdr = json.loads((d / "header.json").read_text())
-        runs.append((d, hdr, prefix(read_jsonl(d / "results.jsonl"))))
+        recs = within(prefix(read_jsonl(d / "results.jsonl")), usd, cpu_h)
+        if usd is not None or cpu_h is not None:
+            hdr = {**hdr, "stop": f"cut to ${usd if usd is not None else hdr['usd']} and "
+                                  f"{cpu_h if cpu_h is not None else hdr['cpu_h']} CPU-h by the report (run: {hdr.get('stop') or 'cut short'})"}
+        runs.append((d, hdr, recs))
     L = []
     for d, hdr, recs in runs:
         s = summary(recs)
@@ -683,7 +700,7 @@ def report_text(dirs: list[Path]) -> str:
 
 
 def report(args) -> int:
-    print(report_text([Path(d) for d in args.dirs]))
+    print(report_text([Path(d) for d in args.dirs], args.usd, args.cpu_h))
     return 0
 
 
@@ -726,6 +743,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--limit", type=int, default=0, help="only the first N of the order (a pilot)")
     p = sub.add_parser("report")
     p.add_argument("dirs", nargs="+")
+    p.add_argument("--usd", type=float, help="cut each run to what this money bought, in order")
+    p.add_argument("--cpu-h", type=float, help="cut each run to what this proving CPU bought, in order")
     a = ap.parse_args(argv)
     return {"fetch": fetch, "prepare": prepare, "order": order, "run": run, "report": report}[a.cmd](a)
 

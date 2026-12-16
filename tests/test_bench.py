@@ -138,3 +138,11 @@ def test_a_slice_is_found_where_systemd_nests_it(tmp_path, monkeypatch):
     d.mkdir(parents=True)
     assert bench._cgroup_of_slice("stevin-wt5-kernel-bench3.slice") == d
     assert bench._cgroup_of_slice("stevin-wt5-kernel-bench4.slice") is None
+
+
+def test_a_run_is_cut_to_a_smaller_budget_in_order():
+    recs = [{"i": i, "usd": 1.0, "proving_cpu_s": 1800.0} for i in range(6)]
+    assert len(bench.within(recs, usd=3.5)) == 3
+    assert len(bench.within(recs, cpu_h=2)) == 4
+    assert len(bench.within(recs, usd=10, cpu_h=1)) == 2
+    assert bench.within(recs) == recs
