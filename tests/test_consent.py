@@ -407,3 +407,41 @@ def test_a_change_of_consent_restarts_no_service():
     text = (Path(__file__).resolve().parent.parent / "stevinctl").read_text()
     body = text[text.index("code_newer() {"):text.index("start_one() {")]
     assert "-not -name consent.toml" in body
+
+
+def _code_newer(root: Path, name: str) -> str:
+    """stevinctl's `code_newer NAME` run in `root`, as `./stevinctl start` runs it."""
+    import subprocess
+    text = (Path(__file__).resolve().parent.parent / "stevinctl").read_text()
+    body = text[text.index("code_newer() {"):text.index("start_one() {")]
+    return subprocess.run(["bash", "-c", body + f"\ncode_newer {name}"], cwd=root, capture_output=True, text=True).stdout.strip()
+
+
+def test_the_proxy_is_restarted_after_its_model_service_or_key_changed(tmp_path):
+    # the proxy reads the model services and their keys once, at its start: a change of either needs a new proxy
+    import json
+    import os
+    for d in ("proxy", "config", ".run", "keys"):
+        (tmp_path / d).mkdir()
+    files = {"proxy/broker.py": "", "proxy/upstreams.py": "", "config/endpoints.toml": "", "config/endpoints.local.toml": "",
+             "config/consent.toml": "", "keys/anthropic": "k"}
+    for f, t in files.items():
+        (tmp_path / f).write_text(t)
+    (tmp_path / ".run/upstreams.json").write_text(json.dumps(
+        {"default": "anthropic", "upstreams": {"anthropic": {"key_file": str(tmp_path / "keys/anthropic")}, "local": {"key_file": "-"}}}))
+    pid = tmp_path / ".run/proxy.pid"
+    pid.write_text("1")
+
+    def older_than_pid(*names):
+        for f in [*files, ".run/upstreams.json"]:
+            os.utime(tmp_path / f, (1_000_000_000, 1_000_000_000))
+        for f in names:
+            os.utime(tmp_path / f, (3_000_000_000, 3_000_000_000))
+        os.utime(pid, (2_000_000_000, 2_000_000_000))
+    older_than_pid()
+    assert _code_newer(tmp_path, "proxy") == ""
+    for changed in ("config/endpoints.local.toml", "proxy/upstreams.py", "keys/anthropic"):
+        older_than_pid(changed)
+        assert _code_newer(tmp_path, "proxy").endswith(changed), changed
+    older_than_pid("config/consent.toml")
+    assert _code_newer(tmp_path, "proxy") == ""
