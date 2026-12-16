@@ -170,7 +170,10 @@ class Kernel:
             raise SystemExit("[kernel] sandbox = false is refused: every Lean run goes behind the walls "
                              "(sandbox/chain.py); only the test suite runs Lean without them")
         self.sandbox: dict = {"on": self.sandbox_on, "ok": None, "checks": {}}     # filled by self_test at start
-        self.native = Native(landrun=self.landrun, scratch_root=ROOT / ".run" / "kernel", slice=cfg.get("slice"))
+        # STEVIN_KERNEL_SLICE: a kernel started for one purpose (scripts/bench.py, one a worker) runs its Lean in a
+        # slice of its own, so that the CPU it spends is read from that slice alone
+        self.native = Native(landrun=self.landrun, scratch_root=ROOT / ".run" / "kernel",
+                             slice=os.environ.get("STEVIN_KERNEL_SLICE") or cfg.get("slice"))
         self.packages = _path(cfg["mathlib_project"]) / ".lake" / "packages"
         self.limits = confine.lean_limits(wall_s=self.timeout, memory_mb=int(cfg.get("memory_max_mb", 6144)), data_mb=None)
         self.lenv: confine.LeanEnv | None = None

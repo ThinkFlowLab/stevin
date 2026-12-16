@@ -117,13 +117,24 @@ def test_the_report_renders_one_run_and_a_comparison(tmp_path):
         d = tmp_path / name
         d.mkdir()
         (d / "header.json").write_text(json.dumps({"name": "miniF2F (test)", "commit": "0123456789ab", "started": "today", "usd": 10,
-                                                   "cpu_h": 1, "at_once": 4, "cap_usd": 0.5, "cap_min": 15, "stop": "money",
+                                                   "cpu_h": 1, "at_once": 4, "cap_usd": 0.5, "cap_cpu_min": 10, "cap_wall_min": 30,
+                                                   "stop": "money",
                                                    "models": {"prover": {"model": "m"}}}))
-        rows = [{"i": i, "id": f"p{i}", "proved": bool(p), "usd": 0.6, "wall_s": 60, "proving_cpu_s": 100.0 * (i + 1),
-                 "certificate_cpu_s": 50.0 * sum(proved[:i + 1])} for i, p in enumerate(proved)]
+        rows = [{"i": i, "id": f"p{i}", "proved": bool(p), "usd": 0.6, "wall_s": 60, "proving_cpu_s": 400.0,
+                 "certificate_cpu_s": 50.0 * p} for i, p in enumerate(proved)]
         (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     text = bench.report_text([tmp_path / "a", tmp_path / "b"])
     assert "| 5 | 3 | 60% |" in text
     assert "| 1 | 1 |" in text and "| 3 | 3 |" in text            # the anytime table: proved after $1 and after $3
+    assert "| 6 | 0 |" not in text and "| 18 | 2 |" in text       # after 18 CPU-min: three statements of 400 CPU-s, two proved
+    assert "| 0.56 | 0.04 |" in text                               # 2000 proving CPU-s; 150 of certificates
     assert "Compared on the common prefix of 5 statements" in text
     assert "Both 2, only a 1, only b 1, neither 1; exact McNemar p = 1.000." in text
+
+
+def test_a_slice_is_found_where_systemd_nests_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, "_user_cgroup", lambda: tmp_path)
+    d = tmp_path / "stevin.slice" / "stevin-wt5.slice" / "stevin-wt5-kernel.slice" / "stevin-wt5-kernel-bench3.slice"
+    d.mkdir(parents=True)
+    assert bench._cgroup_of_slice("stevin-wt5-kernel-bench3.slice") == d
+    assert bench._cgroup_of_slice("stevin-wt5-kernel-bench4.slice") is None
