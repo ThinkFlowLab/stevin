@@ -125,8 +125,9 @@ def test_the_report_renders_one_run_and_a_comparison(tmp_path):
         (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     text = bench.report_text([tmp_path / "a", tmp_path / "b"])
     assert "| 5 | 3 | 60% |" in text
-    assert "| 1 | 1 |" in text and "| 3 | 3 |" in text            # the anytime table: proved after $1 and after $3
-    assert "| 6 | 0 |" not in text and "| 18 | 2 |" in text       # after 18 CPU-min: three statements of 400 CPU-s, two proved
+    assert "| 0.60 | 1 |" in text and "| 1.80 | 2 |" in text      # the anytime table: proved after $0.60 and after $1.80
+    assert "| 0.50 | 3 |" in text                                  # 0.5 CPU-h is reached at the fifth statement of 400 CPU-s
+    assert "| 0.56 | 3 |" in text                                  # the end: 2000 CPU-s, three proved
     assert "| 0.56 | 0.04 |" in text                               # 2000 proving CPU-s; 150 of certificates
     assert "Compared on the common prefix of 5 statements" in text
     assert "Both 2, only a 1, only b 1, neither 1; exact McNemar p = 1.000." in text

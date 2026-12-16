@@ -625,14 +625,15 @@ def within(recs: list[dict], usd: float | None = None, cpu_h: float | None = Non
 
 
 def anytime(recs: list[dict], key: str, step: float) -> list[tuple[float, int]]:
-    """Proved after each `step` of `key` (cumulative $ or proving CPU-s), in the order's sequence."""
-    rows, spent, proved, mark = [], 0.0, 0, step
+    """Proved after each `step` of `key` (each statement's $ or proving CPU-s, summed in the order's sequence), the
+    steps counted whole so that no sum of floats skips one; the last row is the run's end."""
+    rows, spent, proved, k = [], 0.0, 0, 1
     for r in recs:
         spent += r.get("usd" if key == "usd" else "proving_cpu_s") or 0.0
         proved += bool(r.get("proved"))
-        while spent >= mark:
-            rows.append((mark, proved))
-            mark += step
+        while spent >= k * step - 1e-9:
+            rows.append((k * step, proved))
+            k += 1
     rows.append((round(spent, 2), proved))
     return rows
 
@@ -674,8 +675,8 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
         if s["skipped"]:
             L += [f"{s['skipped']} statements of the prefix do not elaborate here and are not counted.", ""]
         L += ["Proved as the money and the proving CPU are spent:", "",
-              "| $ | proved |", "|---|---|", *[f"| {a:g} | {b} |" for a, b in anytime(recs, "usd", 1.0)], "",
-              "| proving CPU-min | proved |", "|---|---|", *[f"| {a / 60:g} | {b} |" for a, b in anytime(recs, "cpu", 360.0)], "",
+              "| $ | proved |", "|---|---|", *[f"| {a:.2f} | {b} |" for a, b in anytime(recs, "usd", 0.1)], "",
+              "| proving CPU-h | proved |", "|---|---|", *[f"| {a / 3600:.2f} | {b} |" for a, b in anytime(recs, "cpu", 1800.0)], "",
               "Models: " + "; ".join(f"{r} {m.get('model')}" for r, m in hdr.get("models", {}).items()) + ".", ""]
     if len(runs) >= 2:
         sets = [{r["id"]: bool(r.get("proved")) for r in recs if not r.get("skipped")} for _, _, recs in runs]
