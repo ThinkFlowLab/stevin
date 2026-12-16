@@ -65,6 +65,14 @@ def test_the_pool_of_lean_runs_is_written_when_the_worker_names_its_directory():
     assert "pool_dir" not in tomllib.loads(inst.local(REG, "user2"))["kernel"]
 
 
+def test_the_saved_sage_image_is_named_in_each_account_once_the_registry_names_it():
+    """hosted/sage-image.sh saves it once; `./stevinctl setup sage` loads the file its configuration names."""
+    assert "docker_image_file" not in tomllib.loads(inst.local(REG, "user2"))["sandbox"]
+    reg = {**REG, "worker": {**REG["worker"], "sage_image": "/srv/stevin/images/stevin-sandbox-sage-1.tar.gz"}}
+    sb = tomllib.loads(inst.local(reg, "user2"))["sandbox"]
+    assert sb == {"token_file": ".run/sandbox.token", "docker_image_file": "/srv/stevin/images/stevin-sandbox-sage-1.tar.gz"}
+
+
 def test_leansearch_is_the_worker_s_own_once_the_registry_names_it():
     # the worker's GPU may serve LeanSearch (hosted/leansearch-worker.sh) when leansearch.net fails; until the registry
     # names it, every account keeps the public one

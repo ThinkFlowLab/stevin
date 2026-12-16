@@ -53,6 +53,7 @@ page (`client/welcome.html`): the boards, the operator's notice where one is set
 | `developer-setup.sh` | the worker, in a developer's account | once, by the developer: `gh`, origin on GitHub, a pre-push hook and Claude settings that refuse a push to `main` |
 | `health.sh` | the worker | every account's health, one verdict line each: the user unit, `./stevinctl status` read for what is wrong, the checkout and how far behind and ahead of `main` (`sudo bash hosted/health.sh [-v] [account…]`; read-only, exit 1 when any account is unhealthy) |
 | `as.sh` | the worker | a command in an account's checkout with its user manager reachable (`hosted/as.sh alice ./stevinctl status`) |
+| `sage-image.sh` | the worker | the Sage image saved once by the admin's account (`save`) and loaded by each account under its own rootless Docker (`enable <account…>`) |
 | `wg.sh` | both | the tunnel: `key`, `front <worker key>`, `worker <front key> <front ip>`, `status` |
 | `firewall.sh` | the worker | the firewall from the registry, checked before it is applied |
 | `mathlib-lakefile.toml` | the worker | the shared Mathlib project's lakefile (`provision-mathlib.sh` sets its revision to the kernel's toolchain) |
@@ -116,6 +117,22 @@ page (`client/welcome.html`): the boards, the operator's notice where one is set
    ordinary update first. Worktree slots stay on the old history: their branches move across as patches. In a zone,
    the bare repository's fetch from GitHub is forced, so it takes the new `main` once its `origin` names the new
    repository; on the worker the admin pushes the new `main` to it with `--force`.
+
+## Sage for the Experimenter
+
+Without it an account's Experimenter runs Python only. With it, Sage, GAP, PARI/GP, Maxima and Singular run in a
+container without network (`sandbox/README.md`), under each account's own rootless Docker daemon. The image is
+downloaded once, by the admin's account, and saved to a file the other accounts load, about a minute each, instead of
+each downloading 5 GB; each account still keeps its own copy (about 4.7 GB) and a daemon of its own.
+1. `sudo bash hosted/sage-image.sh save`: builds the image in the admin's account and saves it to
+   `/srv/stevin/images/<image>.tar.gz` (about 1.4 GB, mode 644).
+2. `sage_image = "/srv/stevin/images/<image>.tar.gz"` in `[worker]` of `/etc/stevin/worker.toml`, then
+   `sudo bash hosted/update.sh`: every account's configuration names the file (`[sandbox] docker_image_file`).
+3. `sudo bash hosted/sage-image.sh enable <account…>`: the account's rootless Docker daemon when it has none (Ubuntu's
+   `docker.io`, `rootlesskit` and `uidmap`, and a range in `/etc/subuid`), then `./stevinctl setup sage`, which loads the file.
+   The account's sandbox finds the image at its next restart.
+
+After a change of `sandbox/Dockerfile` (and with it the image's tag), save again and enable again.
 
 ## A user's OpenRouter key
 

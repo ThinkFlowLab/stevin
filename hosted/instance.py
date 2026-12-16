@@ -217,7 +217,8 @@ def local(reg: dict, user: str, *, home: Path | None = None) -> str:
                     # the machine's pool of Lean runs, shared by every account's kernel (kernel/pool.py)
                     **({"pool_dir": w["lean_pool_dir"], "pool_size": int(w.get("lean_pool", 64))} if w.get("lean_pool_dir") else {}),
                     "token_file": ".run/kernel.token", **({"earlier": earlier} if earlier else {})}),
-        ("sandbox", {"token_file": ".run/sandbox.token"}),
+        # the Sage image the admin saved once for every account (hosted/sage-image.sh): `setup sage` loads it
+        ("sandbox", {"token_file": ".run/sandbox.token", **({"docker_image_file": str(w["sage_image"])} if w.get("sage_image") else {})}),
         # the account's share of a part of a shared key's week (proxy/broker.py PART_SHARE); none: not capped
         *([("proxy", {"part_share": float(u["part_share"])})] if "part_share" in u else []),
         ("search.loogle", {"url": search.get("loogle", "http://127.0.0.1:8088"), "controlled": True, "machine": machine}),

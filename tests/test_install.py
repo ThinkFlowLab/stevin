@@ -1083,6 +1083,8 @@ case "$1 $2" in
   "context update") [ -f "$S/contexts/$3" ] && echo "${5#host=}" > "$S/contexts/$3" ;;
   "context use") [ -f "$S/contexts/$3" ] && echo "$3" > "$S/current" ;;
   "build "*) [ ! -f "$S/build-fails" ] ;;
+  "load "*) [ ! -f "$S/load-fails" ] ;;
+  "image inspect") [ ! -f "$S/load-fails" ] ;;
   *) exit 64 ;;
 esac
 """
@@ -1181,3 +1183,23 @@ def test_setup_sage_without_docker_says_how_to_install_it(tmp_path):
     s.env["PATH"] = str(tools)
     r = s.run()
     assert r.returncode == 1 and "docker is not installed" in r.stdout and "rootless" in r.stdout
+
+
+def test_setup_sage_loads_a_saved_image_its_configuration_names_instead_of_building(tmp_path):
+    """A hosted worker's accounts load the image the admin saved once (hosted/sage-image.sh), not 5 GB each."""
+    saved = tmp_path / "sage.tar.gz"
+    saved.write_bytes(b"x")
+    s = SageSetup(tmp_path / "a", daemons=("system",), sock=False)
+    (s.clone / "config" / "endpoints.local.toml").write_text(f'[sandbox]\ndocker_image_file = "{saved}"\n')
+    r = s.run()
+    args = (s.state / "args").read_text()
+    assert r.returncode == 0 and f"load -q -i {saved}" in args and not s.built() and "loaded from" in r.stdout, r.stdout
+    s = SageSetup(tmp_path / "b", daemons=("system",), sock=False)
+    (s.clone / "config" / "endpoints.local.toml").write_text(f'[sandbox]\ndocker_image_file = "{tmp_path}/gone.tar.gz"\n')
+    r = s.run()
+    assert r.returncode == 0 and "cannot be read" in r.stdout and s.built()          # named but not there: built
+    s = SageSetup(tmp_path / "c", daemons=("system",), sock=False)
+    (s.clone / "config" / "endpoints.local.toml").write_text(f'[sandbox]\ndocker_image_file = "{saved}"\n')
+    (s.state / "load-fails").touch()
+    r = s.run()
+    assert r.returncode == 0 and "building it instead" in r.stdout and s.built()
