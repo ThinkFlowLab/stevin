@@ -501,8 +501,9 @@ print(f or '')" 2>/dev/null || true)"
           fi
           upstream="${upstream:-openrouter}"
         fi
-        say "model service: ${upstream:-openrouter}"
-        logged python3 -m server.install config --model-service "${upstream:-openrouter}" --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+        # --model-service only when it was given or just asked: over a kept configuration it must match the configured one
+        logged python3 -m server.install config ${upstream:+--model-service "$upstream"} --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+        say "model service: $(python3 -m server.install model-service)"
         read -r _ kf _ _ < <(upstream_info)
         # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,
         # said as such. Through uv: the check imports the workspace's modules, which the computer's python3 has not

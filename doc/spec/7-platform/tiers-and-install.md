@@ -73,7 +73,10 @@ names, in the home directory. The walls hide `local/keys` as they hide the home 
    written as `[speech] unavailable` with why and said: voice will be unavailable. `./stevinctl models` checks again,
    after saying so with the rest of what it sends. When the model service is OpenAI's or Anthropic's own and its list
    cannot be retrieved, setup says that the models left in place are OpenRouter's and cannot run there; the Mathlib project; the public LeanSearch and zbMATH Open through the egress gateway, no Loogle. An
-   existing file is kept unless `--force-config`. Then the three models pages run on without a choice of their own
+   existing file is kept unless `--force-config`; over a kept file, a model service other than the configured one, or
+   a key that would replace the one in place, stops setup, which says that `--force-config` writes the file again (and
+   asks for the models again), that a single setting is changed in the file, and where the key goes. A key where none
+   is yet goes to the configured key file. Then the three models pages run on without a choice of their own
    (Agents, Prover, Critic; R-94): given (`--models agents=ID,prover=ID,critic=ID`), or, in a terminal and only when the
    file was just written, chosen from the model service's list (`server/model_picker.py`), which is fetched after its
    address and what goes with it are shown and a yes is given (R-96). Each model's choice can go back to the previous
