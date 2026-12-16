@@ -296,6 +296,22 @@ def test_a_model_with_no_price_through_an_upstream_that_reports_none_is_refused_
     assert code == 200 and strict.hits[-1][1]["model"] == "Qwen/Qwen3-32B"
 
 
+def test_a_model_the_service_does_not_list_is_refused_as_not_offered_not_as_unpriced(proxy):
+    # a page's model from before a switch of service: the advice to state a price would be for a model that is not there
+    import time
+    call, broker, strict, _ = proxy
+    n = len(strict.hits)
+    broker._CATALOGUE["local"] = (time.monotonic(), [{"id": "Qwen/Qwen3-32B"}])
+    try:
+        code, r = call("v1/chat/completions", {"model": "local:anthropic/claude-opus-5.5", "messages": []})
+        assert code == 402 and r["error"]["message"].startswith("broker: the model service 'local' does not offer the model 'anthropic/claude-opus-5.5'")
+        assert "choose the page's models again" in r["error"]["message"] and "prices" not in r["error"]["message"]
+        code, r = call("v1/chat/completions", {"model": "local:Qwen/Qwen3-32B", "messages": []})      # listed: its price is asked for
+        assert code == 402 and "no price for the model 'Qwen/Qwen3-32B'" in r["error"]["message"] and len(strict.hits) == n
+    finally:
+        broker._CATALOGUE.pop("local", None)
+
+
 def test_consent_is_asked_per_upstream(proxy):
     call, broker, strict, consent = proxy
     broker.UPS.by_name["local"].prices = ups.per_token({"default": [0, 0]})

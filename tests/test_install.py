@@ -1257,3 +1257,45 @@ def test_setup_over_a_kept_configuration_takes_a_key_where_there_is_none_or_the_
     key.unlink()
     assert _config("--key-file", str(same), tmp_path=tmp_path) == 0
     assert key.read_text() == "sk-or-old\n" and f"key: copied to {key}" in capsys.readouterr().out
+
+
+def _on(service: str, tmp_path, models: str = "") -> Path:
+    """A tree with the committed configuration and a basic install's on `service` laid over it."""
+    from server import install
+    (tmp_path / "config").mkdir(parents=True, exist_ok=True)
+    shutil.copy(ROOT / "config" / "endpoints.toml", tmp_path / "config" / "endpoints.toml")
+    (tmp_path / "config" / "endpoints.local.toml").write_text(install.basic_config(service, tmp_path / "mathlib", key_file="-") + models)
+    return tmp_path
+
+
+def test_after_a_switch_the_strip_names_the_model_service_the_calls_go_to(tmp_path):
+    from server.app import models_from_config
+    from server.config import load_config
+    root = _on("anthropic", tmp_path, '\n[agents.critic]\nmachine = "a machine of my own"\n')
+    cfg = load_config(root)
+    rows = {r["role"]: r["machine"] for r in models_from_config(cfg)}
+    assert rows["formaliser"] == rows["genius"] == "api.anthropic.com (cloud, via proxy)", rows
+    assert rows["critic"] == "a machine of my own"                     # a table's own machine stays
+    assert cfg["speech"]["machine"] == "api.anthropic.com (cloud, via proxy)"
+    assert load_config(_on("openrouter", tmp_path / "or"))["agents"]["genius"]["machine"] == "openrouter.ai (cloud, via proxy)"
+
+
+def test_the_reader_follows_the_agents_model_unless_the_service_says_it_reads_no_images():
+    from server.install import model_updates
+    assert model_updates("a", "p", "c", vision=True)["agents.reader"] == {"model": "a"}
+    assert model_updates("a", "p", "c", vision=None)["agents.reader"] == {"model": "a"}      # Anthropic's list does not say
+    assert "agents.reader" not in model_updates("a", "p", "c", vision=False)
+
+
+def test_a_shortlist_made_on_another_model_service_is_not_offered(tmp_path):
+    from server.config import quick_models, save_quick_models
+    from server.install import write_models
+    root = _on("anthropic", tmp_path)
+    write_models("claude-opus-5-5", "claude-haiku-5-5", "claude-opus-5-5", vision=None, path=root / "config" / "endpoints.local.toml")
+    # saved on OpenRouter, before the service was written with it
+    (root / "config" / "models.local.toml").write_text('[models]\nquick = ["anthropic/claude-opus-5.5", "openai/gpt-6.1-terra"]\n')
+    assert quick_models(root) == ["claude-opus-5-5", "claude-haiku-5-5"]
+    save_quick_models(["claude-opus-5-5", "claude-sonnet-5-5"], root)
+    assert 'service = "anthropic"' in (root / "config" / "models.local.toml").read_text()
+    assert quick_models(root) == ["claude-opus-5-5", "claude-sonnet-5-5"]
+    assert quick_models(_on("openrouter", tmp_path / "or"))[0] == "openai/gpt-6.1-terra"     # [models] quick, OpenRouter's

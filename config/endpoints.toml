@@ -44,7 +44,8 @@ default_reasoning = { enabled = false }
 # Agents: all through the proxy. The proof search's compile turns and the Experimenter's programs on a cheap model of
 # their own (the Prover's, server/config.CHEAP_ROLES), the Critic on a model of another family than the Genius (R-57),
 # every other agent on one model.
-# `machine` is what the status strip shows for the model (R-4); every agent call is a cloud call here.
+# `machine` is what the status strip shows for the model (R-4). A table that goes through the metering proxy and names
+# none is given the default model service's host (server/config.load_config), so a switch of service is shown as it is.
 [agents]
 # The workspace server starts a driver (agents/driver.py) for a page at the first lasso or tap on it when
 # none is on it, and again after the driver went idle; a driver started this way reads lassos from that
@@ -67,7 +68,6 @@ idle_s = 1800
 [agents.conjecturer]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -80,7 +80,6 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 # is configured.
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -94,7 +93,6 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 [agents.formaliser]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -115,7 +113,6 @@ model = "deepseek/deepseek-v4.1-flash-1017"
 [agents.sage]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { effort = "medium" }
@@ -126,7 +123,6 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 [agents.librarian]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -135,7 +131,6 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 [agents.critic]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "anthropic/claude-sonnet-5.5"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -151,7 +146,6 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 [agents.genius]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-6.1-terra"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 # DeepSeek takes a reasoning effort (low, medium, high), not a token cap. On one question medium answers in 334 s with
@@ -167,7 +161,6 @@ idle_s = 120                       # a call is cut only after this long without 
 [agents.verifier]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "anthropic/claude-sonnet-5.5"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { effort = "medium" }
@@ -205,7 +198,6 @@ hidden_reasoning = ["openai/gpt-6-astra", "openai/gpt-6.1-terra"]
 [agents.experimenter]
 url = "http://127.0.0.1:8402/agents/v1"
 model = "deepseek/deepseek-v4.1-flash-1017"
-machine = "openrouter.ai (cloud, via proxy)"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -248,7 +240,6 @@ max_lookups_per_page = 500
 # voice it was right 7 times, Whisper large-v3 4 (and Whisper invents "Thank you." on silence).
 url = "http://127.0.0.1:8402/agents/v1"
 model = "openai/gpt-transcribe"
-machine = "openrouter.ai (cloud, via proxy)"
 via_proxy = true
 language = "en"
 timeout_s = 60

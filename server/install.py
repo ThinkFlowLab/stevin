@@ -472,7 +472,7 @@ def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None, r
 
 
 # The three models a page offers (doc/spec/6-runtime/models.md, R-94) and the agents' tables each is written into, as
-# server/config.role_config reads them. The reader takes the Agents' model only when that model reads images.
+# server/config.role_config reads them. The reader takes the Agents' model unless that model reads no images.
 AGENTS_ROLES = ("conjecturer", "formaliser", "sage", "librarian", "genius")
 PROVER_ROLES = ("prover", "experimenter")        # [agents.prover] a `model` alone: laid over [agents.formaliser]
 CRITIC_ROLES = ("critic", "verifier")
@@ -526,9 +526,10 @@ def set_keys(text: str, updates: dict[str, dict]) -> str:
 
 
 def model_updates(agents: str, prover: str, critic: str, *, vision: bool | None) -> dict[str, dict]:
-    """The model keys setup writes for the three choices. The reader follows the Agents' model only when the catalogue
-    says it reads images; otherwise it keeps the model configured for it."""
-    out = {f"agents.{r}": {"model": agents} for r in AGENTS_ROLES + (("reader",) if vision is True else ())}
+    """The model keys setup writes for the three choices. The reader follows the Agents' model unless the catalogue
+    says it reads no images: a service's list that does not say (Anthropic's, OpenAI's) would otherwise leave the
+    reader on a model of the service before; then it keeps the model configured for it."""
+    out = {f"agents.{r}": {"model": agents} for r in AGENTS_ROLES + (("reader",) if vision is not False else ())}
     out |= {f"agents.{r}": {"model": prover} for r in PROVER_ROLES}
     out |= {f"agents.{r}": {"model": critic} for r in CRITIC_ROLES}
     return out
