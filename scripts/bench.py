@@ -261,6 +261,7 @@ async def run_one(st: dict, board: str, page: str, out: Path, kernel: "Worker", 
         await runner.cleanup()
     wall = time.monotonic() - t0
     proving, cert = kernel.since_mark()
+    bursts, burst_cpu = kernel.bursts_since_mark()
     page_events = [json.loads(x) for x in log.read_text().splitlines() if x.strip()]
     shutil.copy(log, out / "page.jsonl")
     shutil.rmtree(pages, ignore_errors=True)
@@ -271,7 +272,7 @@ async def run_one(st: dict, board: str, page: str, out: Path, kernel: "Worker", 
     return {**outcome(page_events, evs[-1]["id"]), "usd": round(sum(r["cost"] for r in calls), 5), "calls": len(calls),
             "wall_s": round(wall, 1), "status": status, "stopped": cut or rep.get("stopped"),
             "proving_cpu_s": round(proving + driver_cpu, 1), "driver_cpu_s": round(driver_cpu, 1),
-            "certificate_cpu_s": round(cert, 1), "worker": kernel.n}
+            "certificate_cpu_s": round(cert, 1), "bursts": bursts, "burst_cpu_s": burst_cpu, "worker": kernel.n}
 
 
 # ---- CPU ------------------------------------------------------------------------------------------------------------
@@ -315,6 +316,9 @@ def _program(pid: str) -> str | None:
     return name or None
 
 
+BURST_CORES = 4.0
+
+
 class SliceMeter:
     """A slice's CPU in seconds, the units that ran a certificate checker apart (`CERT_PROGRAMS`). A unit is a
     transient service of the slice; its usage is read while it lives (every `sample`), so a unit's last half second
@@ -342,9 +346,18 @@ class SliceMeter:
         for u in cg.iterdir():
             if not u.is_dir():
                 continue
-            d = self.units.setdefault(u.name, {"cert": False, "usage_us": 0, "first_us": 0, "programs": set()})
+            d = self.units.setdefault(u.name, {"cert": False, "usage_us": 0, "first_us": 0, "programs": set(),
+                                               "at": None, "burst_us": 0, "bursts": 0, "in_burst": False})
             try:
-                d["usage_us"] = _usage_us(u)
+                now, used = time.monotonic(), _usage_us(u)
+                if d["at"] is not None and now > d["at"]:
+                    rate = (used - d["usage_us"]) / 1e6 / (now - d["at"])
+                    hot = rate > BURST_CORES
+                    if hot:
+                        d["burst_us"] += used - d["usage_us"]
+                        d["bursts"] += not d["in_burst"]
+                    d["in_burst"] = hot
+                d["at"], d["usage_us"] = now, used
                 for pid in (u / "cgroup.procs").read_text().split():
                     prog = _program(pid)
                     if prog:
@@ -360,6 +373,13 @@ class SliceMeter:
         total = ((_usage_us(cg) if cg else 0) - self.base_us) / 1e6
         cert = sum(d["usage_us"] - d["first_us"] for d in self.units.values() if d["cert"]) / 1e6
         return total, min(cert, total)
+
+    def bursts(self) -> tuple[int, float]:
+        """(how many, their CPU in seconds): the stretches in which a proving unit ran on more than `BURST_CORES`
+        cores. A Lean compile runs on about one; `exact?` builds its index of the library on every core, about 4
+        CPU-minutes a call on a large machine, in a cold compile and in a warm Lean alike."""
+        hot = [d for d in self.units.values() if not d["cert"]]
+        return sum(d["bursts"] for d in hot), sum(d["burst_us"] for d in hot) / 1e6
 
     def units_seen(self) -> dict:
         out: dict[str, dict] = {}
@@ -422,6 +442,11 @@ class Worker:
 
     def mark(self) -> None:
         self._mark = self._now()
+        self._mark_bursts = self.meter.bursts()
+
+    def bursts_since_mark(self) -> tuple[int, float]:
+        n, c = self.meter.bursts()
+        return n - self._mark_bursts[0], round(c - self._mark_bursts[1], 1)
 
     def since_mark(self) -> tuple[float, float]:
         """(proving CPU, certificate CPU) of this kernel since `mark`: its slice and its service process."""
@@ -674,6 +699,13 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
               f"{(s['usd'] / s['proved']) if s['proved'] else float('nan'):.3f} | {(s['cpu_s'] / 60 / s['proved']) if s['proved'] else float('nan'):.1f} |", ""]
         if s["skipped"]:
             L += [f"{s['skipped']} statements of the prefix do not elaborate here and are not counted.", ""]
+        burst = [r for r in recs if "bursts" in r]
+        if burst:
+            n, c = sum(r["bursts"] for r in burst), sum(r["burst_cpu_s"] for r in burst)
+            own = sum(r.get("proving_cpu_s") or 0 for r in burst)
+            L += [f"Proving on more than {BURST_CORES:g} cores at once (`exact?` and its like): {n} stretches in "
+                  f"{sum(1 for r in burst if r['bursts'])} of {len(burst)} statements, {c / 3600:.2f} CPU-h, "
+                  f"{c / own if own else 0:.0%} of their proving CPU.", ""]
         L += ["Proved as the money and the proving CPU are spent:", "",
               "| $ | proved |", "|---|---|", *[f"| {a:.2f} | {b} |" for a, b in anytime(recs, "usd", 0.1)], "",
               "| proving CPU-h | proved |", "|---|---|", *[f"| {a / 3600:.2f} | {b} |" for a, b in anytime(recs, "cpu", 1800.0)], "",

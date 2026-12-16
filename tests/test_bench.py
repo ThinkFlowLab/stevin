@@ -147,3 +147,19 @@ def test_a_run_is_cut_to_a_smaller_budget_in_order():
     assert len(bench.within(recs, cpu_h=2)) == 4
     assert len(bench.within(recs, usd=10, cpu_h=1)) == 2
     assert bench.within(recs) == recs
+
+
+def test_a_unit_on_many_cores_is_a_burst(tmp_path, monkeypatch):
+    unit = tmp_path / "stevin-k-1.service"
+    unit.mkdir()
+    (unit / "cgroup.procs").write_text("")
+    clock, used = [0.0], [0]
+    monkeypatch.setattr(bench, "_cgroup_of_slice", lambda name: tmp_path)
+    monkeypatch.setattr(bench, "_usage_us", lambda p: used[0])
+    monkeypatch.setattr(bench.time, "monotonic", lambda: clock[0])
+    m = bench.SliceMeter("x.slice")
+    for dt, cpu in [(1, 1.0), (1, 1.0), (1, 14.0), (1, 14.0), (1, 0.5), (1, 12.0), (1, 1.0)]:
+        clock[0] += dt
+        used[0] += int(cpu * 1e6)
+        m.sample()
+    assert m.bursts() == (2, 40.0)                 # two stretches above four cores: 14 + 14, then 12
