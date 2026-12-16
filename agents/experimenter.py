@@ -22,7 +22,7 @@ from agents import edits
 from agents.schemas import (evidence_text, extract_program, failing_checks, parse_confirm_line, parse_result_line, parse_same_line,
                             result_flaw, settle_example)
 
-OTHERS = ("sage", "gap", "gp")         # the languages besides Python the Experimenter's prompt offers, where they run
+OTHERS = ("sage", "gap", "gp", "maxima", "singular")   # the languages besides Python the Experimenter's prompt offers, where they run
 
 
 async def grant(sandbox) -> dict:

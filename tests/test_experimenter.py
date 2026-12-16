@@ -33,6 +33,16 @@ async def sandbox():
     return srv, SandboxClient(f"http://127.0.0.1:{srv.port}")
 
 
+def test_every_language_the_container_runs_is_offered_to_the_experimenter_and_read_from_its_reply():
+    from agents.experimenter import OTHERS, languages_told
+    from sandbox.docker import LANGUAGES
+    from server.report_tex import LANG_EXT
+    assert set(OTHERS) == set(LANGUAGES) == set(LANG_EXT) - {"python"}
+    for lang in LANGUAGES:
+        assert f"```{lang}" in languages_told(["python", *LANGUAGES])
+        assert extract_program(f"```{lang}\n1;\n```") == (lang, "1;\n")
+
+
 def test_the_page_text_is_composed_from_the_numbers_not_by_the_model():
     assert evidence_text(OK) == "no counterexample: every A ⊆ {1,…,16} with |A| ≤ 6 · 14 892 cases · evidence"
     ce = evidence_text({"status": "counterexample", "counterexample": "A = {1, 2, 3}", "notes": "THIS PROVES THE CLAIM IS FALSE"})
@@ -211,9 +221,9 @@ async def test_the_experimenter_is_told_the_threads_and_the_languages_its_sandbo
     `/info` lists are offered; without them, only Python, since a run in another language is refused with no fix turn."""
     import os
     for info, threads, said in (({"limits": {"cpuQuotaPercent": 300}, "languages": ["python", "gap", "gp", "maxima"]}, 3,
-                                 "Use ```gap or ```gp only when the task needs them; they start slowly."),
+                                 "Use ```gap, ```gp or ```maxima only when the task needs them; they start slowly."),
                                 ({"limits": {"cpuQuotaPercent": 700}, "languages": ["python", "gap", "gp", "maxima", "sage", "singular"]}, 7,
-                                 "Use ```sage, ```gap or ```gp only when the task needs them; they start slowly."),
+                                 "Use ```sage, ```gap, ```gp, ```maxima or ```singular only when the task needs them; they start slowly."),
                                 (None, os.cpu_count() or 1, "Only ```python runs on this installation.")):
         srv = TestServer(fake_sandbox_app(info))
         await srv.start_server()

@@ -67,7 +67,7 @@ distributions with systemd and Landlock should work the same way.
 - `./stevinctl setup sage` builds the container with [Sage](https://www.sagemath.org/),
   [GAP](https://www.gap-system.org/), [PARI/GP](https://pari.math.u-bordeaux.fr/),
   [Maxima](https://maxima.sourceforge.io/) and [Singular](https://www.singular.uni-kl.de/) for the Experimenter
-  (needs Docker; a 5 GB download, once). [Rootless Docker](https://docs.docker.com/engine/security/rootless/) works
+  (needs Docker; a 1.5 GB download, about 5 GB on disk). [Rootless Docker](https://docs.docker.com/engine/security/rootless/) works
   and needs no administrator for its daemon; the command first checks that `docker` reaches a daemon and says how to
   mend it when not. Without it, experiments run in Python.
 - **A tablet** (Android or iOS): `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair`, and open

@@ -153,6 +153,27 @@ async def test_sage_gap_and_pari_answer(client):
     assert "7, 1; 13, 1" in gp["stdout"].replace("\n", " "), gp
 
 
+# each language's way to print one string, `%s` standing for it as a quoted literal
+PRINTS = {"sage": "print(%s)", "gap": 'Print(%s, "\\n");', "gp": "print(%s);", "maxima": "print(%s)$", "singular": "print(%s);"}
+FAILS = {"sage": "nosuch(1)", "gap": "x := nosuch + 1;", "gp": "x = 1/0;", "maxima": "x: 1/0$", "singular": "poly f = nosuch + 1;"}
+
+
+@docker
+@pytest.mark.parametrize("language", sorted(PRINTS))
+async def test_a_container_program_s_result_line_is_whole_and_its_error_is_an_error(client, language):
+    """The Experimenter reads a program's last line as JSON, longer than a terminal's 80 columns, and takes exit 0 as a
+    run without an error (agents/experimenter.py)."""
+    from agents.schemas import parse_result_line
+    if not (await (await client.get("/info")).json())["backends"]["docker"]:
+        pytest.skip("no sandbox image; ./stevinctl setup sage")
+    result = {"status": "value", "bound": "every n up to 100, " + "in the page's own words, " * 12, "checked": 100, "value": "x^2 - 1"}
+    say = PRINTS[language] % json.dumps(json.dumps(result))
+    good = await run(client, say + "\n", language=language)
+    assert good["exit"] == 0 and parse_result_line(good["stdout"]) == result, good
+    bad = await run(client, f"{FAILS[language]}\n{say}\n", language=language)
+    assert bad["exit"] not in (0, None), bad
+
+
 @docker
 async def test_the_container_has_no_network_a_read_only_root_and_the_caps(client):
     if not (await (await client.get("/info")).json())["backends"]["docker"]:
