@@ -465,7 +465,7 @@ def basic_config(upstream: str, mathlib: Path, *, key_file: str | None = None, r
         ("search.zbmath", {"url": ""}),
     ] + ([("sandbox", landrun)] if landrun else [])
     out = ["# Written by ./stevinctl setup (server/install.py) for a basic install. Laid over config/endpoints.toml;",
-           "# edit it freely: setup leaves an existing file as it is unless asked with --force."]
+           "# edit it freely: setup leaves an existing file as it is unless asked with --force-config."]
     for name, t in tables:
         out += ["", f"[{name}]"] + [f"{k} = {_q(v)}" for k, v in t.items()]
     return "\n".join(out) + "\n"
@@ -622,11 +622,46 @@ def write_config(upstream: str, mathlib: Path, *, key_file: str | None = None, f
     text = basic_config(upstream, mathlib, key_file=key_file)
     tomllib.loads(text)                                    # never write what the loader would refuse
     if path.exists() and not force:
-        return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: kept as it is (--force writes a basic install's)"
+        return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: kept as it is (--force-config writes a basic install's)"
     if dry:
         return f"would write {path}:\n{text}"
     path.write_text(text)
     return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: written for a basic install on {upstream}"
+
+
+def kept_config_refusal(current: str, asked: str | None, key: str | None, key_file: str, path: Path = LOCAL) -> str | None:
+    """Why setup stops, or None, when a configuration is in place and is kept (no --force-config): a model service other
+    than the configured one, or a key that would replace the one in place, would not be used, so setup says how to
+    change them instead of reporting a switch that did not happen. Setup runs again over a configuration (an update, a rerun after a failed step), and the
+    file holds the models chosen, their prices and the person's own edits, so it is rewritten only when asked."""
+    if not (asked and asked != current) and not key:
+        return None
+    where = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+    lines = [f"setup: stopped: this installation uses the model service {current} ({where}), and setup keeps that file as it is."]
+    if asked and asked != current:
+        lines.append(f"  To move to {asked}: ./stevinctl setup --force-config --model-service {asked} --key-file FILE. "
+                     "It writes that file again and asks for the models again.")
+    elif key_file == "-":
+        lines.append(f"  The model service {current} is configured to take no key.")
+    else:
+        lines.append(f"  To use another key for {current}: put it in {key_file} (chmod 600) and run ./stevinctl setup again.")
+    lines.append(f"  To change a single setting, edit {where}.")
+    return "\n".join(lines)
+
+
+def _replaces(src: str, dest: str) -> bool:
+    """Whether putting the key in `src` at `dest` would replace another key there: not when `dest` has none yet, or has
+    this key already (setup run again with the same --key-file)."""
+    if dest == "-":
+        return True
+    try:
+        there = Path(dest).expanduser().read_text().strip()
+    except OSError:
+        return False
+    try:
+        return bool(there) and there != Path(src).expanduser().read_text().strip()
+    except OSError:
+        return True
 
 
 def install_key(src: str, dest: str) -> str:
@@ -1020,15 +1055,28 @@ def main(argv: list[str]) -> int:
         print(" ".join(UPSTREAMS))
         return 0
     if cmd == "config":
-        upstream = _arg(argv, "--model-service", "openrouter")
+        asked = _arg(argv, "--model-service")
+        upstream = asked or "openrouter"
         if upstream not in UPSTREAMS:          # said in one sentence, not as a traceback
             print(f"setup: Stevin has no model service called {upstream!r} at setup; it offers {', '.join(UPSTREAMS)}")
             return 2
         key = _arg(argv, "--key-file")
+        if LOCAL.exists() and "--force" not in argv:
+            from server.config import upstream as configured
+            kept = str(configured(cfg).get("key_file") or "-")
+            why = kept_config_refusal(str((cfg.get("proxy") or {}).get("upstream") or ""), asked,
+                                      key if key and _replaces(key, kept) else None, kept, LOCAL)
+            if why:
+                print(why)
+                return 5
+            print(write_config(upstream, mathlib, key_file=None, path=LOCAL, dry="--dry-run" in argv))
+            if key and kept != "-" and "--dry-run" not in argv:   # where the kept configuration has its key, none there yet
+                print(install_key(key, kept))
+            return 0
         dest = None
         if key:
             dest = key_path(upstream)
-        print(write_config(upstream, mathlib, key_file=None, force="--force" in argv, dry="--dry-run" in argv))
+        print(write_config(upstream, mathlib, key_file=None, force="--force" in argv, path=LOCAL, dry="--dry-run" in argv))
         if key and "--dry-run" not in argv:
             print(install_key(key, dest))
         return 0

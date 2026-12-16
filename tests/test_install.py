@@ -1203,3 +1203,55 @@ def test_setup_sage_loads_a_saved_image_its_configuration_names_instead_of_build
     (s.state / "load-fails").touch()
     r = s.run()
     assert r.returncode == 0 and "building it instead" in r.stdout and s.built()
+
+
+@pytest.fixture
+def installed(tmp_path, monkeypatch):
+    """A tree with the committed configuration and a basic install's on OpenRouter laid over it, its key in place. HOME is
+    the test's own: a key that goes to a default path (`~/.apikeys/<name>`) must never reach the account's real keys."""
+    from server import install
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "config").mkdir()
+    shutil.copy(ROOT / "config" / "endpoints.toml", tmp_path / "config" / "endpoints.toml")
+    key = tmp_path / "keys" / "openrouter_ai"
+    key.parent.mkdir()
+    key.write_text("sk-or-old\n")
+    local = tmp_path / "config" / "endpoints.local.toml"
+    local.write_text(install.basic_config("openrouter", tmp_path / "mathlib", key_file=str(key)))
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    monkeypatch.setattr(install, "LOCAL", local)
+    return tmp_path, local, key
+
+
+def _config(*args, tmp_path):
+    from server import install
+    return install.main(["config", "--mathlib", str(tmp_path / "mathlib"), *args])
+
+
+def test_setup_over_a_kept_configuration_refuses_another_model_service_and_says_how(installed, capsys):
+    tmp_path, local, key = installed
+    before = local.read_text()
+    new = tmp_path / "new-key"
+    new.write_text("sk-ant-new\n")
+    assert _config("--model-service", "anthropic", "--key-file", str(new), tmp_path=tmp_path) == 5
+    said = capsys.readouterr().out
+    assert said.startswith("setup: stopped: this installation uses the model service openrouter (config/endpoints.local.toml)")
+    assert "./stevinctl setup --force-config --model-service anthropic --key-file FILE" in said and "asks for the models again" in said
+    assert local.read_text() == before and key.read_text() == "sk-or-old\n" and not (tmp_path / "local").exists()
+    # another key for the same service is refused too, and named where it goes; the same service alone goes on
+    assert _config("--key-file", str(new), tmp_path=tmp_path) == 5
+    assert f"put it in {key} (chmod 600)" in capsys.readouterr().out and key.read_text() == "sk-or-old\n"
+    assert _config("--model-service", "openrouter", tmp_path=tmp_path) == 0
+    assert "kept as it is (--force-config writes a basic install's)" in capsys.readouterr().out
+
+
+def test_setup_over_a_kept_configuration_takes_a_key_where_there_is_none_or_the_same_one(installed, capsys):
+    # a script writes the configuration first and gives the key to setup after (scripts/fresh-install.sh); a VM's
+    # setup is run again with the same key file (vm/distro/guest.sh)
+    tmp_path, local, key = installed
+    same = tmp_path / "same"
+    same.write_text("sk-or-old\n")
+    assert _config("--key-file", str(same), tmp_path=tmp_path) == 0 and key.read_text() == "sk-or-old\n"
+    key.unlink()
+    assert _config("--key-file", str(same), tmp_path=tmp_path) == 0
+    assert key.read_text() == "sk-or-old\n" and f"key: copied to {key}" in capsys.readouterr().out
