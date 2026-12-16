@@ -294,3 +294,58 @@ def test_with_nothing_found_the_formaliser_is_told_what_was_searched_for():
     none.notions = ["line integral", "path"]
     assert retriever.prompt_block(none, purpose="formalise").startswith("No Mathlib candidates were found for: line integral, path.")
     assert retriever.prompt_block(none, purpose="prove") == ""
+
+
+
+# Pascal's rule as Mathlib states it: no word of "Pascal's identity" or "binomial coefficient" in the name, the statement
+# or a docstring
+PASCAL = {
+    "Nat.choose_succ_succ": ("theorem", "theorem Nat.choose_succ_succ (n k : ℕ) : (n + 1).choose (k + 1) = n.choose k + n.choose (k + 1)", ""),
+    "Nat.choose_succ_left": ("theorem", "theorem Nat.choose_succ_left (n k : ℕ) (hk : 0 < k) : (n + 1).choose k = n.choose (k - 1) + n.choose k", ""),
+    "Nat.Prime.two_le": ("theorem", "theorem Nat.Prime.two_le {p : ℕ} (hp : p.Prime) : 2 ≤ p", ""),
+}
+
+
+async def test_leansearchs_answer_to_a_name_is_kept_though_it_shares_no_word_with_it(tmp_path, monkeypatch):
+    """Pascal's identity is `Nat.choose_succ_succ`: what LeanSearch answers to the name is kept as it ranked it, while its
+    answer to a notion still passes the word filter. A formula-only claim's own query is refused before it leaves, which
+    is not the service being down."""
+    import sqlite3
+    from search import client as services
+    db = tmp_path / "p.sqlite"
+    con = sqlite3.connect(db)
+    con.executescript("""
+        create table decls(name text primary key, kind text, module text, line integer, statement text, doc text);
+        create virtual table fts using fts5(words, doc, statement, content='', tokenize="unicode61 remove_diacritics 2");
+        create table named(norm_title text, title text, decl text);
+        create table meta(key text primary key, value text);""")
+    for name, (kind, st, doc) in PASCAL.items():
+        cur = con.execute("insert into decls values (?,?,?,?,?,?)", (name, kind, "M", 1, st, doc))
+        con.execute("insert into fts(rowid, words, doc, statement) values (?,?,?,?)", (cur.lastrowid, mi.name_words(name), doc, st))
+    con.commit()
+    con.close()
+    monkeypatch.setattr(mi, "DB", db)
+    monkeypatch.setattr(mi, "available", lambda db=None: True)
+    monkeypatch.setattr(mi, "status", lambda db=None: {"rev": "x"})
+    asked = []
+
+    async def leansearch(query, **kw):            # the public service: words only, formulas refused before they leave
+        asked.append(query)
+        if "$" in query or not any(c.isalpha() for c in query):
+            return {"error": "nothing in the query that may leave this machine (formulas stay)", "asked": ""}
+        hits = {"Pascal's Identity": ["Nat.choose_succ_succ", "Nat.choose_succ_left"],
+                "binomial coefficient": ["Nat.Prime.two_le"]}.get(query, [])
+        return {"hits": [{"name": n, "kind": "theorem"} for n in hits]}
+    monkeypatch.setattr(services, "leansearch", leansearch)
+    llm = FakeLLM([{"match": "librarian.names", "reply": json.dumps({"names": ["Pascal's Identity"], "notions": ["binomial coefficient"]})}], Ledger())
+    claim = {"id": "c1", "short": "binomial-recurrence", "kind": "claim", "prose": r"$\binom{n}{k} = \binom{n-1}{k} + \binom{n-1}{k-1}$", "symbols": {}}
+    said, faults = [], []
+    monkeypatch.setattr(retriever, "fault", lambda *a, **k: faults.append((a, k)))
+    bus = Bus()
+    cands = await retriever.candidates(bus, llm, claim, log=said.append)
+    decls = [c["decl"] for c in cands]
+    assert decls[:2] == ["Nat.choose_succ_succ", "Nat.choose_succ_left"], (decls, said)
+    assert "Nat.Prime.two_le" not in decls                       # a notion's answer with none of its words: noise
+    assert asked == ["Pascal's Identity", "binomial coefficient", claim["prose"]]
+    assert not faults and not any("working from this machine alone" in s for s in said), (faults, said)
+    assert "note" not in bus.events[0]

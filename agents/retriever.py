@@ -117,14 +117,24 @@ async def candidates(bus: PageBus, llm, claim: dict, *, statement: dict | None =
     #    Every name it returns is checked against the index of the pinned Mathlib; an answer about another revision is refused.
     #    First by what the statement is called, where the service lifts a declaration whose English title is the query (live: by
     #    the statement alone the mean value theorem came eighth, behind Darboux's theorem in four variants; by its name, first).
-    unavailable = None
-    for query, keep in [(n, 2) for n in called[:2]] + [(n, 2) for n in notions[:4]] + [(plain_words(claim["prose"]) or claim["prose"], 6)]:
+    #    What it answers to a name is kept as it ranked it, without the word filter below: Mathlib's names often share no
+    #    word with the everyday one (Pascal's identity is `Nat.choose_succ_succ`). To a notion or the prose it answers
+    #    with lemmas about something else as well, so those stay filtered. The public service is sent words only, never
+    #    formulas: a query with none is refused before it leaves, which is not the service being down.
+    unavailable, by_name = None, set()
+    for query, keep, named in ([(n, 2, True) for n in called[:2]] + [(n, 2, False) for n in notions[:4]]
+                               + [(plain_words(claim["prose"]) or claim["prose"], 6, False)]):
         ans = await services.leansearch(query, expect_rev=mi.status().get("rev"), k=8)
         if ans.get("hits") is None:
+            if ans.get("asked") == "":                # nothing in it may leave: this query only, the service is not down
+                continue
             if "configured" not in str(ans.get("error")):
                 unavailable = ans.get("error")
             break                                   # down or not configured: not asked again within this job
-        add([d for h in ans["hits"] if (d := mi.get(str(h.get("name") or ""))) and d["kind"] in ("theorem", "lemma")][:keep], "leansearch")
+        hits = [d for h in ans["hits"] if (d := mi.get(str(h.get("name") or ""))) and d["kind"] in ("theorem", "lemma")][:keep]
+        if named:
+            by_name.update(d["name"] for d in hits)
+        add(hits, "leansearch")
     for n in called + notions:
         add(mi.search(n, k=4), "index")
     # 4. the notions the Formaliser's audit names, where a statement exists; 5. the claim's own words
@@ -143,9 +153,11 @@ async def candidates(bus: PageBus, llm, claim: dict, *, statement: dict | None =
     if unavailable:
         log(f"retriever: {unavailable}; working from this machine alone")
         fault("Lemma retriever (search services)", str(unavailable), kind="degraded")
-    # a word search's or LeanSearch's candidate must match a notion or a name to be shown: the rest is noise
+    # a word search's or LeanSearch's candidate must match a notion or a name to be shown: the rest is noise. LeanSearch's
+    # answer to a name is the exception (above)
     keys = _keys(called + notions)
-    cands = Found(c for c in found.values() if c["source"] not in ("index", "leansearch") or not keys or relevant(c, keys))
+    cands = Found(c for c in found.values() if c["source"] not in ("index", "leansearch") or c["decl"] in by_name
+                  or not keys or relevant(c, keys))
     cands.notions = notions
     if cands:
         await bus.append({"type": "lemmas", "id": new_id("lm"), "claimId": claim["id"], "author": "retriever", "statementId": (statement or {}).get("id"),
