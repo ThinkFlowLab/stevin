@@ -72,7 +72,7 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("order", "The margin's rows in the mathematician's order.", B, "rows:list"),
     _e("question", "A question whose answers form a fixed set, asked as tap choices.", A, "text:str options:list", (31,), row=True),
     _e("answer", "The choice tapped on a question of tap choices.", B + A, "questionId:str choice:int", (31,)),
-    _e("request", "A tap on a row's verb, or the Stop of the job it started.", B + A + X, "verb:str", (48, 259), row=True),
+    _e("request", "A tap on a row's verb, or the Stop of the job it started; the server's beside a question the Chair wrote.", B + A + S + X, "verb:str", (48, 259), row=True),
     _e("progress", "An agent's note on the work of a job, with what it has cost; the last one of a job ends it.",
        A + S, "agent:str text:str", (21, 76), row=True),
     _e("cancel", "A job stopped by a second tap, naming the taps whose work it takes back.",

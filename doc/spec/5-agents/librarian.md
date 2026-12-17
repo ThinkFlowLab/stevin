@@ -98,7 +98,9 @@ The Librarian's reading of a page's papers is in `5-agents/papers.md`; the Geniu
 
 ### R-65 · Nothing is searched for unasked; every search ends in a record
 
-A search MUST NOT be made unasked, on the workspace's machine or outside. Every row in the margin, whatever its
+A search MUST NOT be made unasked, on the workspace's machine or outside. What the mathematician asks through the Chair is
+asked: the answer to a question the Chair writes for their message (R-104) MUST count as a job they started by a tap, and a
+question it writes in a turn that code started MUST NOT. Every row in the margin, whatever its
 kind, MUST offer "literature"; a row the server wrote from the literature MUST NOT. Every such search MUST end in one
 record that names where it looked, with what query and how many hits, and what it found, also when it broke or a budget
 ended: that record closes the request, so that a restarted driver does not search again, and gives the row its small

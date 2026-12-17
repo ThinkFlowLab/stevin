@@ -84,7 +84,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `reference` | The publication a remembered step names, as a bibliographic service records it. | agents | `claimId`, `given`, `exists`, `queries` | R-150 |
 | `reply` | The Genius's or the Critic's answer, ideas, attack or plan on a row, its steps labelled. | agents | `claimId`, `mode`, `outcome`, `restated`, `short`, `steps`, `further`, `objections`, `rounds` | — |
 | `report` | The page written up as a report: asked for, written section by section, stopped or resumed. | agents, server | — | R-139 |
-| `request` | A tap on a row's verb, or the Stop of the job it started. | page, agents, program | `claimId`, `verb` | R-48, R-259 |
+| `request` | A tap on a row's verb, or the Stop of the job it started; the server's beside a question the Chair wrote. | page, agents, server, program | `claimId`, `verb` | R-48, R-259 |
 | `reset` | The page reset to an earlier commit; what it discarded stays in the log. | page, agents | — | R-158 |
 | `restore` | Erased strokes brought back. | page | `strokeIds` | R-34 |
 | `reveal` | One gap's missing step shown by the mathematician's tap. | page | `claimId` | R-227 |

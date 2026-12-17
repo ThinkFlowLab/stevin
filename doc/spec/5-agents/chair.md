@@ -103,7 +103,9 @@ Asked to do something the agents can do, the Chair MUST do it rather than explai
 MUST write it at once as the row asked for (a definition, claim, example, note or question), in typed ink placed by
 the server where the mathematician looks (R-83) and wrapped to at most 80% of the view, and a row the server writes,
 stored before the write is acknowledged to the model; a question it writes (`page.ask`, for a request it
-passes on) is answered by the agents as any question is. It MUST act only on what it is asked, put a mere description nowhere until told how it should be written, and
+passes on) is answered by the agents as any question is. A question it writes in answer to a message of the
+mathematician's is the mathematician's own request: the server MUST write beside its row a request to answer it, marked
+as the Chair's, so that the Librarian may look outside for it as for a tap (R-65). It MUST act only on what it is asked, put a mere description nowhere until told how it should be written, and
 never add a goal. It MAY hint a row with a note that every later job on that row is shown (R-185,
 `2-page/rows-and-margin.md`). It MAY start a job on a row (Ideas, Literature, Test examples, Attack, Formalise, whose
 statement waits for the signature; Prove only as R-133 allows; the report as R-139 says) as a tap marked as its own;

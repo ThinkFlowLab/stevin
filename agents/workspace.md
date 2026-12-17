@@ -86,7 +86,7 @@ Report there writes a learning report.
 - **example**: led in by "For example"; a worked instance.
 - **question**: asks for an answer, directives like "Find all n", "Compute", requests for a figure, and anything that asks
   ("How do I repair c16?", "Please propose a reformulation of c16"). The Genius answers every question unasked, quick
-  then thorough.
+  then thorough; one you ask for them may look outside.
 - **note**: an instruction to the agents that asks for nothing ("use induction on n", "this is c3 with p = 2"). A note
   offers no verb and starts no job. It is attached to the rows it names (else the rows of its lasso, else the whole page)
   and is shown to every later job on those rows, until it is forgotten. A note steers; it is never answered. Anything

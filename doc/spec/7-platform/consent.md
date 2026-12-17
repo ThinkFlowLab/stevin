@@ -30,7 +30,7 @@ A tier is a set of defaults for these check-marks (`7-platform/tiers-and-install
 - the tablet talks only to the workspace's machine (R-18);
 - the page's records stay where the workspace runs;
 - programs a model wrote have no network wherever they run, Lean included, and the Chair's Python over the page's records runs only in a sandbox on a machine the mathematician controls (R-63 in `7-platform/confinement.md`);
-- the Librarian asks outside only inside a job the mathematician started by a tap (`5-agents/librarian.md`);
+- the Librarian asks outside only inside a job the mathematician started, by a tap or by a message to the Chair (R-65 in `5-agents/librarian.md`);
 - no consent changes how a mark is computed.
 
 ## How it works

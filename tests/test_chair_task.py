@@ -11,7 +11,7 @@ from agents import chair
 from agents.ledger import Ledger
 from agents.llm import FakeLLM
 from server import typed
-from server.app import asked_row
+from server.app import asked_row, asked_tap
 from server.store import fold, validate
 from conftest import as_driver
 
@@ -58,7 +58,9 @@ class Bus:
         if ev["type"] == "text" and ev.get("via") == "chair-ask":
             ev = typed.materialise({**ev, "board": "t", "page": "1", "x": 10, "y": 300 + 60 * len(self.log), "size": 22, "colour": "graphite"})
             out = self._put(ev)
-            self._put(asked_row(out, fold(self.log)))
+            row = self._put(asked_row(out, fold(self.log)))
+            for tap in asked_tap(out, row):
+                self._put(tap)
             return out
         out = self._put(ev)
         if ev["type"] == "request" and ev["verb"] in ("formalise", "reformalise"):
@@ -433,8 +435,32 @@ def test_a_task_that_starts_a_job_replies_at_once_and_follows_up(monkeypatch):
     bus, out, later = asyncio.run(go())
     assert "page_wait" not in llm.calls[0]["tools"] and '"page.wait"' not in llm.calls[0]["last"]
     assert out["started"][0]["verb"] == "ask" and not out["started"][0].get("wrote")      # watched: the driver follows it up
+    # asked by the mathematician through the Chair: the question's answer is a job they asked for (R-65)
+    tap = next(e for e in bus.log if e["type"] == "request")
+    assert (tap["verb"], tap["by"], tap["claimId"]) == ("answer", "chair", out["started"][0]["claimId"])
+    assert out["started"][0]["requestId"] == tap["id"]
     assert "ask on q2" in llm.calls[-1]["last"] and "exactly $a_1" in llm.calls[-1]["last"]
     assert later["text"].startswith("The Genius answered q2")
+
+
+def test_a_question_of_a_turn_no_message_started_is_no_tap():
+    """A follow-up is started by code: a question it writes has no request beside it, unless the mathematician wrote
+    meanwhile and the task read it."""
+    def asked(inbox):
+        llm = FakeLLM([call("page.hint", rows=["q1"], text="Two-sided."), call("page.ask", text="Is it finite?"),
+                       {"tag": "chair", "match": "", "reply": "q2 is asked."}], Ledger())
+
+        async def go():
+            bus, task = Bus(), chair.Task()
+            task.inbox = inbox
+            await chair.turn(bus, llm, [{"id": "followup-ch-1", "text": "Work ended", "seq": 10**12, "followup": True}],
+                             followup="ch-1", task=task, log=lambda *a: None)
+            return bus
+        bus = asyncio.run(go())
+        assert any(c.get("ref") == "q2" for c in fold(bus.log)["claims"])
+        return [e["verb"] for e in bus.log if e["type"] == "request"]
+    assert asked([]) == []
+    assert asked([dict(say("Ask whether it is finite"), seq=9)]) == ["answer"]
 
 
 def test_a_row_the_chair_writes_is_kept_whole_and_one_too_long_is_refused_not_cut(monkeypatch):
@@ -544,6 +570,74 @@ async def test_a_stop_ends_a_job_no_tap_started(monkeypatch):
     cancel = next(e for e in bus.log if e["type"] == "cancel")
     assert cancel["claimId"] == "c-q" and cancel["lane"] == "genius" and "rq-stop" in cancel["requestIds"]
     assert started == ["answer"], "the Stop started nothing"
+
+
+ASKED = [{"type": "claim", "id": "c-t-1", "author": "server", "strokeIds": ["s-1"], "short": "chair-question", "kind": "question",
+          "prose": "Assess the formalisations.", "proposedBy": "chair", "chairId": "ch-1"},
+         {"type": "request", "id": "rq-t-1", "author": "chair", "by": "chair", "chairId": "ch-1", "claimId": "c-t-1", "verb": "answer"}]
+
+
+async def test_a_question_asked_through_the_chair_is_answered_once_as_a_tap(monkeypatch):
+    """The Chair's question comes with its request: the driver answers it with that request, once, so that the Librarian
+    may look outside; and Ideas tapped meanwhile waits for the first answer, as on any question, and does not stop it."""
+    from agents import driver
+    ran, go_on = [], asyncio.Event()
+
+    async def genius(ctx, claim, *, verb, request_id=None):
+        if claim["id"] == "c-t-1":
+            ran.append((verb, request_id))
+            if verb == "answer":
+                await go_on.wait()
+        return "answered"
+    monkeypatch.setattr(driver, "work_genius", genius)
+    bus = LoopBus()
+    for e in ASKED:
+        bus._put(e)
+    ctx = {"bus": bus, "log": lambda *a: None, "budgets": {"chair": {}, "genius": {}}, "llm_for": lambda role: FakeLLM([], Ledger())}
+    loop = asyncio.create_task(driver.interactive_loop(ctx, [], idle=60, report={"claims": []}))
+    try:
+        await until(lambda: ran, "the answer running")
+        bus._put({"type": "request", "id": "rq-ideas", "author": "author1", "claimId": "c-t-1", "verb": "ideas"})
+        await asyncio.sleep(0.2)
+        assert ran == [("answer", "rq-t-1")] and not [e for e in bus.log if e["type"] == "cancel"]
+        go_on.set()
+        await until(lambda: len(ran) == 2, "Ideas after the answer")
+    finally:
+        go_on.set()
+        bus.log.append({"type": "closed", "reason": "test"})
+        await asyncio.wait_for(loop, 5)
+    assert ran == [("answer", "rq-t-1"), ("ideas", "rq-ideas")]
+
+
+async def test_the_answer_to_a_question_asked_through_the_chair_may_look_outside(monkeypatch):
+    """What the Genius is told of who asked: an answer with a request is asked for, one without is not (R-65)."""
+    from agents import driver
+    told = []
+
+    async def answer(*a, asked=False, **kw):
+        told.append(asked)
+        return {"outcome": "answered", "rounds": 1}
+    monkeypatch.setattr(driver.genius, "answer", answer)
+    bus = LoopBus()
+    ctx = {"bus": bus, "log": lambda *a: None, "budgets": {}, "llm_for": lambda role: None, "genius_slots": asyncio.Semaphore(1)}
+    await driver.work_genius(ctx, {"id": "c-q"}, verb="answer", request_id="rq-t-1")
+    await driver.work_genius(ctx, {"id": "c-q"}, verb="answer")
+    assert told == [True, False]
+
+
+async def test_stop_ends_the_answer_to_a_question_the_task_asked(monkeypatch):
+    """Stop ends a Chair task and the jobs it started (R-104), the answer to its question among them."""
+    script = [call("page.ask", text="Is the identity unique?"), {"tag": "chair", "match": "", "reply": "never reached", "delay": 30}]
+
+    async def then(bus, llm):
+        await until(lambda: len(llm.calls) >= 2, "the question asked, the reply still being written")
+        await asyncio.sleep(0.2)                # its answer is running
+        bus._put({"type": "stop", "id": "stop-1", "author": "author1", "sayIds": ["sy-1"]})
+        await until(lambda: any(e["type"] == "cancel" for e in bus.log), "its answer undone")
+    bus, _ = await in_the_loop(monkeypatch, script, then)
+    tap = next(e for e in bus.log if e["type"] == "request")
+    cancel = next(e for e in bus.log if e["type"] == "cancel")
+    assert tap["verb"] == "answer" and cancel["requestIds"] == [tap["id"]] and cancel["lane"] == "genius"
 
 
 async def test_a_stop_with_nothing_running_starts_nothing(monkeypatch):
