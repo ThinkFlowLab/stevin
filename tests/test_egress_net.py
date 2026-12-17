@@ -37,3 +37,17 @@ def test_the_internet_archive_answers_a_search_by_creator_and_year_and_an_items_
     assert r["status"] == 200 and any(h["id"].startswith("statiqueexprime") and h["year"] == 1873 for h in hits), hits
     meta = parse_archive_item(eg.paper("archive", hits[0]["id"], "abstract")["body"])
     assert meta["copyright"] == "NOT_IN_COPYRIGHT" and f"{hits[0]['id']}_djvu.xml" in meta["files"]
+
+
+def test_a_page_of_the_web_is_read_over_https_and_a_search_engine_is_not():
+    """The research fetch route (R-275) over a real TLS connection to the address it checked."""
+    if not eg.token_file.with_name(".egress-research-token").exists():
+        pytest.skip("no research token: the gateway was started by an earlier version")
+    r = eg.read_page("https://www.rfc-editor.org/rfc/rfc2606.txt")
+    if r.get("reason") in ("consent", "zone"):
+        pytest.skip("web research is off in this installation")
+    if r.get("status") in (429, 502, 503, 504):
+        pytest.skip(f"the site does not answer: {r.get('error')}")
+    assert r["status"] == 200 and b"example.com" in r["body"] and r["url"].startswith("https://www.rfc-editor.org/")
+    r = eg.read_page("https://www.google.com/search?q=lemma")
+    assert r["status"] == 403 and r["refused"] and r["reason"] == "search-page"

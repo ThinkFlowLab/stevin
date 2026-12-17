@@ -47,12 +47,14 @@ async def may_look_outside(bus: PageBus, online: "Online | None", asked: bool, c
     from server import consent
     if online is None:
         return False, "the Librarian is offline in this configuration"
-    if component == "web" and not consent.load().get("web"):
-        return False, "Web search and downloads are off (the gear's panel)"
-    if component != "web" and not consent.load().get("literature"):
-        return False, "Literature search outside is off (the gear's panel); the local papers, the index and the zbMATH mirror only"
     if not asked:
         return False, "the Librarian asks outside only on a tap"
+    if not consent.load().get(component):       # refused: the agent is told why, and the Chair's conversation has the notice (R-107)
+        if component == "web_research":
+            consent.refused(component, "The Librarian did not look for the full text of a work out of copyright.")
+            return False, str(consent.off(component))
+        consent.refused(component, "The Librarian looked only at what is on this computer.")
+        return False, f"{consent.off(component)} The local papers, the index and the zbMATH mirror only"
     state = await bus.state()
     if int(state.get("lookupCount") or 0) >= online.max_per_page:
         return False, f"this page has reached its {online.max_per_page} lookups"
@@ -799,7 +801,7 @@ async def old_work(bus: PageBus, claim: dict, step: dict, ref: dict | None, *, t
     the same one (LIBRARIAN_FULL_TEXT); downloaded only when code finds it out of copyright (corpus/public_domain.py),
     parsed in the sandbox, and searched for the passage with words in its own language (LIBRARIAN_TERMS). The citation
     comes back unappended, like confirm_step's, and gives `known` only as any does: verbatim, and both readers agreeing.
-    Only inside a tapped job and under the consent to web search and downloads."""
+    Only inside a tapped job and under the consent to web research."""
     online, llm, second = tools.get("online"), tools.get("librarian_llm"), tools.get("verifier_llm")
     given = refs.clean(step.get("ref"))
     if online is None or llm is None or second is None or not given:
@@ -809,7 +811,7 @@ async def old_work(bus: PageBus, claim: dict, step: dict, ref: dict | None, *, t
     year = given.get("year") or (rec or {}).get("year")
     if not isinstance(year, int) or year >= OLD_BEFORE:
         return None
-    ok, why = await may_look_outside(bus, online, asked, component="web")
+    ok, why = await may_look_outside(bus, online, asked, component="web_research")
     if not ok:
         log(f"librarian: old work not looked for: {why}")
         return None

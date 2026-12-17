@@ -188,7 +188,8 @@ def test_a_service_outside_is_asked_only_with_consent_and_a_withdrawal_holds_at_
     up = Upstream(b'{"result": [1]}')
     gw, _ = gateway(tmp_path, monkeypatch, up, controlled=False, component="literature")
     status, _, body = gw.fetch("zbmath", "search", URL, "x")
-    assert status == 403 and json.loads(body)["refused"] and "Literature search may not leave" in json.loads(body)["error"] and up.sent == []
+    assert status == 403 and json.loads(body)["refused"] and json.loads(body)["component"] == "literature" and up.sent == []
+    assert json.loads(body)["reason"] == "consent" and "→ Literature search." in json.loads(body)["error"]
     assert log_of(tmp_path)[-1]["sent"] is False
     consent.write_text("[consent]\nliterature = true\n")
     assert gw.fetch("zbmath", "search", URL, "x")[0] == 200 and len(up.sent) == 1

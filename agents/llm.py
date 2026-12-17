@@ -69,6 +69,17 @@ IDLE_S = 120.0                           # seconds without a byte of the reply b
 _HOLD: dict[str, tuple[float, dict | None]] = {}
 
 
+def consent_refused(text: str) -> None:
+    """The proxy's 403 for want of consent, typed (proxy/broker.py): the page's notice is written from it (R-107)."""
+    try:
+        said = json.loads(text).get("error")
+    except (ValueError, AttributeError):
+        return
+    if isinstance(said, dict) and said.get("type") == "consent":
+        from server import consent
+        consent.refused(str(said.get("component")))
+
+
 def upstream_message(text: str) -> str:
     """The reason in an error reply: OpenRouter's `error.message`, and, when that only says the provider refused
     ("Provider returned error"), the provider's own reason from `error.metadata` (its name and its raw reply, whose
@@ -895,6 +906,8 @@ class LLM:
                         data = None
                     elif r.status != 200:
                         self.ledger.failed(tag, secs)
+                        if r.status == 403:
+                            consent_refused(text)
                         fault(f"{self.name} {tag} ({self.model})", f"HTTP {r.status} after {secs:.1f} s: {upstream_message(text)}", cls="service")
                         return {"content": None, "error": f"HTTP {r.status}: {upstream_message(text)}", "seconds": round(secs, 2), "usage": None, "cost": 0.0}
                     else:
