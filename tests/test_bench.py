@@ -194,3 +194,213 @@ def test_a_unit_on_many_cores_is_a_burst(tmp_path, monkeypatch):
         used[0] += int(cpu * 1e6)
         m.sample()
     assert m.bursts() == (2, 40.0)                 # two stretches above four cores: 14 + 14, then 12
+
+
+# ---- simulated machines and memory ----------------------------------------------------------------------------------
+
+def test_a_machine_caps_its_slice_and_no_machine_opens_it_again():
+    assert bench.slice_properties(bench.MACHINES["16gb"]) == ["MemoryMax=15G", "MemorySwapMax=0", "CPUQuota=800%"]
+    assert bench.slice_properties(bench.MACHINES["32gb"]) == ["MemoryMax=31G", "MemorySwapMax=0", "CPUQuota=800%"]
+    assert bench.slice_properties(None) == ["MemoryMax=infinity", "MemorySwapMax=infinity", "CPUQuota="]
+    assert (bench.MACHINES["16gb"]["repls"], bench.MACHINES["32gb"]["repls"]) == (1, 2)
+
+
+def test_a_machine_kernel_reads_its_own_copies_and_is_asked_for_its_pool(tmp_path):
+    files = {"lean": tmp_path / "lean", "mathlib": tmp_path / "mathlib", "elan": tmp_path / "elan"}
+    env = bench.Worker(0, 1, "s-bench0.slice", tmp_path / "log", bench.MACHINES["32gb"], files).env()
+    assert env["STEVIN_KERNEL_SLICE"] == "s-bench0.slice"
+    assert env["STEVIN_KERNEL_PROJECT"] == str(tmp_path / "lean")
+    assert env["STEVIN_MATHLIB_PROJECT"] == str(tmp_path / "mathlib")
+    assert env["ELAN_HOME"] == str(tmp_path / "elan")
+    assert env["STEVIN_KERNEL_REPLS"] == "2"
+    plain = bench.Worker(0, 1, "s-bench0.slice", tmp_path / "log").env()
+    assert "STEVIN_KERNEL_PROJECT" not in plain and "STEVIN_KERNEL_REPLS" not in plain
+
+
+def test_elan_names_a_toolchains_folder_so():
+    assert bench.toolchain_dir("leanprover/lean4:v4.35.0\n") == "leanprover--lean4---v4.35.0"
+
+
+def test_a_slices_memory_is_read_from_its_cgroup_files(tmp_path):
+    (tmp_path / "memory.current").write_text(str(3 * 2 ** 30) + "\n")
+    (tmp_path / "memory.peak").write_text(str(5 * 2 ** 30) + "\n")
+    (tmp_path / "memory.stat").write_text("anon 1073741824\nfile 2147483648\nkernel 1000\n")
+    (tmp_path / "memory.pressure").write_text("some avg10=0.00 avg60=0.00 avg300=0.00 total=2500000\n"
+                                              "full avg10=0.00 avg60=0.00 avg300=0.00 total=1000000\n")
+    m = bench.memory_sample(tmp_path)
+    assert (m["cur"], m["anon"], m["file"], m["peak"], m["stall_us"]) == (3 * 2 ** 30, 2 ** 30, 2 * 2 ** 30, 5 * 2 ** 30, 2_500_000)
+    assert bench.memory_sample(None) is None
+    assert bench.memory_sample(tmp_path / "gone") is None
+
+
+def test_a_statements_memory_fields_come_from_its_samples():
+    g = 2 ** 30
+    # 2 GiB for an hour, then 4 GiB for an hour (linear between samples); 90 s stalled in all
+    s = [{"t": 0, "cur": 2 * g, "anon": g, "stall_us": 0}, {"t": 3600, "cur": 2 * g, "anon": g, "stall_us": 30_000_000},
+         {"t": 3600, "cur": 4 * g, "anon": 3 * g, "stall_us": 30_000_000},
+         {"t": 7200, "cur": 4 * g, "anon": 2 * g, "stall_us": 90_000_000}, None]
+    f = bench.memory_fields(s)
+    assert f == {"mem_peak_gib": 4.0, "mem_mean_gib": 3.0, "mem_gib_h": 6.0, "mem_anon_peak_gib": 3.0, "mem_stall_s": 90.0}
+    assert bench.memory_fields([s[0]]) == {}
+    assert "mem_stall_s" not in bench.memory_fields([{"t": 0, "cur": g}, {"t": 1, "cur": g}])
+
+
+def test_a_machine_run_stops_before_its_machine_time_is_spent():
+    # 7 machine-h done, two running 0.4 h each on average: 7.8 h expected, under 8
+    assert bench.stop_reason(1.0, 0, 2, 0.1, 0, 10.0, None, 7 * 3600, 0.4 * 3600, 8 * 3600) is None
+    assert bench.stop_reason(1.0, 0, 3, 0.1, 0, 10.0, None, 7 * 3600, 0.4 * 3600, 8 * 3600).startswith("machine time")
+    # no CPU budget on a machine: CPU spent never stops it
+    assert bench.stop_reason(1.0, 10 ** 9, 1, 0.1, 10 ** 6, 10.0, None, 0, 0, 8 * 3600) is None
+
+
+def test_a_run_is_cut_to_a_smaller_machine_time_in_order():
+    recs = [{"i": i, "usd": 0.1, "proving_cpu_s": 100.0, "wall_s": 1800.0} for i in range(6)]
+    assert len(bench.within(recs, machine_h=1.6)) == 3
+    assert len(bench.within(recs, machine_h=10, usd=0.25)) == 2
+
+
+def test_a_run_needs_the_budget_of_its_kind(monkeypatch):
+    import pytest
+    monkeypatch.setattr(bench, "_run", lambda a: _done(a))
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--machine", "none", "--usd", "1", "--out", "x"])                      # no --cpu-h
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--machine", "none", "--cpu-h", "1", "--machine-h", "1", "--out", "x"])
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--machine", "none", "--machine", "16gb", "--cpu-h", "1", "--out", "x"])
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--cpu-h", "1", "--memory-gib", "200", "--out", "x"])                   # CPU budget on machines
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--memory-gib", "10", "--out", "x"])                                    # no machine fits
+    with pytest.raises(SystemExit):
+        bench.main(["run", "--memory-gib", "200", "--wall-h", "0.2", "--out", "x"])               # less than one cap
+
+
+async def _done(a):
+    _seen.append(a)
+    return 0
+
+_seen: list = []
+
+
+def test_by_default_both_machines_and_both_benchmarks_run_side_by_side_with_the_pilots_caps(monkeypatch):
+    monkeypatch.setattr(bench, "_run", lambda a: _done(a))
+    monkeypatch.setattr(bench.os, "cpu_count", lambda: 128)
+    _seen.clear()
+    assert bench.main(["run", "--memory-gib", "190", "--out", "x"]) == 0
+    a = _seen[-1]
+    assert (a.cap_usd, a.cap_wall_min, a.wall_h, a.cap_cpu_min) == (0.15, 12, 1.0, None)
+    assert [[(t["machine"], t["bench"], t["n"]) for t in w] for w in a.waves] == \
+        [[("16gb", "minif2f", 2), ("32gb", "minif2f", 2), ("16gb", "putnam", 2), ("32gb", "putnam", 2)]]
+    t = bench.track_args(a, "32gb", "putnam", 2, ["16gb/minif2f"])
+    assert (t.usd, t.machine_h, t.at_once) == (4.0, 1.6, 2)          # 2 machines × (60 − 12) min
+    assert bench.track_args(a, "16gb", "minif2f", 2).usd == 2.0
+    monkeypatch.setattr(bench, "_host_available", lambda: 100 * 2 ** 30)
+    assert bench.main(["run", "--out", "x"]) == 0                     # 90 GiB of the host's 100: under one of each
+    assert len(_seen[-1].waves) == 2
+
+
+def test_the_schedule_goes_over_the_machines_then_the_benchmarks_then_the_statements():
+    both, two = ["16gb", "32gb"], ["minif2f", "putnam"]
+    shape = lambda ws: [[(t["machine"], t["bench"], t["n"]) for t in w] for w in ws]   # noqa: E731
+    # one of each takes 2 × 15 + 2 × 31 = 92 GiB; another round would need 184, a third 276
+    assert shape(bench.schedule(both, two, 100, 128)) == \
+        [[("16gb", "minif2f", 1), ("32gb", "minif2f", 1), ("16gb", "putnam", 1), ("32gb", "putnam", 1)]]
+    assert shape(bench.schedule(both, two, 250, 128)) == \
+        [[("16gb", "minif2f", 3), ("32gb", "minif2f", 3), ("16gb", "putnam", 3), ("32gb", "putnam", 2)]]
+    assert shape(bench.schedule(both, two, 250, 128, at_most=2))[0][0][2] == 2
+    # 60 GiB: not all four, but both machine sizes at once, one benchmark after the other
+    assert shape(bench.schedule(both, two, 60, 128)) == [[("16gb", "minif2f", 1), ("32gb", "minif2f", 1)],
+                                                        [("16gb", "putnam", 1), ("32gb", "putnam", 1)]]
+    # 40 GiB: one track at a time, the 16gb ones on two machines
+    assert shape(bench.schedule(both, two, 40, 128)) == [[("16gb", "minif2f", 2)], [("32gb", "minif2f", 1)],
+                                                        [("16gb", "putnam", 2)], [("32gb", "putnam", 1)]]
+    # the cores bound it too: 16 cores are two machines
+    assert len(bench.schedule(both, two, 1000, 16)) == 2
+    import pytest
+    with pytest.raises(ValueError):
+        bench.schedule(both, two, 20, 128)
+
+
+def test_a_tracks_machine_time_ends_it_within_its_wave():
+    assert bench.track_machine_h(2, 1.0, 1, 12) == 1.6
+    assert bench.track_machine_h(3, 1.0, 2, 12) == 0.9                # half an hour each wave, less the cap
+
+
+def _machine_run(d, proved, machine="16gb"):
+    _run_dir(d, proved)
+    h = json.loads((d / "header.json").read_text())
+    (d / "header.json").write_text(json.dumps({**h, "cpu_h": None, "cap_cpu_min": None, "machine_h": 2,
+                                               "machine": bench.MACHINES[machine], "kernel_repls": None}))
+    rows = [{"i": i, "id": f"p{i}", "proved": bool(p), "usd": 0.1, "wall_s": 900.0, "proving_cpu_s": 400.0,
+             "certificate_cpu_s": 0.0, "mem_peak_gib": 5.0 + i, "mem_mean_gib": 4.0, "mem_gib_h": 1.0,
+             "mem_anon_peak_gib": 4.5, "mem_stall_s": 9.0, "repls": {"started": i + 1, "reused": i}} for i, p in enumerate(proved)]
+    (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_the_report_renders_a_machine_run_with_its_memory_and_an_old_run_without(tmp_path):
+    _machine_run(tmp_path / "m" / "minif2f", [1, 0, 1, 1])
+    _run_dir(tmp_path / "old" / "minif2f", [1, 0])
+    m = bench.report_text([tmp_path / "m" / "minif2f"])
+    assert "budget $10 and 2 machine-h" in m
+    assert "each a 16gb machine (15 GiB for its Lean, no swap, 8 cores" in m
+    assert "(the kernel has no REPL pool yet" in m
+    assert "| 1.00 | 8.00 | 4.50 | 4.00 | 4.00 | 1.33 | 1.0% |" in m   # 4 × 900 s; peak 8, own 4.5; 4 GiB-h; 3 proved; 36 s of 3600
+    assert "| machine-h | proved |\n|---|---|\n| 0.25 | 1 |\n| 0.50 | 1 |\n| 0.75 | 2 |\n| 1.00 | 3 |" in m
+    assert "started 4; reused 3" in m
+    assert "Wall-clock time includes the model services' latency" in m
+    assert "CPU-min and" not in m                                       # no CPU cap per statement on a machine
+    old = bench.report_text([tmp_path / "old" / "minif2f"])
+    assert "budget $10 and 1 CPU-h" in old
+    assert "Memory: not measured" in old
+    assert "no simulated machine" in old
+    assert "| machine-h | proved |" not in old
+    # a machine run cut to the old budget by its CPU: 400 CPU-s each, 0.25 CPU-h buys two
+    cut = bench.report_text([tmp_path / "m" / "minif2f"], usd=5, cpu_h=0.25)
+    assert "| 2 | 1 | 50% |" in cut and "cut to $5 and 0.25 CPU-h and 2 machine-h by the report" in cut
+
+
+def test_runs_on_different_machines_are_not_compared(tmp_path):
+    _machine_run(tmp_path / "a" / "minif2f", [1, 0], "16gb")
+    _machine_run(tmp_path / "b" / "minif2f", [1, 1], "32gb")
+    _machine_run(tmp_path / "c" / "minif2f", [0, 1], "32gb")
+    text = bench.report_text([tmp_path / "a" / "minif2f", tmp_path / "b" / "minif2f"])
+    assert "## Not compared" in text and "16gb, 32gb" in text and "McNemar" not in text
+    assert "McNemar" in bench.report_text([tmp_path / "b" / "minif2f", tmp_path / "c" / "minif2f"])
+
+
+def test_a_kernel_works_in_the_project_its_machine_names(tmp_path, monkeypatch):
+    from kernel import service
+    monkeypatch.delenv("STEVIN_KERNEL_PROJECT", raising=False)
+    assert service.project_dir() == service.LEAN
+    monkeypatch.setenv("STEVIN_KERNEL_PROJECT", str(tmp_path))
+    assert service.project_dir() == tmp_path
+
+
+def test_a_run_of_tracks_is_reported_as_its_tracks_with_an_overview(tmp_path):
+    waves = [[{"machine": m, "bench": b, "n": 2} for b in ("minif2f", "putnam") for m in ("16gb", "32gb")]]
+    (tmp_path / "plan.json").write_text(json.dumps({"waves": waves}))
+    for k, t in enumerate(waves[0]):
+        d = tmp_path / t["machine"] / t["bench"]
+        _machine_run(d, [1, 0, k % 2], t["machine"])
+        h = json.loads((d / "header.json").read_text())
+        (d / "header.json").write_text(json.dumps({**h, "bench": t["bench"], "name": bench.BENCHES[t["bench"]]["name"],
+                                                   "alongside": ["16gb/minif2f", "32gb/minif2f", "16gb/putnam", "32gb/putnam"],
+                                                   "overhead_shared": True, "at_once": 2,
+                                                   "started": "2026-12-17 18:00:00 +0100", "ended": "2026-12-17 18:58:00 +0100"}))
+    text = bench.report_text([tmp_path])
+    assert "## Overview" in text
+    assert "| 16gb/minif2f | 2 | 3 | 1 | 33% |" in text and "| 32gb/putnam | 2 | 3 | 2 | 67% |" in text
+    assert "| 58 min |" in text
+    assert "Tracks ran side by side (16gb/minif2f, 32gb/minif2f, 16gb/putnam, 32gb/putnam)" in text
+    assert "## Not compared" in text and "of different benchmarks" in text and "McNemar" not in text
+
+
+def test_two_benchmarks_on_one_machine_are_not_compared(tmp_path):
+    _machine_run(tmp_path / "a" / "minif2f", [1, 0])
+    _machine_run(tmp_path / "a" / "putnam", [1, 1])
+    for b in ("minif2f", "putnam"):
+        h = json.loads((tmp_path / "a" / b / "header.json").read_text())
+        (tmp_path / "a" / b / "header.json").write_text(json.dumps({**h, "bench": b}))
+    text = bench.report_text([tmp_path / "a" / "minif2f", tmp_path / "a" / "putnam"])
+    assert "of different benchmarks (minif2f, putnam)" in text and "McNemar" not in text
