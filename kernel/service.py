@@ -946,6 +946,12 @@ def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     return app
 
 
+def project_dir() -> Path:
+    """The kernel's Lean project: kernel/lean, or, for a kernel started for one purpose (scripts/bench.py, a simulated
+    machine), the project STEVIN_KERNEL_PROJECT names, whose `mathlib-project` is that machine's own copy of Mathlib."""
+    return Path(os.environ["STEVIN_KERNEL_PROJECT"]) if os.environ.get("STEVIN_KERNEL_PROJECT") else LEAN
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
     from server import stevinlog                # its own lines, not the access log, into the central log too
@@ -954,8 +960,9 @@ def main() -> None:
     host, port = cfg.get("host", "127.0.0.1"), int(cfg.get("port", 8600))
     if len(sys.argv) > 1:
         port = int(sys.argv[1])
-    app = make_app(cfg)
-    log.info("kernel service on http://%s:%d/  project %s  %s", host, port, LEAN, json.dumps(app["kernel"].info_cache))
+    lean_dir = project_dir()
+    app = make_app(cfg, lean_dir)
+    log.info("kernel service on http://%s:%d/  project %s  %s", host, port, lean_dir, json.dumps(app["kernel"].info_cache))
     web.run_app(app, host=host, port=port, print=None, handler_cancellation=True)
 
 
