@@ -994,19 +994,6 @@ def test_a_speech_check_that_could_not_ask_or_has_no_key_writes_nothing(tmp_path
     assert install.speech_step(cfg, root=root, say=said.append, check=lambda *a: pytest.fail("not asked")) == 0
 
 
-def test_the_status_kernel_line_names_the_checker_in_use():
-    # `./stevinctl status` reads the kernel's /info with a few lines of Python; they are run here on two answers
-    text = (ROOT / "stevinctl").read_text()
-    start = text.index("import json,sys; d=json.load(sys.stdin)", text.index('echo "-- kernel /info"'))
-    code = text[start:text.index('"\n', start)].replace('\\"', '"')
-    base = {"kernel": "Lean 4", "toolchain": "leanprover/lean4:v4.35.0", "mathlib_rev": "56a005855e", "where": "laptop",
-            "machine": "box", "landrun": {"real": True}, "nanoda": {"enabled": True}, "systemd_run": True, "sandbox": {}}
-    for info, want, not_want in (
-            ({"checker": "lake comparator", "comparator": {"tag": None, "present": False}}, "checker lake comparator ·", "None"),
-            ({"checker": "leanprover/comparator", "comparator": {"tag": "v4.35.0", "present": True}}, "checker leanprover/comparator v4.35.0 ·", "None")):
-        out = subprocess.run([sys.executable, "-c", code], input=json.dumps({**base, **info}), capture_output=True, text=True, check=True).stdout
-        assert want in out and not_want not in out, out
-
 @pytest.mark.parametrize("key,check,stops", [(None, None, True), ("sk-wrong", 3, True), ("sk-right", 0, False),
                                              ("sk-unasked", 4, False), ("-", None, False)])
 def test_setup_stops_before_the_long_steps_without_a_key_the_service_takes(tmp_path, key, check, stops):

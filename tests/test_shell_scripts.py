@@ -15,7 +15,7 @@ IMPORT_ONLY = re.compile(r"""\s-c\s+(['"])import [\w., ]+\1""")
 
 # Places not yet moved into a module, by file: each pull request of the work removes its own. A new place fails the test.
 NOT_YET_MOVED = Counter({
-    "stevinctl": 9, "scripts/lib.sh": 1,
+    "scripts/lib.sh": 1,
     "hosted/add-user.sh": 1, "hosted/developer-setup.sh": 1, "hosted/lake-prefetch.sh": 1,
     "hosted/leansearch-worker.sh": 5, "hosted/provision-worker.sh": 1, "hosted/provision-zone.sh": 5,
     "hosted/update.sh": 1, "hosted/zone-check.sh": 3, "hosted/zone-test-curl.sh": 1, "hosted/zone-test-git.sh": 1,

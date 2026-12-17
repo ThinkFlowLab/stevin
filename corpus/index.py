@@ -59,10 +59,10 @@ def load(paper_id: str, root: Path | None = None) -> dict | None:
     return hit[1]
 
 
-def shelf(paper_id: str) -> dict:
+def shelf(paper_id: str, root: Path | None = None) -> dict:
     """Who put the paper in the library: {"by": "user"} or {"by": "librarian", "at", "query", …}. A paper from before the two
     shelves existed counts as the mathematician's."""
-    idx = load(paper_id) or {}
+    idx = load(paper_id, root) or {}
     a = idx.get("added") or {"by": "user"}
     return {k: a.get(k) for k in ("by", "at", "version", "journalRef", "query", "keptAt") if a.get(k) is not None}
 
@@ -167,3 +167,49 @@ def search(query: str, k: int = 8, papers: list[str] | None = None, root: Path |
                                    "source": para.get("source") or "text", **({"label": para["label"]} if para.get("label") else {})}))
     scored.sort(key=lambda x: -x[0])
     return [d for _, d in scored[:k]]
+
+
+def search_lines(query: str, root: Path | None = None) -> list[str]:
+    """`./stevinctl corpus search <words>`: the six best paragraphs, each with its paper."""
+    out = []
+    for h in search(query, k=6, root=root):
+        m = load(h["paperId"], root) or {}
+        out.append(f"{h['score']:6.2f}  {h['paperId']} p.{h['page']} ¶{h['paragraph']}  {m.get('authors')} {m.get('year')}\n"
+                   f"        {' '.join(h['text'].split())[:200]}")
+    return out
+
+
+def status_lines(root: Path | None = None) -> list[str]:
+    """`./stevinctl corpus status`: the papers on the shelf, the user's own first, then the Librarian's."""
+    ids = available(root)
+    mine = [i for i in ids if shelf(i, root).get("by") != "librarian"]
+    out = [f"{len(ids)} papers in corpus/index: {len(ids) - len(mine)} fetched by the Librarian, {len(mine)} from the "
+           "retired shelf of yours (./stevinctl corpus remove <id> | prune)"]
+    for i in sorted(ids, key=lambda i: (shelf(i, root).get("by") == "librarian", i)):
+        s = shelf(i, root)
+        tag = f"  [Librarian {str(s.get('at'))[:10]}, query: {s.get('query')}]" if s.get("by") == "librarian" else ""
+        m = load(i, root) or {}
+        paragraphs = sum(len(p["paragraphs"]) for p in m.get("pages") or [])
+        out.append(f"  {i:12} {m.get('year')}  {str(m.get('authors'))[:40]:40}  {str(m.get('title'))[:70]}  "
+                   f"({paragraphs} paragraphs){tag}")
+    return out
+
+
+def main(argv: list[str]) -> int:
+    """python3 -m corpus.index search <words> | status"""
+    import sys
+    if argv[:1] == ["search"] and len(argv) > 1:
+        lines = search_lines(" ".join(argv[1:]))
+    elif argv == ["status"]:
+        lines = status_lines()
+    else:
+        print(main.__doc__, file=sys.stderr)
+        return 2
+    if lines:
+        print("\n".join(lines))
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

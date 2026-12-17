@@ -158,44 +158,16 @@ proxy_admin() { curl -s --max-time 5 -H @<(bearer proxy/.admin-token) "$@"; }
 proxy_configure() {   # after start: app token to proxy/.app-token, the daily limit from config/spending.toml (else budgets.toml)
   local usd; usd="$(python3 -m server.spending daily)"
   proxy_admin -X POST "http://127.0.0.1:$PROXY_ADMIN/api/apps/agents/budget_usd" -H 'content-type: application/json' -d "{\"budget_usd\": $usd}" >/dev/null
-  (umask 077; proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp) && mv proxy/.app-token.tmp proxy/.app-token
+  (umask 077; proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -m server.status_lines app-token > proxy/.app-token.tmp) && mv proxy/.app-token.tmp proxy/.app-token
   echo "proxy: application agents, budget \$$usd today, token in proxy/.app-token"
 }
 proxy_status() {
-  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "
-import json,sys,time
-a=json.load(sys.stdin)['apps'].get('agents')
-if not a: print('  no application agents'); sys.exit()
-u=a['used']; print(f\"  agents: \${u.get('cost',0):.4f} of \${a.get('budget_usd',0):.2f} today · {u['requests']} calls · {u['input']} in / {u['output']} out tokens · blocked {u['blocked']} · since {time.strftime('%H:%M', time.localtime(a.get('period_start',0)))}\")"
+  proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -m server.status_lines proxy
 }
 
 search_services() {   # Loogle, the zbMATH mirror and LeanSearch where endpoints(.local).toml puts them (search/vm/DEPLOY.md).
   # A port with no answer means no Lemma retriever beyond this machine's own index and no mirror for the Librarian. The first /info after a boot loads an index and can take a while.
-  python3 - "$(uv run python -c "from kernel import mathlib_index as mi; print(mi.mathlib_rev(mi.project_of()) or '')" 2>/dev/null)" <<'PYEOF'
-import json, sys, urllib.request
-sys.path.insert(0, ".")
-from server.config import load_config                              # with endpoints.local.toml, as the clients read it
-here = (sys.argv[1] or "").strip()
-cfg = load_config().get("search") or {}
-for name, say in (("loogle", "Loogle"), ("zbmath", "zbMATH mirror"), ("leansearch", "LeanSearch")):
-    url = (cfg.get(name) or {}).get("url")
-    if not url:
-        print(f"  {say}: not configured"); continue
-    if (cfg.get(name) or {}).get("via") == "egress":              # the public service, through the egress gateway
-        print(f"  {say}: {url}, through the egress gateway (consent: Mathlib search)"); continue
-    try:
-        with urllib.request.urlopen(url.rstrip("/") + "/info", timeout=30) as r:
-            d = json.load(r)
-    except Exception as e:                                          # noqa: BLE001
-        print(f"  {say}: not answering on {url} ({type(e).__name__}) \u00b7 search/vm/DEPLOY.md"); continue
-    rev = d.get("mathlibRev")
-    what = {"loogle": lambda: f"ready, {d.get('queries', 0)} queries" if d.get("ready") else "index not ready",
-            "zbmath": lambda: f"{int(d.get('publications', 0)):,} publications, {int(d.get('reviews', 0)):,} with a review",
-            "leansearch": lambda: f"{int(d.get('declarations', 0)):,} declarations"}[name]()
-    # another Mathlib than the kernel's is refused by search/client.py, so it is not a detail: say it here
-    mism = f" \u00b7 Mathlib {str(rev)[:7]}, the kernel here has {here[:7]}: deploy search/vm again" if rev and here and rev != here else ""
-    print(f"  {say}: {what}{mism}")
-PYEOF
+  python3 -m server.status_lines search-services
 }
 
 alive() {   # a positive pid only: `kill -0 0` (and `kill 0` after it) is the caller's own process group
@@ -643,19 +615,8 @@ case "${1:-}" in
     case "${2:-status}" in
       names)  shift 2; uv run python -m corpus.names "$@" ;;      # build: one file from Zenodo through the gateway, by hand (invariant 6)
       remove|prune) shift 1; uv run python corpus/fetch.py "$@" ;;      # remove <id>; prune: drop what the Librarian fetched that nobody cited
-      search) shift 2; uv run python -c "
-import sys; from corpus.index import search, load
-for h in search(' '.join(sys.argv[1:]), k=6):
-    m = load(h['paperId']) or {}
-    print(f\"{h['score']:6.2f}  {h['paperId']} p.{h['page']} ¶{h['paragraph']}  {m.get('authors')} {m.get('year')}\n        {' '.join(h['text'].split())[:200]}\")" "$@" ;;
-      status) uv run python -c "
-from corpus.index import available, load
-from corpus.index import shelf
-ids = available(); mine = [i for i in ids if shelf(i).get('by') != 'librarian']
-print(f'{len(ids)} papers in corpus/index: {len(ids) - len(mine)} fetched by the Librarian, {len(mine)} from the retired shelf of yours (./stevinctl corpus remove <id> | prune)')
-for i in sorted(ids, key=lambda i: (shelf(i).get('by') == 'librarian', i)):
-    s = shelf(i); tag = ('  [Librarian ' + str(s.get('at'))[:10] + ', query: ' + str(s.get('query')) + ']') if s.get('by') == 'librarian' else ''
-    m = load(i); print(f\"  {i:12} {m.get('year')}  {str(m.get('authors'))[:40]:40}  {str(m.get('title'))[:70]}  ({sum(len(p['paragraphs']) for p in m['pages'])} paragraphs){tag}\")"
+      search) shift 1; uv run python -m corpus.index "$@" ;;
+      status) uv run python -m corpus.index status
               if listening "$EGRESS_PORT"; then echo "-- lookups today"; curl -s -H @<(bearer proxy/.egress-token) "http://127.0.0.1:$EGRESS_PORT/stats"; echo; fi ;;
       *) echo "usage: ./stevinctl corpus search <words> | status | remove <id> | prune   (a paper to be read: a page's Papers panel)" ;;
     esac ;;
@@ -667,32 +628,16 @@ for i in sorted(ids, key=lambda i: (shelf(i).get('by') == 'librarian', i)):
     alive proxy && { echo "-- proxy"; proxy_status; }
     "$0" agents status
     if listening "$KERNEL_PORT"; then
-      echo "-- kernel /info"; curl -s "http://127.0.0.1:$KERNEL_PORT/info" | python3 -c "
-import json,sys; d=json.load(sys.stdin)
-print(f\"  {d['kernel']} {d['toolchain']} · Mathlib {(d['mathlib_rev'] or '?')[:10]} · {d['where']} ({d['machine']})\")
-ck=d.get('checker') or 'comparator'; tag=(d.get('comparator') or {}).get('tag') if ck != 'lake comparator' else None
-print(f\"  checker {ck}{' ' + tag if tag else ''} · landrun {'real' if d['landrun']['real'] else 'FAKE'} · nanoda {'on' if d['nanoda']['enabled'] else 'off'} · systemd-run {d['systemd_run']}\")
-s=d.get('sandbox') or {}; print('  walls: ' + ('OFF in the config' if not s.get('on') else 'self-test passed, %d escapes refused' % len(s.get('checks') or {}) if s.get('ok') else 'UNSAFE, the service answers 503: %s' % (s.get('error') or s.get('checks'))))"
+      echo "-- kernel /info"; curl -s "http://127.0.0.1:$KERNEL_PORT/info" | python3 -m server.status_lines kernel
     fi
     if listening "$SANDBOX_PORT"; then
-      echo "-- sandbox /info"; curl -s "http://127.0.0.1:$SANDBOX_PORT/info" | python3 -c "
-import json,sys; d=json.load(sys.stdin); s=d['selfTest']; l=d['limits']
-print('  ' + ('self-test passed, %d checks' % len(s['checks']) if s.get('ok') else 'UNSAFE, the service answers 503: %s' % (s.get('error') or [k for k,v in s.get('checks',{}).items() if v is not True])))
-print(f\"  python {d['python']} · {d['cores']} cores at {l['cpuQuotaPercent']}% · {l['concurrent']} runs x {l['memoryMbPerRun']} MB, swap {l['swap']}, network {l['network']} · {len(d['tools'])} packages · languages: {', '.join(d['languages'])}\")"
+      echo "-- sandbox /info"; curl -s "http://127.0.0.1:$SANDBOX_PORT/info" | python3 -m server.status_lines sandbox
     fi
     echo "-- search services"; search_services
     echo "-- indexes the agents read (server/indexes.py)"; uv run python -m server.indexes
     if listening "$SERVER_PORT"; then
-      echo "-- status strip (/api/status)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/status" | python3 -c "
-import json,sys; d=json.load(sys.stdin); k=d['kernel']
-print('  kernel: ' + (f\"{k['kernel']} {k['toolchain'].split(':')[-1]} · Mathlib {(k['mathlib_rev'] or '?')[:7]} · {k['where']} ({k['machine']})\" if k.get('available') else 'unreachable'))
-by={}
-for m in d['models']: by.setdefault(m['machine'], []).append(m['model'].split('/')[-1])
-for mach, ms in by.items(): print(f\"  models: {', '.join(dict.fromkeys(ms))} on {mach}\")
-b=d['budget']; print('  budget: ' + (f\"\${b['spent_usd']:.2f} of \${b['budget_usd']:.0f} today · {b['calls']} cloud calls · {b['blocked']} blocked\" if b.get('available') else b.get('reason','?')))"
-      echo "-- boards (the welcome page's list)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/boards" | python3 -c "
-import json,sys,time; b=json.load(sys.stdin)['boards']
-print(f'  {len(b)} boards, {sum(x[\"pages\"] for x in b)} pages' + (f', the newest {b[0][\"board\"]} (page {b[0][\"latest\"]}, {time.strftime(\"%Y-%m-%d %H:%M\", time.localtime(b[0][\"modified\"] / 1000))})' if b else ''))"
+      echo "-- status strip (/api/status)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/status" | python3 -m server.status_lines strip
+      echo "-- boards (the welcome page's list)"; curl -s "http://127.0.0.1:$SERVER_PORT/api/boards" | python3 -m server.status_lines boards
     fi ;;
   open)
     url="http://localhost:$SERVER_PORT/"
