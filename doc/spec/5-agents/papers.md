@@ -78,15 +78,17 @@ included, and the job MUST leave a `told` record.
 
 A paper fetched by its URL MUST come from a host the mathematician allowed by name, asked once in the panel for each new host
 and kept in a list the gear edits, on top of the consent to literature search (`7-platform/consent.md`, R-107); only
-the workspace server MAY ask the egress gateway for a URL, with a token no driver holds, so that no agent can have a
-URL fetched, and a redirect MUST stay among the allowed hosts (`7-platform/egress-and-search-services.md`). An arXiv
+the workspace server MAY ask the egress gateway for a paper's URL, with a token no driver holds, so that no agent can have
+one fetched this way, and a redirect MUST stay among the allowed hosts (`7-platform/egress-and-search-services.md`). An arXiv
 identifier fetches arXiv's source, else its PDF.
 
 Under the consent to web research (R-166 in `7-platform/consent.md`), a URL that the mathematician confirmed with a tap
 MAY be fetched from any host, through the research fetch route (R-275 in `7-platform/egress-and-search-services.md`).
-An agent MAY propose such a URL and MUST NOT have it fetched: the page shows the URL and what will be fetched, and only
-the mathematician's tap fetches it, because a page an agent has read can tell it to fetch another. The page does not
-wait for the tap (`8-invariants/invariant-8.md`).
+This is how a URL is fetched for the page, to be kept with it. The Chair, or another agent at work on the page, MAY
+propose such a URL and MUST NOT have it fetched: the page shows the URL and what will be fetched, and only the
+mathematician's tap fetches it, because a page an agent has read can tell it to fetch another. The page does not wait
+for the tap (`8-invariants/invariant-8.md`). A research task that the mathematician started reads the pages it finds
+without a tap for each (R-275).
 
 ### R-124 · A paper is identified by code
 

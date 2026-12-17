@@ -66,7 +66,7 @@ check-mark that turns the service off. The terms of use of a service MUST be rea
 
 ### R-275 · The research fetch route
 
-The egress gateway MUST have a fetch route for web research (R-166 in `7-platform/consent.md`). It has two callers, each with a token of its own: the research task, and the workspace server for a URL the mathematician confirmed (R-123 in `5-agents/papers.md`). At each request it reads the consent and refuses the request unless web research is on and no zone's lock forbids it (R-223). It makes one GET request without a body, over http or https on ports 80 and 443 only.
+The egress gateway MUST have a fetch route for web research (R-166 in `7-platform/consent.md`). It has two callers, each with a token of its own: the research task, and the workspace server for a URL the mathematician confirmed (R-123 in `5-agents/papers.md`). The research task fetches the pages it reads without a tap for each: the consent and the tap that started the task (R-65 in `5-agents/librarian.md`) cover them, and the refusals below bound them. At each request it reads the consent and refuses the request unless web research is on and no zone's lock forbids it (R-223). It makes one GET request without a body, over http or https on ports 80 and 443 only.
 
 It MUST refuse, each with a typed reason that reaches the agent that asked, never as an empty result:
 
