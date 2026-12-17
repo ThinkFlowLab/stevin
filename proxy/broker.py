@@ -455,6 +455,9 @@ class State:
         # a long one is running — the dashboard looks idle at exactly the moment
         # it is being asked whether anything is happening.
         self.inflight = {}
+        # A model service that answered that the account has no credit: {service: {said, site, since}}, until it next
+        # answers a call (the status strip says it, doc/spec/6-runtime/jobs-waits-and-failures.md)
+        self.no_credit = {}
         self._next_rid = 0
         self.version = 0          # bumped on every change, for the live feed
         self.cond = threading.Condition(self.lock)
@@ -493,9 +496,22 @@ class State:
                 "proxy_public": PROXY_PUBLIC,
                 "apps": json.loads(json.dumps(self.apps)),
                 "inflight": sorted(self.inflight.values(), key=lambda r: r["started"]),
+                "noCredit": json.loads(json.dumps(self.no_credit)),
                 "events": self.events[-60:][::-1],
                 "server_time": time.time(),
             }
+
+    def credit(self, service, said=None, site=""):
+        """A model service's answer about the account's credit: `said`, its words, when it has none; None when it
+        answered a call, which ends it."""
+        with self.lock:
+            if said is None:
+                if self.no_credit.pop(service, None) is not None:
+                    self.touch()
+                return
+            was = self.no_credit.get(service) or {}
+            self.no_credit[service] = {"said": said[:300], "site": site, "since": was.get("since") or time.time()}
+            self.touch()
 
     def open_request(self, app, path, stream):
         with self.lock:
@@ -812,6 +828,28 @@ def price_for(up, model):
     return up.stated_price(model) or model_prices(up).get(model)
 
 
+# Where an account's credit is added, by the kind of model service, for the sentence that says it has none
+CREDIT_SITES = {"openrouter": "openrouter.ai", "openai": "platform.openai.com", "anthropic": "console.anthropic.com"}
+
+
+def no_credit(up, status, blob):
+    """The model service's words when its answer says the account has no credit, else None: OpenRouter's 402 (the
+    broker's own 402 for the daily limit never reaches here), OpenAI's 429 `insufficient_quota`, Anthropic's 400 "credit
+    balance is too low". A key the service takes can belong to an account without credit, so only a call shows it."""
+    text = (blob or b"").decode("utf-8", "replace")
+    low = text.lower()
+    hit = ((up.kind == "openrouter" and status == 402) or (status == 429 and "insufficient_quota" in low)
+           or (status == 400 and "credit balance is too low" in low))
+    if not hit:
+        return None
+    try:
+        e = json.loads(text).get("error")
+        m = e.get("message") if isinstance(e, dict) else e
+    except (ValueError, AttributeError):
+        m = None
+    return str(m or text or f"HTTP {status}").strip()
+
+
 def unpriced(up, model):
     """Why a call cannot be metered, or None (R-50): an upstream whose replies report no cost, and a model with no
     stated price and none in the upstream's catalogue."""
@@ -1073,7 +1111,7 @@ class ProxyHandler(Base):
                 self._deny(502, f"upstream {up.name!r} unreachable ({type(exc).__name__})")
                 return
 
-            if streaming:
+            if streaming and resp.status < 400:      # an error is one JSON body, read whole (no_credit reads it)
                 self._relay_stream(app_name, rest, resp, rid,
                                    strip_usage=streaming == "injected", body=body, up=up, model=model)
             else:
@@ -1154,6 +1192,17 @@ class ProxyHandler(Base):
             pass
         STATE.record(app_name, usage, error=resp.status >= 400,
                      unmetered=usage is None and resp.status < 400, path=rest)
+        if up is not None:
+            said = no_credit(up, resp.status, blob) if resp.status >= 400 else None
+            if said:
+                site = CREDIT_SITES.get(up.kind, urllib.parse.urlsplit(up.url).hostname or up.name)
+                STATE.credit(up.name, said, site)
+                # the caller's failure says it in plain words, with where to add credit, and the service's own after
+                blob = json.dumps({"error": {"type": "no_credit", "message": (
+                    f"broker: the model service {up.name!r} says the account has no credit: add credit at {site}, "
+                    f"then ask again. It said: {said[:300]}")}}).encode()
+            elif resp.status < 400:
+                STATE.credit(up.name)
 
         self.send_response(resp.status)
         for k, v in relayed_headers(resp):
@@ -1193,6 +1242,8 @@ class ProxyHandler(Base):
                              "cost": tin * price[0] + tout * price[1], "estimated": True}
             STATE.record(app_name, usage, error=resp.status >= 400,
                          unmetered=usage is None and resp.status < 400, path=rest)
+            if up is not None and resp.status < 400:
+                STATE.credit(up.name)
 
         try:
             for raw in resp:

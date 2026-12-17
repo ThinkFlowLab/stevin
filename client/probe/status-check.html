@@ -2,7 +2,7 @@
 <!-- Checks of client/status.js that need no server, run in headless Chrome by tests/test_status_browser.py. -->
 <body>
 <script type="module">
-import { degradedOf, kernelOf, servicesView } from '../status.js';
+import { creditOf, degradedOf, kernelOf, servicesView } from '../status.js';
 
 const out = {};
 function check(name, f) { try { f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -21,6 +21,15 @@ check('a_paused_search_service_says_why_and_how_to_turn_it_off', () => {
 check('nothing_paused_says_nothing', () => {
   ok(degradedOf({ paused: {} }) === null && degradedOf(null) === null, 'null');
   ok(degradedOf({ paused: { arxiv: 60 } }) === null, 'a literature service is the Librarian\'s, not a search the agents work around');
+});
+check('a_model_service_without_credit_is_red_in_the_strip_and_says_where_to_add_it', () => {
+  const c = creditOf({ noCredit: { anthropic: { said: 'Your credit balance is too low', site: 'console.anthropic.com', since: 1 } } });
+  ok(c && c.state === 'down' && c.text === 'anthropic: no credit', JSON.stringify(c));
+  ok(c.detail === 'the model service anthropic says the account has no credit: add credit at console.anthropic.com, then tap again\n'
+     + 'it said: Your credit balance is too low', JSON.stringify(c));
+  const v = servicesView({ kernel: { state: 'ok', text: '' }, credit: c });
+  ok(v.state === 'down' && v.text.includes('anthropic: no credit'), JSON.stringify(v));
+  ok(creditOf({ noCredit: {} }) === null && creditOf(null) === null, 'credit in order says nothing');
 });
 check('a_kernel_testing_its_walls_is_amber_and_starting_not_red', () => {
   const s = kernelOf({ available: false, starting: true, reason: 'starting: it tests its own walls first' });

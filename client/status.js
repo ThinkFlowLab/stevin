@@ -131,6 +131,16 @@ export function degradedOf(l) {
       + `to use the local index alone: untick ${[...new Set(paused.map(([s]) => SEARCH_CONSENT[s]))].join(' and ')} in the gear's consent panel` };
 }
 
+/** A model service that answered that the account has no credit (the metering proxy keeps it until the service next
+ *  answers a call): every agent's call fails meanwhile, so it is said once here, with where credit is added. */
+export function creditOf(b) {
+  const none = Object.entries((b && b.noCredit) || {});
+  if (!none.length) return null;
+  return { state: 'down', text: none.map(([s]) => `${s}: no credit`).join(' · '),
+    detail: none.map(([s, v]) => `the model service ${s} says the account has no credit: add credit at ${v.site || s}, `
+      + `then tap again\nit said: ${v.said || '?'}`).join('\n') };
+}
+
 /** An index the agents read and no service reports (server/indexes.py): missing, or of another Mathlib.
  *  The agents go on without it, quieter, so it is said here with the command that builds it. */
 export function indexesOf(list) {
@@ -203,7 +213,7 @@ export function storageOf(s) {
 }
 
 // Which tab of the gear each row of the status in full goes to ("Status in full" split over the tabs).
-export const DETAIL_TAB = { kernel: 'services', sandbox: 'services', indexes: 'services', search: 'services', models: 'models', spend: 'money', storage: 'storage' };
+export const DETAIL_TAB = { credit: 'money', kernel: 'services', sandbox: 'services', indexes: 'services', search: 'services', models: 'models', spend: 'money', storage: 'storage' };
 
 /** The status rows into the gear's tabs: `dls` maps a tab to its list (or is one list, for every row). */
 export function renderDetail(dls, rows) {
@@ -233,11 +243,13 @@ export function startStatus(els, intervalMs = 10000, onStatus = null, query = ''
     if (d) {
       const m = modelsOf(d.models, d.recogniser), s = sandboxOf(d.sandbox), b = spendOf(d.budget, d.lookups, d.hold), st = storageOf(d.storage);
       parts.models = m; parts.sandbox = s; parts.search = degradedOf(d.lookups); parts.indexes = indexesOf(d.indexes);
+      parts.credit = creditOf(d.budget);
       seg(els.cloud, els.cloudDot, b.text, b.state);
       seg(els.storage, els.storageDot, st.text, st.state);
       rows.push(['models', m], ['sandbox', s], ['spend', b], ['storage', st]);
       if (parts.indexes) rows.push(['indexes', parts.indexes]);
       if (parts.search) rows.push(['search', parts.search]);
+      if (parts.credit) rows.push(['credit', parts.credit]);
       if (onStatus) onStatus(d);
     }
     renderServices();

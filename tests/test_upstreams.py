@@ -27,6 +27,7 @@ STRICT = {"model", "messages", "max_completion_tokens", "temperature", "stream",
 def strict_upstream(name):
     class Handler(BaseHTTPRequestHandler):
         hits: list = []
+        canned = None                   # (status, body): the next calls' answer, as a service's refusal would be
 
         def do_GET(self):
             blob = json.dumps({"data": [{"id": "Qwen/Qwen3-32B"}, {"id": "gpt-5"}]}).encode()
@@ -35,6 +36,8 @@ def strict_upstream(name):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             Handler.hits.append((self.path, body, self.headers.get("Authorization")))
+            if Handler.canned:
+                return self._send(*Handler.canned)
             extra = sorted(set(body) - STRICT)
             if extra:
                 return self._send(400, json.dumps({"error": {"message": f"Unrecognized request argument supplied: {extra[0]}"}}).encode())
@@ -314,6 +317,36 @@ def test_a_model_the_service_does_not_list_is_refused_as_not_offered_not_as_unpr
         assert code == 402 and "no price for the model 'Qwen/Qwen3-32B'" in r["error"]["message"] and len(strict.hits) == n
     finally:
         broker._CATALOGUE.pop("local", None)
+
+
+def test_no_credit_is_recognised_in_each_services_words(proxy):
+    from types import SimpleNamespace as NS
+    broker = proxy[1]
+    ant, oai, orr = NS(kind="anthropic"), NS(kind="openai"), NS(kind="openrouter")
+    low = b'{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}'
+    assert broker.no_credit(ant, 400, low).startswith("Your credit balance is too low")
+    assert broker.no_credit(oai, 429, b'{"error":{"message":"You exceeded your current quota.","type":"insufficient_quota","code":"insufficient_quota"}}') == "You exceeded your current quota."
+    assert broker.no_credit(orr, 402, b'{"error":{"code":402,"message":"Insufficient credits"}}') == "Insufficient credits"
+    assert broker.no_credit(oai, 429, b'{"error":{"message":"Rate limit reached","type":"requests"}}') is None    # too fast, not broke
+    assert broker.no_credit(ant, 400, b'{"error":{"message":"max_tokens: too large"}}') is None
+    assert broker.no_credit(oai, 402, b'{}') is None                       # a 402 means no credit on OpenRouter only
+
+
+def test_a_service_that_says_the_account_has_no_credit_is_said_so_until_it_answers_again(proxy):
+    call, broker, strict, _ = proxy
+    strict.canned = (429, json.dumps({"error": {"message": "You exceeded your current quota.", "type": "insufficient_quota"}}).encode())
+    try:
+        for stream in (False, True):        # a streamed call's refusal is read whole as well
+            code, r = call("v1/chat/completions", {"model": "oai:gpt-5", "messages": [], "stream": stream})
+            assert code == 429 and r["error"]["type"] == "no_credit", r
+            assert r["error"]["message"] == ("broker: the model service 'oai' says the account has no credit: add credit at "
+                                             "platform.openai.com, then ask again. It said: You exceeded your current quota.")
+        state = broker.STATE.snapshot()["noCredit"]
+        assert list(state) == ["oai"] and state["oai"]["site"] == "platform.openai.com" and state["oai"]["since"]
+    finally:
+        strict.canned = None
+    assert call("v1/chat/completions", {"model": "oai:gpt-5", "messages": []})[0] == 200
+    assert broker.STATE.snapshot()["noCredit"] == {}
 
 
 def test_consent_is_asked_per_upstream(proxy):

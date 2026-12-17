@@ -2254,7 +2254,9 @@ async def budget(app: web.Application) -> dict:
     return {"available": True, "spent_usd": round(float(u.get("cost", 0.0)), 4),
             "budget_usd": float(a.get("budget_usd", 0.0)), "calls": int(u.get("requests", 0)),
             "blocked": int(u.get("blocked", 0)), "tokens_in": u.get("input", 0), "tokens_out": u.get("output", 0),
-            "period_start": a.get("period_start")}
+            "period_start": a.get("period_start"),
+            # a model service that answered that the account has no credit, until it next answers a call
+            "noCredit": data.get("noCredit") or {}}
 
 
 async def on_signature(app: web.Application, store: PageStore, ev: dict) -> None:
