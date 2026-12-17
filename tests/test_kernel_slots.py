@@ -233,3 +233,14 @@ async def test_a_cancelled_run_kills_its_process_group(tmp_path):
             break
         await asyncio.sleep(0.05)
     assert all(gone(int(p)) for p in pids.read_text().split())
+
+
+def test_a_warm_lean_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from kernel import confine
+    k = kernel(tmp_path, 2)
+    k.native.slice = "stevin-wt3-kernel.slice"           # a worktree slot's, as Native is given it
+    monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
+    k.lenv = None
+    assert k.warm_spec("stevin-w-1").slice == "stevin-wt3-kernel.slice", "never the default installation's slice"

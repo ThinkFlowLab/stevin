@@ -188,7 +188,9 @@ class Kernel:
         spec = confine.spec("read", [self._lean_bin(), "--run", "Warm.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
                             packages=self.packages, tools=[self.comparator.parents[3], self.nanoda.parent, self.landrun.parent],
                             meta=ROOT / ".run" / "kernel" / f"{unit}.json", limits=limits)
-        return dataclasses.replace(spec, pipe=True)
+        # in this kernel's own slice, as its cold compiles are (sandbox/runner.py): a worktree slot's, or a slice given
+        # for one purpose (STEVIN_KERNEL_SLICE), never the default installation's
+        return dataclasses.replace(spec, pipe=True, slice=self.native.slice or spec.slice)
 
     def grading_env(self) -> dict:
         """The environment that grades here (kernel/env.py, invariant 5): read at each check, so a Mathlib bump between
