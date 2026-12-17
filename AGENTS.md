@@ -43,9 +43,21 @@ as a short pull request; that route is not an assistant's, whoever it works for.
    reproduce), `[Change]` (what Stevin does now, what it should do, why) or `[Feature]` (the need, the wish, why). What
    to build is the pull request's, not the issue's.
 2. **A branch per issue** from a fresh `origin/main`: `fix/<what>` or `feat/<what>`.
-3. **The pull request carries the plan** (`.github/pull_request_template.md`): the steps, what is left out and why,
-   the test that fails before and passes after, every suite's verdict line, what was seen live after the restart; it
-   says `Closes #<n>`.
+3. **The pull request explains the change to a reviewer who has not seen the work**
+   (`.github/pull_request_template.md`), in plain English and in this order:
+   - **The problem**: what went wrong or what was missing, as the person using Stevin meets it, and why the change is
+     made this way and not another.
+   - **The change, file by file**: for each changed file, what changed and why, in a short paragraph; the tests are one
+     entry.
+   - **Left out**: what was not done, and why.
+   - **Test, suites, seen live**: the test that fails before and passes after, every suite's verdict line, and what was
+     done live after the restart and what was seen.
+
+   It is written by the person who submits it, as their own text: a decision is given as its reason, never as someone's
+   ("X decided …"). It says `Closes #<n>`. Its **title** is one short sentence in plain words that says what changes,
+   at most 72 characters, without a colon or a list of parts: it becomes the commit's subject on `main`. For example
+   "Say clearly when the model service's account has no credit", not "A model service's answer that the account has no
+   credit is said when it happens: in the failed call's reason and on the status strip".
 4. **The specification travels with the code**: the modules a change touches and the READMEs, in the same pull
    request.
 5. **Squash-merged**, after review; then `git rebase origin/main` on open branches.
@@ -78,7 +90,7 @@ used. So nothing in the repository's record names a coding assistant as an autho
 ## How a change is recorded
 
 1. **The issue and the pull request are the record**: the issue what failed or what is wanted and why; the pull
-   request the plan, the test, the suites' verdicts, the numbers and what was seen live.
+   request the problem, each file's change and why, the test, the suites' verdicts, the numbers and what was seen live.
 2. **The specification is edited in place, in the same pull request**: `doc/spec/README.md` says how (one module per
    topic, a requirement amended or added and never renumbered, a new number from `scripts/records.py next-id`, an
    invariant changed only by the maintainers' written case). Figure 9: regenerate it with
@@ -205,3 +217,6 @@ cache of what compiled, a ceiling on spending.
 For code, comments and READMEs: British or American spelling, as the writer prefers; mark names lowercase in code
 font (`known`, `proved`, `refuted`, `open`, `answered`); dates absolute. The specification's own conventions are in
 `doc/spec/README.md`.
+
+Issues and pull requests are written in plain, conventional English for a reader who knows Stevin but not the work:
+full sentences, the reason given in words, and no shorthand that only the author knows.

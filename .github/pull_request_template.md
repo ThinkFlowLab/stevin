@@ -1,10 +1,18 @@
-<!-- AGENTS.md, "Every change: an issue and a pull request": the issue says why, this says how. Every section filled, or "none" with why. This pull request and its issue are the record of the change; no machine attribution in it (AGENTS.md, "Attribution"). -->
+<!-- AGENTS.md, "Every change: an issue and a pull request". Write for a reviewer who has not seen the work, in plain English and full sentences, as your own text: give a decision as its reason. Every section filled, or "none" with why. The title: one short sentence that says what changes, at most 72 characters, no colon or list of parts. No machine attribution (AGENTS.md, "Attribution"). -->
 
 Closes #
 
-## Plan
+## The problem
 
-<!-- The steps, what is left out and why, the risks. A plan over several pull requests is a file, pointed at here. For a fix: the cause first. -->
+<!-- What went wrong or what was missing, as the person using Stevin meets it. For a fix, the cause. Why the change is made this way and not another. A plan over several pull requests is a file under doc/, pointed at here. -->
+
+## The change, file by file
+
+<!-- For each changed file: what changed and why, in a short paragraph. The tests are one entry. -->
+
+## Left out
+
+<!-- What was not done, and why; the risks. -->
 
 ## Test
 
@@ -16,7 +24,7 @@ Closes #
 
 ## Seen live
 
-<!-- What was seen on the page after scripts/restart.sh, with the numbers (uv run python -m agents.report --board B --page P) and the board and page; every number with the file it came from. Or why it can only be seen live later. -->
+<!-- What was done on the page after scripts/restart.sh and what was seen, with the numbers (uv run python -m agents.report --board B --page P); every number with the file it came from. Or why it can only be seen live later. -->
 
 ## Specification
 

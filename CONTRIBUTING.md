@@ -15,8 +15,10 @@ maintainer `SUPPORT.md` names. A report is handled in private.
 
 The route we recommend: an issue first, on the form of its kind (`.github/ISSUE_TEMPLATE/`); then a branch, and a pull
 request on the template, squash-merged after review. The issue says why and the pull request says how, and a reviewer
-reads both. For a small fix of your own (a typo, a broken link, a plain bug) a short pull request is enough: what
-changed, why, and the fast suite's verdict line (*Tests*, below). When a change alters what Stevin does, the modules of
+reads both. The pull request explains the change in plain English to someone who has not seen the work: the problem
+first, then what changed in each file and why, then how it was tested. Its title is one short sentence that says what
+changes. For a small fix of your own (a typo, a broken link, a plain bug) a short pull request is enough: the problem
+in a sentence, what each changed file does, and the fast suite's verdict line (*Tests*, below). When a change alters what Stevin does, the modules of
 `doc/spec/` it touches change in the same pull request.
 
 `AGENTS.md` is how to work here: the procedure in full, the rules for comments, the design invariants, the suites and
