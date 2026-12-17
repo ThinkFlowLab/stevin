@@ -12,9 +12,9 @@ compare on their common prefix; a run stops starting statements once its money o
     scripts/bench.py fetch                       clone the benchmarks at their pinned commits; write the statements
     scripts/bench.py prepare [--bench B]         compile each statement with `sorry` in this kernel; list the refused
     scripts/bench.py order [--bench B] [--seed 0]  the fixed order, written once
-    scripts/bench.py run --bench B --usd 5 --cpu-h 10 --out DIR [--at-once 16] [--cap-usd 0.5] [--cap-cpu-min 10]
-                         [--cap-wall-min 30] [--limit N]
-    scripts/bench.py run --bench B --usd 5 --machine 16gb|32gb --machine-h 8 --out DIR [--at-once 8] [--cap-wall-min 30]
+    scripts/bench.py run --out DIR [--memory-gib M] [--wall-h 1] [--cap-usd 0.15] [--cap-wall-min 12] [--limit N]
+                         [--machine 16gb|32gb …] [--bench B …] [--usd X] [--machine-h Z] [--at-once K]
+    scripts/bench.py run --machine none --bench B --usd 5 --cpu-h 10 --out DIR [--at-once 16] [--cap-cpu-min 10]
     scripts/bench.py report DIR [DIR2 …] [--usd X] [--cpu-h Y] [--machine-h Z]
                                                  Markdown: the run, or the runs compared on their common prefix
 
@@ -25,17 +25,25 @@ that ran a certificate checker are counted apart, never against a cap or the bud
 production. Every kernel draws on the machine's pool of Lean runs, so a run leaves the other accounts their share.
 The sandbox's CPU and this script's own are the run's overhead, reported apart.
 
-With `--machine`, each kernel is a simulated machine of the size a user would have (`MACHINES`): its slice gets the
-machine's memory without swap and its cores as a CPU quota, it reads its own copy of the toolchain and of Mathlib,
-dropped from the host's cache at the start, and it is asked for the machine's pool of REPLs. What a user notices is
-then wall-clock time, so the budget is machine time (each statement's wall clock, summed; `--machine-h`) and a
-statement's cap its wall clock; CPU is still measured, so that `report --cpu-h` cuts such a run to an older budget. In
-every run the kernel slice's memory is sampled once a second for each statement's fields (peak, mean, GiB-hours,
-seconds stalled on memory) and every 10 s for memory.jsonl. A machine's copies are kept in ~/.cache/stevin-bench/machines/<k>
-(`--machines-dir`), outside the installation, whose storage budget would count them.
+Each kernel is a simulated machine of the size a user would have (`MACHINES`): its slice gets the machine's memory
+without swap and its cores as a CPU quota, it reads its own copy of the toolchain and of Mathlib, dropped from the
+host's cache at the start, and it is asked for the machine's pool of REPLs. What a user notices is then wall-clock
+time, so the budget is machine time (each statement's wall clock, summed; `--machine-h`) and a statement's cap its
+wall clock; CPU is still measured, so that `report --cpu-h` cuts such a run to an older budget. In every run the kernel
+slice's memory is sampled once a second for each statement's fields (peak, mean, GiB-hours, seconds stalled on memory)
+and every 10 s for memory.jsonl. A machine's copies are kept in ~/.cache/stevin-bench/machines/<k> (`--machines-dir`),
+outside the installation, whose storage budget would count them.
+
+By default a run is four tracks, both machine sizes times both benchmarks, side by side, so that the server is used
+evenly and the run ends within `--wall-h` (an hour). The run's memory (`--memory-gib`, or nine tenths of what the host
+has available) is shared out by `schedule`, each machine counted at its whole memory: parallel first over the machine
+sizes, then over the benchmarks, then over each benchmark's statements, as many machines to a track as fit. Each
+track's machine time is its machines for the run's hour less a statement's cap. The caps, $0.15 and 12 min a
+statement, were set from a pilot: no statement it proved took more than $0.09 or 11.2 min. `--machine none` runs the
+kernels on the whole server instead, its budget proving CPU, one benchmark after the other.
 
 Files under logs/benches/bench/ (DIR): upstream/<bench>/ (the clones), <bench>/statements.jsonl, prepared.jsonl,
-order.json; a run's directory holds header.json, results.jsonl (one line a
+order.json; a run's directory holds plan.json (the schedule) and a directory <machine>/<bench> per track, which holds header.json, results.jsonl (one line a
 statement, in order of starting), memory.jsonl and, per statement, its page's log and the driver's report.
 """
 from __future__ import annotations
@@ -65,9 +73,9 @@ MACHINES_DIR = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") 
 
 BENCHES = {
     "minif2f": {"repo": "https://github.com/yangky11/miniF2F-lean4", "commit": "5746b7d6c47855ce1294bed87329618ff7f1bc31",
-                "glob": "MiniF2F/Test/*.lean", "name": "miniF2F (test)"},
+                "glob": "MiniF2F/Test/*.lean", "name": "miniF2F (test)", "usd": 2.0},
     "putnam": {"repo": "https://github.com/trishullab/PutnamBench", "commit": "5fb50bbcdc24954889e571005dee91c199384360",
-               "glob": "lean4/src/*.lean", "name": "PutnamBench"},
+               "glob": "lean4/src/*.lean", "name": "PutnamBench", "usd": 4.0},
 }
 # a unit running one of these programs is a certificate check (its process's name, or lake's subcommand): every
 # confined run names the checkers' paths among its walls, so a command line's text alone does not tell
@@ -493,6 +501,57 @@ def drop_cache(*dirs: Path) -> int:
     return n
 
 
+# ---- the schedule ---------------------------------------------------------------------------------------------------
+
+def host_memory_gib() -> float:
+    """The memory a run may take when none is given: nine tenths of what the host has available now, the rest left to
+    the other accounts and to this script's own servers."""
+    return 0.9 * (_host_available() or 0) / GIB
+
+
+def schedule(machines: list[str], benches: list[str], memory_gib: float, cpus: int,
+             at_most: int | None = None) -> list[list[dict]]:
+    """Which runs go side by side, and on how many machines each: waves, one after the other, of tracks {machine,
+    bench, n}. A machine takes its whole memory (its cap: what it may fill with its files' cache, as a real one would)
+    and its cores. Parallel first over the machine sizes, then over the benchmarks, then over each benchmark's
+    statements: every track in one wave when one machine each fits; else one wave per benchmark, its machine sizes side
+    by side; else one track at a time. Within a wave the tracks get one more machine each in turn while one fits, up to
+    `at_most`, so that tracks of one wave end together when their machine time is in proportion to their machines."""
+    tracks = [{"machine": m, "bench": b, "n": 0} for b in benches for m in machines]
+
+    def cost(ts: list[dict], extra: dict | None = None) -> tuple[float, int]:
+        ms = [t["machine"] for t in ts for _ in range(t["n"])] + ([extra["machine"]] if extra else [])
+        return sum(MACHINES[m]["memory_gib"] for m in ms), sum(MACHINES[m]["cores"] for m in ms)
+
+    def fits(ts: list[dict], extra: dict | None = None) -> bool:
+        mem, cores = cost(ts, extra)
+        return mem <= memory_gib and cores <= cpus
+
+    for t in tracks:
+        if not fits([], t):
+            raise ValueError(f"one {t['machine']} machine needs {MACHINES[t['machine']]['memory_gib']} GiB and "
+                             f"{MACHINES[t['machine']]['cores']} cores; the run has {memory_gib:.0f} GiB and {cpus} cores")
+    for waves in ([tracks], [[t for t in tracks if t["bench"] == b] for b in benches], [[t] for t in tracks]):
+        if all(fits([{**t, "n": 1} for t in w]) for w in waves):
+            break
+    for w in waves:
+        while True:
+            grown = False
+            for t in w:
+                if (at_most is None or t["n"] < at_most) and fits(w, t):
+                    t["n"] += 1
+                    grown = True
+            if not grown:
+                break
+    return waves
+
+
+def track_machine_h(n: int, wall_h: float, waves: int, cap_wall_min: float) -> float:
+    """A track's machine time, so that its wave ends within its share of `wall_h`: its machines for that share, less a
+    statement's cap, which the statements still running when the budget is reached may take to finish."""
+    return round(n * (wall_h / waves - cap_wall_min / 60), 3)
+
+
 # ---- memory ---------------------------------------------------------------------------------------------------------
 
 GIB = 2 ** 30
@@ -664,7 +723,7 @@ def header(bench: str, args) -> dict:
             "started": time.strftime("%Y-%m-%d %H:%M:%S %z"), "usd": args.usd, "cpu_h": args.cpu_h,
             "machine_h": getattr(args, "machine_h", None), "machine": MACHINES.get(getattr(args, "machine", None) or ""),
             "at_once": args.at_once, "cap_usd": args.cap_usd, "cap_cpu_min": args.cap_cpu_min,
-            "cap_wall_min": args.cap_wall_min, "models": roles,
+            "cap_wall_min": args.cap_wall_min, "alongside": getattr(args, "alongside", []), "models": roles,
             "lean_threads": (cfg.get("kernel") or {}).get("lean_threads", 2),
             "budgets_toml": (ROOT / "config" / "budgets.toml").read_text()}
 
@@ -684,44 +743,94 @@ def stop_reason(spent_usd: float, cpu_s: float, inflight: int, mean_usd: float, 
     return None
 
 
+async def _start(workers: list) -> None:
+    """The kernels started one at a time: a kernel's self-test removes the self-test challenges it finds, another's
+    that is running included."""
+    for w in workers:
+        w.start()
+        await w.ready()
+
+
+def _machine_copies(args, cfg: dict, slots: int) -> list[dict]:
+    """Each of `slots` machines' own copies (`machine_files`), dropped from the host's cache."""
+    from kernel.confine import elan_home
+    from kernel.service import LEAN
+    mathlib = Path(os.path.expanduser(cfg["kernel"]["mathlib_project"]))
+    if not (mathlib / "lake-manifest.json").exists():
+        raise SystemExit(f"bench: no Mathlib project at {mathlib} ([kernel] mathlib_project) to copy for the machines")
+    files = []
+    for k in range(slots):
+        print(f"machine {k}: its own toolchain and Mathlib in {Path(args.machines_dir) / str(k)} (copied once, about "
+              f"10 GiB; then brought up to date)", flush=True)
+        files.append(machine_files(k, Path(args.machines_dir), LEAN, mathlib, elan_home()))
+        n = drop_cache(files[k]["mathlib"], files[k]["toolchain"])
+        print(f"machine {k}: {n} files dropped from the cache", flush=True)
+    return files
+
+
 async def _run(args) -> int:
-    """Every benchmark asked for, one after the other, on the same worker kernels. They are started one at a time: a
-    kernel's self-test removes the self-test challenges it finds, another's that is running included."""
+    """Without a machine, every benchmark asked for, one after the other, on the same worker kernels. With machines,
+    the waves of `schedule`: in each, its tracks side by side, each on machines of its own, in DIR/<machine>/<bench>."""
     from server.config import load_config
     cfg = load_config()
     own = (cfg["kernel"].get("slice") or "stevin-kernel.slice").removesuffix(".slice")
     base_port = args.port or int(cfg["kernel"].get("port", 8600)) + 40
     root = Path(args.out)
     root.mkdir(parents=True, exist_ok=True)
-    machine = MACHINES.get(args.machine or "")
-    files: list[dict | None] = [None] * args.at_once
-    if machine:
-        from kernel.confine import elan_home
-        from kernel.service import LEAN
-        mathlib = Path(os.path.expanduser(cfg["kernel"]["mathlib_project"]))
-        if not (mathlib / "lake-manifest.json").exists():
-            raise SystemExit(f"bench: no Mathlib project at {mathlib} ([kernel] mathlib_project) to copy for the machines")
-        for w in range(args.at_once):
-            print(f"machine {w}: its own toolchain and Mathlib in {Path(args.machines_dir) / str(w)} (copied once, about "
-                  f"10 GiB; then brought up to date)", flush=True)
-            files[w] = machine_files(w, Path(args.machines_dir), LEAN, mathlib, elan_home())
-            n = drop_cache(files[w]["mathlib"], files[w]["toolchain"])
-            print(f"machine {w}: {n} files dropped from the cache", flush=True)
-    workers = [Worker(w, base_port + w, f"{own}-bench{w}.slice", root / f"kernel-{w}.log", machine, files[w])
-               for w in range(args.at_once)]
-    print(f"starting {len(workers)} kernels on ports {base_port}–{base_port + len(workers) - 1}, one after another "
-          f"(each runs its self-test)" + (f", each a {machine['name']} machine: {machine['memory_gib']} GiB without swap, "
-                                          f"{machine['cores']} cores, {machine['repls']} REPL(s)" if machine else ""), flush=True)
-    try:
-        for w in workers:
-            w.start()
-            await w.ready()
-        for bench in args.bench:
-            await _run_bench(args, bench, root / bench if len(args.bench) > 1 else root, workers, cfg)
-    finally:
-        for w in workers:
-            w.stop()
+    if not args.machine:
+        workers = [Worker(w, base_port + w, f"{own}-bench{w}.slice", root / f"kernel-{w}.log")
+                   for w in range(args.at_once)]
+        print(f"starting {len(workers)} kernels on ports {base_port}–{base_port + len(workers) - 1}, one after another "
+              f"(each runs its self-test)", flush=True)
+        try:
+            await _start(workers)
+            for bench in args.bench:
+                await _run_bench(track_args(args, None, bench, args.at_once), bench,
+                                 root / bench if len(args.bench) > 1 else root, workers, cfg)
+        finally:
+            for w in workers:
+                w.stop()
+        return 0
+    waves = args.waves
+    (root / "plan.json").write_text(json.dumps({"memory_gib": round(args.memory_gib, 1), "cpus": os.cpu_count(),
+                                                "wall_h": args.wall_h, "waves": waves}, indent=1))
+    for i, wave in enumerate(waves):
+        print(f"wave {i + 1} of {len(waves)}: " + ", ".join(f"{t['machine']} {t['bench']} on {t['n']}" for t in wave),
+              flush=True)
+        files = _machine_copies(args, cfg, sum(t["n"] for t in wave))
+        groups, k = [], 0
+        for t in wave:
+            ws = [Worker(k + j, base_port + k + j, f"{own}-bench{k + j}.slice",
+                         root / t["machine"] / t["bench"] / f"kernel-{k + j}.log", MACHINES[t["machine"]], files[k + j])
+                  for j in range(t["n"])]
+            for w in ws:
+                w.log.parent.mkdir(parents=True, exist_ok=True)
+            groups.append((t, ws))
+            k += t["n"]
+        everyone = [w for _, ws in groups for w in ws]
+        print(f"starting {len(everyone)} kernels on ports {base_port}–{base_port + len(everyone) - 1}, one after "
+              f"another (each runs its self-test)", flush=True)
+        try:
+            await _start(everyone)
+            alongside = [f"{t['machine']}/{t['bench']}" for t, _ in groups]
+            await asyncio.gather(*(_run_bench(track_args(args, t["machine"], t["bench"], t["n"], alongside), t["bench"],
+                                              root / t["machine"] / t["bench"], ws, cfg) for t, ws in groups))
+        finally:
+            for w in everyone:
+                w.stop()
     return 0
+
+
+def track_args(args, machine: str | None, bench: str, n: int, alongside: list[str] | None = None) -> argparse.Namespace:
+    """One track's arguments: its machine, its machines' number, its money (the benchmark's default unless given) and
+    its machine time (`track_machine_h` unless given)."""
+    t = argparse.Namespace(**vars(args))
+    t.machine, t.at_once, t.alongside = machine, n, alongside or []
+    t.usd = args.usd if args.usd is not None else BENCHES[bench]["usd"]
+    if machine:
+        t.machine_h = (args.machine_h if args.machine_h is not None
+                       else track_machine_h(n, args.wall_h, len(args.waves), args.cap_wall_min))
+    return t
 
 
 async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> None:
@@ -818,6 +927,8 @@ async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> N
     sampler.cancel()
     sb_total, _ = sandbox.read()
     hdr.update(ended=time.strftime("%Y-%m-%d %H:%M:%S %z"), stop=reason,
+               # with tracks side by side, the sandbox and this script serve them all: the overhead is theirs together
+               overhead_shared=len(getattr(args, "alongside", [])) > 1,
                overhead_cpu_s={"sandbox": round(sb_total, 1),
                                "this script and its servers": round(_self_cpu() - self0 - sum(d.get("driver_cpu_s") or 0 for d in done), 1)},
                units={f"kernel {w.n}": w.meter.units_seen() for w in workers},
@@ -962,8 +1073,39 @@ def run_labels(dirs: list[Path]) -> list[str]:
     return [str(d) for d in dirs]
 
 
+def tracks_of(dirs: list[Path]) -> list[Path]:
+    """The runs a report reads: a run's directory holding a schedule's tracks (plan.json) stands for its tracks, wave by
+    wave, in the plan's order."""
+    out = []
+    for d in dirs:
+        plan = d / "plan.json"
+        if plan.exists():
+            out += [d / t["machine"] / t["bench"] for w in json.loads(plan.read_text())["waves"] for t in w
+                    if (d / t["machine"] / t["bench"] / "header.json").exists()]
+        else:
+            out.append(d)
+    return out
+
+
+def overview(runs: list[tuple[str, dict, list[dict]]]) -> list[str]:
+    L = ["| run | machines | attempted (prefix) | proved | rate | 95% interval | $ | machine-h | wall clock |",
+         "|---|---|---|---|---|---|---|---|---|"]
+    for label, hdr, recs in runs:
+        s = summary(recs)
+        wall = "–"
+        try:
+            t0, t1 = (time.mktime(time.strptime(hdr[k], "%Y-%m-%d %H:%M:%S %z")) for k in ("started", "ended"))
+            wall = f"{(t1 - t0) / 60:.0f} min"
+        except (KeyError, ValueError):
+            pass
+        L.append(f"| {label} | {hdr['at_once']} | {s['n']} | {s['proved']} | {s['rate']:.0%} | {s['lo']:.0%}–{s['hi']:.0%} | "
+                 f"{s['usd']:.2f} | {s['wall_s'] / 3600:.2f} | {wall} |")
+    return L + [""]
+
+
 def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None = None,
                 machine_h: float | None = None) -> str:
+    dirs = tracks_of(dirs)
     runs = []
     for d, label in zip(dirs, run_labels(dirs)):
         hdr = json.loads((d / "header.json").read_text())
@@ -975,6 +1117,12 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
             hdr = {**hdr, "stop": f"cut to {budget_text(cut)} by the report (run: {hdr.get('stop') or 'cut short'})"}
         runs.append((label, hdr, recs))
     L = []
+    if len(runs) > 2 or len({h.get("bench") for _, h, _ in runs}) > 1:
+        L += ["## Overview", "", *overview(runs)]
+    shared = [h for _, h, _ in runs if h.get("overhead_shared")]
+    if shared:
+        L += ["Tracks ran side by side (" + ", ".join(shared[0].get("alongside", [])) + "), each on machines of its own; "
+              "the sandbox and this script served them together.", ""]
     for label, hdr, recs in runs:
         s = summary(recs)
         L += [f"## {hdr['name']}: {label}", "",
@@ -1028,9 +1176,15 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
                 if hdr.get("machine") else []),
               "Models: " + "; ".join(f"{r} {m.get('model')}" for r, m in hdr.get("models", {}).items()) + ".", ""]
     kinds = {(h.get("machine") or {}).get("name") for _, h, _ in runs}
-    if len(runs) >= 2 and len(kinds) > 1:
-        L += ["## Not compared", "", "The runs are on different machines ("
-              + ", ".join(sorted(k or "none" for k in kinds)) + "): runs are compared only on the same machine.", ""]
+    names = {h.get("bench") or h["name"] for _, h, _ in runs}
+    if len(runs) >= 2 and (len(kinds) > 1 or len(names) > 1):
+        why = []
+        if len(kinds) > 1:
+            why.append("on different machines (" + ", ".join(sorted(k or "none" for k in kinds)) + ")")
+        if len(names) > 1:
+            why.append("of different benchmarks (" + ", ".join(sorted(names)) + ")")
+        L += ["## Not compared", "", "The runs are " + " and ".join(why)
+              + ": runs are compared only on the same machine and the same benchmark.", ""]
     elif len(runs) >= 2:
         sets = [{r["id"]: bool(r.get("proved")) for r in recs if not r.get("skipped")} for _, _, recs in runs]
         orders = [[r["id"] for r in recs if not r.get("skipped")] for _, _, recs in runs]
@@ -1073,22 +1227,34 @@ def benches(args) -> list[str]:
 
 
 def run_args(ap: argparse.ArgumentParser, a) -> None:
-    """A run's budget: proving CPU-hours without a machine, machine-hours with one; the CPU cap per statement by
-    default only without one, since a machine's cores bound its CPU."""
-    if a.machine:
-        if a.machine_h is None:
-            ap.error("--machine needs --machine-h, the budget of machine time")
-        cores = MACHINES[a.machine]["cores"] * a.at_once
-        if cores > (os.cpu_count() or 1):
-            ap.error(f"{a.at_once} machines of {MACHINES[a.machine]['cores']} cores need {cores} cores; this server has "
-                     f"{os.cpu_count()}: fewer --at-once")
-    else:
+    """A run's machines, benchmarks and budget. By default both machine sizes and both benchmarks, side by side as
+    `schedule` places them in the memory given (or the host's available), each track's budget the machine time that
+    ends it within --wall-h. `--machine none` is a run without machines: kernels drawing on the whole server, its budget
+    proving CPU-hours, a CPU cap per statement by default."""
+    a.bench = a.bench or list(BENCHES)
+    a.machine = a.machine or list(MACHINES)
+    if "none" in a.machine:
+        if len(a.machine) > 1:
+            ap.error("--machine none runs without machines: give no other --machine")
+        a.machine = []
         if a.cpu_h is None:
-            ap.error("--cpu-h is needed without --machine")
+            ap.error("--cpu-h is needed with --machine none")
         if a.machine_h is not None:
-            ap.error("--machine-h needs --machine")
+            ap.error("--machine-h needs machines")
         if a.cap_cpu_min is None:
             a.cap_cpu_min = 10.0
+        a.at_once = a.at_once or 16
+        return
+    if a.cpu_h is not None:
+        ap.error("--cpu-h is the budget of a run without machines (--machine none); with machines it is --machine-h")
+    a.memory_gib = a.memory_gib if a.memory_gib is not None else host_memory_gib()
+    try:
+        a.waves = schedule(a.machine, a.bench, a.memory_gib, os.cpu_count() or 1, a.at_once)
+    except ValueError as e:
+        ap.error(str(e))
+    if a.machine_h is None and track_machine_h(1, a.wall_h, len(a.waves), a.cap_wall_min) <= 0:
+        ap.error(f"--wall-h {a.wall_h} in {len(a.waves)} wave(s) leaves no time beyond a statement's cap of "
+                 f"{a.cap_wall_min} min: more --wall-h, more --memory-gib or a smaller --cap-wall-min")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1103,21 +1269,30 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--force", action="store_true")
     p = sub.add_parser("run")
-    p.add_argument("--bench", choices=list(BENCHES), required=True, action="append",
-                   help="a benchmark; given twice, both, one after the other on the same kernels, each in DIR/<bench>")
-    p.add_argument("--usd", type=float, required=True, help="each benchmark's money")
-    p.add_argument("--cpu-h", type=float, help="each benchmark's proving CPU, in hours (a run without --machine)")
-    p.add_argument("--machine", choices=list(MACHINES),
-                   help="each kernel a simulated machine: its memory without swap, 8 cores, its pool of REPLs, its own "
-                        "copy of the toolchain and Mathlib; the budget is then --machine-h")
-    p.add_argument("--machine-h", type=float, help="each benchmark's machine time: its statements' wall clock, summed")
+    p.add_argument("--bench", choices=list(BENCHES), action="append",
+                   help="a benchmark (default: both, side by side)")
+    p.add_argument("--machine", choices=[*MACHINES, "none"], action="append",
+                   help="a simulated machine (default: both sizes, side by side): its memory without swap, 8 cores, "
+                        "its pool of REPLs, its own copy of the toolchain and Mathlib; `none` for kernels drawing on "
+                        "the whole server, whose budget is --cpu-h")
+    p.add_argument("--memory-gib", type=float,
+                   help="the memory the run may take, each machine counted at its whole memory (default: nine tenths "
+                        "of the host's available memory)")
+    p.add_argument("--wall-h", type=float, default=1.0,
+                   help="the hours the run should take, from which each track's machine time follows (default 1)")
+    p.add_argument("--usd", type=float, help="each track's money (default: miniF2F $2, PutnamBench $4)")
+    p.add_argument("--machine-h", type=float, help="each track's machine time, its statements' wall clock summed "
+                                                     "(default: what ends it within --wall-h)")
+    p.add_argument("--cpu-h", type=float, help="each benchmark's proving CPU, in hours (--machine none)")
     p.add_argument("--machines-dir", default=str(MACHINES_DIR), help="where each machine's copies are kept")
     p.add_argument("--out", required=True)
-    p.add_argument("--at-once", type=int, default=16, help="statements at once, each on a kernel (a machine) of its own")
-    p.add_argument("--cap-usd", type=float, default=0.5, help="a statement's money")
+    p.add_argument("--at-once", type=int,
+                   help="with machines, at most this many for a track (default: as many as fit); with --machine none, "
+                        "the kernels (default 16)")
+    p.add_argument("--cap-usd", type=float, default=0.15, help="a statement's money (default 0.15)")
     p.add_argument("--cap-cpu-min", type=float, help="a statement's proving CPU, its certificate's apart "
-                                                      "(default 10 without --machine, none with it)")
-    p.add_argument("--cap-wall-min", type=float, default=30, help="a statement's wall clock")
+                                                      "(default 10 with --machine none, none with machines)")
+    p.add_argument("--cap-wall-min", type=float, default=12, help="a statement's wall clock (default 12)")
     p.add_argument("--port", type=int, default=0, help="the first worker kernel's port (default: this kernel's + 40)")
     p.add_argument("--limit", type=int, default=0, help="only the first N of the order (a pilot)")
     p = sub.add_parser("report")
