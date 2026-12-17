@@ -80,13 +80,9 @@ BIND = os.environ.get("BIND", "127.0.0.1")
 CONSENT_PATH = os.environ.get("CONSENT_FILE", os.path.join(HERE, "..", "config", "consent.toml"))
 
 
-# On where the file does not say (server/consent.DEFAULT_ON): web search is opt-out.
-DEFAULT_ON = frozenset({"web"})
-
-
 class Consent:
     def __init__(self, path):
-        self.path, self.mtime, self.consent, self.read = path, None, {}, False
+        self.path, self.mtime, self.consent = path, None, {}
 
     def allows(self, component):
         import tomllib
@@ -97,11 +93,11 @@ class Consent:
         if m != self.mtime:
             try:
                 with open(self.path, "rb") as fh:
-                    self.consent, self.read = tomllib.load(fh).get("consent") or {}, True
+                    self.consent = tomllib.load(fh).get("consent") or {}
             except (OSError, ValueError):
-                self.consent, self.read = {}, False
+                self.consent = {}
             self.mtime = m
-        return self.consent.get(component, self.read and component in DEFAULT_ON) is True and component not in zone_locked()
+        return self.consent.get(component) is True and component not in zone_locked()
 
 
 # A restricted zone: its lock (server/consent.zone, which this stdlib-only file
@@ -110,7 +106,8 @@ class Consent:
 # is no call outside at all, so no consent is asked for a call routed to it, as for every endpoint inside (invariant 6).
 SYSTEM_ZONE = "/etc/stevin-zone.toml"
 ZONE_PATH = os.environ.get("STEVIN_ZONE") or SYSTEM_ZONE
-EVERY = frozenset({"models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "updates", "telemetry"})   # server/consent.COMPONENTS
+EVERY = frozenset({"models", "speech", "mathlib_search", "literature", "web_research", "experiments", "kernel", "updates", "telemetry"})   # server/consent.COMPONENTS
+RENAMED = {"web": "web_research"}         # server/consent.RENAMED: a zone file's older name of a component
 
 
 def _locked(path):
@@ -127,7 +124,8 @@ def _locked(path):
         with open(path, "rb") as fh:
             z = tomllib.load(fh).get("zone")
         off = z.get("locked_off") if isinstance(z, dict) else None
-        if not isinstance(off, list) or not off or any(c not in EVERY for c in off):
+        off = [RENAMED.get(c, c) for c in off] if isinstance(off, list) else None
+        if not off or any(c not in EVERY for c in off):
             return EVERY
         return frozenset(off)
     except (OSError, ValueError, TypeError, AttributeError):
@@ -960,8 +958,17 @@ class ProxyHandler(Base):
     def do_GET(self):
         self._proxy("GET")
 
-    def _deny(self, code, msg):
-        self.send_json(code, {"error": {"message": f"broker: {msg}", "type": "broker_error"}})
+    def _deny(self, code, msg, **typed):
+        self.send_json(code, {"error": {"message": f"broker: {msg}", "type": "broker_error", **typed}})
+
+    def _deny_consent(self, component, what):
+        """403, typed (R-107): the component that is off, and whether a zone's lock forbids it, so that the caller is told
+        why and the Chair's notice is written from it (server/consent.refused). 403, not 402: a consent is not a
+        ceiling, and a 402 ends the agents' whole session (agents/llm.py)."""
+        locked = component in zone_locked()
+        self._deny(403, f"consent: {what} may not leave this computer; "
+                        + ("this network zone forbids it" if locked else "turn it on in the gear's panel (invariant 6)"),
+                   type="consent", component=component, reason="zone" if locked else "consent")
 
     def _route(self):
         parts = urllib.parse.urlsplit(self.path)
@@ -1038,9 +1045,7 @@ class ProxyHandler(Base):
         comp = component_of(rest)
         if not up.controlled and not CONSENT.allows(comp):
             STATE.record(app_name, None, blocked=True, path=rest)
-            # 403, not 402: a consent is not a ceiling, and a 402 ends the agents' whole session (agents/llm.py)
-            self._deny(403, f"consent: {comp} may not leave this computer; "
-                            f"turn it on in the gear's panel (invariant 6)")
+            self._deny_consent(comp, comp)
             return
 
         h = STATE.hold_check(app_name, SPENDING.get())
@@ -1082,9 +1087,9 @@ class ProxyHandler(Base):
                             f"limit — raise it in the dashboard to continue.")
             return
 
-        if asks_web(body) and not CONSENT.allows("web"):
+        if asks_web(body) and not CONSENT.allows("web_research"):
             STATE.record(app_name, None, blocked=True, path=rest)
-            self._deny(403, "consent: web search may not leave this computer; turn it on in the gear's panel (invariant 6)")
+            self._deny_consent("web_research", "web search")
             return
         if obj is not None:
             why = _ups.refusal(up, obj, rest)

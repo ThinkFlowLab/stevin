@@ -55,7 +55,7 @@ MAX_SLOTS = 9
 # every one goes to the zone's model, which reads text only.
 ZONE_ROLES = ("conjecturer", "reader", "formaliser", "sage", "librarian", "critic", "genius", "verifier", "experimenter")
 # Off in a zone whatever the gear says: each runs on the machine itself (an endpoint with `controlled = true`) or not at
-# all. Literature search and web search and downloads stay: simple search queries and downloads may leave.
+# all. Literature search and web research stay the account's to choose: simple search queries and downloads may leave.
 ZONE_LOCKED = ("models", "speech", "mathlib_search", "experiments", "kernel", "telemetry", "updates")
 
 
@@ -82,7 +82,7 @@ def check(reg: dict) -> list[str]:
         if "reasoning_off" in z and not isinstance(z["reasoning_off"], dict):
             bad.append("[zone] reasoning_off must be a table of request fields, e.g. { chat_template_kwargs = { thinking = false } }")
         for c in z.get("locked_off") or []:
-            if c not in ZONE_LOCKED + ("literature", "web"):
+            if c not in ZONE_LOCKED + ("literature", "web_research", "web"):      # "web": web_research's older name
                 bad.append(f"[zone] locked_off: {c!r} is not a consent component")
     taken: dict[int, str] = {}
     for name, u in reg.get("users", {}).items():
@@ -291,8 +291,9 @@ def zone_tables(z: dict, search: dict) -> list[tuple[str, dict]]:
              ("upstream.zone.prices", {"default": [0, 0]}),
              ("models", {"quick": [model]}),
              # the gateway goes out through the zone's proxy, says no name of anyone, and fetches no page by an arbitrary
-             # URL: the `web` service serves only OpenRouter's web search, which the zone's model never answers
-             ("egress", {"proxy": str(z["web_proxy"]), "user_agent": "stevin librarian", "off": ["web"]}),
+             # URL: the `web` service serves only OpenRouter's web search, which the zone's model never answers, and the
+             # `research` route checks the address it connects to, which a web proxy would choose in its place
+             ("egress", {"proxy": str(z["web_proxy"]), "user_agent": "stevin librarian", "off": ["web", "research"]}),
              ("search.leansearch", {"url": search.get("leansearch", "http://127.0.0.1:8090"), "controlled": True,
                                     "machine": where, "timeout_s": 20})]
             + [(f"agents.{r}", {"model": model, "controlled": True, "vision": False, "machine": where,

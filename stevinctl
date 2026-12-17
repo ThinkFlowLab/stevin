@@ -174,8 +174,9 @@ alive() {   # a positive pid only: `kill -0 0` (and `kill 0` after it) is the ca
   local pid; pid="$(cat ".run/$1.pid" 2>/dev/null)"; [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; }
 listening() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/info"; }
 egress_token() {
-  # the drivers' token, and the server's own for /fetch (a page's paper by its URL), which no driver is given
-  python3 -m server.bearer ensure proxy/.egress-token proxy/.egress-server-token
+  # the drivers' token, the server's own for /fetch (a page's paper by its URL), which no driver is given, and the research
+  # task's for a page of the web
+  python3 -m server.bearer ensure proxy/.egress-token proxy/.egress-server-token proxy/.egress-research-token
 }
 link_mathlib() {   # kernel/lean requires Mathlib's packages through kernel/lean/mathlib-project, a link to [kernel] mathlib_project (or to $1)
   local project="${1:-}"
@@ -202,7 +203,7 @@ code_newer() {   # the first source file of a running service changed since it s
             while IFS= read -r kf; do
               [ -n "$kf" ] && [ -e "$kf" ] && [ "$kf" -nt ".run/proxy.pid" ] && { echo "$kf"; return; }
             done < <(python3 -m proxy.upstreams key-files .run/upstreams.json 2>/dev/null) ;;
-    egress) src="proxy/egress.py config/egress.toml config/endpoints.toml server/consent.py server/filelock.py" ;;
+    egress) src="proxy/egress.py proxy/research.py config/egress.toml config/endpoints.toml server/consent.py server/filelock.py" ;;
     mcp)    src="mcpserver server/config.py server/bearer.py server/origin.py server/consent.py agents/kernel_client.py config pyproject.toml uv.lock" ;;
   esac
   # consent.toml is read where it is used, at every use (server/consent.py), so the gear and setup change it without a restart

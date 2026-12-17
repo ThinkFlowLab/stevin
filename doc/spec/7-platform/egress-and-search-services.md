@@ -59,23 +59,23 @@ What it did not send, and why, MUST reach the page with the lookup. A paused ser
 (its status, or that it did not answer), and the workspace's notice of the pause MUST say it and name the consent
 check-mark that turns the service off. The terms of use of a service MUST be read before it is added, and accepting them is the maintainers' decision.
 
-## Not built / open
-
-- OpenAlex was considered as a literature service and declined by the maintainers over its terms of use.
-- The research fetch route and the search adapter, below, and the research task that uses them (`5-agents/librarian.md`).
-
 ### R-275 · The research fetch route
 
 The egress gateway MUST have a fetch route for web research (R-166 in `7-platform/consent.md`). It has two callers, each with a token of its own: the research task, and the workspace server for a URL the mathematician confirmed (R-123 in `5-agents/papers.md`). The research task fetches the pages it reads without a tap for each: the consent and the tap that started the task (R-65 in `5-agents/librarian.md`) cover them, and the refusals below bound them. At each request it reads the consent and refuses the request unless web research is on and no zone's lock forbids it (R-223). It makes one GET request without a body, over http or https on ports 80 and 443 only.
 
 It MUST refuse, each with a typed reason that reaches the agent that asked, never as an empty result:
 
-- an address that is loopback, private, link-local or on the installation's own network, for IPv4 and IPv6: the gateway resolves the name itself and connects to the address it checked;
-- a URL longer than a limit, and the result pages of the search engines listed in `config/egress.toml`;
+- an address that is loopback, private, link-local or on the installation's own network, for IPv4 and IPv6: the gateway resolves the name itself and connects to the address it checked, so that behind a web proxy, which would resolve the name in its place, it refuses every URL;
+- a URL longer than a limit (500 characters as it is sent), since its path can carry text too, and the result pages of the search engines listed in `config/egress.toml`;
 - every host of a service that has a route of its own, matched by the host's suffix: the refusal names the tool to use instead;
 - a URL whose decoded query string is longer than the limit on a query of R-276: the refusal gives the limit and the length.
 
 Each of these checks MUST be made again at each redirect. The gateway MUST control its traffic per host: one request in flight, a minimum interval, `Retry-After` obeyed (R-72), a cap on the bytes of one answer and a daily cap per token. It MUST record every request with its whole URL, and mark a fetch whose URL has a query string as a possible search, since a site's own search page takes keywords that way. The job's `told` record names the hosts, and the status strip counts the requests per host.
+
+## Not built / open
+
+- OpenAlex was considered as a literature service and declined by the maintainers over its terms of use.
+- The search adapter, below, and the research task that searches through it and reads pages through the research fetch route (`5-agents/librarian.md`). The route (R-275) is built and nothing asks it yet: neither the task nor the fetch of a URL the mathematician confirmed (R-123).
 
 ### R-276 · The search adapter
 

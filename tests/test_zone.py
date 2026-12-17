@@ -119,7 +119,7 @@ def test_a_zones_lock_is_never_lifted(tmp_path, monkeypatch):
     c.write_text("[consent]\n" + "".join(f"{k} = true\n" for k in cs.COMPONENTS))       # written by hand, all on
     now = cs.load(c)
     # what may leave: search queries, downloads; MCP answers a program on this machine, inside the zone's network
-    assert {k for k, v in now.items() if v} - {"mcp"} == {"literature", "web"}
+    assert {k for k, v in now.items() if v} - {"mcp"} == {"literature", "web_research"}
     assert cs.save({k: True for k in cs.COMPONENTS}, path=c, who="gear") == now         # the gear cannot lift it either
     rows = {r["component"]: r for r in cs.panel({}, cs.load(c), egress={})["rows"]}
     assert rows["models"]["locked"] and rows["literature"]["locked"] is None
@@ -385,10 +385,10 @@ def test_the_environment_cannot_lift_the_machines_lock(tmp_path, monkeypatch):
 
 
 def test_the_registry_can_lock_more_never_less():
-    """`locked_off = ["web"]` in the registry adds to the default lock, never replaces it."""
-    reg = {**REG, "zone": {**ZONE, "locked_off": ["web"]}}
+    """`locked_off = ["web_research"]` in the registry adds to the default lock, never replaces it."""
+    reg = {**REG, "zone": {**ZONE, "locked_off": ["web_research"]}}
     locked = tomllib.loads(inst.zone_policy(reg))["zone"]["locked_off"]
-    assert set(locked) == set(inst.ZONE_LOCKED) | {"web"}
+    assert set(locked) == set(inst.ZONE_LOCKED) | {"web_research"}
 
 
 def test_the_gateway_in_a_zone_names_nobody_and_fetches_no_arbitrary_page(tmp_path):
@@ -401,7 +401,7 @@ def test_the_gateway_in_a_zone_names_nobody_and_fetches_no_arbitrary_page(tmp_pa
     cfg = account_config(tmp_path)
     zoned = egress.with_local(base, cfg["egress"])
     assert zoned["gateway"]["user_agent"] == "stevin librarian" and "@" not in zoned["gateway"]["user_agent"]
-    assert "web" not in zoned["services"] and {"arxiv", "crossref", "archive", "papers"} <= set(zoned["services"])
+    assert not {"web", "research"} & set(zoned["services"]) and {"arxiv", "crossref", "archive", "papers"} <= set(zoned["services"])
     assert "web" in base["services"] and egress.with_local(base, {}) == {**base, "gateway": base["gateway"], "services": base["services"]}
 
 

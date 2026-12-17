@@ -87,6 +87,8 @@ def test_a_web_search_through_the_proxy_names_its_pages():
     llm = LLM(CFG["agents"]["librarian"] if "librarian" in CFG["agents"] else CFG["agents"]["critic"], CFG["proxy"], ledger, name="test")
     r = asyncio.run(llm.chat([{"role": "user", "content": "Joseph Plateau, Statique expérimentale et théorique des liquides (1873): where can its full text be read?"}],
                              plugins=[{"id": "web", "max_results": 3}], reasoning={"enabled": False}, tag="librarian.web"))
+    if "consent: web search" in str(r.get("error")):
+        pytest.skip("web research is off in this installation, and the proxy refuses the search (R-166)")
     assert r["content"] and r.get("citations"), r
     assert all(c["url"].startswith("https://") for c in r["citations"])
     print(f"\nweb search through the proxy: {r['seconds']} s, ${r['cost']:.5f}, {len(r['citations'])} pages")

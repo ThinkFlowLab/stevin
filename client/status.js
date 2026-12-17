@@ -108,7 +108,8 @@ function spendOf(b, l, h) {
     + `${b.calls} calls · ${b.blocked || 0} refused while held or not consented`
     + (h ? `\nsince your last action: $${Number(h.since_checkpoint || 0).toFixed(4)}; the hold ${h.hold ? `at ${h.hold_percent}% of ${w ? "today's allowance" : 'the limit'}` : 'is off'}` : '')
     + (lookups != null ? `\nLibrarian lookups today through the egress gateway: ${lookups}${l.cached ? ` (+${l.cached} from the cache)` : ''}`
-      + (l.requests ? `\n${Object.entries(l.requests).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n')}` : '') : '')
+      + (l.requests ? `\n${Object.entries(l.requests).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join('\n')}` : '')
+      + (Object.keys(l.hosts || {}).length ? `\npages read for web research, by site:\n${Object.entries(l.hosts).map(([k, v]) => `${k}: ${v}`).join('\n')}` : '') : '')
     + (paused.length ? `\n${paused.join('\n')}` : '');
   return { text, state, detail };
 }

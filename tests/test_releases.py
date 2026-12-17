@@ -134,7 +134,7 @@ def test_check_for_updates_is_a_component_on_in_a_basic_install_only():
 
 
 def test_setup_asks_for_a_component_newer_than_the_consent_file(tmp_path, monkeypatch, capsys):
-    f = own_consent(tmp_path, monkeypatch, models=True, speech=True, mathlib_search=True, literature=True, web=True,
+    f = own_consent(tmp_path, monkeypatch, models=True, speech=True, mathlib_search=True, literature=True, web_research=True,
                     experiments=False, kernel=False, telemetry=False)                    # written by an earlier release
     assert consent.unnamed() == ["updates"]
     said = consent.ask_new(interactive=False)                                            # no terminal: nobody chose
@@ -176,7 +176,7 @@ def test_the_gateway_asks_github_s_releases_only_with_the_consent(tmp_path, monk
     f = own_consent(tmp_path, monkeypatch, updates=False)
     gw = Gateway({**cfg, "gateway": {**cfg["gateway"], "log": "egress.jsonl", "cache": "cache"}}, "t", opener=Opener())
     status, _, body = gw.fetch("releases", "releases", url, "ThinkFlowLab/stevin")
-    assert status == 403 and "Check for updates may not leave" in json.loads(body)["error"] and sent == []
+    assert status == 403 and "→ Check for updates." in json.loads(body)["error"] and sent == []
     f.write_text("[consent]\nupdates = true\n")
     import os
     os.utime(f, ns=(1, 1))                                          # another change in the same second: read again

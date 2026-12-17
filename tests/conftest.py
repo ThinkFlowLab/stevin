@@ -108,7 +108,7 @@ def consent_of_the_test(tmp_path_factory, monkeypatch):
     """No test reads this installation's config/consent.toml (invariant 6, server/consent.py): every test runs with every
     component consented and every board open to a program (MCP), unless it writes a consent of its own."""
     p = tmp_path_factory.mktemp("consent") / "consent.toml"         # not in tmp_path: some tests list it
-    p.write_text("[consent]\n" + "".join(f"{c} = true\n" for c in ("models", "speech", "mathlib_search", "literature", "web",
+    p.write_text("[consent]\n" + "".join(f"{c} = true\n" for c in ("models", "speech", "mathlib_search", "literature", "web_research",
                                                                  "experiments", "kernel", "updates", "telemetry", "mcp"))
                  + "[mcp]\nall_boards = true\nnew_boards = true\n")
     monkeypatch.setenv("CONSENT_FILE", str(p))

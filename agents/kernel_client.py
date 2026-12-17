@@ -54,6 +54,7 @@ class KernelClient:
     async def _post(self, path: str, body: dict) -> tuple[int, dict]:
         if not self.url:                       # no kernel consent allows (invariant 6, server/consent.py)
             from server import consent
+            consent.refused("kernel", "Lean did not check anything.")
             raise consent.NotAllowed(consent.Off("kernel"))
         while True:
             async with aiohttp.ClientSession(timeout=self.timeout) as s:
