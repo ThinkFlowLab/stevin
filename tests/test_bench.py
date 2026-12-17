@@ -133,6 +133,16 @@ def test_runs_of_one_benchmark_are_told_apart_by_their_run(tmp_path):
     assert bench.run_labels([tmp_path / "a"]) == ["a"]
 
 
+def test_the_report_says_how_many_threads_lean_ran_on(tmp_path):
+    _run_dir(tmp_path / "old", [1])
+    _run_dir(tmp_path / "new", [1])
+    h = json.loads((tmp_path / "new" / "header.json").read_text())
+    (tmp_path / "new" / "header.json").write_text(json.dumps({**h, "lean_threads": 2}))
+    text = bench.report_text([tmp_path / "old", tmp_path / "new"])
+    assert "Lean on every hardware thread (a run from before `[kernel] lean_threads`)" in text
+    assert "Lean on 2 threads" in text
+
+
 def test_the_report_renders_one_run_and_a_comparison(tmp_path):
     for name, proved in (("a", [1, 0, 1, 1, 0]), ("b", [1, 1, 1, 0, 0])):
         d = tmp_path / name

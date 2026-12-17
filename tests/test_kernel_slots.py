@@ -244,3 +244,41 @@ def test_a_warm_lean_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
     monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
     k.lenv = None
     assert k.warm_spec("stevin-w-1").slice == "stevin-wt3-kernel.slice", "never the default installation's slice"
+
+
+def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatch):
+    """`exact?`'s first call builds its index on every thread Lean is given: on 128 hardware threads it took 239 CPU-s
+    for the 34 it takes on 2 or 4, in about the same wall clock. So every Lean a prover runs gets `-j<lean_threads>`."""
+    from types import SimpleNamespace
+
+    from kernel import confine
+    monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
+    k = kernel(tmp_path, 1)
+    assert k.lean_threads == 2
+    assert "-j2" in k.warm_spec("stevin-w-1").argv
+    seen = []
+
+    async def exec_(shape, argv, **kw):
+        seen.append(argv)
+        return 0, "", 0.0
+    k.exec = exec_
+    asyncio.run(k.compile("theorem t : True := trivial", ["t"]))
+    assert seen and "-j2" in seen[-1]
+
+
+def test_a_module_build_runs_on_the_threads_configured(tmp_path):
+    (tmp_path / "lakefile.toml").write_text('name = "stevin-kernel"\n\n[leanOptions]\nautoImplicit = false\n')
+    (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.33.0-rc2\n")    # no `lake` called at start, as on CI
+    k = Kernel({**CFG, "lean_threads": 3}, tmp_path)
+    assert k.lean_threads == 3
+    lakefile = (k.compile_project("k1") / "lakefile.toml").read_text()
+    import tomllib
+    assert tomllib.loads(lakefile)["moreLeanArgs"] == ["-j3"]      # a key of the package, before its first table
+    assert tomllib.loads(lakefile)["leanOptions"] == {"autoImplicit": False}
+
+
+def test_lean_threads_must_be_a_positive_whole_number(tmp_path):
+    import pytest
+    for bad in (0, -1, "4", 2.5, True):
+        with pytest.raises(ValueError, match="lean_threads"):
+            Kernel({**CFG, "lean_threads": bad}, tmp_path)

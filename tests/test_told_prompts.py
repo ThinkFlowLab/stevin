@@ -49,8 +49,8 @@ def test_a_compile_project_that_lost_its_files_is_made_whole_again(tmp_path):
     (tmp_path / "mathlib").mkdir()
     (lean / "mathlib-project").symlink_to(tmp_path / "mathlib")
     k = Kernel.__new__(Kernel)
-    k.lean = lean
+    k.lean, k.lean_threads = lean, 2
     run = k.compile_project("abc")
     (run / "lakefile.toml").unlink()
     run = k.compile_project("abc")
-    assert (run / "lakefile.toml").read_text() == "lakefile.toml" and (run / "mathlib-project").is_symlink()
+    assert (run / "lakefile.toml").read_text() == 'moreLeanArgs = ["-j2"]\nlakefile.toml' and (run / "mathlib-project").is_symlink()
