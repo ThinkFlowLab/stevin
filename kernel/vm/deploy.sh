@@ -10,7 +10,8 @@
 #                               Lean) behind bwrap; before it comparator, lean4export and nanoda as the slow suite's
 #                               setup left them (~/src/mathagent/kernel/tools); landrun for the compiles (~/go/bin)
 #   the venv                    uv sync in ~/stevin-kernel
-#   config/endpoints.local.toml [kernel] slots for this machine's cores, host 127.0.0.1 (reached through the tunnel only)
+#   config/endpoints.local.toml [kernel] slots for this machine's cores, host 127.0.0.1 (reached through the tunnel only),
+#                               mathlib_project where step 1 found it
 #   the unit                    a systemd --user unit, stevin-kernel.service, with lingering on: the walls of every Lean
 #                               run are transient units of the same user manager (sandbox/chain.py)
 set -euo pipefail
@@ -59,13 +60,19 @@ checker_tools
 # 3. the venv and this machine's own settings
 (cd "$TREE" && uv sync --frozen -q)
 mkdir -p "$TREE/kernel/lean/Challenges" "$TREE/kernel/lean/Solutions" "$TREE/kernel/lean/Scratch"
-cat > "$TREE/config/endpoints.local.toml" <<LOCAL
+# Mathlib's project where step 1 found it: the kernel reads its packages and manifest there, and the walls of a
+# certificate check mount it, so a default path elsewhere would leave the service without Mathlib
+local_config() {
+  cat > "$TREE/config/endpoints.local.toml" <<LOCAL
 # Written by kernel/vm/deploy.sh: this machine runs the kernel service for the workspace, reached through its SSH tunnel.
 [kernel]
 host = "127.0.0.1"
 slots = ${SLOTS}
+mathlib_project = "${project}"
 LOCAL
-say "slots $SLOTS"
+  say "slots $SLOTS"
+}
+local_config
 
 # 4. the unit, under a user manager that outlives the SSH session
 if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != "yes" ]; then

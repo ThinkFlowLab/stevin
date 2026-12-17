@@ -59,3 +59,19 @@ def test_before_v4_35_the_built_tools_are_copied_into_the_tree(tmp_path):
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "tools: comparator, nanoda, landrun present"
     assert (tmp_path / "tree/kernel/tools/comparator/.lake/build/bin/comparator").exists()
+
+
+def test_the_servers_config_names_mathlibs_project_where_step_1_found_it(tmp_path):
+    """The kernel reads Mathlib's packages and manifest at `[kernel] mathlib_project`, and the walls of a certificate
+    check mount it: left out, the server's kernel looks at the default path and its self-test fails."""
+    import tomllib
+    text = (ROOT / "kernel/vm/deploy.sh").read_text()
+    say = next(line for line in text.splitlines() if line.startswith("say() "))
+    i = text.index("local_config() {")
+    body = say + "\n" + text[i:text.index("\n}\n", i) + 3] + "local_config\n"
+    (tmp_path / "config").mkdir()
+    env = {"PATH": os.environ["PATH"], "TREE": str(tmp_path), "SLOTS": "4", "project": "/srv/mathlib-v4.35.0"}
+    r = subprocess.run(["/bin/bash", "-c", body], capture_output=True, text=True, env=env, timeout=30)
+    assert r.returncode == 0, r.stderr
+    kernel = tomllib.loads((tmp_path / "config/endpoints.local.toml").read_text())["kernel"]
+    assert kernel == {"host": "127.0.0.1", "slots": 4, "mathlib_project": "/srv/mathlib-v4.35.0"}
