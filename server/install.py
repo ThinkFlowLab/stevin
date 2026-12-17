@@ -28,6 +28,10 @@ install on.
     python3 -m server.install mathlib-dir
         where the Mathlib project goes: [kernel] mathlib_project when the configuration names one that exists, else
         local/mathlib-<toolchain tag> in a self-contained installation, else ~/.local/share/stevin/mathlib-<tag>.
+    python3 -m server.install release-files | release-repo | release-sha NAME | release-is REPO TAG
+        for scripts/release.sh and vm/build-wsl.sh, from config/indexes.toml: the files a release carries (name, a tab,
+        where it goes), the repository it names, a file's sha256, and whether it names that repository and tag (exit 1
+        when not).
 
 A self-contained installation is a clone with a directory local/ (git-ignored), which ./stevinctl makes when setup
 starts without a configuration: Lean, Mathlib, the caches, a Python and the key go there, so that deleting the folder
@@ -1020,6 +1024,27 @@ def stamp_release(text: str, repo: str, tag: str, digests: dict[str, str]) -> st
     return text
 
 
+def release_info(spec: dict, argv: list[str]) -> int:
+    """`release-files`, `release-repo`, `release-sha NAME` and `release-is REPO TAG` (the module's docstring)."""
+    cmd, args = argv[0], argv[1:]
+    files = spec.get("files") or {}
+    if cmd == "release-files" and not args:
+        for name, f in files.items():
+            if f.get("release", True) is not False:
+                print(f"{name}\t{f['dest']}")
+        return 0
+    if cmd == "release-repo" and not args:
+        print(str(spec.get("repo") or ""))
+        return 0
+    if cmd == "release-sha" and len(args) == 1 and args[0] in files:
+        print(str(files[args[0]].get("sha256") or ""))
+        return 0
+    if cmd == "release-is" and len(args) == 2:
+        return 0 if (spec.get("repo"), spec.get("tag")) == (args[0], args[1]) else 1
+    print(__doc__)
+    return 2
+
+
 # ---- the command line ----
 
 def _arg(argv: list[str], flag: str, default=None):
@@ -1112,6 +1137,8 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "indexes":
         return indexes(dry="--dry-run" in argv)
+    if cmd.startswith("release-"):
+        return release_info(tomllib.loads(INDEXES.read_text()), argv)
     if cmd == "stamp-release" and len(argv) == 3:
         spec = tomllib.loads(INDEXES.read_text())
         digests = {f["name"]: sha256(f["dest"]) for f in index_plan(spec) if f["release"]}

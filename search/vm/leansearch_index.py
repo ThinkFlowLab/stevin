@@ -2,6 +2,8 @@
 """The self-hosted LeanSearch index, built on a GPU machine the author controls. Standard library and numpy.
 
     python3 leansearch_index.py build <constants.jsonl> <published corpus.jsonl> <our descriptions.jsonl> <out dir>
+    python3 leansearch_index.py names <published corpus.jsonl> <names.tsv>
+        each declaration of the published corpus as its full name, a tab and its kind (search/data/names.tsv.gz)
 
 A declaration is found by the embedding of its English description. Descriptions: the LeanSearch project's published corpus
 (Mathlib v4.28.0-rc1, Apache-2.0) for every declaration it covers that still exists at our revision, and ours
@@ -127,8 +129,21 @@ def build(constants: Path, published: Path, ours: Path, out: Path, log=print, re
     return info
 
 
+def write_names(corpus: Path, out: Path) -> int:
+    """`names`: one line per declaration of the published corpus, its name's parts joined by dots, a tab, its kind."""
+    n = 0
+    with corpus.open() as src, out.open("w") as dst:
+        for line in src:
+            d = json.loads(line)
+            dst.write(".".join(d["name"]) + "\t" + d["kind"] + "\n")
+            n += 1
+    return n
+
+
 if __name__ == "__main__":
-    if len(sys.argv) in (6, 8) and sys.argv[1] == "build" and (len(sys.argv) == 6 or sys.argv[6] == "--reuse"):
+    if len(sys.argv) == 4 and sys.argv[1] == "names":
+        write_names(Path(sys.argv[2]), Path(sys.argv[3]))
+    elif len(sys.argv) in (6, 8) and sys.argv[1] == "build" and (len(sys.argv) == 6 or sys.argv[6] == "--reuse"):
         build(*(Path(a) for a in sys.argv[2:6]), reuse=Path(sys.argv[7]) if len(sys.argv) == 8 else None)
     else:
         print(__doc__)

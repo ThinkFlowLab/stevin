@@ -26,7 +26,7 @@ project="${MATHLIB_PROJECT/#\~/$HOME}"
 if [ ! -f "$project/lake-manifest.json" ]; then
   say "Mathlib project missing at $project: fetch it on this machine first (kernel/README.md)"; exit 1
 fi
-rev="$(python3 -c "import json,sys; print(next(p['rev'] for p in json.load(open(sys.argv[1]))['packages'] if p['name']=='mathlib'))" "$project/lake-manifest.json")"
+rev="$(cd "$TREE" && python3 -m server.config mathlib-rev "$project")"
 [ "$rev" = "$MATHLIB_REV" ] || die "Mathlib here is $rev, the workspace's is $MATHLIB_REV"
 [ "$(cat "$TREE/kernel/lean/lean-toolchain")" = "$TOOLCHAIN" ] || die "toolchain mismatch"
 elan toolchain list | grep -q "${TOOLCHAIN#leanprover/lean4:}" || elan toolchain install "$TOOLCHAIN"
@@ -80,8 +80,8 @@ systemctl --user enable stevin-kernel.service >/dev/null 2>&1
 systemctl --user restart stevin-kernel.service
 for _ in $(seq 1 60); do
   info="$(curl -s --max-time 3 http://127.0.0.1:8600/info || true)"
-  if [ -n "$info" ] && printf '%s' "$info" | python3 -c "import json,sys; d=json.load(sys.stdin); sys.exit(0 if d['sandbox'].get('ok') is not None else 1)" 2>/dev/null; then
-    printf '%s' "$info" | python3 -c "import json,sys; d=json.load(sys.stdin); print('kernel up:', d['machine'], 'slots', d.get('slots'), 'mathlib', str(d['mathlib_rev'])[:7], 'walls', 'ok' if d['sandbox'].get('ok') else 'FAILED: ' + str(d['sandbox'].get('error'))[:300])"
+  if [ -n "$info" ] && up="$(printf '%s' "$info" | (cd "$TREE" && python3 -m server.status_lines kernel-up) 2>/dev/null)"; then
+    say "$up"
     exit 0
   fi
   sleep 2

@@ -66,43 +66,9 @@ snapshot() {
 
   section "page"
   if [ "$DRY_RUN" = 1 ]; then
-    printf '+ %s\n' "python3 scripts/_fold.py $SERVER_PORT $BOARD $PAGE ${CLAIM:-'(all claims)'}"
+    printf '+ %s\n' "python3 scripts/run_watch.py page $SERVER_PORT $BOARD $PAGE ${CLAIM:-'(all claims)'}"
   else
-    python3 - "$SERVER_PORT" "$BOARD" "$PAGE" "$CLAIM" <<'PY'
-import json, sys, urllib.error, urllib.request
-port, board, page, only = sys.argv[1:5]
-url = f"http://127.0.0.1:{port}/api/pages/{board}/{page}"
-try:
-    with urllib.request.urlopen(url, timeout=5) as r:
-        d = json.load(r)
-except urllib.error.URLError as e:
-    print(f"  server not answering on {url} ({e.reason}) · ./stevinctl start"); sys.exit(0)
-except Exception as e:                                               # noqa: BLE001
-    print(f"  {url}: {type(e).__name__} {e}"); sys.exit(0)
-
-claims = d.get("claims") or []
-print(f"  {len(d.get('strokes') or [])} strokes, {len(claims)} claims, "
-      f"{len(d.get('regions') or [])} regions, seq {d.get('seq')}")
-picked = [c for c in claims if c.get("short") == only] if only else claims
-if only and not picked:
-    print(f"  no claim {only!r} on this page"); sys.exit(0)
-for c in picked:
-    r = c.get("record") or {}
-    marks = ",".join(c.get("marks") or []) or "-"
-    print(f"  {c.get('short','?'):24} {marks:8} {str(c.get('smallPrint') or '')[:90]}")
-    if only or len(picked) == 1:
-        notes = [(n.get("lane"), str(n.get("text"))[:60]) for n in (r.get("notes") or [])]
-        reqs = [(q.get("verb"), str(q.get("id"))[-6:]) for q in (r.get("requests") or [])]
-        print(f"  {'':24} search={(r.get('search') or {}).get('status')} "
-              f"stmt={(r.get('statement') or {}).get('id')} "
-              f"cert={'yes' if r.get('certificate') else 'no'}")
-        print(f"  {'':24} notes={notes}")
-        print(f"  {'':24} reqs ={reqs}")
-    elif r.get("notes"):
-        lanes = " ".join(sorted({str(n.get("lane")) for n in r["notes"] if n.get("lane")}))
-        if lanes:
-            print(f"  {'':24} at work: {lanes}")
-PY
+    python3 "$ROOT/scripts/run_watch.py" page "$SERVER_PORT" "$BOARD" "$PAGE" "$CLAIM"
   fi
 
   section "kernel"
@@ -122,25 +88,9 @@ PY
 
   section "outside today (logs/egress.jsonl)"
   if [ -f logs/egress.jsonl ] && [ "$DRY_RUN" != 1 ]; then
-    python3 - <<'PY'
-import collections, datetime, json
-today = datetime.date.today().isoformat()
-by = collections.Counter(); last = None
-for line in open("logs/egress.jsonl", errors="replace"):
-    try: d = json.loads(line)
-    except Exception: continue                                       # noqa: BLE001
-    if str(d.get("at") or d.get("ts") or "").startswith(today):
-        by[d.get("service", "?")] += 1
-        last = d
-if not by:
-    print("  nothing went outside today")
-else:
-    print("  " + " · ".join(f"{k}: {v}" for k, v in by.most_common()))
-    print(f"  last: {str(last.get('at') or last.get('ts'))[11:19]} {last.get('service')} "
-          f"{str(last.get('q') or last.get('url') or '')[:70]}")
-PY
+    python3 "$ROOT/scripts/run_watch.py" egress logs/egress.jsonl
   elif [ "$DRY_RUN" = 1 ]; then
-    printf '+ %s\n' "python3 (summarise logs/egress.jsonl for today)"
+    printf '+ %s\n' "python3 scripts/run_watch.py egress logs/egress.jsonl"
   else
     say "  no logs/egress.jsonl"
   fi

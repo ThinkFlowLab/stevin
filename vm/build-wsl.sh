@@ -94,15 +94,7 @@ lap
 
 section "5. the device nodes, gzip, sha256"
 if [ "$DRY_RUN" = 0 ]; then
-  python3 -I - "$BASE" "$WORK/stevin.tar" <<'PYEOF'
-import sys, tarfile
-base, out = sys.argv[1:]
-with tarfile.open(base, "r:gz") as src, tarfile.open(out, "a") as dst:
-    nodes = [m for m in src if m.ischr() or m.isblk()]
-    for m in nodes:
-        dst.addfile(m)
-print(f"   device nodes: {', '.join(m.name for m in nodes)}")
-PYEOF
+  python3 -I "$HERE/device_nodes.py" "$BASE" "$WORK/stevin.tar"
   gzip -6 -c "$WORK/stevin.tar" > "$OUT.part" && mv "$OUT.part" "$OUT" && rm -f "$WORK/stevin.tar"
   (cd "$(dirname "$OUT")" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
   say "$OUT: $(du -h "$OUT" | cut -f1) ($(stat -c %s "$OUT") bytes), sha256 $(cut -d' ' -f1 "$OUT.sha256")"
@@ -111,7 +103,7 @@ lap
 
 section "6. the Windows install's release files: the image in parts and install-stevin.ps1 (vm/wsl_release.py)"
 TAG="$(printf '%s' "$VERSION" | sed 's/rc/-rc/')"
-REPO="$(python3 -I -c "import tomllib,sys; print(tomllib.load(open(sys.argv[1],'rb'))['repo'])" "$ROOT/config/indexes.toml")"
+REPO="$(cd "$ROOT" && python3 -m server.install release-repo)"
 [ "$DRY_RUN" = 1 ] || python3 -I "$HERE/wsl_release.py" "$OUT" --tag "$TAG" --repo "$REPO"
 lap
 if [ "$KEEP" = 0 ]; then run in_ns rm -rf "$R"; fi

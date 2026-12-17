@@ -62,61 +62,7 @@ capture() {
 # installation of this account (its cwd under that one's checkout or slow-suite copies: ~/stevin, ~/stevin-wt/wt<k>,
 # ~/stevin-box, ~/stevin-box-<offset>) is never ours to wait for or to report.
 stevin_pids() {
-  python3 - "$1" "$$" "${2:-line}" "$ROOT" "$(box_dir)" <<'JMPIDS'
-import glob, os, re, sys
-
-pattern, me, how, root, box = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
-home = os.path.expanduser("~")
-mine = {os.path.realpath(root), os.path.realpath(box)}
-others = {os.path.realpath(p) for p in [f"{home}/stevin", f"{home}/stevin-box", *glob.glob(f"{home}/stevin-wt/*"),
-                                        *glob.glob(f"{home}/stevin-box-*")]} - mine
-
-def under(path, roots):
-    return any(path == r or path.startswith(r + "/") for r in roots)
-try:
-    rx = re.compile(pattern)
-except re.error as e:
-    sys.exit(f"stevin_pids: {pattern!r} is not a regex: {e}")
-
-def ppid_of(pid):
-    try:
-        # "pid (comm) state ppid …", and comm may hold spaces and parentheses
-        stat = open(f"/proc/{pid}/stat").read()
-        return stat[stat.rindex(")") + 2:].split()[1]
-    except (OSError, ValueError, IndexError):
-        return None
-
-# Both this helper and the script that called it: the helper is handed the pattern
-# on its own command line, so without this it reports itself as a match every time.
-ours = set()
-for start in (me, str(os.getpid())):
-    pid = start
-    while pid and pid not in ("0", "1") and pid not in ours:
-        ours.add(pid)
-        pid = ppid_of(pid)
-
-SHELLS = {"bash", "sh", "dash", "zsh", "ksh", "ash"}
-for pid in os.listdir("/proc"):
-    if not pid.isdigit() or pid in ours:
-        continue
-    try:
-        argv = [a for a in open(f"/proc/{pid}/cmdline", "rb")
-                .read().decode("utf-8", "replace").split("\0") if a]
-    except OSError:
-        continue                                  # it went away, or is not ours
-    if not argv:
-        continue                                  # a kernel thread
-    if os.path.basename(argv[0]) in SHELLS and "-c" in argv[1:2]:
-        continue
-    try:
-        cwd = os.path.realpath(os.readlink(f"/proc/{pid}/cwd"))
-    except OSError:
-        continue                                  # another account's: not ours to see
-    if under(cwd, others) and not under(cwd, mine):
-        continue                                  # another installation of this account's
-    if rx.search(os.path.basename(argv[0]) if how == "prog" else " ".join(argv)):
-        print(pid)
-JMPIDS
+  python3 "$ROOT/scripts/stevin_pids.py" "$1" "$$" "${2:-line}" "$ROOT" "$(box_dir)"
 }
 
 # STEVIN_LEAN: everything the kernel does behind the confinement chain, not only a compile

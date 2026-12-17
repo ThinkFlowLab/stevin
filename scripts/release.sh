@@ -34,12 +34,7 @@ VERSION="${TAG/-rc/rc}"
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
 cd "$ROOT"
 # the files the release carries: every index file config/indexes.toml does not mark `release = false`
-mapfile -t FILES < <(python3 -c "
-import tomllib
-s = tomllib.load(open('config/indexes.toml', 'rb'))
-for name, f in s['files'].items():
-    if f.get('release', True) is not False:
-        print(name + '\t' + f['dest'])")
+mapfile -t FILES < <(python3 -m server.install release-files)
 
 section "release $TAG of $REPO (version $VERSION)"
 for line in "${FILES[@]}"; do
@@ -75,12 +70,12 @@ section "publish"
 git fetch -q origin main
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "release: main is not origin/main"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "release: the checkout has changes"
-python3 -c "import tomllib,sys; s=tomllib.load(open('config/indexes.toml','rb')); sys.exit(not (s['repo']=='$REPO' and s['tag']=='$TAG'))" \
+python3 -m server.install release-is "$REPO" "$TAG" \
   || die "release: config/indexes.toml does not name $REPO $TAG (--write first, by pull request)"
 assets=()
 for line in "${FILES[@]}"; do
   name="${line%%$'\t'*}"; dest="${line#*$'\t'}"
-  want="$(python3 -c "import tomllib; print(tomllib.load(open('config/indexes.toml','rb'))['files']['$name']['sha256'])")"
+  want="$(python3 -m server.install release-sha "$name")"
   [ "$(sha256sum "$dest" | cut -d' ' -f1)" = "$want" ] || die "release: $dest is not the file config/indexes.toml names"
   assets+=("$dest#$name")
 done

@@ -108,7 +108,7 @@ case "$ACTION" in
     HS_IP="$(kv "$hs" ip)"; HS_PREFIX="$(kv "$hs" prefix)"
     [ "$DRY_RUN" = 1 ] && { HS_IP="${HS_IP:-192.168.137.1}"; HS_PREFIX="${HS_PREFIX:-24}"; }
     [ -n "$HS_IP" ] || die "tablet: the hotspot is $(kv "$hs" state) but has no address yet; run up again in a few seconds"
-    SUBNET="$(python3 -c "import ipaddress,sys; print(ipaddress.ip_network('$HS_IP/${HS_PREFIX:-24}', strict=False))")"
+    SUBNET="$(python3 "$ROOT/scripts/netutil.py" subnet "$HS_IP" "${HS_PREFIX:-24}")"
     section "the door, for the hotspot's address too (server/door.py)"
     run "$ROOT/stevinctl" door names add "$HS_IP" | sed 's/^/  /'
     run "$ROOT/stevinctl" door on | sed 's/^/  /'

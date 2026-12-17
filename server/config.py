@@ -172,12 +172,16 @@ def kernel_urls(cfg: dict) -> list[str]:
 def mathlib_rev(cfg: dict) -> str | None:
     """The Mathlib revision of this machine's project ([kernel] mathlib_project): the one the Lemma retriever's index,
     the search services and every kernel must share."""
-    import json
     import os
+    return manifest_rev(Path(os.path.expanduser(cfg.get("kernel", {}).get("mathlib_project", ""))))
+
+
+def manifest_rev(project: Path, package: str = "mathlib") -> str | None:
+    """The revision of a package in a Lean project's lake-manifest.json, or None."""
+    import json
     try:
-        project = Path(os.path.expanduser(cfg.get("kernel", {}).get("mathlib_project", "")))
         manifest = json.loads((project / "lake-manifest.json").read_text())
-        return next(p["rev"] for p in manifest["packages"] if p["name"] == "mathlib")
+        return next(p["rev"] for p in manifest["packages"] if p["name"] == package)
     except Exception:  # noqa: BLE001
         return None
 
@@ -432,12 +436,18 @@ def main(argv: list[str], root: Path = ROOT) -> int:
       egress-port       the egress gateway's port (config/egress.toml, moved by the port offset)
       egress-proxy      the web proxy the egress gateway alone goes out through, or nothing
       port-offset       `[instance] port_offset`
-      models            the models a page without a setting runs on, in one line"""
+      models            the models a page without a setting runs on, in one line
+      mathlib-rev [DIR] the Mathlib revision of the Lean project in DIR, else of [kernel] mathlib_project; exit 1 when
+                        its lake-manifest.json names none"""
     import json
     import sys
     if len(argv) >= 2 and argv[0] == "--root":
         root, argv = Path(argv[1]).expanduser().resolve(), argv[2:]
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd == "mathlib-rev" and len(args) == 1:                   # a project by its path: no configuration needed
+        rev = manifest_rev(Path(args[0]).expanduser())
+        print(rev or "")
+        return 0 if rev else 1
     try:
         cfg = load_config(root)
         if cmd == "get" and len(args) == 1:
@@ -459,6 +469,10 @@ def main(argv: list[str], root: Path = ROOT) -> int:
             print(egress_proxy(cfg))
         elif cmd == "port-offset":
             print(port_offset(cfg))
+        elif cmd == "mathlib-rev" and not args:
+            rev = mathlib_rev(cfg)
+            print(rev or "")
+            return 0 if rev else 1
         elif cmd == "models":
             m = model_defaults(cfg.get("agents") or {})
             print(f"agents {m['model']}, prover {m['prover_model']}, critic {m['critic_model']}")
