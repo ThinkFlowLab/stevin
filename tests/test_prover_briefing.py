@@ -145,7 +145,8 @@ class MovingKernel(NameKernel):
 def test_the_same_text_at_another_place_after_a_restart_does_not_stop_the_search(tmp_path, monkeypatch):
     monkeypatch.setattr(mi, "DB", tmp_path / "none.sqlite")
     ledger = Ledger(max_turns_per_claim=40)
-    llm = FakeLLM([{"tag": "prover", "match": "", "reply": file("omega")}], ledger)
+    # a file of its own each turn: the same file is compiled once a search (`search.Once`), and Lean says the same of it
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": file(f"omega -- {n}"), "once": True} for n in range(30)], ledger)
     bus = Bus()
     kernel = MovingKernel(lambda n: 60 + 10 * ((n - 1) // (IDLE_RESTART + 1)))     # a new line after each restart
     asyncio.run(search(bus, llm, kernel, ledger, {"id": "c-1", "short": "s10"}, STATEMENT, max_turns=30, log=lambda *a: None))

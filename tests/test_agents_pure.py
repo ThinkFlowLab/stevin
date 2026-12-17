@@ -169,6 +169,77 @@ def test_search_loop_finds_proof_with_gates():
     assert len(compiles) == 3 and "0 < x + 1" in compiles[0][1] and "sorry" in compiles[0][1]
     assert [c for c in kernel.calls if c[0] == "certify"] == [("certify", "CArcV1")], "only the clean file was certified"
     assert sum(e["type"] == "output" and e["kind"] == "prover" for e in bus.events) == 3, "every turn's file is kept"
+
+
+# ---- code mends a tactic with no goal left, and a file sent again is not compiled again (test2/1) ----
+
+def test_no_goals_repair_deletes_what_lean_located():
+    from agents.search import no_goals_repair, spanned
+    t7 = "    rw [show a = b by\n      rw [← Real.exp_neg]; ring_nf]\n    rw [div_inv_eq_mul]\n"
+    e = spanned({"severity": "error", "line": 2, "col": 27, "end_line": 2, "end_col": 34, "text": "No goals to be solved"})
+    assert e["width"] == 7
+    text, removed = no_goals_repair(t7, [e])
+    assert text.splitlines()[1] == "      rw [← Real.exp_neg]]" and removed == ["`ring_nf` (line 2)"]
+    # alone on its line: the line goes; after `<;>`: the separator goes with it
+    alone = "  simp\n  ring\n  done\n"
+    assert no_goals_repair(alone, [{"line": 2, "col": 2, "width": 4, "text": "no goals to be proved"}])[0] == "  simp\n  done\n"
+    assert no_goals_repair("  cases h <;> simp <;> rfl\n", [{"line": 1, "col": 23, "width": 3, "text": "No goals to be solved"}])[0] \
+        == "  cases h <;> simp\n"
+    # another error, or one without its span, or a span that is not on the line: nothing to repair
+    assert no_goals_repair(alone, [{"line": 2, "col": 2, "width": 4, "text": "unsolved goals"}]) is None
+    assert no_goals_repair(alone, [{"line": 2, "col": 2, "text": "No goals to be solved"}]) is None
+    assert no_goals_repair(alone, [{"line": 9, "col": 2, "width": 4, "text": "No goals to be solved"}]) is None
+    assert "width" not in spanned({"line": 2, "col": 2, "end_line": 3, "end_col": 1})
+
+
+class NoGoalsKernel(FakeKernel):
+    """'EXTRA' after a closed goal is Lean's "No goals to be solved" at its span; without it the file compiles."""
+
+    async def compile(self, source, names=None, **kw):
+        self.calls.append(("compile", source))
+        lines = source.split("\n")
+        at = next((i for i, x in enumerate(lines) if "EXTRA" in x), None)
+        msgs = [] if at is None else [{"severity": "error", "line": at + 1, "col": lines[at].index("EXTRA"), "end_line": at + 1,
+                                       "end_col": lines[at].index("EXTRA") + 5, "text": "No goals to be solved"}]
+        return {"ok": not msgs, "messages": msgs, "axioms": {n: ["propext"] for n in (names or [])}, "seconds": 0.1}
+
+
+def test_a_tactic_with_no_goal_left_is_removed_by_code_and_the_file_certified_without_a_model_call():
+    ledger = Ledger(max_turns_per_claim=10)
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": "```lean\n" + STMT.replace("sorry", "positivity; EXTRA") + "```"}], ledger)
+    kernel, bus = NoGoalsKernel(), FakeBus()
+    statement = {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT}
+    cert = asyncio.run(search(bus, llm, kernel, ledger, {"id": "c-1", "short": "arc"}, statement, max_turns=10, log=lambda *a: None))
+    assert cert and cert["accepted"] and cert["turns"] == 2
+    assert len(llm.calls) == 1, "the repair's turn asked no model"
+    assert "EXTRA" not in cert["solution"] and "positivity" in cert["solution"]
+    assert any("code's repair" in str(e.get("tool")) for e in bus.events if e["type"] == "output")
+
+
+def test_a_file_sent_again_is_not_compiled_and_the_prover_is_told_which_turn():
+    ledger = Ledger(max_turns_per_claim=10)
+    same = "```lean\n" + STMT.replace("sorry", "linarith") + "```"
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": same, "once": True},
+                   {"tag": "prover", "match": "", "reply": same, "once": True},
+                   {"tag": "prover", "match": "", "reply": "```lean\n" + STMT.replace("sorry", "GOOD") + "```"}], ledger)
+    kernel, bus = FakeKernel(), FakeBus()
+    statement = {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT}
+    cert = asyncio.run(search(bus, llm, kernel, ledger, {"id": "c-1", "short": "arc"}, statement, max_turns=10, log=lambda *a: None))
+    assert cert and cert["accepted"] and cert["turns"] == 3
+    assert len([c for c in kernel.calls if c[0] == "compile"]) == 2, "turn 2 repeated turn 1 and was not compiled"
+    told = llm.calls[2]["last"]
+    assert "same as the one you sent at turn 1" in told and "unsolved goals" in told
+    assert any(e.get("note", "").endswith("the same file as turn 1") for e in bus.events if e["type"] == "search")
+
+
+def test_a_prover_that_only_resends_is_compiled_once_and_stopped_by_the_restart_rule():
+    ledger = Ledger(max_turns_per_claim=40)
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": "```lean\n" + STMT.replace("sorry", "linarith") + "```"}], ledger)
+    kernel, bus = FakeKernel(), FakeBus()
+    statement = {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT}
+    cert = asyncio.run(search(bus, llm, kernel, ledger, {"id": "c-1", "short": "arc"}, statement, max_turns=40, log=lambda *a: None))
+    assert cert is None and len([c for c in kernel.calls if c[0] == "compile"]) == 1
+    assert bus.events[-1]["status"] == "stopped" and "the same error after a restart" in bus.events[-1]["note"]
     assert all(c["reasoning"] == {"enabled": False} for c in llm.calls)
 
 

@@ -237,9 +237,14 @@ class Message:
     line: int
     col: int
     text: str
+    end_line: int = 0                       # where Lean's span ends (`endPos`); 0 when it gave none
+    end_col: int = 0
 
     def as_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if not self.end_line:
+            del d["end_line"], d["end_col"]
+        return d
 
 
 def parse_lean_json(stdout: str) -> list[Message]:
@@ -254,9 +259,9 @@ def parse_lean_json(stdout: str) -> list[Message]:
         except json.JSONDecodeError:
             out.append(Message("info", 0, 0, line))
             continue
-        pos = m.get("pos") or {}
+        pos, end = m.get("pos") or {}, m.get("endPos") or {}
         out.append(Message(m.get("severity", "info"), int(pos.get("line", 0)), int(pos.get("column", 0)),
-                           str(m.get("data", "")).rstrip()))
+                           str(m.get("data", "")).rstrip(), int(end.get("line", 0)), int(end.get("column", 0))))
     return out
 
 

@@ -74,16 +74,20 @@ class KernelClient:
             async with s.get(self.url + "/info") as r:
                 return await r.json()
 
+    warm_sessions = True                 # `compile` takes a `session` (kernel/warm.py)
+
     async def compile(self, source: str, names: list[str] | None = None, timeout_s: float | None = None, *,
                       inspect: bool = False, modules: dict[str, str] | None = None, key: str | None = None,
-                      own: bool = False) -> dict:
-        """`inspect`: also what the file declares in `Page`, `{"inspect": {name: {kind, hash, uses, shadows, token}}}`
+                      own: bool = False, session: str | None = None) -> dict:
+        """`session`: the search's warm Lean (kernel/warm.py), whose answer is a cold one's without the imports elaborated
+        again; a kernel without warm sessions compiles cold. `inspect`: also what the file declares in `Page`, `{"inspect": {name: {kind, hash, uses, shadows, token}}}`
         (kernel/decls.py). Names stay bare; the service qualifies them inside `namespace Page`. `own`: every declaration
         the file adds, read from Lean, `{"own": {full name: {kind, axioms, line, typeHash}}}`, and each one's axioms in
         `axioms` by the name the file wrote."""
         status, d = await self._post("/compile", {"source": source, "names": names or [], **({"timeout_s": timeout_s} if timeout_s else {}),
                                                   **({"inspect": True} if inspect else {}), **({"own": True} if own else {}),
-                                                  **({"modules": modules, "key": key} if modules else {})})
+                                                  **({"modules": modules, "key": key} if modules else {}),
+                                                  **({"session": session} if session else {})})
         if status != 200:                   # the service failed, not the Lean: a fault of the job (agents/faults.py)
             fault(f"kernel ({self.url})", f"/compile answered HTTP {status}: {str(d)[:300]}", cls="service")
             # `infra` "service": no Lean ran, so the answer is no verdict on the file (a request over the kernel's
@@ -121,3 +125,20 @@ class KernelClient:
             fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
             return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}"}
         return other_challenge(d, challenge, self.url)
+
+
+class Warmed:
+    """A job's kernel: every compile names the job's warm Lean (`session`, kernel/warm.py), so that the formalisation's
+    checks, the planner's tries and the proof search's turns of one job import Mathlib once. A compile with stub modules,
+    and a kernel that takes no session (a test's), are left as they are. Everything else is the kernel's."""
+
+    def __init__(self, kernel, session: str):
+        self.kernel, self.session = kernel, session
+
+    def __getattr__(self, name):
+        return getattr(self.kernel, name)
+
+    async def compile(self, source, names=None, *args, **kw):
+        if "session" not in kw and not kw.get("modules") and getattr(self.kernel, "warm_sessions", False) is True:
+            kw = {**kw, "session": self.session}
+        return await self.kernel.compile(source, names, *args, **kw)
