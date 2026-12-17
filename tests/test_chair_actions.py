@@ -218,6 +218,18 @@ async def test_an_ask_is_typed_ink_in_the_view_and_a_question_row(aiohttp_client
     assert row["kind"] == "question" and row["prose"] == "Draw the parabola $y = x^2$" and row["proposedBy"] == "chair" and row["ref"] == "q1"
     pts = [q for s in st["strokes"] if s.get("typed") == "t-ask" for q in s["points"]]
     assert pts and all(1000 <= q[0] <= 1800 and 2000 <= q[1] <= 2600 for q in pts)          # where the mathematician looks
+    assert not row["record"]["requests"], "written for nobody: answered unasked, as any question"
+    # one written for the mathematician has its request, logged right after the row and before the ack
+    m = await send(agent, {"type": "text", "id": "t-you", "via": "chair-ask", "chairId": "ch-1", "author": "chair", "source": "Is $2$ prime?", "asked": True})
+    assert m["type"] == "ack", m
+    st = await (await client.get("/api/pages/t/1")).json()
+    row = next(c for c in st["claims"] if c["id"] == "c-t-you")
+    assert [(r["id"], r["verb"], r["by"]) for r in row["record"]["requests"]] == [("rq-t-you", "answer", "chair")]
+    log = [json.loads(l) for l in (await (await client.get("/api/pages/t/1/export")).text()).splitlines()]
+    ids = [e.get("id") for e in log]
+    assert ids.index("rq-t-you") == ids.index("c-t-you") + 1
+    assert (await send(agent, {"type": "text", "id": "t-d", "via": "chair-ask", "chairId": "ch-1", "author": "chair", "source": "Let $n$ be even.",
+                               "rowKind": "definition", "asked": True}))["type"] == "error", "only a question is asked"
     # an agent's typed text is refused otherwise, and the browser may not ask in the Chair's name
     assert (await send(agent, {"type": "text", "id": "t-x", "author": "chair", "x": 1, "y": 1, "size": 22, "source": "hi"}))["type"] == "error"
     assert (await send(page, {"type": "text", "id": "t-y", "via": "chair-ask", "chairId": "ch-1", "author": "author1", "source": "hi"}))["type"] == "error"

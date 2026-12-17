@@ -33,7 +33,7 @@ from agents.tools import Tool, page_tools, params, run_with_tools
 from agents.views import Out, limit, marked
 from server.marks import cite_label, lane_of, tutor_result
 from server.refs import refs_of
-from server.store import SAY_MAX
+from server.store import SAY_MAX, asked_tap_id
 from server.typed import SOURCE_MAX
 from server.timeline import lines_of, timeline
 from server import tutor as tutor_page
@@ -250,14 +250,15 @@ def _refs(v) -> list[str]:
 
 def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutoring: bool = False, writes: int = TASK_WRITES,
                jobs: int = TASK_JOBS, fixing: bool = False, step_limits: dict | None = None,
-               corrected_results: int = STEP_LIMITS["claim"]) -> list[Tool]:
+               corrected_results: int = STEP_LIMITS["claim"], by_message: bool = False) -> list[Tool]:
     """The Chair's actions as tools, each answering at once in the model's terms: a refusal
     says what would do instead, so the model can repair it; the mathematician never reads one. The rows and the jobs go on
     the page as now (typed ink and a server-written row; a request marked as the Chair's). `step_limits`: on a tutor
     page at pace "step", the rows of each kind one reply may write (R-145). `corrected_results`: where
     `step_limits` hold, the result rows a reply written again on the Critic's objection (`task.correcting`) may write
     corrected, whatever the first attempt used; where they do not (pace "section", a Fix, a reviewed change), such a
-    reply's rows are counted as any other's, so a Fix's stay uncounted (R-265)."""
+    reply's rows are counted as any other's, so a Fix's stay uncounted (R-265). `by_message`: the turn answers a message of
+    the mathematician's, so a question it writes is their request, and its answer a job they asked for (R-65)."""
     counts = {"jobs": 0, "writes": 0}
     by_kind: dict[str, list[str]] = {}
     corrected: list[str] = []                   # the result rows written again on the Critic's objection
@@ -289,9 +290,10 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             return (f"refused: the row is {len(text)} characters, more than the {SOURCE_MAX} a row holds; write a shorter row, "
                     "and put the rest in a note on it")
         tid = new_id("t")
+        tap = kind == "question" and (by_message or bool(task.read))      # a message read during a follow-up counts too
         try:
             await bus.append({"type": "text", "id": tid, "via": "chair-ask", "chairId": reply_id, "author": "chair", "source": text,
-                              "rowKind": kind, **({"about": about} if about else {}), **(extra or {})})
+                              "rowKind": kind, **({"asked": True} if tap else {}), **({"about": about} if about else {}), **(extra or {})})
         except RuntimeError as e:               # the server's refusal is an answer to the Chair, not the end of its turn
             return f"refused by the page: {str(e).split(': ', 1)[-1]}"
         row = None
@@ -307,7 +309,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         count.append(row["ref"])
         task.acting = True
         task.started.append({"verb": "ask" if kind == "question" else "write", "row": row["ref"], "claimId": row["id"],
-                             "text": started_text(text, row["ref"]),
+                             "text": started_text(text, row["ref"]), **({"requestId": asked_tap_id(tid)} if tap else {}),
                              **({"wrote": True} if kind != "question" else {})})
         return row["ref"]
 
@@ -1097,13 +1099,16 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     used: list[dict] = []
     calls_before = len(getattr(llm, "calls", []) or [])
     reply_id = new_id("ch")
+    # the mathematician's message is the tap (R-65, R-150); a turn code started (a follow-up, a choice of definitions, a
+    # Fix's round) is none
+    by_message = not followup and any(not s.get("followup") for s in says)
     tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps)
     tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus)]
              + (lean_tools(kernel, search=search, log=log, keep=getattr(bus, "append", None)) if kernel is not None else [])      # agents/lean_tools.py
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
                           writes=writes, jobs=jobs, fixing=bool(fix),
                           step_limits=None if task.reviewing else step_limits,
-                          corrected_results=int(budget.get(STEP_KEYS["claim"], STEP_LIMITS["claim"])))
+                          corrected_results=int(budget.get(STEP_KEYS["claim"], STEP_LIMITS["claim"])), by_message=by_message)
              # the tutor's: the index of named theorems, and figures beside the rows it writes
              + (named_tools() + drawing_tools(bus, figure_sandbox, llm, experimenter_llm, figure_kw, log=log) if tutoring else []))
     unread: list[str] = []
@@ -1145,8 +1150,8 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     checked = None
     found: dict[str, tuple] = {}                # row id -> what the Librarian found for it in this turn (R-152)
     lookup_tools = {"online": online, "librarian_llm": librarian_llm, "verifier_llm": critic_llm}
-    # the mathematician's message is the tap (R-150): a follow-up of the Chair's own looks in the mirror only
-    look_kw = dict(tools=lookup_tools, asked=not followup and any(not s.get("followup") for s in says), tick=tick,
+    # a follow-up of the Chair's own looks in the mirror only
+    look_kw = dict(tools=lookup_tools, asked=by_message, tick=tick,
                    cap=int(budget.get("remembered_lookups", 8)), log=log)
     if tutoring and r and critic_llm is not None and STATED.search(text):
         # a tutor reply that states a result is read by the Critic before it is shown (R-145), told what was done about
@@ -1202,16 +1207,17 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     for j in jobs:                          # the older form, an ```actions block: still taken, after the reply
         if j["verb"] == "ask":              # the request as a question on the page, where the mathematician looks; the Genius answers it
             tid = new_id("t")
+            tap = j.get("kind", "question") == "question" and (by_message or bool(task.read))
             try:
                 await bus.append({"type": "text", "id": tid, "via": "chair-ask", "chairId": reply_id, "author": "chair", "source": j["text"],
-                                  "rowKind": j.get("kind", "question"), **({"about": j["about"]} if j.get("about") else {})})
+                                  "rowKind": j.get("kind", "question"), **({"asked": True} if tap else {}), **({"about": j["about"]} if j.get("about") else {})})
             except RuntimeError as e:       # the page's refusal is said in the reply, as for a job, rather than ending the turn
                 text = (text + "\n\n" if text else "") + f"I could not write the {j.get('kind', 'question')}: {str(e).split(': ', 1)[-1]}."
                 continue
             row = next((c for c in (await bus.state()).get("claims") or [] if c["id"] == f"c-{tid}"), None)
             if row:
                 started.append({"verb": "ask" if row["kind"] == "question" else "write", "row": row["ref"], "claimId": row["id"], "text": j["text"],
-                                **({"wrote": True} if row["kind"] != "question" else {})})
+                                **({"requestId": asked_tap_id(tid)} if tap else {}), **({"wrote": True} if row["kind"] != "question" else {})})
             continue
         # a job starts at once, as a tap marked as the Chair's: it never stops one the mathematician started
         try:

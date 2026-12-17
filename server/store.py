@@ -33,7 +33,7 @@ from server.figures import FIGURE_AUTHORS, FIGURE_KINDS, PALETTE, WEIGHT_MAX, WE
 from server.figures import loop as figure_loop
 from server import typed
 from corpus import reference
-from server.marks import (lane_of, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
+from server.marks import (ANSWER_VERBS, lane_of, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import reports as page_reports
@@ -114,10 +114,19 @@ TOLD_PROMPT_CHARS = OUTPUT_CHARS        # a prompt whole (R-80), bounded as an o
 # fixed object.
 NAME_MAX = {"defines": 80, "fixes": 40}
 # The verbs a margin row may offer; agents/schemas.BUTTONS draws from this set.
+# "answer" is not among them: only the request beside a question the Chair wrote carries it (`asked_tap_id`).
 REQUEST_VERBS = ("right", "wrong reading", "test examples", "formalise", "prove", "attack", "describe", "more",
                  "compute", "check my example", "more examples", "repairs", "reformalise", "ideas", "try harder", "literature", "redraw",
                  "formalise plan", "check", "hint",      # check, hint: an exercise's
                  "verify")                               # a tutor's derived result proved, started by code (R-153)
+
+
+def asked_tap_id(text_id: str) -> str:
+    """The id of the request beside a question the Chair wrote as the typed text `text_id`: the server writes it, and the
+    Chair knows which job answers its question."""
+    return f"rq-{text_id}"
+
+
 SAY_MAX = 4000                                              # a message to the Chair, typed or spoken
 REPLY_MODES = ("answer", "ideas", "attack", "plan")         # plan: a stuck search's skeleton
 REPLY_OUTCOMES = ("answered", "unanswered", "ill-posed")
@@ -331,6 +340,8 @@ def validate(ev: object) -> str | None:
     if ev.get("via") == "chair-ask":
         if t != "text" or not isinstance(ev.get("chairId"), str):
             return "an ask is typed text naming the Chair's reply"
+        if ev.get("asked") is not None and not (ev["asked"] is True and ev.get("rowKind", "question") == "question"):
+            return "asked is true on a question the Chair wrote for the mathematician, or absent"
     elif ev.get("via") == "external":          # a program that is a client (server/external.py, R-259)
         if external_refusal(t) or not (isinstance(ev.get("client"), str) and CLIENT_NAME.match(ev["client"])):
             return "an event of a program is a text, a request, an adopt or an offer, and names the program (client)"
@@ -615,7 +626,11 @@ def validate(ev: object) -> str | None:
         if ev.get("cancels") is not None and not (ev.get("stop") is True and isinstance(ev["cancels"], str) and ev["cancels"]):
             return "a request's cancels names the tap a Stop cancels, and only on a Stop"
         # a Stop names the verb of the job it stops, which may be one no tap starts: a question's own answer
-        if ev.get("verb") not in (REQUEST_VERBS_WORKED if ev.get("stop") else REQUEST_VERBS):
+        if ev.get("verb") in ANSWER_VERBS and not ev.get("stop"):
+            # no button of the page: a question is answered without one, and the server writes this beside the Chair's
+            if ev.get("by") != "chair" or not isinstance(ev.get("chairId"), str):
+                return "a request to answer stands beside a question the Chair wrote, and names the Chair's reply"
+        elif ev.get("verb") not in (REQUEST_VERBS_WORKED if ev.get("stop") else REQUEST_VERBS):
             return f"request verb must be one of {REQUEST_VERBS}"
         # a Stop names only the verb it stops: the reply was named by the tap that started the job
         if ev.get("seen") is not None and not isinstance(ev.get("seen"), dict):

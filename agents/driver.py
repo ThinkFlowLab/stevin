@@ -57,7 +57,7 @@ from agents.told import CostBus, Counting, Told, Via
 from agents.llm import LLM, FakeLLM, Recording, Replaying, seed_hidden
 from corpus.egress import Egress
 from sandbox.client import SandboxClient
-from server.marks import (CRITIC_VERBS, EXERCISE_VERBS, VERIFY_VERBS, EXPERIMENTER_VERBS, FIGURE_VERBS, HINT_VERBS, FORMAL_VERBS, GENIUS_VERBS, LIBRARIAN_VERBS, PLAN_VERBS, REQUEST_VERBS_WORKED,
+from server.marks import (ANSWER_VERBS, CRITIC_VERBS, EXERCISE_VERBS, VERIFY_VERBS, EXPERIMENTER_VERBS, FIGURE_VERBS, HINT_VERBS, FORMAL_VERBS, GENIUS_VERBS, LIBRARIAN_VERBS, PLAN_VERBS, REQUEST_VERBS_WORKED,
                           formalisable, lane_of, worked)
 from server.negation import negation
 from server import consent, pipeline
@@ -3598,7 +3598,8 @@ async def work_plan(ctx: dict, parent: dict, *, request_id: str | None = None, r
 
 
 async def work_genius(ctx: dict, claim: dict, *, verb: str, request_id: str | None = None) -> str:
-    """A question the Conjecturer found ("answer", unasked: R-53) or a tap on "ideas": one `reply` under the claim."""
+    """A question's answer ("answer": unasked, R-53, or with the request of a question the Chair wrote for the
+    mathematician) or a tap on "ideas": one `reply` under the claim."""
     bus, log, llm_for, budgets = ctx["bus"], ctx["log"], ctx["llm_for"], ctx["budgets"]
 
     async def progress(agent: str, text: str, done: bool = False):
@@ -3703,7 +3704,7 @@ def request_done(request: dict, record: dict) -> bool:
     if request.get("verb") in FIGURE_VERBS:        # a Redraw ended: its figure is on the page, or its job left its record
         return any(f.get("requestId") == request.get("id") for f in (record or {}).get("figures") or []) \
             or any(d.get("requestId") == request.get("id") for d in (record or {}).get("told") or [])
-    if request.get("verb") in GENIUS_VERBS + CRITIC_VERBS:
+    if request.get("verb") in GENIUS_VERBS + CRITIC_VERBS + ANSWER_VERBS:
         return any(r.get("requestId") == request.get("id") for r in ((record or {}).get("replies") or {}).values())
     if request.get("verb") in EXPERIMENTER_VERBS:
         return any(e.get("requestId") == request.get("id") for e in (record or {}).get("evidence") or [])
@@ -4099,7 +4100,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             rid = s.get("requestId")
             if not rid:
                 continue
-            key = (s["claimId"], lane_of(s["verb"]))
+            key = (s["claimId"], lane_of("answer" if s["verb"] == "ask" else s["verb"]))
             running = jobs.get(key)
             claim = next((k for k in state["claims"] if k["id"] == key[0]), {"id": key[0], "short": key[0]})
             if running and not running.done() and job_request.get(key, (None, None))[0] == rid and key not in undoing:
@@ -4157,8 +4158,10 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                                             "text": "this was running already, so the tap started nothing; tap again to stop it"}))
             return
         if running and not running.done() and not stop and key not in undoing and (
-                by == "driver" or not request_id or not tap_stops(request_id, job_request.get(key, (None, None))[0])):
+                by == "driver" or not request_id or (register.get(key) or {}).get("verb") == "answer"
+                or not tap_stops(request_id, job_request.get(key, (None, None))[0])):
             # the driver's own request or a scan is nobody's second tap (races B2, C2): it waits as well
+            # a question's answer has no button to tap a second time, whether it was asked through the Chair or not: waited for.
             # the job running was started by no tap (a signature's closing turn, an assembly, a plan's lemmas signed), so this
             # tap is a first tap, not a second: it waits for that job and then runs; as a second tap it would stop the
             # signature's job and leave the row reading "proof search queued" for good
@@ -4450,7 +4453,9 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 if (c.get("kind") == "question" and c["id"] not in asked and not ((c.get("record") or {}).get("replies") or {}).get("answer")
                         and int(c.get("ts") or 0) >= since):
                     asked.add(c["id"])
-                    dispatch(c, "answer", "a question on the page")
+                    # one the Chair wrote for the mathematician has its request, logged with the row: worked below, as a tap
+                    if not any(r["verb"] == "answer" and not r.get("stop") for r in (c.get("record") or {}).get("requests", [])):
+                        dispatch(c, "answer", "a question on the page")
                 # Several open taps for one lane found in one scan (a driver starting on a page whose earlier taps were never
                 # answered): only the newest is worked; the older ones are set aside, never taken for a second
                 # tap, which would stop the job the newest one just started.

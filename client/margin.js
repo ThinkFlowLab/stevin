@@ -266,7 +266,7 @@ export function busyReason(claim, verb) {
   const record = (claim && claim.record) || {};
   const running = runningVerb(record, verb);
   if (running === undefined || running === verb) return '';
-  if ((verb === 'ideas' || verb === 'try harder') && running === null && claim.kind === 'question') return 'Ideas become available after the first answer';
+  if ((verb === 'ideas' || verb === 'try harder') && (running === null || running === 'answer') && claim.kind === 'question') return 'Ideas become available after the first answer';
   if (verb === 'answer' && running === null) return 'the first answer is being written';
   if (verb === 'prove' && ['formalise', 'reformalise', 'formalise plan'].includes(running)) return 'Prove becomes available after you sign the statement';
   if (['formalise', 'reformalise'].includes(verb) && running === 'prove') return 'available after the proof search ends, or Stop it';
@@ -316,7 +316,7 @@ export function outdatedVerbs(claim) {
  *  (mirrors agents/driver.request_done). */
 function requestDone(r, record) {
   if (r.ended) return true;           // its job left its `told`, whatever came of it
-  if (r.verb === 'ideas' || r.verb === 'try harder' || r.verb === 'attack') return Object.values((record && record.replies) || {}).some(rp => rp.requestId === r.id);
+  if (['ideas', 'try harder', 'attack', 'answer'].includes(r.verb)) return Object.values((record && record.replies) || {}).some(rp => rp.requestId === r.id);
   if (['test examples', 'check my example', 'more examples'].includes(r.verb)) return ((record && record.evidence) || []).some(e => e.requestId === r.id);
   if (r.verb === 'literature') return ((record && record.literature) || []).some(l => l.requestId === r.id);
   if (r.verb === 'formalise plan' || r.verb === 'check') return ((record && record.told) || []).some(t => t.requestId === r.id);

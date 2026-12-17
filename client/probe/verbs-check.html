@@ -34,6 +34,14 @@ await check('ideas_is_greyed_while_a_questions_first_answer_is_written', () => {
   const b = button(answering, 'ideas');
   ok(b.disabled && b.textContent === 'ideas' && b.title === 'Ideas become available after the first answer', `${b.textContent} ${b.title}`);
 });
+await check('a_question_asked_through_the_chair_reads_the_same_and_its_answer_can_be_cancelled', () => {
+  const asked = { ...answering, record: { ...answering.record, requests: [{ id: 'rq-t-1', verb: 'answer', by: 'chair' }] } };
+  const b = button(asked, 'ideas');
+  ok(b.disabled && b.title === 'Ideas become available after the first answer', `${b.textContent} ${b.title}`);
+  ok(cancelTarget(asked, 'answer') === 'rq-t-1', String(cancelTarget(asked, 'answer')));
+  const done = { ...asked, record: { notes: [], requests: asked.record.requests, replies: { answer: { id: 'rp1', requestId: 'rq-t-1' } } } };
+  ok(!rowAtWork(done), 'the reply answers the request');
+});
 await check('formalise_is_greyed_while_prove_runs', () => {
   ok(busyReason(proving, 'formalise') === 'available after the proof search ends, or Stop it', busyReason(proving, 'formalise'));
   ok(button(proving, 'prove').textContent === '🛑 prove', 'the proof search is its own cancel');

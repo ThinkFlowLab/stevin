@@ -88,7 +88,7 @@ from server.paths import inside
 from server.schema import socket_refusal
 from server import migrate as page_format
 from server.catalogue import trim as trim_catalogue
-from server.store import CLAIM_EVENTS, MODEL_ID, ROW_SENSE_READ, PageStore, item_of, latest_lasso, reading, valid_name, validate, withdraw_plan, withdrawn
+from server.store import CLAIM_EVENTS, MODEL_ID, ROW_SENSE_READ, PageStore, asked_tap_id, item_of, latest_lasso, reading, valid_name, validate, withdraw_plan, withdrawn
 
 ROOT = Path(__file__).resolve().parent.parent
 CLIENT = ROOT / "client"
@@ -2643,6 +2643,16 @@ def asked_row(ev: dict, state: dict) -> dict:
                if kind == "claim" and ev.get("label") and tutor.is_tutor(state) else {})}
 
 
+def asked_tap(ev: dict, row: dict) -> list[dict]:
+    """The request beside a question the Chair wrote for the mathematician (`asked`), else nothing: what they ask
+    through the Chair is their own request, so its answer may look outside as a tapped job may (R-65). The server writes
+    it with the row, so that the driver never sees the question without it and starts the answer as an unasked one."""
+    if ev.get("asked") is not True or row.get("kind") != "question":
+        return []
+    return [{"type": "request", "id": asked_tap_id(ev["id"]), "board": ev["board"], "page": ev["page"], "author": "chair", "by": "chair",
+             "t0": row["t0"], "claimId": row["id"], "verb": "answer", "chairId": ev.get("chairId")}]
+
+
 def chair_ink(store: PageStore, ev: dict) -> dict | str:
     """Typed ink a Chair proposal puts on the page when the mathematician taps it: the Chair's text, placed by the server
     below the ink of the row it names (R-83), in the author's colour and size."""
@@ -3116,7 +3126,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             if ev["type"] == "text":             # typed text: the server lays it out, whatever strokes the client sent
                 ev = {**ev, "strokes": []} if ev.get("onCards") and ev.get("via") == "chair-ask" else typed.materialise(ev)
                 if ev.get("via") == "chair-ask":    # and the question row on it, written by the server
-                    own = [asked_row(ev, store.state())]
+                    row = asked_row(ev, store.state())
+                    own = [row, *asked_tap(ev, row)]
             for mine in first + own:             # the server's own events of this tap, on the tap's branch
                 if branch != history.MAIN and mine.get("type") not in history.PAGE_LEVEL:
                     mine["branch"] = branch
