@@ -26,7 +26,10 @@ if [ ! -f "$DIR/lake-manifest.json" ] && [ -f "$HERE/mathlib-manifest-$V.json" ]
   put lean 0644 "$DIR/lake-manifest.json" < "$HERE/mathlib-manifest-$V.json"
 fi
 if [ -f "$DIR/lake-manifest.json" ]; then
-  runuser -u lean -- env HOME=/srv/stevin/lean-home USER=lean LOGNAME=lean bash -s "$DIR" < "$HERE/lake-prefetch.sh"
+  # lean cannot read this checkout: the script comes on its standard input, and the packages are read here, as root
+  pkgs="$(python3 -I "$HERE/../server/config.py" lake-packages "$DIR")"
+  runuser -u lean -- env HOME=/srv/stevin/lean-home USER=lean LOGNAME=lean LAKE_PACKAGES="$pkgs" \
+    bash -s "$DIR" < "$HERE/lake-prefetch.sh"
 fi
 # Through a web proxy, Mathlib's cache tool takes eight files at a time instead of curl's fifty: curl reads the lean
 # account's ~/.curlrc beside the tool's own settings.

@@ -7,12 +7,16 @@
 # it is; one that is not (an interrupted earlier try) is fetched again.
 #
 #   bash hosted/lake-prefetch.sh <Lake project directory>      (as the project's owner; reads its lake-manifest.json)
+#
+# An owner who cannot read this checkout (provision-mathlib.sh's account lean) gets the script on standard input, where it
+# has no path to find server/config.py by: the caller then gives the packages in LAKE_PACKAGES, as `lake-packages` prints them.
 set -euo pipefail
 DIR="${1:?the Lake project directory}"
-HERE="$(cd "$(dirname "$0")" && pwd)"
+[ -n "${LAKE_PACKAGES+given}" ] || HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 [ -f lake-manifest.json ] || { echo "no lake-manifest.json in $DIR"; exit 1; }
-PKGS="$(python3 -I "$HERE/../server/config.py" lake-packages .)"
+if [ -n "${LAKE_PACKAGES+given}" ]; then PKGS="$LAKE_PACKAGES"
+else PKGS="$(python3 -I "$HERE/../server/config.py" lake-packages .)"; fi
 while read -r dir name url rev; do
   [ -n "$name" ] || continue
   repo="$dir/$name"
