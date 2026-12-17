@@ -16,6 +16,11 @@ project and the shared search services, and per user an offset. From it this wri
     instance.py web-proxy           the zone's web proxy, for the scripts' own downloads (exit 1 outside a zone)
     instance.py zone-policy         /etc/stevin-zone.toml: the consent components locked off (server/consent.zone)
     instance.py without <user>      the registry's text without the user's tables, checked (hosted/remove-user.sh)
+    instance.py add-user <user> --offset N --author NAME
+                                    the user's table written into the registry, its other keys kept (hosted/add-user.sh)
+    instance.py zone-registry --conf ZONE.toml --toolchain TOOLCHAIN
+                                    the registry for a zone's server, from the zone's file, its users kept
+                                    (hosted/provision-zone.sh)
 
 A machine in a restricted network zone has a `[zone]` table: its model on a vLLM
 server inside the zone, the web proxy the egress gateway alone goes out through, the addresses the firewall lets anything
@@ -128,6 +133,43 @@ def without(text: str, user: str) -> str:
     if bad:
         raise SystemExit("; ".join(bad))
     return left
+
+
+def with_user(text: str, user: str, offset: int, author: str) -> str:
+    """The registry's text with `[users.<user>]` written at the end, at `offset` with `author`: a rerun keeps the
+    account's other keys (developer, kernel_slots, …). Refused when the result does not pass `check`."""
+    reg = tomllib.loads(text)
+    keep = reg.get("users", {}).get(user, {})
+    if user in reg.get("users", {}):
+        text = re.sub(rf"(?ms)^\[users\.{re.escape(user)}\]\n.*?(?=^\[|\Z)", "", text).rstrip("\n") + "\n"
+    text += f"\n[users.{user}]\noffset = {int(offset)}\nauthor = {_q(author)}\n" + "".join(
+        f"{k} = {_q(v)}\n" for k, v in keep.items() if k not in ("offset", "author") and not isinstance(v, (dict, list)))
+    bad = check(tomllib.loads(text))
+    if bad:
+        raise SystemExit("; ".join(bad))
+    return text
+
+
+def zone_registry(reg: dict, zone_file: dict, toolchain: str) -> str:
+    """The registry of a zone's server (hosted/provision-zone.sh): `[worker]` with a zone's defaults under what the
+    registry already says, `[worker.search]` as it was, `[zone]` from the zone's file, and the users as they were.
+    Refused when the result does not pass `check`."""
+    z = zone_file["zone"]
+    version = toolchain.rsplit(":", 1)[-1]
+    worker = {"wg_address": "127.0.0.1", "public_origin": f"https://{z['host']}",
+              "mathlib_project": f"/srv/stevin/mathlib-{version}", "machine": f"the server in {z['name']}",
+              "kernel_slots": 12, "lean_pool_dir": "/srv/stevin/lean-pool", "lean_pool": 24, "cpu_quota_percent": 800,
+              **{k: v for k, v in (reg.get("worker") or {}).items() if not isinstance(v, dict)}}
+    search = (reg.get("worker") or {}).get("search") or {}
+    zone = {k: z[k] for k in ("name", "model_url", "model", "web_proxy", "locked_off", "reasoning_off") if k in z}
+    tables = [("worker", worker)] + ([("worker.search", search)] if search else []) + [("zone", zone)]
+    text = toml(tables, "# The registry (hosted/instance.py), written by hosted/provision-zone.sh; add-user.sh adds the users.")
+    for name, u in (reg.get("users") or {}).items():
+        text += f"\n[users.{name}]\n" + "".join(f"{k} = {_q(v)}\n" for k, v in u.items())
+    bad = check(tomllib.loads(text))
+    if bad:
+        raise SystemExit("; ".join(bad))
+    return text
 
 
 def developers(reg: dict) -> list[str]:
@@ -330,10 +372,29 @@ def nft(reg: dict, uid=lambda name: pwd.getpwnam(name).pw_uid) -> str:
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("cmd", choices=["local", "budgets", "nft", "ports", "slots", "developers", "zone", "zone-policy",
-                                    "web-proxy", "without"])
+                                    "web-proxy", "without", "add-user", "zone-registry"])
     ap.add_argument("user", nargs="?")
     ap.add_argument("--registry", type=Path, default=REGISTRY)
+    ap.add_argument("--offset", type=int)
+    ap.add_argument("--author")
+    ap.add_argument("--conf", type=Path)
+    ap.add_argument("--toolchain")
     a = ap.parse_args(argv)
+    if a.cmd == "add-user":
+        if not a.user or a.offset is None or not a.author:
+            ap.error("add-user <user> --offset N --author NAME")
+        a.registry.write_text(with_user(a.registry.read_text(), a.user, a.offset, a.author))
+        return 0
+    if a.cmd == "zone-registry":
+        if not a.conf or not a.toolchain:
+            ap.error("zone-registry --conf ZONE.toml --toolchain TOOLCHAIN")
+        reg = tomllib.loads(a.registry.read_text()) if a.registry.exists() else {}   # not yet complete: not `load`
+        with a.conf.open("rb") as f:
+            text = zone_registry(reg, tomllib.load(f), a.toolchain)
+        a.registry.write_text(text)
+        z = tomllib.loads(text)
+        print(f"{a.registry}: [zone] {z['zone']['name']}, {len(z.get('users') or {})} users kept")
+        return 0
     if a.cmd == "without":
         print(without(a.registry.read_text(), a.user), end="")
         return 0

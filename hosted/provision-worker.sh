@@ -99,7 +99,7 @@ as_admin 'cd ~/stevin && export PATH=$HOME/.cargo/bin:$HOME/.elan/bin:'"$GO_DIR"
   ./stevinctl setup'
 
 step "5. Loogle and the zbMATH mirror for every account (LeanSearch, on the GPU, is hosted/leansearch-worker.sh afterwards)"
-REV="$(python3 -c "import json; print(next(p['rev'] for p in json.load(open('$MATHLIB/lake-manifest.json'))['packages'] if p['name']=='mathlib'))")"
+REV="$(python3 -I "$HERE/../server/config.py" mathlib-rev "$MATHLIB")"
 # search/vm/deploy.sh runs as the admin and writes its system units with sudo, its output going to its log, where a password
 # prompt would hang unseen: the admin gets sudo without a password for as long as this script runs, and loses it at its end.
 SUDOERS=/etc/sudoers.d/90-stevin-provision

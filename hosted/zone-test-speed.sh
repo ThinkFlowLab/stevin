@@ -13,7 +13,7 @@ set -u
 [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] && { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 ZONE="${1:-/root/zone.toml}"
 if [ -z "${https_proxy:-}" ] && [ -r "$ZONE" ]; then
-  https_proxy="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["zone"]["web_proxy"])' "$ZONE" 2>/dev/null)"
+  https_proxy="$(python3 -I "$(dirname "$0")/zone.py" web-proxy "$ZONE" 2>/dev/null)"
 fi
 [ -n "${https_proxy:-}" ] || { echo "no proxy: set https_proxy, or give the zone file"; exit 2; }
 export https_proxy http_proxy="$https_proxy" HTTPS_PROXY="$https_proxy" HTTP_PROXY="$https_proxy"
@@ -27,15 +27,12 @@ try() {           # try <label> <url>
   rc=$?
   read -r code bytes secs <<< "$out"
   printf '%-34s %6s %10s %7.1f %9.1f  %s\n' "$label" "${code:-?}" "${bytes:-0}" "${secs:-0}" \
-    "$(python3 -c "print(${bytes:-0} / 1024 / max(${secs:-0}, 0.001))")" "$([ "$rc" = 0 ] && echo ok || echo "exit $rc: $(head -c 80 "$err" | tr '\n' ' ')")"
+    "$(awk -v b="${bytes:-0}" -v s="${secs:-0}" 'BEGIN { if (s < 0.001) s = 0.001; print b / 1024 / s }')" "$([ "$rc" = 0 ] && echo ok || echo "exit $rc: $(head -c 80 "$err" | tr '\n' ' ')")"
   rm -f "$err"
 }
 
 # a Python wheel's URL, from PyPI's JSON (itself a small text download)
-wheel="$(curl -sS --max-time 30 https://pypi.org/pypi/numpy/json 2>/dev/null | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-print(next((u["url"] for u in d["urls"] if u["filename"].endswith("manylinux_2_28_x86_64.whl")), d["urls"][0]["url"]))' 2>/dev/null)"
+wheel="$(curl -sS --max-time 30 https://pypi.org/pypi/numpy/json 2>/dev/null | python3 -I "$(dirname "$0")/zone.py" wheel-url 2>/dev/null)"
 
 try "GitHub, text (raw)"                "https://raw.githubusercontent.com/leanprover-community/mathlib4/master/Mathlib.lean"
 try "GitHub, archive (release asset)"   "https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz"

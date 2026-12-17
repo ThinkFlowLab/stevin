@@ -235,7 +235,7 @@ def test_a_github_assets_digest_is_what_its_download_is_checked_against(reply, w
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        script = ("source <(sed -n '/^github_digest()/,/^}/p' hosted/leansearch-worker.sh); "
+        script = (f"REPO={ROOT}; source <(sed -n '/^github_digest()/,/^}}/p' hosted/leansearch-worker.sh); "
                   f"github_digest http://127.0.0.1:{srv.server_port}/repos/o/r/releases/assets/1 -H 'Authorization: Bearer t'")
         out = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, check=True,
                              env={"PATH": "/usr/bin:/bin", "no_proxy": "*"}).stdout.strip()
@@ -462,7 +462,7 @@ def _proxy_check(tmp_path, env, upstreams=None):
         (tmp_path / "upstreams.json").write_text(json.dumps(upstreams))
     proc = subprocess.Popen(["sleep", "30"], env={"PATH": "/usr/bin:/bin", **env})
     try:
-        script = (f"source <(sed -n '/^proxy_takes_zone_inside()/,/^}}/p' hosted/zone-check.sh); "
+        script = (f"HERE={ROOT / 'hosted'}; source <(sed -n '/^proxy_takes_zone_inside()/,/^}}/p' hosted/zone-check.sh); "
                   f"proxy_takes_zone_inside {proc.pid} {ROOT}")
         return subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True).returncode
     finally:

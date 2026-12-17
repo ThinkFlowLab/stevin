@@ -31,19 +31,7 @@ step() { echo; echo "=== $* ==="; }
 
 step "1. the zone's file"
 ZVARS="$(mktemp)"
-python3 -I - "$CONF" > "$ZVARS" <<'PY'
-import shlex, sys, tomllib
-z = tomllib.load(open(sys.argv[1], "rb")).get("zone") or {}
-need = ("name", "host", "model_url", "model", "model_key_file", "web_proxy", "github_token_file")
-missing = [k for k in need if not z.get(k)]
-if missing:
-    sys.exit(f"{sys.argv[1]}: [zone] lacks {', '.join(missing)}")
-if z.get("tls", "internal") not in ("internal", "files"):
-    sys.exit('[zone] tls must be "internal" or "files"')
-for k in ("name", "host", "tls", "tls_cert", "tls_key", "model_url", "model", "model_key_file", "web_proxy", "github_token_file",
-          "leansearch_index_url", "leansearch_index_sha256"):
-    print(f"Z_{k.upper()}={shlex.quote(str(z.get(k, 'internal' if k == 'tls' else '')))}")
-PY
+python3 -I "$HERE/zone.py" vars "$CONF" > "$ZVARS" || { rm -f "$ZVARS"; exit 1; }
 # shellcheck disable=SC1090
 . "$ZVARS"; rm -f "$ZVARS"
 for f in "$Z_MODEL_KEY_FILE" "$Z_GITHUB_TOKEN_FILE"; do [ -s "$f" ] || { echo "no file $f"; exit 1; }; done
@@ -52,7 +40,7 @@ case "$(runuser -u "$ADMIN" -- git -C "$REPO" remote get-url origin)" in
   https://github.com/*) ;;
   *) echo "the admin's checkout should come from https://github.com/…: git -C $REPO remote set-url origin https://github.com/<owner>/<repo>"; exit 1 ;;
 esac
-MODEL_HOST="$(python3 -I -c "import sys, urllib.parse; print(urllib.parse.urlsplit(sys.argv[1]).hostname)" "$Z_MODEL_URL")"
+MODEL_HOST="$(python3 -I "$HERE/zone.py" host "$Z_MODEL_URL")"
 # this script's own downloads go through the zone's web proxy; the model is reached without it
 export http_proxy="$Z_WEB_PROXY" https_proxy="$Z_WEB_PROXY" HTTP_PROXY="$Z_WEB_PROXY" HTTPS_PROXY="$Z_WEB_PROXY"
 # the machine's own no_proxy kept: replacing it would send a local PyPI mirror to the web proxy, which cannot reach it
@@ -67,38 +55,13 @@ export STEVIN_SEARCH_UA="stevin"
 # the key as a header file, not on curl's command line, where every account could read it in ps
 models="$(curl -fsS --noproxy '*' --max-time 30 -H @<(printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$Z_MODEL_KEY_FILE")") "${Z_MODEL_URL%/}/models")" \
   || { echo "the model at $Z_MODEL_URL did not answer GET /models (hosted/zone-probe.py says more)"; exit 1; }
-python3 -I -c "import json, sys; ids = [m['id'] for m in json.loads(sys.argv[1])['data']]; print('models:', ', '.join(ids)); sys.exit(0 if sys.argv[2] in ids else f'{sys.argv[2]} is not among them')" "$models" "$Z_MODEL"
+printf '%s' "$models" | python3 -I "$HERE/zone.py" has-model "$Z_MODEL"
 
 step "2. the registry and the zone's lock"
 install -d -m 0700 /etc/stevin
 install -m 0755 "$HERE/instance.py" /usr/local/sbin/stevin-instance
 TOOLCHAIN="$(cat "$REPO/kernel/lean/lean-toolchain")"
-python3 -I - "$CONF" "$TOOLCHAIN" <<'PY'
-import sys, tomllib
-from pathlib import Path
-sys.path.insert(0, "/usr/local/sbin")
-import importlib.machinery, importlib.util
-spec = importlib.util.spec_from_loader("inst", importlib.machinery.SourceFileLoader("inst", "/usr/local/sbin/stevin-instance"))
-inst = importlib.util.module_from_spec(spec); spec.loader.exec_module(inst)
-z = tomllib.load(open(sys.argv[1], "rb"))["zone"]
-version = sys.argv[2].rsplit(":", 1)[-1]
-p = Path("/etc/stevin/worker.toml")
-reg = tomllib.loads(p.read_text()) if p.exists() else {}
-worker = {"wg_address": "127.0.0.1", "public_origin": f"https://{z['host']}", "mathlib_project": f"/srv/stevin/mathlib-{version}",
-          "machine": f"the server in {z['name']}", "kernel_slots": 12, "lean_pool_dir": "/srv/stevin/lean-pool", "lean_pool": 24,
-          "cpu_quota_percent": 800, **{k: v for k, v in (reg.get("worker") or {}).items() if not isinstance(v, dict)}}
-search = (reg.get("worker") or {}).get("search") or {}
-zone = {k: z[k] for k in ("name", "model_url", "model", "web_proxy", "locked_off", "reasoning_off") if k in z}
-tables = [("worker", worker)] + ([("worker.search", search)] if search else []) + [("zone", zone)]
-text = inst.toml(tables, "# The registry (hosted/instance.py), written by hosted/provision-zone.sh; add-user.sh adds the users.")
-for name, u in (reg.get("users") or {}).items():
-    text += f"\n[users.{name}]\n" + "".join(f"{k} = {inst._q(v)}\n" for k, v in u.items())
-bad = inst.check(tomllib.loads(text))
-if bad:
-    sys.exit("; ".join(bad))
-p.write_text(text)
-print(f"{p}: [zone] {zone['name']}, {len(reg.get('users') or {})} users kept")
-PY
+/usr/local/sbin/stevin-instance zone-registry --conf "$CONF" --toolchain "$TOOLCHAIN"
 chmod 0600 /etc/stevin/worker.toml
 # beside /etc/stevin, not in it: that directory is root's alone (provision-worker.sh makes it 0700), and the accounts
 # must read the lock, or it is not in force
@@ -149,21 +112,8 @@ echo "/srv/stevin/repo.git main: $(runuser -u "$ADMIN" -- git -C /srv/stevin/rep
 step "6. Caddy, the users' door on this machine"
 bash "$HERE/caddy-install.sh"
 install -m 0755 "$HERE/front.py" /usr/local/sbin/stevin-front
-python3 -I - "$Z_HOST" "$Z_TLS" "$Z_TLS_CERT" "$Z_TLS_KEY" <<'PY'
-import sys, tomllib
-from pathlib import Path
-host, tls, cert, key = sys.argv[1:5]
-p = Path("/etc/stevin/users.toml")
-cfg = tomllib.loads(p.read_text()) if p.exists() else {}
-front = {"host": host, "worker": "127.0.0.1", "tls": tls, **({"tls_cert": cert, "tls_key": key} if tls == "files" else {})}
-cfg["front"] = front
-q = lambda v: str(v) if isinstance(v, int) else '"' + str(v) + '"'
-out = ["# The users of the zone's server (hosted/front.py). Tokens are secrets: this file is root's, mode 0600.", "", "[front]"]
-out += [f"{k} = {q(v)}" for k, v in sorted(front.items())]
-for name, u in sorted((cfg.get("users") or {}).items()):
-    out += ["", f"[users.{name}]"] + [f"{k} = {q(v)}" for k, v in sorted(u.items())]
-p.touch(mode=0o600); p.chmod(0o600); p.write_text("\n".join(out) + "\n")
-PY
+if [ "$Z_TLS" = files ]; then stevin-front front "$Z_HOST" 127.0.0.1 files "$Z_TLS_CERT" "$Z_TLS_KEY"
+else stevin-front front "$Z_HOST" 127.0.0.1 internal; fi
 install -d -o caddy -g caddy /var/log/caddy
 chown -R caddy:caddy /var/log/caddy
 if [ "$Z_TLS" = files ]; then chgrp caddy "$Z_TLS_CERT" "$Z_TLS_KEY" && chmod 0640 "$Z_TLS_CERT" "$Z_TLS_KEY"; fi

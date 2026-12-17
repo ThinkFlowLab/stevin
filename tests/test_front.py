@@ -93,3 +93,17 @@ def test_qr_draws_the_printed_link(tmp_path, capsys, monkeypatch):
     assert front.main(["links", "nobody", "--users", str(users)]) == 2
     assert front.main(["rotate", "user2", "--qr", "--users", str(users), "--no-apply"]) == 0
     assert len(drawn) == 2 and drawn[1] != drawn[0] and drawn[1] in capsys.readouterr().out
+
+
+def test_a_zones_server_sets_its_front_table_and_keeps_the_users(tmp_path):
+    """`front.py front` (hosted/provision-zone.sh): the door on the zone's own server."""
+    users = tmp_path / "users.toml"
+    users.write_text('[front]\nhost = "old.example"\nworker = "192.0.2.2"\n\n[users.alice]\ntoken = "t"\nport = 8765\n')
+    assert front.main(["front", "stevin.zone.example", "127.0.0.1", "files", "/etc/c.pem", "/etc/k.pem", "--users", str(users)]) == 0
+    cfg = front.load(users)
+    assert cfg["front"] == {"host": "stevin.zone.example", "worker": "127.0.0.1", "tls": "files",
+                            "tls_cert": "/etc/c.pem", "tls_key": "/etc/k.pem"}
+    assert cfg["users"]["alice"] == {"token": "t", "port": 8765} and (users.stat().st_mode & 0o777) == 0o600
+    assert front.main(["front", "h", "127.0.0.1", "internal", "--users", str(users)]) == 0
+    assert front.load(users)["front"] == {"host": "h", "worker": "127.0.0.1", "tls": "internal"}
+    assert front.main(["front", "h", "127.0.0.1", "files", "--users", str(users)]) == 2

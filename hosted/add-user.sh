@@ -48,29 +48,7 @@ loginctl enable-linger "$U"
 for _ in $(seq 1 20); do [ -S "/run/user/$(id -u "$U")/bus" ] && break; sleep 0.5; done
 
 echo "== the registry and the firewall"
-python3 - "$U" "$OFF" "$AUTHOR" <<'PY'
-import re, sys, tomllib
-from pathlib import Path
-u, off, author = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-p = Path("/etc/stevin/worker.toml")
-text = p.read_text()
-reg = tomllib.loads(text)
-keep = reg.get("users", {}).get(u, {})          # a rerun keeps the account's other keys (developer, kernel_slots, …)
-if u in reg.get("users", {}):
-    text = re.sub(rf'(?ms)^\[users\.{re.escape(u)}\]\n.*?(?=^\[|\Z)', "", text).rstrip("\n") + "\n"
-q = lambda v: ("true" if v else "false") if isinstance(v, bool) else str(v) if isinstance(v, (int, float)) else '"' + str(v) + '"'
-text += f'\n[users.{u}]\noffset = {off}\nauthor = "{author}"\n' + "".join(
-    f"{k} = {q(v)}\n" for k, v in keep.items() if k not in ("offset", "author") and not isinstance(v, (dict, list)))
-reg = tomllib.loads(text)
-sys.path.insert(0, "/usr/local/sbin")
-import importlib.machinery, importlib.util
-spec = importlib.util.spec_from_loader("inst", importlib.machinery.SourceFileLoader("inst", "/usr/local/sbin/stevin-instance"))
-inst = importlib.util.module_from_spec(spec); spec.loader.exec_module(inst)
-bad = inst.check(reg)
-if bad:
-    raise SystemExit("; ".join(bad))
-p.write_text(text)
-PY
+/usr/local/sbin/stevin-instance add-user "$U" --offset "$OFF" --author "$AUTHOR"
 bash "$HERE/firewall.sh"
 
 echo "== the checkout, the toolchain, the venvs"

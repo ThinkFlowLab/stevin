@@ -9,15 +9,10 @@
 #   bash hosted/lake-prefetch.sh <Lake project directory>      (as the project's owner; reads its lake-manifest.json)
 set -euo pipefail
 DIR="${1:?the Lake project directory}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$DIR"
 [ -f lake-manifest.json ] || { echo "no lake-manifest.json in $DIR"; exit 1; }
-PKGS="$(python3 -I -c '
-import json
-m = json.load(open("lake-manifest.json"))
-d = m.get("packagesDir") or ".lake/packages"
-for p in m["packages"]:
-    if p.get("type") == "git":
-        print(d, p["name"], p["url"], p["rev"])')"
+PKGS="$(python3 -I "$HERE/../server/config.py" lake-packages .)"
 while read -r dir name url rev; do
   [ -n "$name" ] || continue
   repo="$dir/$name"

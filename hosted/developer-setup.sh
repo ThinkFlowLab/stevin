@@ -99,18 +99,6 @@ if [ "$DRY" = 1 ]; then
   echo "   would add the deny rules for a push to main to $settings"
 else
   mkdir -p "$HOME/.claude"
-  python3 -I - "$settings" <<'PY'
-import json, sys
-from pathlib import Path
-p = Path(sys.argv[1])
-s = json.loads(p.read_text()) if p.exists() and p.read_text().strip() else {}
-deny = s.setdefault("permissions", {}).setdefault("deny", [])
-rules = ["Bash(git push origin main)", "Bash(git push origin main:*)", "Bash(git push origin HEAD:main*)",
-         "Bash(git push * main)", "Bash(git push --force*)", "Bash(git push -f*)"]
-added = [r for r in rules if r not in deny]
-deny += added
-p.write_text(json.dumps(s, indent=2) + "\n")
-print(f"   {len(added)} rule(s) added to {p}" if added else f"   already in {p}")
-PY
+  python3 -I "$REPO/hosted/developer_settings.py" "$settings"
 fi
 say "done: work on a branch, open a pull request with gh pr create; see AGENTS.md, Every change: an issue and a pull request"

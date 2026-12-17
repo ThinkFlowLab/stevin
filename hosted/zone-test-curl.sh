@@ -12,7 +12,7 @@ set -u
 [ "${1:-}" = "-h" ] || [ "${1:-}" = "--help" ] && { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0; }
 ZONE="${1:-/root/zone.toml}"
 if [ -z "${https_proxy:-}" ] && [ -r "$ZONE" ]; then
-  https_proxy="$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["zone"]["web_proxy"])' "$ZONE" 2>/dev/null)"
+  https_proxy="$(python3 -I "$(dirname "$0")/zone.py" web-proxy "$ZONE" 2>/dev/null)"
 fi
 [ -n "${https_proxy:-}" ] || { echo "no proxy: set https_proxy, or give the zone file"; exit 2; }
 export https_proxy http_proxy="$https_proxy" HTTPS_PROXY="$https_proxy" HTTP_PROXY="$https_proxy"
