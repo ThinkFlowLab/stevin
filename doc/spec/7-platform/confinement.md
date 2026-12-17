@@ -40,19 +40,37 @@ A program that tries to reach outside fails and its output says so; a run ended 
 
 A certification on `lake comparator` MUST run in walls of a shape of its own: the same unit, limits and namespaces, and in place of the file rules a new root that holds only what those rules would grant (an allow-list), into which the walls pivot before the code runs. The one socket family bwrap needs for its loopback MAY be allowed there, in an empty network namespace where it reaches nothing; sockets to files stay refused. The escapes MUST be sent through that shape at start twice, as a challenge and as a solution, and a write bwrap lets into its own temporary file system MUST NOT be found outside afterwards.
 
-A job's compiles MAY go to a warm Lean of that job alone (R-270); it runs in the shape of a Lean compile like a cold one.
+A job's compiles MAY go to a REPL the kernel keeps ready (R-270); it runs in the shape of a Lean compile like a cold one, under a memory cap of its own.
 
 The Chair's Python MUST run here too, over a read-only copy of the page's records sent beside the program, and only in a sandbox on a machine the mathematician controls, whatever the consent for experiments, because the records stay where the workspace runs. At the storage hold a run MUST be frozen, not killed, and its wall clock MUST count only its unfrozen seconds; it finishes after the mathematician says continue.
 
-### R-270 · A job's warm Lean
+### R-270 · A job's REPL
 
-A compile that names a session MAY go to a warm Lean, a Lean process that imported its first file's imports once and
-elaborates each later file with the same imports against them (`kernel/lean/Warm.lean`): it MUST answer what a cold
-`lean --json` would for the same file, its exit code included, and every file MUST start from the imported environment
-alone. A file whose imports differ MUST be compiled cold, since Lean cannot import twice in one process. A session MUST
-be one job's (a row's formalisation, plan and proof search), never shared between jobs, pages or accounts, since a
-file's code runs in its process and could change what it says of a later file; it MUST run behind the walls of a Lean
-compile (R-63), its standard input and output the kernel's, and MUST be stopped when its process ends, when it prints
-outside a request, when an answer does not end with its request's nonce, when a request runs past its clock, and when
-idle. Its answers are as untrusted as a cold run's (R-253): nothing is accepted on them; a certification stays cold, in
-a project of its own (R-5).
+The kernel keeps a pool of REPLs: Lean processes that have imported Mathlib, and built the indexes of `exact?` and `rw?`,
+before a job needs them, and that elaborate file after file with those imports (`kernel/repl.py`, `kernel/lean/Repl.lean`).
+A compile that names its job goes to one.
+
+**The answer.** A REPL MUST answer what a cold `lean --json` would for the same file, its exit code included, and every
+file MUST start from the imported environment alone. A file with other imports MUST be compiled cold, since Lean cannot
+import twice in one process; so MUST every file while no REPL can be started. A REPL MUST run behind the walls of a Lean
+compile (R-63), its standard input and output the kernel's. Its answers are as untrusted as a cold run's (R-253): nothing
+is accepted on them; a certification stays cold, in a project of its own (R-5).
+
+**Whose turn it is.** A job (the work one tap started, with every step of its plan) takes a REPL at its first file and
+keeps it to its end. While every REPL is in use the next job waits, first come, first served; the wait MUST be shown on
+its row with its reason (R-49), MUST end when the job is stopped, and MUST hold no slot of the kernel. While another job
+waits, a job MUST give its REPL back early when it has sent no file for 160 s, when its certificate check has begun, or
+when it has a second one, which a job whose files overlap MAY borrow while nobody waits. It queues again at its next file.
+
+**Reuse.** A file's code runs in the REPL's process and could change what it says of a later file. So before another job
+gets a REPL it MUST be checked on known files: a false theorem refused, a true one passed, `exact?` answering as in a
+fresh process. A REPL MUST NOT serve two installations. It MUST be stopped, never reused, when that check fails, when its
+process ends, when it prints outside a request, when an answer does not end with its request's nonce, when a request
+runs past its clock, when its job ends inside a file, and when its own memory has passed 6 GiB.
+
+**Memory.** The pool's size is `[kernel] repls`; setup proposes it from the memory the machine has and asks. Without
+it the kernel keeps one REPL on a machine of up to 31 GB, two from 32 GB and one more for every further 16 GB, but at
+most two on a machine it shares with other kernels. Below 16 GB the certificate check MUST run alone: it waits until
+no job has a REPL, its own job's given back first, and the idle ones are stopped for it. The pool lives while a page's
+driver runs, and is stopped when none does. A REPL has a memory cap of its own (`repl_memory_max_mb`), and all of a
+kernel's Leans together one that leaves the machine 1 GiB (`total_memory_mb`).

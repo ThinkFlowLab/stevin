@@ -73,7 +73,7 @@ class Spec:
     walls: str = "landrun"      # the inner layer: "landrun", or "mounts" for a payload that runs bwrap itself
     binds: tuple[tuple[Path, Path], ...] = ()   # "mounts": (source, target) bound read-only at another place
     run_system: bool = True     # landrun: /usr executable; False for a payload that starts no program of the system's
-    pipe: bool = False          # the payload's stdin and stdout are the caller's (a warm Lean the kernel talks to: kernel/warm.py)
+    pipe: bool = False          # the payload's stdin and stdout are the caller's (a REPL the kernel talks to: kernel/repl.py)
 
 
 MOUNTS_FAMILIES = "AF_NETLINK AF_INET"

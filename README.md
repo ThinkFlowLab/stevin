@@ -28,7 +28,7 @@
 You need a key for [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
 [Anthropic](https://console.anthropic.com/).
 
-**Linux** with systemd and Landlock (kernel 5.19 or later), 8 GB of RAM and 25 GB of free disk; git, curl,
+**Linux** with systemd and Landlock (kernel 5.19 or later), 8 GB of RAM (16 GB recommended) and 25 GB of free disk; git, curl,
 [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap. Setup names the command for whichever is missing,
 and takes under ten minutes with a decent internet connection:
 
@@ -38,7 +38,7 @@ cd stevin
 ./stevinctl setup
 ```
 
-**Windows 11** with 16 GB of RAM and 30 GB of free disk, in PowerShell. Stevin comes as a WSL distribution of its own,
+**Windows 11** with 16 GB of RAM (32 GB recommended) and 30 GB of free disk, in PowerShell. Stevin comes as a WSL distribution of its own,
 with Lean and Mathlib already built inside; the download is about 5 GB:
 
 ```powershell
@@ -97,14 +97,14 @@ The page becomes a report: a PDF with its LaTeX, the programs that ran and the L
 ## Requirements
 
 - **Linux**, kernel 5.19 or later with Landlock turned on, and systemd.
-- **25 GB of free disk and 8 GB of RAM.**
+- **25 GB of free disk and 8 GB of RAM, 16 GB recommended.**
 - **git, curl, [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap.** uv gets a Python 3.11 or later when
   the computer's is older.
 - **A key for one model service:** [OpenRouter](https://openrouter.ai/), [OpenAI](https://platform.openai.com/) or
   [Anthropic](https://console.anthropic.com/).
 - **A browser**, on the same computer or on a tablet with a stylus.
 
-On **Windows 11**, with 16 GB of RAM and 30 GB of free disk, the [quick start](#quick-start)'s command installs Stevin
+On **Windows 11**, with 16 GB of RAM (32 GB recommended) and 30 GB of free disk, the [quick start](#quick-start)'s command installs Stevin
 as a WSL distribution of its own; Linux's install also runs in a WSL2 distribution you already have. macOS is not
 supported. Ubuntu, Debian, Fedora and openSUSE were tried from their official cloud images; the
 [table of distributions](doc/how-to/install.md#supported-linux-distributions) has the details.

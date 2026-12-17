@@ -405,7 +405,7 @@ class SliceMeter:
     def bursts(self) -> tuple[int, float]:
         """(how many, their CPU in seconds): the stretches in which a proving unit ran on more than `BURST_CORES`
         cores. A Lean compile runs on about one; `exact?` builds its index of the library on every core, about 4
-        CPU-minutes a call on a large machine, in a cold compile and in a warm Lean alike."""
+        CPU-minutes a call on a large machine, in a cold compile and in a REPL alike."""
         hot = [d for d in self.units.values() if not d["cert"]]
         return sum(d["bursts"] for d in hot), sum(d["burst_us"] for d in hot) / 1e6
 

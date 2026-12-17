@@ -46,7 +46,7 @@ from agents.bus import PageBus, new_id
 from agents import papers as papers_job
 from agents import report_writer
 from kernel import leanid
-from agents.kernel_client import KernelClient
+from agents.kernel_client import KernelClient, WithRepl, given_back
 from search import client as services
 from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render
 from agents.views import limit as view_limit, marked
@@ -107,7 +107,7 @@ AGENT_OF_ROLE = {"formaliser": "Formaliser", "planner": "Formaliser (planning)",
                  "verifier": "Critic", "experimenter": "Experimenter", "librarian": "Librarian", "conjecturer": "Conjecturer"}
 
 
-async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
+async def begin_told(ctx: dict, claim: dict, tick=None, lane: str = "formal") -> tuple[dict, Told]:
     """A job's context: the same `ctx` with every model client counted into a fresh `Told`, filled with what the page's
     index lists for this row at this moment (the agents build the same index from the same fold)."""
     told = Told()
@@ -148,12 +148,16 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
         if ctx.get(key) is not None and comp in dest:
             out[key] = Via(ctx[key], told, comp, *dest[comp])
     if out.get("kernel") is not None:
-        # the job's warm Lean (kernel/warm.py): one per job, never shared with another job, page or account
-        import hashlib
-        from agents.kernel_client import Warmed
+        # the job's REPL (kernel/repl.py): one for the job a tap started, the steps of its plan included, which would else
+        # wait for the REPL their own row holds; given back in end_told
         bus = ctx["bus"]
-        mark = f"{getattr(bus, 'board', '')}/{getattr(bus, 'page', '')}/{claim['id']}/{told.job}"
-        out["kernel"] = Warmed(out["kernel"], "j" + hashlib.sha256(mark.encode()).hexdigest()[:24])
+        row = ctx["kernel"]
+        if isinstance(row, WithRepl):
+            out["kernel"] = WithRepl(out["kernel"], row.session, row._waiting)
+        else:
+            mark = f"{getattr(bus, 'board', '')}/{getattr(bus, 'page', '')}/{claim['id']}/{told.job}"
+            out["kernel"] = told.repl = WithRepl(out["kernel"], "j" + hashlib.sha256(mark.encode()).hexdigest()[:24],
+                                                 lambda why: say_waiting(bus, claim["id"], lane, why))
     set_page_render(out.get("sandbox"))       # paper.look renders a paper's page there (agents/tools.paper_tools)
     if ctx.get("online") is not None and "literature" in dest:
         import dataclasses
@@ -188,8 +192,26 @@ async def job_papers(bus, state: dict) -> None:
     set_page_papers(papers, named)
 
 
+async def say_waiting(bus, claim_id: str, lane: str, why: str | None) -> None:
+    """On the row, that its job waits for a Lean and why, and that it goes on (invariant 8: every wait is visible)."""
+    agent = AGENT_OF_LANE.get(lane, "agent")
+    await bus.append({"type": "progress", "id": new_id("pg"), "claimId": claim_id, "author": agent.lower(), "agent": agent, "lane": lane,
+                      "text": f"waiting for Lean: {why}" if why else "Lean is free; going on"})
+
+
+async def stay_here(kernel, every: float = 60.0) -> None:
+    """The kernel told that this driver runs, every minute, so that its REPLs are ready before a job needs one."""
+    driver = new_id("drv")
+    while True:
+        with contextlib.suppress(Exception):
+            await kernel.repls(driver=driver)
+        await asyncio.sleep(every)
+
+
 async def end_told(ctx: dict, claim: dict, told: Told, *, lane: str, verb: str, status: str, seconds: float, request_id: str | None = None) -> None:
     """The `told` event, the record of what the job was given: written whichever way the job ended, since it is evidence."""
+    if told.repl is not None:                  # the job a tap started: its REPL goes to the next (agents/kernel_client.WithRepl)
+        told.repl.done()
     if told.search_token is not None:          # the caller's own record catches the caller's searches again
         try:
             services.WENT.reset(told.search_token)
@@ -263,6 +285,7 @@ async def run(args, report: dict | None = None) -> dict:
     try:
         return await _run(args, report)
     finally:
+        await given_back()
         try:
             loop.remove_signal_handler(signal.SIGTERM)
         except (NotImplementedError, RuntimeError):
@@ -305,6 +328,8 @@ async def _run(args, report: dict) -> dict:
         urls = consent.allowed_urls(endpoints, "kernel")       # among those consent allows (invariant 6)
         kernel_url, passed = await choose_kernel(urls, mathlib_rev(endpoints)) if urls else ("", [str(consent.Off("kernel"))])
     kernel = KernelClient(kernel_url)
+    here = asyncio.create_task(stay_here(kernel))
+    asyncio.current_task().add_done_callback(lambda _t: here.cancel())
 
     llms: dict = {}
     seed_hidden((endpoints.get("models") or {}).get("hidden_reasoning"))   # a driver's first call is covered too
@@ -3983,7 +4008,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         MY_WORK.set(key)
         failed = faults.collect()                          # what goes wrong anywhere in this job's chain (agents/faults.py)
         # every model call of this job is counted, its first prompt kept, and its tokens shown live on the row
-        ctx_job, told = await begin_told(ctx, claim, JobTicker(bus, claim["id"], key[1], verb).tick)
+        ctx_job, told = await begin_told(ctx, claim, JobTicker(bus, claim["id"], key[1], verb).tick, lane=key[1])
         job_ids[key] = told.job
         if key[1] == "formal":
             told.pipeline = pipeline.load()               # which statement stage this job ran under (the gear's)

@@ -234,6 +234,9 @@ Every account's kernel takes a token of one pool before each Lean run (kernel/po
 `kernel_slots = 32`, `lean_pool_dir = "/srv/stevin/lean-pool"`, `lean_pool = 64`, run
 `sudo install -d -m 1777 /srv/stevin/lean-pool`, and update each account as usual.
 
+Each account's kernel also keeps `repls` Leans ready while one of the account's pages is open (kernel/repl.py), about
+5 GB each: 2 by default, for all accounts in the file's `[worker]` table or for one in its own.
+
 ## A restricted zone
 
 Stevin on one server in a network zone that nothing may leave but simple search queries and downloads, with the zone's

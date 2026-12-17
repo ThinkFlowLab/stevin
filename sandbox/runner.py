@@ -14,6 +14,7 @@ import base64
 import json
 import os
 import shutil
+import subprocess
 import sys
 import uuid
 from dataclasses import replace
@@ -65,6 +66,32 @@ class Native:
         if proc.returncode != 0:
             raise RuntimeError(f"cannot set the limits of {self.slice or SLICE}: {out.decode(errors='replace').strip()}")
         self.slice_ready = True
+
+    async def limit_memory(self, total_memory_mb: int) -> None:
+        """The memory of every run of this slice together, nothing else of it changed."""
+        proc = await asyncio.create_subprocess_exec("systemctl", "--user", "set-property", "--runtime", self.slice or SLICE,
+                                                    f"MemoryMax={total_memory_mb}M", stdout=asyncio.subprocess.PIPE,
+                                                    stderr=asyncio.subprocess.STDOUT)
+        out, _ = await proc.communicate()
+        if proc.returncode != 0:
+            raise RuntimeError(f"cannot set the memory of {self.slice or SLICE}: {out.decode(errors='replace').strip()}")
+
+    async def units(self, pattern: str) -> list[str]:
+        """The names of the units that run now and match `pattern`."""
+        proc = await asyncio.create_subprocess_exec("systemctl", "--user", "list-units", "--plain", "--no-legend", pattern,
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await proc.communicate()
+        return [x.split()[0].removesuffix(".service") for x in out.decode(errors="replace").splitlines() if x.strip()]
+
+    @staticmethod
+    def cgroup(unit: str) -> Path | None:
+        """Where a running unit's counters are; None when it does not run."""
+        try:
+            out = subprocess.run(["systemctl", "--user", "show", "-p", "ControlGroup", "--value", unit], capture_output=True,
+                                 text=True, timeout=5).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return Path("/sys/fs/cgroup") / out.lstrip("/") if out else None
 
     async def _systemctl(self, verb: str, unit: str) -> bool:
         proc = await asyncio.create_subprocess_exec("systemctl", "--user", verb, unit, stdout=asyncio.subprocess.DEVNULL,
