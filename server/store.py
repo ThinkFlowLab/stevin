@@ -900,6 +900,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
         "search": _pick(search, ("id", "statementId", "status", "turn", "maxTurns", "note", "tokens", "cost", "assumes", "leftOut", "t0")),
         "certificate": (None if cert is None else {**_pick(cert, ("id", "statementId", "seconds", "axioms", "turns", "solution", "oracle", "machine",
                                                                  "assumes", "t0", "fromTree", "conditionalId")),
+                                                   # a statement a deciding tactic closed as stated (R-70): which tactic
+                                                   **({"decided": cert["decided"]} if cert.get("decided") else {}),
                                                    "toolchain": (cert.get("env") or {}).get("toolchain"),
                                                    # a namespaced file's parts: what a later assembly reuses the proof as
                                                    **({"parts": cert["parts"]} if cert.get("parts") else {}),
@@ -924,7 +926,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
         # what the Lemma retriever attached: the candidates of the newest event, and the closing attempts by statement
         "lemmas": ({**_pick(mine("lemmas")[-1], ("id", "statementId", "query", "t0")),
                     "candidates": [_pick(c, ("decl", "statement", "doc", "module", "source")) for c in mine("lemmas")[-1].get("candidates") or []],
-                    "closings": [{"statementId": l.get("statementId"), **_pick(l["closing"], ("closed", "decl", "seconds", "note"))}
+                    "closings": [{"statementId": l.get("statementId"), **_pick(l["closing"], ("closed", "decl", "seconds", "note")),
+                                  **({"deciding": True, "decided": l["closing"].get("decided")} if l.get("query") == "deciding attempt" else {})}
                                  for l in mine("lemmas") if l.get("closing")]} if mine("lemmas") else None),
         "literature": [_pick(l, ("id", "requestId", "searched", "found", "note", "t0")) for l in mine("literature")[-3:]],   # what each Literature tap searched
         "progress": _pick(mark.progress, ("id", "agent", "text", "t0")),

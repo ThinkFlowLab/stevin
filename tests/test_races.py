@@ -1390,3 +1390,15 @@ async def test_a_step_stated_again_on_the_planner_s_word_is_not_told_of_a_counte
     assert "counterexample" not in told[1].split("```")[-1].split("Against")[0]
     for prompt in (TREE_RESTATE, TREE_ADAPT):
         assert "a counterexample checked by a second program, or the planner's finding that it cannot be proved as stated" in prompt.replace("\\\n", "").replace("\n", " ")
+
+
+async def test_a_step_a_deciding_tactic_closes_as_stated_is_closed_at_stating_never_attacked_or_searched():
+    n = {"node": "n", "level": 1, "theorem": "c_s1", "lean": "L", "state": "stated"}
+    t = small_tree(TickBus([{"id": "c", "record": {}}]), [n])
+
+    async def compare(t_, node):
+        return {"solution": "FILE := by\n  decide\n", "decided": "decide"}
+    t.compare = compare
+    assert await t.same_as(n) == "closed"
+    assert n["state"] == "closed" and t.solutions["n"] == "FILE := by\n  decide\n" and "decided as stated by `decide`" in n["why"]
+    assert not n.get("sameRef")
