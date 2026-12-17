@@ -26,7 +26,7 @@ called), then looks in these places, the nearest first:
 | The Librarian's shelf | Papers and reviews earlier lookups fetched, each with the query that found it. | No. |
 | The references of the page's papers | The works the page's identified papers cite, fetched by arXiv identifier to the shelf. | Only under the consent to literature search, as an outside lookup. |
 | The zbMATH mirror | A mirror of zbMATH Open's reviews and summaries on a machine the mathematician controls (`7-platform/egress-and-search-services.md`, R-71). A review found there is copied to the workspace's machine as a document of its own kind, so that a passage from it is verified verbatim like a passage from a paper. | No. |
-| Outside | Keyword lookups at arXiv, zbMATH Open and Crossref, through the egress gateway, which never takes a URL from its caller (R-64, R-72). | Yes: only with the consent to literature search (`7-platform/consent.md`, R-107) and only in a job the mathematician started by a tap. |
+| Outside | Keyword lookups at arXiv, zbMATH Open and Crossref, through the egress gateway, which takes no URL for them (R-64, R-72). | Yes: only with the consent to literature search (`7-platform/consent.md`, R-107) and only in a job the mathematician started by a tap. |
 
 What is found becomes a `known` row of its own, stated as the source states it; the tapped row keeps its mark and says
 "stated in the literature", "the literature says no" or "related" (R-66; `3-statements/marks.md`, R-6). The new row is
@@ -100,7 +100,8 @@ The Librarian's reading of a page's papers is in `5-agents/papers.md`; the Geniu
 
 A search MUST NOT be made unasked, on the workspace's machine or outside. What the mathematician asks through the Chair is
 asked: the answer to a question the Chair writes for their message (R-104) MUST count as a job they started by a tap, and a
-question it writes in a turn that code started MUST NOT. Every row in the margin, whatever its
+question it writes in a turn that code started MUST NOT. A research task that the Chair proposes MUST start only on the
+mathematician's confirming tap, since a sentence to the Chair can be meant otherwise and such a task is long. Every row in the margin, whatever its
 kind, MUST offer "literature"; a row the server wrote from the literature MUST NOT. Every such search MUST end in one
 record that names where it looked, with what query and how many hits, and what it found, also when it broke or a budget
 ended: that record closes the request, so that a restarted driver does not search again, and gives the row its small
@@ -166,7 +167,7 @@ outside under the consent; a follow-up of the Chair's own looks in the mirror on
 ### R-164 · Old works out of copyright: found, downloaded, read in their own language
 
 For a remembered work of before 1950 of which no local copy states the step, in a job the mathematician started and
-under the consent to web search and downloads (R-166), the Librarian MUST look for its full text at the Internet
+under the consent to web research (R-166), the Librarian MUST look for its full text at the Internet
 Archive, by the creator, the year and the words of the remembered and the recorded titles, and MAY then look on the web
 (R-165). An item MUST be taken by code when its title is the work's, otherwise only when two readers name it as in
 R-150. A work MUST be downloaded only when code finds it out of copyright: the library marks the scan so (the Internet
@@ -180,12 +181,14 @@ published source, with the licence, the scan's address and the leaf or printed p
 ### R-165 · Web search through the metering proxy
 
 A web search MUST go through the metering proxy as a model call that asks the model service for its web search, counted under the daily limit and the hold,
-and the proxy MUST refuse a call that asks for it without the consent to web search and downloads. Its query MUST be
+and the proxy MUST refuse a call that asks for it without the consent to web research. Its query MUST be
 built by code from the reference's parts; the pages it finds MUST be put on the page as a lookup; a page MUST be
 fetched only through the egress gateway, over https on its standard port, and only for a work out of copyright by its
 year (R-164).
 
 ## Not built / open
 
+- **The research task** (R-65): a long search of the literature that an agent carries out under a budget. No verb starts
+  one, and the Chair cannot propose one.
 - **Speech.** The Librarian saying once, aloud, that a claim on the page is already in the literature belongs to a
   discussion mode that is not built (`2-page/voice.md`).
