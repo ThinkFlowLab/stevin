@@ -152,7 +152,9 @@ class Pinned(http.client.HTTPConnection):
     def connect(self) -> None:
         self.sock = socket.create_connection((self.address, self.port), self.timeout)
         if self.tls:
-            self.sock = ssl.create_default_context().wrap_socket(self.sock, server_hostname=self.host)
+            tls = ssl.create_default_context()
+            tls.minimum_version = ssl.TLSVersion.TLSv1_2          # older versions are broken; no site worth reading needs them
+            self.sock = tls.wrap_socket(self.sock, server_hostname=self.host)
 
 
 def ask(t: Target, address: str, *, headers: dict, timeout: float, max_bytes: int) -> tuple[int, dict, bytes]:

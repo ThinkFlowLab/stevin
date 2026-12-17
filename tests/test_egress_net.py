@@ -48,6 +48,6 @@ def test_a_page_of_the_web_is_read_over_https_and_a_search_engine_is_not():
         pytest.skip("web research is off in this installation")
     if r.get("status") in (429, 502, 503, 504):
         pytest.skip(f"the site does not answer: {r.get('error')}")
-    assert r["status"] == 200 and b"example.com" in r["body"] and r["url"].startswith("https://www.rfc-editor.org/")
+    assert r["status"] == 200 and b"Reserved Top Level DNS Names" in r["body"] and r["url"].startswith("https://www.rfc-editor.org/")
     r = eg.read_page("https://www.google.com/search?q=lemma")
     assert r["status"] == 403 and r["refused"] and r["reason"] == "search-page"
