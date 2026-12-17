@@ -1,0 +1,212 @@
+"""Tentative proofs (R-272): a clean compile is `proved`, dashed, at once; the certificate check runs in the background,
+makes the mark final, or takes it back and the Chair says so. No network, no Lean."""
+
+import asyncio
+
+from agents import tentative
+from agents.ledger import Ledger
+from agents.llm import FakeLLM
+from agents.search import is_compiled, proved_by, search
+from server import report_tex
+from server.marks import exercise_mark, mark_of
+from server.store import PageStore, validate
+from tests.test_agents_pure import STMT, FakeBus, FakeKernel
+
+B = {"board": "t", "page": "1", "author": "a"}
+OK_STEPS = [{"name": n, "ok": True} for n in ("build_solution", "statement_match", "axioms", "replay_kernel")]
+AX = ["propext", "Classical.choice", "Quot.sound"]
+CLAIM = {"id": "c1", "prose": "x + 1 > 0", "short": "arc"}
+SOLUTION = "import Mathlib\n\ntheorem claim_arc : True := by\n  trivial\n"
+
+
+def by(*events):
+    out = {}
+    for e in events:
+        out.setdefault(e["type"], []).append(e)
+    return out
+
+
+def signed(sid="st-1"):
+    return [{"type": "statement", "id": sid, "claimId": "c1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT},
+            {"type": "signature", "id": "sg-1", "claimId": "c1", "statementId": sid}]
+
+
+def compiled(cid="se-1", sid="st-1", **kw):
+    return {"type": "search", "id": cid, "claimId": "c1", "statementId": sid, "status": "compiled", "turn": 3,
+            "solution": SOLUTION, "axioms": AX, **kw}
+
+
+def cert(accepted=True, compiled_id="se-1", cid="ce-1"):
+    steps = OK_STEPS if accepted else OK_STEPS[:1] + [{"name": "statement_match", "ok": False, "detail": "differs"}]
+    return {"type": "certificate", "id": cid, "claimId": "c1", "statementId": "st-1", "accepted": accepted, "steps": steps,
+            "seconds": {"comparator": 40.0}, "axioms": AX, "compiledId": compiled_id}
+
+
+# ---- the mark ----
+
+def test_a_compiled_file_is_proved_dashed_until_its_certificate_answers():
+    m = mark_of(CLAIM, by(*signed(), compiled()))
+    assert m.marks == ["proved"] and m.complete is False
+    assert m.small_print.startswith("compiled · certificate pending") and "breakdown pending" in m.small_print
+    assert m.evidence["certificateId"] == "se-1" and m.evidence["pending"] is True
+    # its breakdown, written of the compiled file, stands for the certificate that answers it
+    bd = {"type": "breakdown", "id": "bd-1", "claimId": "c1", "certificateId": "se-1", "text": "two cases"}
+    m = mark_of(CLAIM, by(*signed(), compiled(), bd))
+    assert m.complete is False and "breakdown pending" not in m.small_print, "dashed still: the certificate is pending"
+    m = mark_of(CLAIM, by(*signed(), compiled(), bd, cert()))
+    assert m.marks == ["proved"] and m.complete is True and m.small_print == "kernel 40.0 s" and "pending" not in m.evidence
+
+
+def test_a_refused_certificate_takes_the_mark_back():
+    m = mark_of(CLAIM, by(*signed(), compiled(), cert(accepted=False)))
+    assert m.marks == ["open"]
+
+
+def test_only_the_signed_statement_s_compile_and_only_permitted_axioms_count():
+    assert mark_of(CLAIM, by(*signed(), compiled(sid="st-0"))).marks == ["open"]
+    assert mark_of(CLAIM, by(*signed(), compiled(axioms=[*AX, "sorryAx"]))).marks == ["open"]
+    assert mark_of(CLAIM, by(signed()[0], compiled())).marks == ["open"], "unsigned: nothing"
+
+
+def test_the_mark_does_not_depend_on_the_order_the_jobs_ran():
+    """Invariant 9: the refusal of the first file and a second file compiled, in either order."""
+    second = compiled(cid="se-2")
+    for evs in ([compiled(), cert(accepted=False), second], [compiled(), second, cert(accepted=False)]):
+        m = mark_of(CLAIM, by(*signed(), *evs))
+        assert m.marks == ["proved"] and m.evidence["certificateId"] == "se-2"
+
+
+def test_the_record_carries_the_compiled_file_as_its_certificate_pending(tmp_path):
+    st = PageStore(tmp_path, "t", "1")
+    st.append({**B, "type": "stroke", "id": "s1", "points": [[1, 2, 0.5, 0, 0, 0]], "color": "#111", "width": 2})
+    st.append({**B, "type": "claim", "id": "c1", "strokeIds": ["s1"], "prose": "x + 1 > 0", "short": "arc"})
+    st.append({**B, "type": "statement", "id": "st-1", "claimId": "c1", "author": "formaliser", "version": 1, "name": "CArcV1",
+               "theorem": "claim_arc", "readback": "r", "lean": STMT})
+    st.append({**B, "type": "signature", "id": "sg-1", "claimId": "c1", "statementId": "st-1", "author": "human", "signer": "w"})
+    st.append({**B, **compiled(), "author": "formaliser", "maxTurns": 40})
+    row = st.state()["claims"][0]
+    assert row["marks"] == ["proved"] and row["complete"] is False
+    ce = row["record"]["certificate"]
+    assert ce["pending"] is True and ce["id"] == "se-1" and ce["solution"] == SOLUTION
+
+
+def test_a_compiled_search_carries_its_file_and_axioms():
+    ok = {**B, **compiled(), "author": "formaliser"}
+    assert validate(ok) is None
+    assert "solution" in validate({k: v for k, v in ok.items() if k != "solution"})
+
+
+# ---- the search ends at the clean compile ----
+
+def test_the_search_ends_at_a_clean_compile_and_hands_the_file_on():
+    ledger = Ledger(max_turns_per_claim=10)
+    good = "```lean\nimport Mathlib\n\ntheorem claim_arc (x : ℝ) (h : 0 < x) : 0 < x + 1 := by\n  GOOD\n```"
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": good}], ledger)
+    kernel, bus, handed = FakeKernel(), FakeBus(), []
+    statement = {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT}
+    got = asyncio.run(search(bus, llm, kernel, ledger, {"id": "c1", "short": "arc"}, statement, max_turns=10,
+                             log=lambda *a: None, certify_later=handed.append))
+    assert is_compiled(got) and proved_by(got) and got["turn"] == 1 and "GOOD" in got["solution"]
+    assert got["axioms"] == sorted(AX) and handed == [got]
+    assert not [c for c in kernel.calls if c[0] == "certify"], "no certificate check on the search's path"
+    assert not proved_by({"type": "search", "status": "conditional"}) and not proved_by({"type": "certificate", "accepted": False})
+
+
+# ---- the check in the background ----
+
+class Refusing(FakeKernel):
+    async def certify(self, name, solution, theorem_names, challenge=None):
+        self.calls.append(("certify", name))
+        return {"accepted": False, "steps": [{"name": "statement_match", "ok": False, "detail": "the statement differs"}],
+                "seconds": {}, "log": ""}
+
+
+def test_an_accepted_certificate_names_the_compiled_file():
+    bus = FakeBus()
+    ce = asyncio.run(tentative.certify(bus, FakeKernel(), CLAIM, {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc", "lean": STMT},
+                                       compiled(part={"k": 1}), log=lambda *a: None))
+    assert ce["accepted"] and ce["compiledId"] == "se-1" and ce["turns"] == 3 and ce["part"] == {"k": 1}
+    assert [e["type"] for e in bus.events] == ["certificate"]
+
+
+def test_a_refusal_stops_the_row_s_search_and_the_chair_says_something_went_wrong():
+    bus = FakeBus()
+    ce = asyncio.run(tentative.certify(bus, Refusing(), {**CLAIM, "ref": "C1"}, {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc"},
+                                       compiled(), log=lambda *a: None))
+    assert not ce["accepted"]
+    kinds = [e["type"] for e in bus.events]
+    assert kinds == ["certificate", "search", "chair"]
+    stop, chair = bus.events[1], bus.events[2]
+    assert stop["status"] == "stopped" and "statement_match" in stop["note"] and "Prove searches again" in stop["note"]
+    assert "Something went wrong with C1" in chair["text"] and "bug report" in chair["text"] and chair["certificateId"] == ce["id"]
+    # an exercise: Check answer, and the answer's comparison is named
+    bus = FakeBus()
+    asyncio.run(tentative.certify(bus, Refusing(), {**CLAIM, "kind": "exercise", "ref": "E1"}, {"id": "st-1", "name": "N", "theorem": "t"},
+                                  compiled(), log=lambda *a: None))
+    assert "Check answer again" in bus.events[2]["text"] and "your answer" in bus.events[2]["text"]
+
+
+def test_a_restarted_driver_certifies_what_no_certificate_answered():
+    searches = [compiled(), compiled(cid="se-2"), {"type": "search", "id": "se-3", "status": "stopped"}]
+    assert [e["id"] for e in tentative.unanswered(searches, [cert()])] == ["se-2"]
+
+
+def test_certify_unanswered_starts_one_check_per_file():
+    from agents import driver
+
+    class Bus(FakeBus):
+        async def state(self):
+            return {"claims": [CLAIM]}
+
+    bus = Bus()
+    bus.events = [{**e, "seq": i} for i, e in enumerate([*signed(), compiled(), compiled(cid="se-2"), cert()])]
+
+    async def events(b, t):
+        return [e for e in b.events if e["type"] == t]
+
+    async def go():
+        kernel = FakeKernel()
+        ctx = {"bus": bus, "kernel": kernel, "budgets": {"session": {}}, "log": lambda *a: None}
+        orig = driver._events
+        driver._events = events
+        try:
+            n = await driver.certify_unanswered(ctx)
+            await asyncio.gather(*ctx["background"])
+        finally:
+            driver._events = orig
+        return n, kernel
+    n, kernel = asyncio.run(go())
+    assert n == 1 and [c for c in kernel.calls if c[0] == "certify"] == [("certify", "CArcV1")]
+    assert any(e["type"] == "certificate" and e.get("compiledId") == "se-2" for e in bus.events)
+    off = {"bus": bus, "kernel": FakeKernel(), "budgets": {"session": {"certify_later": False}}}
+    assert asyncio.run(driver.certify_unanswered(off)) == 0 and driver.certify_later(off, CLAIM, {}) is None
+
+
+# ---- Check answer and the report use it at once ----
+
+def test_an_exercise_is_answered_dashed_from_a_compiled_file():
+    reading = {"type": "check", "id": "ck-1", "claimId": "c1", "stage": "statement", "statementId": "st-1", "agree": True}
+    comp = {"type": "check", "id": "ck-2", "claimId": "c1", "stage": "comparison", "certificateId": "se-1",
+            "items": [{"label": "holds", "text": "ok"}]}
+    m = exercise_mark({**CLAIM, "kind": "exercise"}, by(reading, compiled(), comp))
+    assert m.marks == ["answered"] and m.complete is False and m.small_print.startswith("compiled · certificate pending")
+    m = exercise_mark({**CLAIM, "kind": "exercise"}, by(reading, compiled(), comp, cert()))
+    assert m.marks == ["answered"] and m.complete is True, "the comparison of the compiled file counts for its certificate"
+    assert exercise_mark({**CLAIM, "kind": "exercise"}, by(reading, compiled(), comp, cert(accepted=False))).marks == ["open"]
+
+
+def test_the_report_calls_a_tentative_proof_proved_and_says_the_check_has_not_finished(tmp_path):
+    st = PageStore(tmp_path, "t", "1")
+    for e in [{"type": "stroke", "id": "s1", "points": [[1, 2, 0.5, 0, 0, 0]], "color": "#111", "width": 2},
+              {"type": "claim", "id": "c1", "strokeIds": ["s1"], "prose": "x + 1 > 0", "short": "arc"},
+              {"type": "statement", "id": "st-1", "claimId": "c1", "author": "formaliser", "version": 1, "name": "CArcV1",
+               "theorem": "claim_arc", "readback": "r", "lean": STMT},
+              {"type": "signature", "id": "sg-1", "claimId": "c1", "statementId": "st-1", "author": "human", "signer": "w"},
+              {**compiled(), "author": "formaliser", "maxTurns": 40},
+              {"type": "breakdown", "id": "bd-1", "claimId": "c1", "certificateId": "se-1", "text": "two cases", "author": "critic"}]:
+        st.append({**B, **e})
+    p = report_tex.Page("t", "1", st.events)
+    ref = p.rows[0]["ref"]
+    assert p.mark(ref) == ["proved"]
+    assert "has not finished" in report_tex.result_tex(p, ref, {}) or "had not finished" in report_tex.result_tex(p, ref, {})
+    assert "the certificate check, with its paranoid replay, has not finished yet" in report_tex.fact_of(p, ref)

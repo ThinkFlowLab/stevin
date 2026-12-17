@@ -347,6 +347,17 @@ def stubs_note(stubs: list[dict], theorem: str) -> str:
 DECLINED = ", declined"      # the end of the `tool` of a prover's reply in words, kept as an output (`is_decline`)
 
 
+def is_compiled(ev: dict | None) -> bool:
+    """A search that ended in a file the kernel compiled clean, its certificate pending (R-272)."""
+    return bool(ev) and ev.get("type") == "search" and ev.get("status") == "compiled"
+
+
+def proved_by(ev: dict | None) -> bool:
+    """What a search or a closing stage returned proves the statement: an accepted certificate, or a compiled file whose
+    certificate is pending (R-272)."""
+    return bool(ev) and (ev.get("type") == "certificate" and bool(ev.get("accepted")) or is_compiled(ev))
+
+
 def is_decline(ev: dict | None) -> bool:
     """Whether a kept output is a prover's reply with no Lean in it (a decline), never a file: code's own label on the
     output it wrote (`search`)."""
@@ -570,7 +581,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                  route: str = "", briefing: dict | None = None, repair=None, negation: bool = False,
                  left_out: list[dict] | None = None, certify: bool = True, sheet: str = "", ask=None, asks: int = 0,
                  prover_asks: bool = False, edits: bool = True, whole_after_refusal: bool = False,
-                 decline_ends: bool = False) -> dict | None:
+                 decline_ends: bool = False, certify_later=None) -> dict | None:
     """Returns the certificate event if the kernel accepted a proof; the `search` event of a conditional proof when
     `stubs` were given and the proof used some (R-91); else None (a stopped search event is appended). `own_names`:
     the file may not restate a stub or take another step's name (a row of a plan, whose proof is put together with
@@ -596,7 +607,10 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
     refused edit the next turn is offered no edit tool and asked for the whole file; the refusal still counts.
     `edits` (on by default; a cheap model is offered no edit tool unless the gear allows it, llm.may_edit): a compile
     turn with a current file may send edits to it instead of the whole file (EDIT_TOOL, or apply_patch on the Responses
-    API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed."""
+    API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed.
+    `certify_later(event)`: a clean compile with the permitted axioms ends the search at once with a `search` event of
+    status "compiled" carrying the file (a tentative proof, R-272), which the caller certifies in the background;
+    without it, the certificate check runs here and a refusal is told to the prover."""
     if repair is None:
         from agents.lean_tools import repair_names as repair
     theorem = statement["theorem"]
@@ -986,6 +1000,16 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                         known = leanfile.known(whole)
                         return await progress("closed", turn, last_msg, file=kept["id"], solution=whole,
                                               **({"part": known.as_dict()} if known else {}))
+                    elif axioms <= PERMITTED and certify_later is not None:
+                        # a tentative proof (R-272): the row is proved, dashed, now; the certificate check runs in the
+                        # background and makes it final, or takes it back
+                        last_msg = "compiled; the certificate check runs in the background"
+                        ev = await progress("compiled", turn, f"compiled clean at turn {turn}, axioms {sorted(axioms)} · certificate pending",
+                                            file=kept["id"], solution=sol, axioms=sorted(axioms),
+                                            solutionSha=hashlib.sha256(sol.encode()).hexdigest()[:16], **glued)
+                        log(f"search: {claim['short']} compiled at turn {turn}; certificate pending")
+                        certify_later(ev)
+                        return ev
                     elif axioms <= PERMITTED:
                         last_msg = "compiled; sending to the certificate check"
                         await progress("running", turn, f"clean compile, axioms {sorted(axioms)}")

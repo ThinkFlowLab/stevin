@@ -6,13 +6,17 @@ routine steps closed by code's search in Lean, before any proof search.
    with a SymPy fragment for each; or says there is no such route.
 2. The fragments run in the sandbox, inside a fixed harness (sandbox/cas_harness.py) that writes each result as Lean.
 3. Code closes the `sorry`s by search (agents/close_search.py), in the job's warm Lean.
-4. Every step closed: the file goes through the certificate check like any proof (invariant 1). Otherwise what was
+4. Every step closed: the file goes through the certificate check like any proof (invariant 1), in the background when
+   the caller gives `certify_later`: until it answers, the proof is tentative (R-272). Otherwise what was
    closed and what was not, with the values, is the proof search's starting file and note.
 
-Once per statement; the attempt is recorded on a `computed` event, as the Lemma retriever's closing is on `lemmas`.
+Once per statement, beside the proof search (the driver's `beside_route`): the first proof either finds ends the other,
+so a statement the route cannot close waits for it not at all, and in its own warm Lean. The attempt is recorded on a
+`computed` event, as the Lemma retriever's closing is on `lemmas`.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -25,6 +29,7 @@ from agents.schemas import extract_json, forbidden_tokens
 from agents.search import PERMITTED, theorem_parts
 
 ROUNDS = 3                        # compiles of a skeleton: one, and another for each time a failed ladder hid its other errors
+REPAIRS = 2                       # times code makes a skeleton's refused steps `sorry` before the model is asked again
 ASKS = 3                          # skeletons asked of the model: the first, and again with Lean's errors or the open goals
 COMPILE_S = 240                   # one round: every hole's ladder, the costly rungs under their own heartbeat limits
 # the structure of a proof is written as the prover writes a turn: without reasoning. At low effort the skeleton took
@@ -101,8 +106,11 @@ def errors_of(c: dict) -> list[dict]:
     return [m for m in c.get("messages") or [] if m.get("severity") == "error"]
 
 
-async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: dict, *, progress=None, log=print) -> dict:
-    """{"cert": the accepted certificate or None, "lead": {"file", "note"} or None}; recorded once per statement."""
+async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: dict, *, progress=None, log=print,
+                  certify_later=None) -> dict:
+    """{"cert": the accepted certificate or None, "lead": {"file", "note"} or None}; recorded once per statement.
+    `certify_later(event)`: every step closed, the file is a tentative proof (R-272), its `search` event of status
+    "compiled" is "cert", and the caller certifies it in the background."""
     async def say(text):
         if progress:
             await progress("Formaliser", text)
@@ -150,7 +158,7 @@ async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: di
         record.update({"values": best.get("values") or record.get("values")} if best.get("values") else {})
         left = sorted(set(range(n)) - which)
         record.update({"holes": n, "closed": not left, "open": len(left)})
-        picked = {i: t for i, t in cs.chosen(c.get("messages") or [], extra).items() if i in which}
+        picked = {i: t for i, t in best["picked"].items() if i in which}
         laddered, _ = assemble(statement, cs.fill(text, which, extra))
         final, _ = assemble(statement, cs.fill(text, which, extra, chosen=picked)) if len(picked) == len(which) else (laddered, 0)
         record["rungs"] = [picked.get(i, "") for i in range(n)]
@@ -170,18 +178,34 @@ async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: di
         if not again.get("ok") or not axioms <= PERMITTED or forbidden_tokens(final):
             record.update({"closed": False, "note": "the closed file did not compile again by itself"})
             return out
+        sha = hashlib.sha256(final.encode()).hexdigest()[:16]
+        if certify_later is not None:
+            # a tentative proof (R-272): proved, dashed, now; the certificate check in the background makes it final
+            await say(f"every step closed in Lean ({n}) · certificate pending")
+            ev = await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
+                                   "author": "formaliser", "status": "compiled", "turn": 0, "maxTurns": 0,
+                                   "note": f"a computed proof: every step closed by code ({n}) · certificate pending",
+                                   "solution": final, "axioms": sorted(axioms), "solutionSha": sha,
+                                   "computed": {"holes": n, "values": record.get("values") or {}}})
+            record.update({"note": "closed by code; certificate pending", "closed": True})
+            certify_later(ev)
+            out["cert"] = ev
+            return out
         await say(f"every step closed in Lean ({n}) · certificate check")
         res = await kernel.certify(statement["name"], final, [theorem], challenge=statement.get("lean"))
         cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
                                  "author": "kernel", "accepted": bool(res.get("accepted")), "steps": res.get("steps", []),
                                  "seconds": res.get("seconds", {}), "axioms": sorted(axioms), "sandbox": res.get("sandbox"),
-                                 "solution": final, "solutionSha": hashlib.sha256(final.encode()).hexdigest()[:16], "turns": 0,
+                                 "solution": final, "solutionSha": sha, "turns": 0,
                                  "computed": {"holes": n, "values": record.get("values") or {}}, "machine": res.get("machine"),
                                  "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
         record["note"] = "closed by code" if cert["accepted"] else "the certificate check refused the computed proof"
         record["closed"] = bool(cert["accepted"])
         out["cert"] = cert if cert["accepted"] else None
         return out
+    except asyncio.CancelledError:
+        record["note"] = "stopped: the proof search beside it ended first"
+        raise
     finally:
         record["seconds"] = round(time.monotonic() - t0, 1)
         await bus.append({"type": "computed", "id": new_id("cp"), "claimId": claim["id"], "author": "formaliser",
@@ -210,38 +234,68 @@ async def one_skeleton(plan: dict, statement: dict, kernel, sandbox, record: dic
     if forbidden_tokens(cs.SORRY.sub("", text)):
         record["note"] = f"the skeleton uses {forbidden_tokens(cs.SORRY.sub('', text))}"
         return {"stop": True}
-    n = len(cs.holes(text))
     extra = cs.hints(theorem_parts(statement["lean"], theorem)[1])
-    _, first = assemble(statement, text)
-    lines = cs.hole_lines(text, first - 1)
-    which = set(range(n))
-    await say(f"closing the proof's {n} step(s) in Lean")
-    errors, c, opened = None, {}, set()
-    for rnd in range(ROUNDS):
-        filled, _ = assemble(statement, cs.fill(text, which, extra))
-        c = await kernel.compile(filled, [theorem], timeout_s=COMPILE_S)
-        record["rounds"] = record.get("rounds", 0) + 1
-        if c.get("infra"):
-            record["note"] = f"the kernel did not answer: {c.get('infra')}"
-            return {"stop": True}
-        errs = errors_of(c)
-        bad = cs.failed(errs, lines, which)
-        # an error on a line of a hole being tried is that hole's ladder; any other is the skeleton's own, or one a
-        # failed ladder caused, which the next round, with those holes `sorry` again, tells apart
-        other = [e for e in errs if int(e.get("line") or 0) not in {lines[i] for i in which}]
-        if rnd == 0:
-            shown = cs.goals(c.get("messages") or [], lines, bad)
-        opened |= bad
-        which -= bad
-        if not other:
-            break
-        if not bad:
+    for repair in range(REPAIRS + 1):
+        n = len(cs.holes(text))
+        _, first = assemble(statement, text)
+        lines = cs.hole_lines(text, first - 1)
+        which = set(range(n))
+        await say(f"closing the proof's {n} step(s) in Lean")
+        errors, c, opened = None, {}, set()
+        for rnd in range(ROUNDS):
+            filled, _ = assemble(statement, cs.fill(text, which, extra))
+            c = await kernel.compile(filled, [theorem], timeout_s=COMPILE_S)
+            record["rounds"] = record.get("rounds", 0) + 1
+            if c.get("infra"):
+                record["note"] = f"the kernel did not answer: {c.get('infra')}"
+                return {"stop": True}
+            errs = errors_of(c)
+            bad = cs.failed(errs, lines, which)
+            # an error on a line of a hole being tried is that hole's ladder; any other is the skeleton's own, or one a
+            # failed ladder caused, which the next round, with those holes `sorry` again, tells apart
+            other = [e for e in errs if int(e.get("line") or 0) not in {lines[i] for i in which}]
+            if rnd == 0:
+                shown = cs.goals(c.get("messages") or [], lines, bad)
+            opened |= bad
+            which -= bad
+            if not other:
+                break
+            if not bad:
+                errors = other
+                break
+        else:
             errors = other
+        if not errors or repair == REPAIRS:
             break
-    else:
-        errors = other
+        # the skeleton's own steps Lean refused: code makes each a `sorry` for the ladder and tries again, before any
+        # model is asked (on c1 the refused skeletons were right but for one `rw` the model sent back three times)
+        stub = cs.stub_failing(text, errors, first)
+        if stub is None or stub[0] == text:
+            break
+        text = stub[0]
+        record.setdefault("stubbed", []).extend(stub[1])
+        log(f"computed proof: code made the refused step(s) at line(s) {stub[1]} of the skeleton `sorry`")
+    picked = {i: t for i, t in cs.chosen(c.get("messages") or [], extra).items() if i in which}
+    left = set(range(n)) - which
+    aimed = tuple(dict.fromkeys(r for i in left for r in cs.targeted(shown.get(i, "")))) if not errors else ()
+    if aimed and len(picked) == len(which):
+        # the steps the ladder left: rungs written for each from the hypotheses its goal shows, by name; the closed
+        # steps each with its one rung
+        filled, _ = assemble(statement, cs.fill(text, left, chosen=picked, ladder=aimed))
+        c2 = await kernel.compile(filled, [theorem], timeout_s=COMPILE_S)
+        record["rounds"] = record.get("rounds", 0) + 1
+        got = {i: t for i, t in cs.chosen(c2.get("messages") or [], ladder=aimed).items() if i in left}
+        stray = [e for e in errors_of(c2) if int(e.get("line") or 0) not in {lines[i] for i in left}]
+        if got and not stray:
+            picked.update(got)
+            which |= set(got)
+            extra = (*extra, *aimed)
+            c = c2
+            record["aimed"] = record.get("aimed", 0) + len(got)
+            log(f"computed proof: {len(got)} step(s) closed by rungs written from their hypotheses")
+            shown = {i: g for i, g in shown.items() if i not in got}
     return {"text": text, "n": n, "which": which, "c": c, "extra": extra, "first": first, "lines": lines,
-            "errors": errors, "goals": shown, "values": record.get("values")}
+            "errors": errors, "goals": shown, "values": record.get("values"), "picked": picked}
 
 
 def tried(computed_events: list[dict], statement_id: str) -> bool:

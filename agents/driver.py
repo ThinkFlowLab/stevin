@@ -34,7 +34,7 @@ import tomllib
 from pathlib import Path
 
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
-from agents import assemble, cas_route, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
+from agents import assemble, cas_route, chair, tentative, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import fix as fix_round
 from agents import plan_edits
@@ -115,6 +115,7 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
     ctx.setdefault("first_locks", {})
     ctx.setdefault("trees", {})
     ctx.setdefault("background", set())
+    ctx.setdefault("certifying", set())          # the tentative proofs' certificate checks (`certify_later`)
     ctx.setdefault("negations", {})
     tree_slots(ctx)
     # a job starts: the installation is in use, so one provider may be probed if none was in the last hour
@@ -142,7 +143,9 @@ async def begin_told(ctx: dict, claim: dict, tick=None) -> tuple[dict, Told]:
     # of this job's task, as the page's papers are; a tree node sets its own inside its own task
     told.search_token = services.WENT.set(told.went)
     out = {**ctx, "llm_for": lambda role: Counting(llm_for(role), told, role, tick), "llm_with": None, "bus": CostBus(ctx["bus"], told),
-           "told": told}            # the job's own record, for a request it leaves to be charged to it (`forJob`)
+           "told": told,            # the job's own record, for a request it leaves to be charged to it (`forJob`)
+           # the page's own bus and kernel: what a check that outlives the job uses (`certify_later`, R-272)
+           "page_bus": ctx.get("page_bus", ctx["bus"]), "page_kernel": ctx.get("page_kernel", ctx.get("kernel"))}
     dest = ctx.get("dest") or {}               # where the kernel, the sandbox and the gateway are (driver start, invariant 6)
     for key, comp in (("kernel", "kernel"), ("sandbox", "experiments")):
         if ctx.get(key) is not None and comp in dest:
@@ -404,6 +407,9 @@ async def _run(args, report: dict) -> dict:
                 finally:
                     await end_told(ctx, claim, told, lane="formal", verb=verb, status=status, seconds=time.monotonic() - t_claim)
                 report["claims"].append({"ref": claim.get("ref"), "short": claim["short"], "status": status, "seconds": round(time.monotonic() - t_claim, 1)})
+            if ctx.get("certifying"):            # the tentative proofs' certificate checks (R-272): the run ends after them
+                log(f"waiting for {len(ctx['certifying'])} certificate check(s) in the background")
+                await asyncio.gather(*list(ctx["certifying"]), return_exceptions=True)
         state = await bus.state()
     margin = [{"ref": c.get("ref"), "short": c["short"], "prose": c["prose"], "marks": c["marks"], "smallPrint": c["smallPrint"], "complete": c["complete"]}
               for c in state.get("claims", [])]
@@ -707,6 +713,99 @@ def in_background(ctx: dict, coro) -> asyncio.Task:
     return task
 
 
+def route_kernel(kernel):
+    """The computed proof's kernel when it runs beside the search: a warm Lean of its own (a session answers one file at
+    a time, and the route's ladders would hold up the search's compiles); the job's kernel otherwise."""
+    from agents.kernel_client import Warmed
+    return Warmed(kernel.kernel, kernel.session + "-r") if isinstance(kernel, Warmed) else kernel
+
+
+async def route_cert(route: asyncio.Task | None) -> dict | None:
+    """What the computed proof running beside the search proved: its certificate or its compiled file, or None."""
+    if route is None:
+        return None
+    try:
+        got = await route
+    except asyncio.CancelledError:
+        if asyncio.current_task().cancelling():
+            raise
+        return None
+    except Exception:  # noqa: BLE001  (the route's failure says nothing about the statement; the search's stands)
+        return None
+    cert = (got or {}).get("cert")
+    return cert if search.proved_by(cert) else None
+
+
+async def stop_route(route: asyncio.Task | None) -> None:
+    """The search proved it, or ended on a conditional proof: the computed proof beside it stops (its record says so)."""
+    if route is not None and not route.done():
+        route.cancel()
+        await asyncio.gather(route, return_exceptions=True)
+
+
+async def beside_route(route: asyncio.Task | None, searching) -> dict | None:
+    """The proof search (`searching`, awaitable) with the computed proof beside it: the first proof either finds ends the
+    other. A search that ends without a proof waits for the route; a route that ends without one leaves the search to go
+    on. With no route, the search alone."""
+    if route is None:
+        return await searching
+    s = asyncio.ensure_future(searching)
+    try:
+        while True:
+            await asyncio.wait([t for t in (s, route) if not t.done()], return_when=asyncio.FIRST_COMPLETED)
+            if route.done() and (got := await route_cert(route)):
+                return got                      # the search is stopped below
+            if s.done():
+                found = s.result()
+                if found or route.done():
+                    return found if found else await route_cert(route)
+                return await route_cert(route) or found
+    finally:
+        if not s.done():
+            s.cancel()
+            await asyncio.gather(s, return_exceptions=True)
+
+
+def certify_later(ctx: dict, claim: dict, statement: dict):
+    """What a search or the computed proof is given to end at a clean compile (R-272): a call that certifies the compiled
+    file in the background, on the page's bus and kernel, since the check outlives the job. None when `[session]
+    certify_later` is off: the certificate check runs inline, before the mark, as before."""
+    if not ctx["budgets"].get("session", {}).get("certify_later", True):
+        return None
+    bus, kernel = ctx.get("page_bus", ctx["bus"]), ctx.get("page_kernel", ctx["kernel"])
+    log = ctx.get("log", print)
+
+    def later(compiled: dict) -> asyncio.Task:
+        task = in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, log=log))
+        # a scripted run waits for these before it reads the margin (`run`); the interactive loop counts them as busy
+        checks = ctx.setdefault("certifying", set())
+        checks.add(task)
+        task.add_done_callback(checks.discard)
+        return task
+    return later
+
+
+async def certify_unanswered(ctx: dict) -> int:
+    """A driver started again certifies the compiled files no certificate answered (a restart cut their check): each in
+    the background, as when it compiled (R-272). How many."""
+    if not ctx["budgets"].get("session", {}).get("certify_later", True) or ctx.get("kernel") is None:
+        return 0
+    bus = ctx["bus"]
+    state = await bus.state()
+    claims = {c["id"]: c for c in state.get("claims") or []}
+    statements = {e["id"]: e for e in await _events(bus, "statement")}
+    n = 0
+    for ev in tentative.unanswered(await _events(bus, "search"), await _events(bus, "certificate")):
+        claim, statement = claims.get(ev.get("claimId")), statements.get(ev.get("statementId"))
+        if claim is None or statement is None:
+            continue
+        certify_later(ctx, claim, statement)(ev)
+        n += 1
+    if n:
+        ctx.get("log", print)(f"{n} compiled proof{'s' if n != 1 else ''} without a certificate: certifying again")
+    return n
+
+
 def row_lock(ctx: dict, row_id: str) -> asyncio.Lock:
     """One job at a time states a definition or an assumption row: by a claim's Formalise, or a tap on the row itself."""
     return ctx.setdefault("first_locks", {}).setdefault(row_id, asyncio.Lock())
@@ -826,7 +925,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         if rec.get("certificate") and not rec.get("breakdown"):
             # the kernel's word stands but its reading was never written (a cancel at a hold; a Critic that
             # answered nothing twice): a tap on the row finishes it rather than doing nothing
-            cert = next((e for e in await _events(bus, "certificate") if e.get("id") == rec["certificate"]["id"]), None)
+            # a tentative proof's record names its compiled file (R-272)
+            either = await _events(bus, "certificate") + await _events(bus, "search")
+            cert = next((e for e in either if e.get("id") == rec["certificate"]["id"]), None)
             stmts = {e["id"]: e for e in await _events(bus, "statement")}
             statement = stmts.get(cur.get("statementId")) or (stmts.get(cert.get("statementId")) if cert else None)
             if cert and statement:
@@ -987,12 +1088,19 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                                                   exclude=claim["id"], limit=None),
                                             progress=progress, log=log)
     computed = None
+    route = None                                # the computed proof running beside the search
     if not cert and not oracle and verb == "prove" and ctx["budgets"].get("session", {}).get("computed_proof", True) \
             and not cas_route.tried(await _events(bus, "computed"), statement["id"]):
         # a proof's structure from a model once, its values from SymPy, its routine steps closed by code (R-271)
-        got = await cas_route.attempt(bus, llm_for("formaliser"), kernel, ctx.get("sandbox"), claim, statement,
-                                      progress=progress, log=log)
-        cert, computed = got["cert"], got["lead"]
+        attempt = cas_route.attempt(bus, llm_for("formaliser"), route_kernel(kernel), ctx.get("sandbox"), claim, statement,
+                                    progress=progress, log=log, certify_later=certify_later(ctx, claim, statement))
+        if ctx["budgets"]["session"].get("computed_beside", True):
+            # beside the search, so that a statement the route cannot close waits for it not at all: the first proof
+            # either finds ends the other
+            route = asyncio.create_task(attempt)
+        else:
+            got = await attempt
+            cert, computed = got["cert"], got["lead"]
     if cert:
         pass                                    # Mathlib or the page had it: the breakdown below says whose theorem it is
     elif oracle:
@@ -1113,7 +1221,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                      route=route_block(cur_now, now), attempt=attempt,
                                      given_again=given_again(before, before_file, attempt))
                 async with ctx.setdefault("formal_slots", asyncio.Semaphore(int(ctx["budgets"].get("formal", {}).get("max_concurrent", 8)))):
-                    return await prove_or_refute(ctx, claim, statement, lambda on_turn: search.search(
+                    return await beside_route(route, prove_or_refute(ctx, claim, statement, lambda on_turn: search.search(
                         bus, llm_for("prover"), kernel, ledger, claim, statement,
                         max_turns=ledger.max_turns_per_claim, log=log, lemmas=retriever.prompt_block(cands, purpose="prove"),
                         proved=search.proved_block(siblings, left=left_out),
@@ -1123,28 +1231,37 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                         stubs=[] if whole else use, own_names=in_plan or bool(use), start=whole or first, on_turn=on_turn,
                         turn_key=f"{claim['id']}#{run}", briefing=prover_briefing(ctx, bus, kernel),
                         left_out=[] if whole else [{"ref": s.get("ref") or s["theorem"], "names": s["names"]} for s in clashing],
-                        sheet=sh.get("text", "")))
+                        sheet=sh.get("text", ""), certify_later=certify_later(ctx, claim, statement))))
             hidden = [h for h in ((cur_now.get("record") or {}).get("plan") or {}).get("hidden") or [] if h.get("kind") == "claim"]
             if hidden and not whole:
                 # the row's hidden steps: Prove starts the tree; the row's search runs inside it
                 got = await work_tree(ctx, claim, statement, cur_now, now, cands=cands, stubs=stubs, run_parent=parent_search)
                 treed = True
                 if got == "conditional":
+                    await stop_route(route)
                     return "conditional"
                 cert = got if isinstance(got, dict) else None
             elif await plan_failed_before(bus, claim, statement):
-                # a plan of this row died: no search without a plan again; Ideas makes the next one
-                await progress("Formaliser", "the last plan failed: a new plan first (Ideas) · no search without a plan", done=True)
-                return "search stopped"
+                # a plan of this row died: no search without a plan again; Ideas makes the next one; the computed
+                # proof, if it runs, may still close it
+                cert = await route_cert(route)
+                if not cert:
+                    await progress("Formaliser", "the last plan failed: a new plan first (Ideas) · no search without a plan", done=True)
+                    return "search stopped"
             else:
                 cert = await parent_search(stubs)
-                if cert and cert.get("type") == "search":      # conditional: it waits for the steps it used (R-91)
+                if cert and cert.get("type") == "search" and not search.is_compiled(cert):   # conditional: it waits for the steps it used (R-91)
+                    await stop_route(route)
                     return "conditional"
     else:
         await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
                           "author": "formaliser", "status": "skipped", "turn": 0, "maxTurns": 0,
                           "note": note if scripted else "signed · tap prove to search"})
         return "signed"
+    if cert:
+        await stop_route(route)
+    elif route is not None:
+        cert = await route_cert(route)          # the search ended without a proof: the computed proof's, when it closes
     if cert:
         # A proof no human can read is not finished (invariant 7), so a claim whose breakdown never lands stays incomplete
         # for good: a Critic's reply can come back all reasoning, `breakdown` then returns None, and nothing is left to make
@@ -3099,7 +3216,7 @@ async def work_tree(ctx: dict, claim: dict, statement: dict, cur: dict, claims: 
         if t.dead is not None:
             await watch(t, claim)
             return await plan_ended(ctx, t, cur, statement, note)
-        if found and found.get("type") == "certificate" and found.get("accepted"):
+        if search.proved_by(found):       # an accepted certificate, or a compiled file whose certificate is pending (R-272)
             for task in t.tasks:            # proved without needing them: the tree is not needed
                 task.cancel()
             for n in t.nodes.values():
@@ -3782,6 +3899,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
     resets_seen: set[str] = set()               # resets of the page this driver has acted on (or that came before it)
     start_seq = int((await bus.state()).get("seq") or 0)
     ctx.setdefault("background", set())
+    await certify_unanswered(ctx)               # a restart cut their check: certified again, in the background (R-272)
     gcfg = ctx["budgets"].get("genius", {})
     since = int(ctx.get("since") or 0)
     ctx.setdefault("genius_slots", asyncio.Semaphore(int(gcfg.get("max_concurrent", 2))))
@@ -4508,6 +4626,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                                    or (m.get("type") == "forget" and m.get("id") not in seen_forgets)
                                    or (m.get("type") == "claim" and m.get("id") not in seen_claims)     # an adopted step, a new question
                                    or (m.get("type") == "certificate" and m.get("accepted") and m.get("id") not in seen_certs)   # a step proved
+                                   or (search.is_compiled(m) and m.get("id") not in seen_certs)          # tentatively (R-272)
                                    or (m.get("type") in ("paper", "paperState") and m.get("id") not in seen_papers
                                        and (m["type"] == "paper" or m.get("state") == "queued"))      # read at the top
                                    or (m.get("type") == "report" and m.get("id") not in seen_reports)     # taken up at the top
@@ -4596,7 +4715,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             if m.get("type") in ("paper", "paperState"):     # a paper to read: the scan at the top takes it up
                 seen_papers.add(m["id"])
                 continue
-            if m.get("type") == "certificate":      # a step proved: the scan at the top puts together what now can be
+            if m.get("type") == "certificate" or search.is_compiled(m):   # a step proved: the scan at the top puts together what now can be
                 seen_certs.add(m["id"])
                 continue
             if m.get("type") == "claim":            # the scan at the top of the loop takes it up

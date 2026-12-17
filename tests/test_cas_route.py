@@ -2,6 +2,7 @@
 the skeleton's holes closed by code's ladder, the values only from the sandbox, the certificate as the only way to
 `proved`, a lead for the search when a step stays open, and one attempt per statement."""
 
+import asyncio
 import json
 import re
 import subprocess
@@ -198,13 +199,46 @@ async def test_no_route_no_value_or_a_refusal_ends_it_without_a_proof():
         assert bus.events[-1]["type"] == "computed" and note in bus.events[-1]["note"], (answer, bus.events[-1])
 
 
-async def test_a_skeleton_lean_refuses_is_sent_back_once_with_its_errors():
+async def test_a_step_lean_refuses_is_made_a_sorry_by_code_before_the_model_is_asked_again():
     bus = Bus()
     kernel = Kernel(closes={0: ("norm_num",)}, broken=5)
     llm = model({"route": "skeleton", "proof": "have h := foo\nsorry"}, {"route": "skeleton", "proof": "sorry"})
     got = await cas_route.attempt(bus, llm, kernel, Sandbox(), CLAIM, STATEMENT, log=lambda *_: None)
-    assert "line 1: unknown identifier 'foo'" in llm.sent[1]["messages"][-1]["content"]
+    # the refused `have` was given `by sorry`, so the skeleton compiled: the model is asked about the open step, not
+    # sent its error back
+    assert "have h := by first |" in kernel.compiled[1]
+    assert llm.sent[1]["messages"][-1]["content"].startswith("Code could not close the steps below")
     assert got["cert"] is not None or bus.events[-1]["note"]
+    assert bus.events[-1]["stubbed"] == [1]
+
+
+async def test_an_error_code_cannot_stub_is_sent_back_with_its_errors():
+    bus = Bus()
+    kernel = Kernel(closes={0: ("norm_num",)}, broken=3)        # the theorem's own line: nothing of the skeleton's
+    llm = model({"route": "skeleton", "proof": "have h := foo\nsorry"}, {"route": "skeleton", "proof": "sorry"})
+    await cas_route.attempt(bus, llm, kernel, Sandbox(), CLAIM, STATEMENT, log=lambda *_: None)
+    assert "unknown identifier 'foo'" in llm.sent[1]["messages"][-1]["content"]
+
+
+def test_code_stubs_a_refused_step_and_the_rest_of_its_block():
+    """R-237: the block of a refused tactic is read by indentation (agents/close_search.stub_failing)."""
+    t = ("  constructor\n  · intro h\n    sorry\n  · rintro ⟨C, hC⟩\n    have hd : P := by\n      sorry\n"
+         "    rw [hC x]\n    have := hd.deriv\n    rw [this]\n    sorry\n")
+    got, at = cs.stub_failing(t, [{"line": 7, "text": "rewrite failed"}], 1)
+    assert got.endswith("      sorry\n    sorry\n") and "rw [hC x]" not in got and at == [7]
+    # a refused term after `:=` becomes `by sorry`; a bullet's step becomes the bullet's `sorry`
+    assert cs.stub_failing("  have h : 1 = 1 := foo bar\n  exact h\n", [{"line": 1, "text": "type mismatch"}], 1)[0] \
+        == "  have h : 1 = 1 := by sorry\n  exact h\n"
+    assert cs.stub_failing("  constructor\n  · rw [x]\n    simp\n  · sorry\n", [{"line": 2, "text": "x"}], 1)[0] \
+        == "  constructor\n  · sorry\n  · sorry\n"
+    # unsolved goals at a block's `by` or a bullet: a `sorry` at the block's end
+    assert cs.stub_failing("  have h : 1 = 1 := by\n    norm_num\n  exact h\n", [{"line": 1, "text": "unsolved goals\n⊢ …"}], 1)[0] \
+        == "  have h : 1 = 1 := by\n    norm_num\n    sorry\n  exact h\n"
+    assert cs.stub_failing("  constructor\n  · simp\n  · sorry\n", [{"line": 2, "text": "unsolved goals"}], 1)[0] \
+        == "  constructor\n  · simp\n    sorry\n  · sorry\n"
+    # outside the skeleton, or on a line that is a `sorry` already: nothing code can do
+    assert cs.stub_failing("  sorry\n", [{"line": 1, "text": "x"}], 5) is None
+    assert cs.stub_failing("  sorry\n", [{"line": 1, "text": "x"}], 1) is None
 
 
 async def test_without_a_sandbox_the_fragments_never_run():
@@ -212,3 +246,85 @@ async def test_without_a_sandbox_the_fragments_never_run():
     llm = model({"route": "skeleton", "proof": SKELETON, "compute": FRAG})
     got = await cas_route.attempt(bus, llm, Kernel(), None, CLAIM, STATEMENT, log=lambda *_: None)
     assert got == {"cert": None, "lead": None} and "no value for F" in bus.events[-1]["note"]
+
+
+# ---- beside the proof search (agents/driver.beside_route) ----
+
+COMPILED = {"type": "search", "status": "compiled", "id": "se-r"}
+
+
+async def _after(seconds, value, log=None, name=""):
+    try:
+        await asyncio.sleep(seconds)
+    except asyncio.CancelledError:
+        if log is not None:
+            log.append(f"{name} stopped")
+        raise
+    return value
+
+
+async def test_the_route_s_proof_ends_the_search():
+    from agents.driver import beside_route
+    log = []
+    route = asyncio.create_task(_after(0.01, {"cert": COMPILED, "lead": None}))
+    got = await beside_route(route, _after(5, {"type": "certificate", "accepted": True}, log, "search"))
+    assert got is COMPILED and log == ["search stopped"]
+
+
+async def test_a_route_that_closes_nothing_leaves_the_search_its_time():
+    """The point of running beside: a statement the route cannot close waits for it not at all."""
+    from agents.driver import beside_route
+    route = asyncio.create_task(_after(0.01, {"cert": None, "lead": {"file": "x"}}))
+    found = {"type": "certificate", "accepted": True, "id": "ce"}
+    assert await beside_route(route, _after(0.05, found)) is found
+
+
+async def test_the_search_s_proof_stops_the_route_and_its_record_says_so():
+    from agents.driver import beside_route, stop_route
+    bus = Bus()
+    gate = asyncio.Event()
+
+    class Slow(FakeLLM):
+        async def chat(self, *a, **kw):
+            await gate.wait()
+
+    route = asyncio.create_task(cas_route.attempt(bus, Slow([], Ledger(max_turns_per_claim=2)), Kernel(), Sandbox(), CLAIM,
+                                                  STATEMENT, log=lambda *_: None))
+    found = {"type": "certificate", "accepted": True, "id": "ce"}
+    assert await beside_route(route, _after(0.01, found)) is found
+    await stop_route(route)
+    assert route.cancelled() and bus.events[-1]["note"] == "stopped: the proof search beside it ended first"
+
+
+async def test_a_search_that_ends_without_a_proof_takes_the_route_s():
+    from agents.driver import beside_route
+    route = asyncio.create_task(_after(0.05, {"cert": COMPILED, "lead": None}))
+    assert await beside_route(route, _after(0.01, None)) is COMPILED
+    route = asyncio.create_task(_after(0.05, {"cert": None, "lead": None}))
+    assert await beside_route(route, _after(0.01, None)) is None
+    assert await beside_route(None, _after(0.01, "alone")) == "alone"
+
+
+def test_the_route_beside_the_search_has_a_warm_lean_of_its_own():
+    from agents.driver import route_kernel
+    from agents.kernel_client import Warmed
+    k = Warmed(object(), "jabc")
+    assert route_kernel(k).session == "jabc-r" and route_kernel(k).kernel is k.kernel
+    plain = object()
+    assert route_kernel(plain) is plain
+
+
+def test_rungs_are_written_for_an_open_step_from_its_hypotheses_by_name():
+    """R-237: the goal is Lean's printing of the hypotheses (agents/close_search.targeted); c1's two steps the ladder
+    left, closed in Lean by these rungs (tests/test_cas_route_slow.py)."""
+    goal = ("k : ℝ\nf : ℝ → ℝ\nhg : ∀ (x : ℝ), HasDerivAt (fun y => f y * Real.exp (-(k * y))) 0 x\n"
+            "hC : ∀ (x : ℝ), f x = C * Real.exp (k * x)\nx y : ℝ\nh : deriv f x = k * f x\n⊢ f x * Real.exp (-(k * x)) = f 0")
+    got = cs.targeted(goal)
+    assert len(got) == 2
+    assert got[0].startswith("(have hc := is_const_of_deriv_eq_zero (fun y => (hg y).differentiableAt) (fun y => (hg y).deriv)")
+    assert got[1].startswith("(simp only [show f = _ from funext hC];")
+    assert cs.targeted("h : ∀ (x : ℝ), f x + 1 = 2\n⊢ True") == ()          # not a function's values: nothing
+    # a ladder of its own for those steps: each rung says it closed its step, by its place in that ladder
+    filled = cs.fill("  sorry\n  sorry\n", {1}, chosen={0: "ring"}, ladder=got)
+    assert filled.startswith("  (ring)\n") and '"⟦1:1⟧"' in filled and "nlinarith" not in filled
+    assert cs.chosen([{"severity": "information", "text": "⟦1:1⟧"}], ladder=got) == {1: got[1]}
