@@ -25,9 +25,11 @@ The agents' kernel may run on any server the author controls (invariant 5); this
 default, stands in when a server's does not answer or runs another Mathlib, and serves `./stevinctl recheck`. To deploy one:
 put a checkout of the workspace's commit in `~/stevin-kernel` on the server, write `kernel/vm/pins.env` there
 (`MATHLIB_REV=`, `TOOLCHAIN=`, `MATHLIB_PROJECT=` the workspace machine's `[kernel] mathlib_project`, `SLOTS=`), have the
-checker tools built (`kernel/tools/setup.sh`) and Mathlib at that path and revision, and run `kernel/vm/deploy.sh` there:
-it checks Mathlib, takes the checker tools, writes the local config (`slots`), enables lingering (the walls are
-transient units of the user manager) and restarts the user unit `stevin-kernel.service`. Then name it as `[kernel] url` in
+checker tools (`kernel/tools/setup.sh`: from v4.35.0 bwrap and landrun, the toolchain bringing its own `lake
+comparator`; before it the comparator built for the toolchain as well) and Mathlib at that path and revision, and run
+`kernel/vm/deploy.sh` there: it checks Mathlib, checks the checker tools and copies a built comparator in, writes the
+local config (`slots`), enables lingering (the walls are transient units of the user manager) and restarts the user
+unit `stevin-kernel.service`. Then name it as `[kernel] url` in
 the workspace's `config/endpoints.local.toml` (through an SSH tunnel), with this machine's as `fallback_url`. After a
 change under `kernel/` or `sandbox/`, deploy again: a server keeps running the code it was given. One checkout serves
 every run at once: 16 certifications and 32 compiles together run sound on one server.
