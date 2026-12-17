@@ -48,3 +48,20 @@ The fast suite is every test with none of these; `pyproject.toml` defines them.
   no Lean; `record_outlines.py` records the missing ones with this installation's kernel.
 - `formats/`: a recorded page in each older format of the record and the state it folds to (R-244; its README).
 - the rest (`c1/`, `comparator/`, `figures/`, `papers/`, `snippets/`, `zbmath/`, …) belong to the test that names them.
+
+## Tests that fail by chance
+
+`AGENTS.md` (*Tests that fail only by chance*) has the rules. The check is the test run many times under load:
+
+```
+taskset -c 0-3 uv run pytest -n 16 --repeat 200 tests/test_x.py::test_name
+```
+
+`--repeat N` (`conftest.py`) runs each selected test N times, as `[r0]` to `[rN-1]`, and pytest-xdist spreads them over
+its 16 workers; `taskset -c 0-3` keeps them on four cores, as on CI's `ubuntu-24.04` runner, where the load makes a
+race show. It takes seconds for most tests. A whole file, or the whole fast suite, can be repeated the same way (the
+suite five times over: `taskset -c 0-15 uv run pytest -n 32 --repeat 5`, about a minute on 16 cores).
+
+What CI's runner has that a development machine may not: four cores shared by the job's workers, no terminal (a
+terminal's end-of-file character there is NUL), util-linux 2.39, Python 3.12 and 3.14, no Lean, and no installation
+of Stevin.
