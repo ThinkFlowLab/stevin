@@ -79,7 +79,7 @@ git -C "$ROOT" update-ref -d refs/vm/test
 install -m 600 "$KEY" "$RUN/apikey"; printf '%s\n' "$CLAIM" > "$RUN/claim.txt"
 SEED="$RUN/seed"; mkdir -p "$SEED"
 # one port for the seed server; each VM's ssh at SSH0 + its index
-SEED_PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+SEED_PORT=$(python3 "$ROOT/scripts/netutil.py" free-port)
 SSH0=$(( 22200 + RANDOM % 500 ))
 for i in "${!ROWS[@]}"; do
   n="${ROWS[$i]%%|*}"; mkdir -p "$SEED/$n" "$RUN/$n"

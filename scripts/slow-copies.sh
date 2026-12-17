@@ -66,24 +66,7 @@ if [ "$DRY_RUN" = 0 ]; then
   (cd "$BOX/w0" && UV_PROJECT_ENVIRONMENT="$ROOT/.venv" uv run --frozen --no-sync pytest -m slow --ignore=tests/test_sandbox_slow.py --ignore=tests/test_parsers_slow.py --ignore=tests/test_report_compile_slow.py \
      --collect-only -q -p no:cacheprovider 2>/dev/null | grep '::' > "$BOX/ids.txt") || die "slow-copies: collection failed in $BOX/w0"
 fi
-python3 - "$N" "$BOX" "$DRY_RUN" <<'PY'
-import json, pathlib, re, sys
-n, box, dry = int(sys.argv[1]), pathlib.Path(sys.argv[2]), sys.argv[3] == "1"
-# an id with spaces or escapes (a Lean statement in a parameter) cannot pass the command line: its function goes whole
-unit = lambda i: i.split("[")[0] if re.search(r"[\s\\]", i) else i
-try:
-    dur = json.loads((box / "durations.json").read_text())
-except (OSError, ValueError):
-    dur = {}
-ids = sorted({unit(i) for i in (box / "ids.txt").read_text().split("\n") if i}) if (box / "ids.txt").exists() else []
-load, parts = [0.0] * n, [[] for _ in range(n)]
-for i in sorted(ids, key=lambda i: -dur.get(i, 1.0)):
-    k = load.index(min(load)); parts[k].append(i); load[k] += dur.get(i, 1.0)
-if not dry:
-    for k, p in enumerate(parts):
-        (box / f"part{k}.txt").write_text("".join(x + "\n" for x in p))
-print(f"{len(ids)} tests in {n} copies, planned seconds per copy: {[round(x) for x in load]}")
-PY
+python3 "$ROOT/scripts/slow_copies.py" plan "$N" "$BOX" $([ "$DRY_RUN" = 1 ] && echo --dry-run)
 
 # ---- the run ---------------------------------------------------------------------------------
 declare -a pids=()
@@ -107,22 +90,6 @@ for k in $(seq 0 $((N - 1))); do
   printf '  copy %s: %s\n' "$k" "$(grep -E '(passed|failed|error)' "$BOX/part$k.log" | tail -1)"
 done
 grep -h -E '^(FAILED|ERROR) ' "$BOX"/part*.log | sed 's/^/  /' || true
-python3 - "$N" "$BOX" <<'PY'
-import json, pathlib, re, sys
-n, box = int(sys.argv[1]), pathlib.Path(sys.argv[2])
-unit = lambda i: i.split("[")[0] if re.search(r"[\s\\]", i) else i
-try:
-    dur = json.loads((box / "durations.json").read_text())
-except (OSError, ValueError):
-    dur = {}
-new: dict[str, float] = {}
-for k in range(n):
-    log = box / f"part{k}.log"
-    if log.exists():
-        for m in re.finditer(r"^\s*([\d.]+)s (?:setup|call|teardown)\s+(\S+)", log.read_text(), re.M):
-            new[unit(m.group(2))] = new.get(unit(m.group(2)), 0.0) + float(m.group(1))
-dur.update({k: round(v, 2) for k, v in new.items()})
-(box / "durations.json").write_text(json.dumps(dur, indent=1, sort_keys=True) + "\n")
-PY
+python3 "$ROOT/scripts/slow_copies.py" durations "$N" "$BOX"
 say "  copies: $N in $(( $(date +%s) - started )) s"
 exit "$rc"

@@ -68,12 +68,7 @@ t0=$(t)
 ./stevinctl start >"$LOGS/start.log" 2>&1 || { put start_said "$(tail -5 "$LOGS/start.log")"; fail "start failed" start; }
 kport="$(python3 -m server.config get kernel.port 2>/dev/null)"; sport="$(python3 -m server.config get server.port 2>/dev/null)"
 # the kernel's self-test (R-63): its walls' probe and a certification, in /info's `sandbox` once done
-walls() { curl -s --max-time 3 "http://127.0.0.1:$kport/info" | python3 -c '
-import sys, json
-s = json.load(sys.stdin).get("sandbox") or {}
-c = s.get("certify") or {}
-print("pending" if "ok" not in s or ("ok" not in c and s.get("ok")) else "ok" if s["ok"] and c.get("ok") else
-      "failed: " + str(s.get("error") or c.get("error") or {k: v for k, v in {**s.get("checks", {}), **c.get("checks", {})}.items() if not v})[:300])' 2>/dev/null; }
+walls() { curl -s --max-time 3 "http://127.0.0.1:$kport/info" | python3 -m server.status_lines walls 2>/dev/null; }
 for _ in $(seq 1 120); do w="$(walls)"; case "$w" in ok|failed*) break ;; esac; sleep 5; done
 put start_seconds $(( $(t) - t0 ))
 put self_test "$(grep 'certify shape self-test' logs/kernel.log 2>/dev/null | tail -1 | grep -oE '"seconds": [0-9.]+' | tail -1 | grep -oE '[0-9.]+$') s"
@@ -91,14 +86,14 @@ t0=$(t)
 tok="$(cat .run/external.token 2>/dev/null)"
 api() { curl -s --max-time 30 -H @<(printf 'Authorization: Bearer %s\n' "$tok") -H "X-Stevin-Client: distro-test" -H 'Content-Type: application/json' "$@"; }
 B=distro-test
-page="$(api -X POST -d '{}' "http://127.0.0.1:$sport/api/external/boards/$B/pages" | python3 -c 'import sys,json; print(json.load(sys.stdin)["page"])' 2>/dev/null)"
+page="$(api -X POST -d '{}' "http://127.0.0.1:$sport/api/external/boards/$B/pages" | python3 -m server.status_lines field page 2>/dev/null)"
 [ -n "$page" ] || { put live "no page: $(api -X POST -d '{}' "http://127.0.0.1:$sport/api/external/boards/$B/pages" | head -c 300)"; fail "the live claim's page was refused" live; }
 api -X POST -d "{\"kind\": \"claim\", \"text\": \"$(cat "$HOME/claim.txt")\"}" "http://127.0.0.1:$sport/api/external/pages/$B/$page/rows" >"$LOGS/row.json"
 printf '{"signer": "distro-test", "default_choice": 0, "claims": [{"match": "", "sign": true, "search": true}]}\n' > "$HOME/answers.json"
 timeout 3600 ./stevinctl agents run --board "$B" --page "$page" --answers "$HOME/answers.json" >"$LOGS/live.log" 2>&1
 api "http://127.0.0.1:$sport/api/external/pages/$B/$page" >"$LOGS/live-page.json"
-put live "$(python3 -c 'import sys,json; r=json.load(open(sys.argv[1]))["rows"]; print(" ".join(",".join(x.get("marks") or ["none"]) for x in r) or "no row")' "$LOGS/live-page.json" 2>/dev/null)"
-put live_cost_usd "$(api "http://127.0.0.1:$sport/api/external/status" | python3 -c 'import sys,json; print(json.load(sys.stdin)["money"]["spentTodayUsd"])' 2>/dev/null)"
+put live "$(python3 -m server.status_lines row-marks < "$LOGS/live-page.json" 2>/dev/null)"
+put live_cost_usd "$(api "http://127.0.0.1:$sport/api/external/status" | python3 -m server.status_lines field money.spentTodayUsd 2>/dev/null)"
 put live_seconds $(( $(t) - t0 ))
 du -sh "$HOME" 2>/dev/null | cut -f1 | { read -r d; put disk "$d"; }
 # what setup left in the home directory outside the clone (a self-contained installation keeps it in stevin/local/)

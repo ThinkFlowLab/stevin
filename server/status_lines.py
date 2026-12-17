@@ -85,6 +85,40 @@ def boards(d: dict) -> list[str]:
     return [f"  {len(b)} boards, {sum(x['pages'] for x in b)} pages{newest}"]
 
 
+def walls(d: dict) -> list[str]:
+    """The kernel's self-test from its /info (R-63), in one word: `pending` until both the walls' probe and the
+    certification have answered, `ok`, or `failed: ` with the reason (vm/distro/guest.sh waits on it)."""
+    s = d.get("sandbox") or {}
+    c = s.get("certify") or {}
+    if "ok" not in s or ("ok" not in c and s.get("ok")):
+        return ["pending"]
+    if s["ok"] and c.get("ok"):
+        return ["ok"]
+    failed = {k: v for k, v in {**s.get("checks", {}), **c.get("checks", {})}.items() if not v}
+    return ["failed: " + str(s.get("error") or c.get("error") or failed)[:300]]
+
+
+def kernel_up(d: dict) -> list[str]:
+    """A kernel on a server of its own once its walls' probe has answered (kernel/vm/deploy.sh); a `KeyError` before."""
+    s = d["sandbox"]
+    if s.get("ok") is None:
+        raise KeyError("the walls' probe has not answered yet")
+    return [f"kernel up: {d['machine']} slots {d.get('slots')} mathlib {str(d['mathlib_rev'])[:7]} walls "
+            + ("ok" if s.get("ok") else "FAILED: " + str(s.get("error"))[:300])]
+
+
+def row_marks(d: dict) -> list[str]:
+    """Each row's marks on a page of the external routes (server/external.py), the rows apart by spaces."""
+    return [" ".join(",".join(r.get("marks") or ["none"]) for r in d["rows"]) or "no row"]
+
+
+def field(d, path: str) -> list[str]:
+    """One value of a JSON answer, by its keys joined with dots: `field page`, `field money.spentTodayUsd`."""
+    for k in path.split("."):
+        d = d[k]
+    return [d if isinstance(d, str) else json.dumps(d)]
+
+
 SEARCH = (("loogle", "Loogle"), ("zbmath", "zbMATH mirror"), ("leansearch", "LeanSearch"))
 
 
@@ -125,14 +159,22 @@ def search_services(cfg: dict, here: str | None, info=None) -> list[str]:
     return out
 
 
-FROM_STDIN = {"proxy": proxy, "app-token": app_token, "kernel": kernel, "sandbox": sandbox, "strip": strip, "boards": boards}
+FROM_STDIN = {"proxy": proxy, "app-token": app_token, "kernel": kernel, "sandbox": sandbox, "strip": strip, "boards": boards,
+              "walls": walls, "kernel-up": kernel_up, "row-marks": row_marks}
 
 
 def main(argv: list[str]) -> int:
-    """python3 -m server.status_lines proxy|app-token|kernel|sandbox|strip|boards < answer.json
+    """python3 -m server.status_lines proxy|app-token|kernel|sandbox|strip|boards|walls|kernel-up|row-marks < answer.json
+    python3 -m server.status_lines field <key.key…> < answer.json
     python3 -m server.status_lines search-services"""
     cmd = argv[0] if len(argv) == 1 else ""
-    if cmd == "search-services":
+    if argv[:1] == ["field"] and len(argv) == 2:
+        try:
+            lines = field(json.load(sys.stdin), argv[1])
+        except (ValueError, KeyError, TypeError, IndexError) as e:
+            print(f"  the answer has no {argv[1]} ({type(e).__name__})", file=sys.stderr)
+            return 1
+    elif cmd == "search-services":
         from server.config import load_config, mathlib_rev
         cfg = load_config()
         lines = search_services(cfg, mathlib_rev(cfg))

@@ -163,12 +163,12 @@ s9_constants() {       # every constant of the pinned Mathlib with its signature
 s10_corpus() {         # the LeanSearch project's published descriptions (Mathlib v4.28.0-rc1, Apache-2.0), one download
   mkdir -p "$LS" && cd "$LS"
   [ -s corpus.jsonl ] || curl -sSL --retry 2 -o corpus.jsonl "https://huggingface.co/datasets/FrenzyMath/lsv2-mathlib-v4.28.0-rc1-jsonl/resolve/main/lsv2-mathlib-v4.28.0-rc1.jsonl"
-  python3 -c "import json; out=open('names.tsv','w'); [out.write('.'.join(d['name'])+'\t'+d['kind']+'\n') for d in map(json.loads, open('corpus.jsonl'))]" && gzip -kf names.tsv && wc -l corpus.jsonl
+  python3 "$HERE/leansearch_index.py" names corpus.jsonl names.tsv && gzip -kf names.tsv && wc -l corpus.jsonl
 }
 s11_embed_model() {    # the embedding model of LeanSearch v2 into the recogniser's Hugging Face cache, then its container beside the recogniser's
   python3 -c "import numpy" 2>/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-numpy
-  sudo docker run --rm --user "$(id -u):$(id -g)" -e HF_HOME=/hf -e HOME=/tmp -v "$HOME/hf-cache:/hf" --entrypoint python3 "$IMAGE" \
-    -c "from huggingface_hub import snapshot_download; print('at', snapshot_download('$EMBED_MODEL'))"
+  sudo docker run --rm --user "$(id -u):$(id -g)" -e HF_HOME=/hf -e HOME=/tmp -v "$HOME/hf-cache:/hf" -v "$HERE:/vm:ro" \
+    --entrypoint python3 "$IMAGE" /vm/hf_download.py "$EMBED_MODEL"
   mkdir -p "$HERE/embed" && cp "$HERE/docker-compose.yml" "$HERE/embed/" && cd "$HERE/embed" && sudo docker compose -p stevin-search up -d
   for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8002/health >/dev/null && break; sleep 10; done
   curl -sf http://127.0.0.1:8002/health && nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader
