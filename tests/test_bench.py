@@ -322,6 +322,16 @@ def test_the_schedule_goes_over_the_machines_then_the_benchmarks_then_the_statem
         bench.schedule(both, two, 20, 128)
 
 
+def test_tracks_started_in_the_same_second_count_their_own_calls_alone(tmp_path, monkeypatch):
+    monkeypatch.setattr(bench.time, "strftime", lambda *a: "1217172814")
+    boards = [bench.board_name(m, b) for m in ("16gb", "32gb", None) for b in ("minif2f", "putnam")]
+    assert len(set(boards)) == 6
+    calls_of, log = bench._cache_run().calls_of, tmp_path / "stevin.jsonl"
+    line = "prover prover: 10 in, 5 out (0 reasoning), $0.0100, 2.0 s"
+    log.write_text("".join(json.dumps({"board": b, "page": "1", "ts": 1000 + i, "msg": line}) + "\n" for i, b in enumerate(boards)))
+    assert [len(calls_of(b, "1", 0, log)) for b in boards] == [1] * 6
+
+
 def test_a_tracks_machine_time_ends_it_within_its_wave():
     assert bench.track_machine_h(2, 1.0, 1, 12) == 1.6
     assert bench.track_machine_h(3, 1.0, 2, 12) == 0.9                # half an hour each wave, less the cap

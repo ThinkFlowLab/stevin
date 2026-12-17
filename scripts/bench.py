@@ -833,6 +833,13 @@ def track_args(args, machine: str | None, bench: str, n: int, alongside: list[st
     return t
 
 
+def board_name(machine: str | None, bench: str) -> str:
+    """A track's board: its machine and benchmark, then the second it started. A statement's cost is summed over the log
+    lines of its board and page (scripts/cache-run.py `calls_of`), so tracks that start in the same second need names
+    of their own, or each counts the other's calls."""
+    return f"Bench{machine or ''}{bench}{time.strftime('%m%d%H%M%S')}"
+
+
 async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for w in workers:
@@ -850,7 +857,7 @@ async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> N
     self0 = _self_cpu()
     print(f"{bench}: budget {budget_text(hdr)}; a statement at most ${args.cap_usd}, "
           + (f"{args.cap_cpu_min} CPU-min, " if args.cap_cpu_min is not None else "") + f"{args.cap_wall_min} min", flush=True)
-    board = "Bench" + time.strftime("%m%d%H%M%S")
+    board = board_name(args.machine, bench)
     results = out / "results.jsonl"
     done: list[dict] = []
     queue = list(enumerate(ids))
