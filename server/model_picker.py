@@ -420,6 +420,9 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT, ask=input, say=pri
     vision = next((r.get("vision") for r in rows if r["id"] == chosen["agents"]), None)
     if vision is False:
         say(f"Note: {chosen['agents']} cannot read images, so the pages of papers are still read by the model configured for that.")
+    elif vision is None:
+        say(f"Note: the model service's list does not say whether {chosen['agents']} reads images; the pages of papers are "
+            "read with it too.")
     m = same_maker(chosen["critic"], chosen["agents"], rows)
     if m:
         say(f"Warning: the Critic and the Agents both use a model made by {m}. A model tends to accept the same mistakes "

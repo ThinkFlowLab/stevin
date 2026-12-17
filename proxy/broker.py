@@ -817,6 +817,10 @@ def unpriced(up, model):
     stated price and none in the upstream's catalogue."""
     if up.caps["cost"] or price_for(up, model):
         return None
+    listed = {m["id"] for m in catalogue(up)}
+    if listed and model not in listed:          # a model of another service (a page's choice from before a switch)
+        return (f"the model service {up.name!r} does not offer the model {model!r}: choose the page's models again "
+                f"(the Agents, Prover and Critic buttons on the toolbar), or the defaults with ./stevinctl models")
     return (f"no price for the model {model!r} through the model service {up.name!r}: its replies report no cost, so the "
             f"daily limit could not count this call. State its price in config/endpoints.local.toml, "
             f"[upstream.{up.name}.prices] \"{model}\" = [input, output] in dollars per million tokens "

@@ -35,7 +35,29 @@ def load_config(root: Path = ROOT) -> dict:
             cfg = merge_config(cfg, tomllib.load(f))
     if os.environ.get("STEVIN_MATHLIB_PROJECT"):
         cfg = merge_config(cfg, {"kernel": {"mathlib_project": os.environ["STEVIN_MATHLIB_PROJECT"]}})
-    return with_port_offset(cfg)
+    return with_service_machine(with_port_offset(cfg))
+
+
+def with_service_machine(cfg: dict) -> dict:
+    """Every table whose calls go through the metering proxy (`[agents.*]`, `[speech]`) and that names no `machine` of
+    its own given the default model service's: its host, and "cloud" unless the service is on a machine the
+    mathematician controls. The status strip and a `told` record say it (R-4), so they follow a change of service."""
+    try:
+        up = upstream(cfg)
+    except ValueError:
+        return cfg
+    from urllib.parse import urlsplit
+    label = f"{urlsplit(up['url']).hostname or up['name']} ({'' if up['controlled'] else 'cloud, '}via proxy)"
+    port = (cfg.get("proxy") or {}).get("port")
+    proxied = re.compile(rf"^https?://(?:127\.0\.0\.1|localhost):{port}(?=/|$)") if port else None
+
+    def fill(t):
+        if isinstance(t, dict) and "machine" not in t and proxied and proxied.match(str(t.get("url") or "")):
+            t["machine"] = label
+    for t in (cfg.get("agents") or {}).values():
+        fill(t)
+    fill(cfg.get("speech"))
+    return cfg
 
 
 # The ports of one installation's own processes (hosting): several installations share a machine, one
@@ -305,14 +327,30 @@ def model_defaults(agents_cfg: dict) -> dict:
 
 def quick_models(root: Path = ROOT) -> list[str]:
     """The shortlist the toolbar's model buttons offer (up to ten): config/models.local.toml when the gear's dialog saved
-    one, else [models] quick."""
-    local = root / "config" / "models.local.toml"
-    if local.exists():
-        with local.open("rb") as f:
-            q = (tomllib.load(f).get("models") or {}).get("quick")
-        if isinstance(q, list) and q:
-            return [str(m) for m in q]
-    return [str(m) for m in (load_config(root).get("models") or {}).get("quick", [])]
+    one on the model service in use (`service`; a list saved without it was made on OpenRouter), else [models] quick,
+    which names OpenRouter's models; on a service of another kind, the three models configured. A list made on another
+    service names models this one does not have."""
+    cfg = load_config(root)
+    service = _service_name(cfg)
+    try:
+        openrouter = upstream(cfg)["openrouter"]
+    except ValueError:
+        openrouter = True
+    local = _models_local(root)
+    q = local.get("quick")
+    if isinstance(q, list) and q and (str(local["service"]) == service if local.get("service") else openrouter):
+        return [str(m) for m in q]
+    if openrouter:
+        return [str(m) for m in (cfg.get("models") or {}).get("quick", [])]
+    try:
+        d = model_defaults(cfg.get("agents") or {})
+    except KeyError:
+        return []
+    return list(dict.fromkeys(str(m) for m in (d["model"], d["prover_model"], d["critic_model"]) if m))
+
+
+def _service_name(cfg: dict) -> str:
+    return str((cfg.get("proxy") or {}).get("upstream") or "openrouter")
 
 
 def _models_local(root: Path) -> dict:
@@ -343,9 +381,12 @@ def _save_models_local(root: Path, quick: list[str] | None = None, edits: bool |
     q = quick if quick is not None else cur.get("quick")
     e = edits if edits is not None else cur.get("cheap_edits")
     pr = probes if probes is not None else cur.get("provider_probes")
+    # the shortlist names the model service it was made on: on another, its ids are not that service's (quick_models)
+    svc = _service_name(load_config(root)) if quick is not None else cur.get("service")
     body = ("# The gear's choices of models, written by the workspace (server/config.py). Delete to go back to\n"
             "# [models] quick in endpoints.toml and no edits for cheap models.\n[models]\n"
             + ("quick = [" + ", ".join(json.dumps(m) for m in q) + "]\n" if q else "")
+            + (f"service = {json.dumps(str(svc))}\n" if q and svc else "")
             + (f"cheap_edits = {'true' if e else 'false'}\n" if e is not None else "")
             + (f"provider_probes = {'true' if pr else 'false'}\n" if pr is not None else ""))
     path = root / "config" / "models.local.toml"
