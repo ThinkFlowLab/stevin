@@ -6,10 +6,12 @@
 #
 #   the toolchain and Mathlib   the workspace's revision at the workspace's absolute path (kernel/lean/lakefile.toml requires
 #                               the packages by that path), oleans from Mathlib's cache, never built here
-#   the checker tools           comparator, lean4export, nanoda and landrun as the slow suite's setup left them
-#                               (~/src/mathagent/kernel/tools, ~/go/bin/landrun); kernel/tools/setup.sh builds them
+#   the checker tools           from v4.35.0 the toolchain's own `lake comparator` (its exporter and kernels come with
+#                               Lean) behind bwrap; before it comparator, lean4export and nanoda as the slow suite's
+#                               setup left them (~/src/mathagent/kernel/tools); landrun for the compiles (~/go/bin)
 #   the venv                    uv sync in ~/stevin-kernel
-#   config/endpoints.local.toml [kernel] slots for this machine's cores, host 127.0.0.1 (reached through the tunnel only)
+#   config/endpoints.local.toml [kernel] slots for this machine's cores, host 127.0.0.1 (reached through the tunnel only),
+#                               mathlib_project where step 1 found it
 #   the unit                    a systemd --user unit, stevin-kernel.service, with lingering on: the walls of every Lean
 #                               run are transient units of the same user manager (sandbox/chain.py)
 set -euo pipefail
@@ -33,27 +35,44 @@ elan toolchain list | grep -q "${TOOLCHAIN#leanprover/lean4:}" || elan toolchain
 ln -sfn "$project" "$TREE/kernel/lean/mathlib-project"        # kernel/lean requires Mathlib's packages through this link
 say "mathlib $rev at $project"
 
-# 2. the checker tools (built binaries, not in git)
-# copied again whenever they were built for another toolchain (else the old ones outlive a toolchain move)
-if [ ! -x "$TREE/kernel/tools/comparator/.lake/build/bin/comparator" ] \
-   || [ "$(cat "$TREE/kernel/tools/comparator/lean-toolchain" 2>/dev/null)" != "$TOOLCHAIN" ]; then
-  [ -x "$HOME/src/mathagent/kernel/tools/comparator/.lake/build/bin/comparator" ] || die "no built comparator on this machine (kernel/tools/setup.sh)"
-  [ "$(cat "$HOME/src/mathagent/kernel/tools/comparator/lean-toolchain")" = "$TOOLCHAIN" ] || die "the built comparator is for another toolchain (kernel/tools/setup.sh)"
-  rsync -a --delete "$HOME/src/mathagent/kernel/tools/" "$TREE/kernel/tools/"
-fi
-command -v landrun >/dev/null || die "no landrun (go install github.com/zouuup/landrun/cmd/landrun@latest)"
-say "tools: comparator, nanoda, landrun present"
+# 2. the checker tools (built binaries, not in git), by the toolchain's checker as kernel/tools/setup.sh decides it
+checker_tools() {
+  local minor
+  minor="$(printf '%s' "${TOOLCHAIN#leanprover/lean4:}" | sed -n 's/^v4\.\([0-9]*\).*/\1/p')"
+  if [ -n "$minor" ] && [ "$minor" -ge 35 ]; then
+    command -v bwrap >/dev/null || die "no bwrap: the toolchain's lake comparator runs behind it (apt install bubblewrap)"
+    tools="lake comparator of $TOOLCHAIN, bwrap"
+  else
+    # copied again whenever they were built for another toolchain (else the old ones outlive a toolchain move)
+    if [ ! -x "$TREE/kernel/tools/comparator/.lake/build/bin/comparator" ] \
+       || [ "$(cat "$TREE/kernel/tools/comparator/lean-toolchain" 2>/dev/null)" != "$TOOLCHAIN" ]; then
+      [ -x "$HOME/src/mathagent/kernel/tools/comparator/.lake/build/bin/comparator" ] || die "no built comparator on this machine (kernel/tools/setup.sh)"
+      [ "$(cat "$HOME/src/mathagent/kernel/tools/comparator/lean-toolchain")" = "$TOOLCHAIN" ] || die "the built comparator is for another toolchain (kernel/tools/setup.sh)"
+      rsync -a --delete "$HOME/src/mathagent/kernel/tools/" "$TREE/kernel/tools/"
+    fi
+    tools="comparator, nanoda"
+  fi
+  command -v landrun >/dev/null || die "no landrun (go install github.com/zouuup/landrun/cmd/landrun@latest)"
+  say "tools: $tools, landrun present"
+}
+checker_tools
 
 # 3. the venv and this machine's own settings
 (cd "$TREE" && uv sync --frozen -q)
 mkdir -p "$TREE/kernel/lean/Challenges" "$TREE/kernel/lean/Solutions" "$TREE/kernel/lean/Scratch"
-cat > "$TREE/config/endpoints.local.toml" <<LOCAL
+# Mathlib's project where step 1 found it: the kernel reads its packages and manifest there, and the walls of a
+# certificate check mount it, so a default path elsewhere would leave the service without Mathlib
+local_config() {
+  cat > "$TREE/config/endpoints.local.toml" <<LOCAL
 # Written by kernel/vm/deploy.sh: this machine runs the kernel service for the workspace, reached through its SSH tunnel.
 [kernel]
 host = "127.0.0.1"
 slots = ${SLOTS}
+mathlib_project = "${project}"
 LOCAL
-say "slots $SLOTS"
+  say "slots $SLOTS"
+}
+local_config
 
 # 4. the unit, under a user manager that outlives the SSH session
 if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != "yes" ]; then
