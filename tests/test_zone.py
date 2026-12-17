@@ -401,7 +401,7 @@ def test_the_gateway_in_a_zone_names_nobody_and_fetches_no_arbitrary_page(tmp_pa
     cfg = account_config(tmp_path)
     zoned = egress.with_local(base, cfg["egress"])
     assert zoned["gateway"]["user_agent"] == "stevin librarian" and "@" not in zoned["gateway"]["user_agent"]
-    assert not {"web", "research"} & set(zoned["services"]) and {"arxiv", "crossref", "archive", "papers"} <= set(zoned["services"])
+    assert not {"web", "research", "theoremsearch"} & set(zoned["services"]) and {"arxiv", "crossref", "archive", "papers"} <= set(zoned["services"])
     assert "web" in base["services"] and egress.with_local(base, {}) == {**base, "gateway": base["gateway"], "services": base["services"]}
 
 

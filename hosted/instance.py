@@ -293,8 +293,9 @@ def zone_tables(z: dict, search: dict) -> list[tuple[str, dict]]:
              ("models", {"quick": [model]}),
              # the gateway goes out through the zone's proxy, says no name of anyone, and fetches no page by an arbitrary
              # URL: the `web` service serves only OpenRouter's web search, which the zone's model never answers, and the
-             # `research` route checks the address it connects to, which a web proxy would choose in its place
-             ("egress", {"proxy": str(z["web_proxy"]), "user_agent": "stevin librarian", "off": ["web", "research"]}),
+             # `research` route checks the address it connects to, which a web proxy would choose in its place;
+             # TheoremSearch takes a sentence and keeps it
+             ("egress", {"proxy": str(z["web_proxy"]), "user_agent": "stevin librarian", "off": ["web", "research", "theoremsearch"]}),
              ("search.leansearch", {"url": search.get("leansearch", "http://127.0.0.1:8090"), "controlled": True,
                                     "machine": where, "timeout_s": 20})]
             + [(f"agents.{r}", {"model": model, "controlled": True, "vision": False, "machine": where,

@@ -53,6 +53,7 @@ machine = "zbMATH Open"
 component = "literature"     # invariant 6: only with consent to literature search
 hosts = ["api.zbmath.org"]
 search = "https://api.zbmath.org/v1/document/_search?search_string={q}&results_per_page={max}"
+max_results = 25                # the works that cite one (`rf:` and its number), about 60 kB each
 min_interval_s = 2.0            # their terms: "a reasonable rate"; one request in flight, two seconds apart, 300 a day
 max_per_day = 300               # the mirror carries the reference checks, the live API only what it lacks
 breaker_pause_s = 120
@@ -65,6 +66,12 @@ machine = "Semantic Scholar"
 component = "literature"     # invariant 6: only with consent to literature search
 hosts = ["api.semanticscholar.org"]
 search = "https://api.semanticscholar.org/graph/v1/paper/search?query={q}&limit={max}&fields=title,authors,year,externalIds,venue"
+# What a paper cites and what cites it, by its arXiv identifier or its DOI (R-276, agents/search_adapter.py)
+references = "https://api.semanticscholar.org/graph/v1/paper/{id}/references?limit={max}&fields=title,authors,year,externalIds,venue"
+citations = "https://api.semanticscholar.org/graph/v1/paper/{id}/citations?limit={max}&fields=title,authors,year,externalIds,venue"
+id_regex = '^(arXiv:(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})|DOI:10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,200})$'
+max_results = 100
+cache_days_by_id = 30           # new works cite it
 min_interval_s = 3.0            # without a key it answers 429 often; a miss is not an error for the Librarian
 max_bytes = 2_000_000
 content_types = ["application/json"]
@@ -98,6 +105,23 @@ min_interval_s = 10.0
 max_per_day = 300
 breaker_pause_s = 300
 max_bytes = 2_000_000
+content_types = ["application/json"]
+
+# TheoremSearch (UW Math AI Lab): the theorems of arXiv papers, ProofWiki and others, found by what they say. It takes a
+# sentence, formulas included, so it is under web research and not under literature search. It needs no key and publishes no
+# rate; its privacy page (theoremsearch.com/privacy, April 2026) says that it logs the query's text and does not share it.
+[services.theoremsearch]
+controlled = false
+machine = "TheoremSearch"
+component = "web_research"     # invariant 6: only with consent to web research
+hosts = ["api.theoremsearch.com"]
+search = "https://api.theoremsearch.com/search"
+search_json = '{"query": {q}, "n_results": {max}}'
+query = "sentence"             # held to the length alone, not to the keywords' alphabet (proxy/egress.query_refusal)
+min_interval_s = 3.0
+max_per_day = 300
+breaker_pause_s = 300
+max_bytes = 4_000_000
 content_types = ["application/json"]
 
 # Stevin's own releases, for the check for updates (server/releases.py): the workspace server asks once a day, under
@@ -191,7 +215,8 @@ search_pages = ["google.*/search", "google.*/url", "scholar.google.*", "bing.com
 [services.research.own_routes]
 "arxiv.org" = "the arXiv service, by keywords or by the paper's identifier"
 "zbmath.org" = "the zbMATH service, by keywords"
-"semanticscholar.org" = "the Semantic Scholar service, by keywords"
+"semanticscholar.org" = "the Semantic Scholar service, by keywords, or by a paper's identifier for what it cites and what cites it"
+"theoremsearch.com" = "the search for theorems, by one sentence"
 "crossref.org" = "the Crossref service, by keywords or by the DOI"
 "archive.org" = "the Internet Archive service, by keywords or by the item's identifier"
 "github.com" = "a source: a repository is fetched as one, not read page by page"
