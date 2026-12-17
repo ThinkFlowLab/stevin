@@ -112,6 +112,27 @@ def test_wilson_and_mcnemar_against_known_values():
     assert bench.mcnemar(5, 5) == 1.0
 
 
+def _run_dir(d, proved):
+    d.mkdir(parents=True)
+    (d / "header.json").write_text(json.dumps({"name": "miniF2F (test)", "commit": "0123456789ab", "started": "today", "usd": 10,
+                                               "cpu_h": 1, "at_once": 4, "cap_usd": 0.5, "cap_cpu_min": 10, "cap_wall_min": 30,
+                                               "stop": "money", "models": {"prover": {"model": "m"}}}))
+    rows = [{"i": i, "id": f"p{i}", "proved": bool(p), "usd": 0.6, "wall_s": 60, "proving_cpu_s": 400.0,
+             "certificate_cpu_s": 50.0 * p} for i, p in enumerate(proved)]
+    (d / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def test_runs_of_one_benchmark_are_told_apart_by_their_run(tmp_path):
+    _run_dir(tmp_path / "main" / "minif2f", [1, 0])
+    _run_dir(tmp_path / "pr" / "minif2f", [1, 1])
+    text = bench.report_text([tmp_path / "main" / "minif2f", tmp_path / "pr" / "minif2f"])
+    assert "## miniF2F (test): main/minif2f" in text
+    assert "| | main/minif2f | pr/minif2f |" in text
+    assert "only main/minif2f 0, only pr/minif2f 1" in text
+    assert bench.run_labels([tmp_path / "x" / "a", tmp_path / "x" / "b"]) == ["a", "b"]
+    assert bench.run_labels([tmp_path / "a"]) == ["a"]
+
+
 def test_the_report_renders_one_run_and_a_comparison(tmp_path):
     for name, proved in (("a", [1, 0, 1, 1, 0]), ("b", [1, 1, 1, 0, 0])):
         d = tmp_path / name

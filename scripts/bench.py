@@ -675,19 +675,29 @@ def summary(recs: list[dict]) -> dict:
             "wall_s": sum(r.get("wall_s") or 0 for r in recs)}
 
 
+def run_labels(dirs: list[Path]) -> list[str]:
+    """Each run's name in the report: the fewest last parts of its path that tell the runs apart (a run keeps each
+    benchmark in a directory of the benchmark's name, so two runs of one benchmark end alike)."""
+    for k in range(1, max(len(d.parts) for d in dirs) + 1):
+        labels = ["/".join(d.parts[-k:]) for d in dirs]
+        if len(set(labels)) == len(labels):
+            return labels
+    return [str(d) for d in dirs]
+
+
 def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None = None) -> str:
     runs = []
-    for d in dirs:
+    for d, label in zip(dirs, run_labels(dirs)):
         hdr = json.loads((d / "header.json").read_text())
         recs = within(prefix(read_jsonl(d / "results.jsonl")), usd, cpu_h)
         if usd is not None or cpu_h is not None:
             hdr = {**hdr, "stop": f"cut to ${usd if usd is not None else hdr['usd']} and "
                                   f"{cpu_h if cpu_h is not None else hdr['cpu_h']} CPU-h by the report (run: {hdr.get('stop') or 'cut short'})"}
-        runs.append((d, hdr, recs))
+        runs.append((label, hdr, recs))
     L = []
-    for d, hdr, recs in runs:
+    for label, hdr, recs in runs:
         s = summary(recs)
-        L += [f"## {hdr['name']}: {d.name}", "",
+        L += [f"## {hdr['name']}: {label}", "",
               f"Commit {hdr['commit'][:10]}{' (with changes not committed)' if hdr.get('dirty') else ''}, started {hdr['started']}; "
               f"budget ${hdr['usd']} and {hdr['cpu_h']} CPU-h; {hdr['at_once']} at once, each on a kernel of its own; per statement "
               f"${hdr['cap_usd']}, {hdr.get('cap_cpu_min')} CPU-min and {hdr.get('cap_wall_min')} min; "
@@ -720,9 +730,9 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
         both = sum(a[i] and b[i] for i in common)
         only_a = sum(a[i] and not b[i] for i in common)
         only_b = sum(b[i] and not a[i] for i in common)
-        L += [f"| | {runs[0][0].name} | {runs[1][0].name} |", "|---|---|---|",
+        L += [f"| | {runs[0][0]} | {runs[1][0]} |", "|---|---|---|",
               f"| proved | {sum(a[i] for i in common)} | {sum(b[i] for i in common)} |", "",
-              f"Both {both}, only {runs[0][0].name} {only_a}, only {runs[1][0].name} {only_b}, neither {m - both - only_a - only_b}; "
+              f"Both {both}, only {runs[0][0]} {only_a}, only {runs[1][0]} {only_b}, neither {m - both - only_a - only_b}; "
               f"exact McNemar p = {mcnemar(only_a, only_b):.3f}.", ""]
         if len(runs) > 2:
             ks = [sum(s[i] for i in common) for s in sets]
