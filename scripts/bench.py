@@ -481,6 +481,7 @@ def header(bench: str, args) -> dict:
             "upstream_commit": BENCHES[bench]["commit"], "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "-uno")),
             "started": time.strftime("%Y-%m-%d %H:%M:%S %z"), "usd": args.usd, "cpu_h": args.cpu_h, "at_once": args.at_once,
             "cap_usd": args.cap_usd, "cap_cpu_min": args.cap_cpu_min, "cap_wall_min": args.cap_wall_min, "models": roles,
+            "lean_threads": (cfg.get("kernel") or {}).get("lean_threads", 2),
             "budgets_toml": (ROOT / "config" / "budgets.toml").read_text()}
 
 
@@ -699,7 +700,9 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
         s = summary(recs)
         L += [f"## {hdr['name']}: {label}", "",
               f"Commit {hdr['commit'][:10]}{' (with changes not committed)' if hdr.get('dirty') else ''}, started {hdr['started']}; "
-              f"budget ${hdr['usd']} and {hdr['cpu_h']} CPU-h; {hdr['at_once']} at once, each on a kernel of its own; per statement "
+              f"budget ${hdr['usd']} and {hdr['cpu_h']} CPU-h; {hdr['at_once']} at once, each on a kernel of its own, "
+              + (f"Lean on {hdr['lean_threads']} threads" if hdr.get("lean_threads")
+                 else "Lean on every hardware thread (a run from before `[kernel] lean_threads`)") + "; per statement "
               f"${hdr['cap_usd']}, {hdr.get('cap_cpu_min')} CPU-min and {hdr.get('cap_wall_min')} min; "
               f"stopped: {hdr.get('stop') or 'not recorded (still running, or cut)'}.", "",
               "| attempted (prefix) | proved | rate | 95% interval | sd of the count | $ | proving CPU-h | certificates CPU-h | $ per proved | CPU-min per proved |",
