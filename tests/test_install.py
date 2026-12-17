@@ -558,6 +558,26 @@ def _setup_functions(name: str) -> str:
     return text[i:j]
 
 
+def _in_a_terminal(script) -> str:
+    """What `bash <script>` prints in a terminal of its own (`script`, util-linux), its stdin held open until it ends.
+    At the end of its stdin `script` sends the terminal's end-of-file character in, which is NUL where the tests have no
+    terminal (CI), and a `script` inside (setup's `logged`) passes it to its step, whose terminal echoes it as `^@`
+    before or after the step's first line, as the machine's load decides; a person's terminal sends nothing."""
+    import threading
+    p = subprocess.Popen(["script", "-qec", f"bash {script}", "/dev/null"], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    timer = threading.Timer(60, p.kill)
+    timer.start()
+    try:
+        out = p.stdout.read()
+        p.wait()
+    finally:
+        timer.cancel()
+        p.stdin.close()
+        p.stdout.close()
+    return out
+
+
 def test_at_a_terminal_a_logged_step_has_one_of_its_own_and_the_log_keeps_each_redrawn_line_s_last_state(tmp_path):
     """uv, elan and lake draw their progress only on a terminal: behind the log's pipe they would draw none."""
     import shutil
@@ -571,9 +591,7 @@ def test_at_a_terminal_a_logged_step_has_one_of_its_own_and_the_log_keeps_each_r
             'echo "rc $?"\nlog_clean < "$STEVIN_SETUP_LOG"\n')
     script = tmp_path / "t.sh"
     script.write_text(body)
-    r = subprocess.run(["script", "-qec", f"bash {script}", "/dev/null"], capture_output=True, text=True, timeout=60,
-                       stdin=subprocess.DEVNULL)
-    out = r.stdout.replace("\r\n", "\n")
+    out = _in_a_terminal(script).replace("\r\n", "\n")
     assert "rc 3" in out                                   # the step's own exit code
     log = out[out.index("rc 3") + 5:].splitlines()
     assert log == ["on a terminal", "get 100%", "done in ~/x"], log
@@ -595,9 +613,7 @@ def test_a_step_cut_off_leaves_the_terminal_as_setup_found_it_and_the_cursor_sho
             "logged sh -c 'stty raw -echo; printf \"\\033[?25l\"; kill -INT $$'\n"
             'echo "rc $?"\n[ "$(stty -g)" = "$before" ] && echo "terminal as before" || echo "terminal changed"\n')
     (tmp_path / "t.sh").write_text(body)
-    r = subprocess.run(["script", "-qec", f"bash {tmp_path / 't.sh'}", "/dev/null"], capture_output=True, text=True,
-                       timeout=60, stdin=subprocess.DEVNULL)
-    out = r.stdout
+    out = _in_a_terminal(tmp_path / "t.sh")
     assert "terminal as before" in out, out
     assert out.rindex("\033[?25h") > out.index("\033[?25l")          # the cursor shown again after the step hid it
 
