@@ -268,7 +268,7 @@ def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatc
 
 def test_a_module_build_runs_on_the_threads_configured(tmp_path):
     (tmp_path / "lakefile.toml").write_text('name = "stevin-kernel"\n\n[leanOptions]\nautoImplicit = false\n')
-    (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.35.0\n")
+    (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.33.0-rc2\n")    # no `lake` called at start, as on CI
     k = Kernel({**CFG, "lean_threads": 3}, tmp_path)
     assert k.lean_threads == 3
     lakefile = (k.compile_project("k1") / "lakefile.toml").read_text()
