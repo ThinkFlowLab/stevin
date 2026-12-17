@@ -83,29 +83,26 @@ stage() {  # stage NAME FUNCTION: skipped when its marker exists
 [ "$DRY" = 1 ] || { as_admin "mkdir -p '$STATE' '$LS' '$HF' && touch '$LOG'"; }
 
 l1_venv_cpu() {         # torch's CPU wheels: no CUDA to fetch or check
-  as_admin "cp '$REPO'/search/vm/embed_service.py '$REPO'/search/vm/leansearch_*.py '$JS/'"
+  as_admin "cp '$REPO'/search/vm/embed_service.py '$REPO'/search/vm/leansearch_*.py '$REPO'/search/vm/venv_check.py '$JS/'"
   as_admin "[ -x '$VENV/bin/python' ] || uv venv -q --python 3.12 '$VENV'"
   as_admin "UV_HTTP_TIMEOUT=600 VIRTUAL_ENV='$VENV' uv pip install -q --index-strategy unsafe-best-match \
       --extra-index-url https://download.pytorch.org/whl/cpu torch transformers numpy huggingface_hub &&
-    '$VENV/bin/python' -c 'import torch, transformers, numpy; print(\"torch\", torch.__version__, \"transformers\", transformers.__version__,
-      \"numpy\", numpy.__version__, \"threads\", torch.get_num_threads())'"
+    '$VENV/bin/python' '$JS/venv_check.py'"
 }
 
 l1_venv() {
   nvidia-smi --query-gpu=name,compute_cap,memory.total,driver_version --format=csv,noheader
-  as_admin "cp '$REPO'/search/vm/embed_service.py '$REPO'/search/vm/embed_check.py '$REPO'/search/vm/leansearch_*.py '$JS/'"
+  as_admin "cp '$REPO'/search/vm/embed_service.py '$REPO'/search/vm/embed_check.py '$REPO'/search/vm/leansearch_*.py '$REPO'/search/vm/venv_check.py '$JS/'"
   as_admin "[ -x '$VENV/bin/python' ] || uv venv -q --python 3.12 '$VENV'"
   # the CUDA 12.6 wheels should carry kernels for compute capability 7.5 (Turing); the product at the end says whether they do
   # the CUDA wheels are large (cuDNN alone hundreds of MB): a long timeout and few at once, or one times out
   as_admin "UV_HTTP_TIMEOUT=600 UV_CONCURRENT_DOWNLOADS=4 VIRTUAL_ENV='$VENV' uv pip install -q --index-strategy unsafe-best-match \
       --extra-index-url https://download.pytorch.org/whl/cu126 torch transformers numpy huggingface_hub &&
-    '$VENV/bin/python' -c 'import torch, transformers, numpy; print(\"torch\", torch.__version__, \"cuda\", torch.version.cuda,
-      \"transformers\", transformers.__version__, \"numpy\", numpy.__version__, \"gpu\", torch.cuda.get_device_name(0),
-      torch.cuda.get_device_capability(0)); x = torch.ones(64, 64, device=\"cuda\", dtype=torch.float16); print(\"float16 on the GPU:\", float((x @ x)[0, 0]))'"
+    '$VENV/bin/python' '$JS/venv_check.py' --gpu"
 }
 
 l2_model() {
-  as_admin "'$VENV/bin/python' -c \"from huggingface_hub import snapshot_download; print('at', snapshot_download('$MODEL'))\""
+  as_admin "cp '$REPO'/search/vm/hf_download.py '$JS/' && '$VENV/bin/python' '$JS/hf_download.py' '$MODEL'"
 }
 
 unit_embed() {
@@ -156,7 +153,7 @@ UNIT
 l3_corpus() {
   as_admin "cd '$LS' &&
     { [ -s corpus.jsonl ] || curl -sSL --retry 2 -o corpus.jsonl https://huggingface.co/datasets/FrenzyMath/lsv2-mathlib-v4.28.0-rc1-jsonl/resolve/main/lsv2-mathlib-v4.28.0-rc1.jsonl; } &&
-    { [ -s names.tsv.gz ] || python3 -c \"import json; out=open('names.tsv','w'); [out.write('.'.join(d['name'])+'\\t'+d['kind']+'\\n') for d in map(json.loads, open('corpus.jsonl'))]\" && gzip -f names.tsv; } &&
+    { [ -s names.tsv.gz ] || python3 '$REPO/search/vm/leansearch_index.py' names corpus.jsonl names.tsv && gzip -f names.tsv; } &&
     cp names.tsv.gz '$REPO/search/data/names.tsv.gz' &&
     { [ -s constants.jsonl ] || gunzip -c '$REPO/search/data/constants.jsonl.gz' > constants.jsonl; } &&
     wc -l corpus.jsonl constants.jsonl"
@@ -174,7 +171,8 @@ l4_embed_unit() {
 github_digest() {
   local url="$1"; shift
   curl -fsS --retry 2 "$@" -H "Accept: application/vnd.github+json" "$url" \
-    | python3 -I -c 'import json, re, sys; d = str(json.load(sys.stdin).get("digest") or ""); print(d[7:] if re.fullmatch(r"sha256:[0-9a-f]{64}", d) else "")'
+    | python3 -I "$REPO/server/status_lines.py" field digest 2>/dev/null \
+    | { read -r d || true; if [[ "${d:-}" =~ ^sha256:[0-9a-f]{64}$ ]]; then echo "${d#sha256:}"; else echo; fi; }
 }
 
 l6_fetch() {             # the index built on the worker's GPU (hosted/leansearch-bundle.sh): downloaded, checked, unpacked

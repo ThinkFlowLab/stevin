@@ -56,16 +56,7 @@ proxy_takes_zone_inside() {   # <proxy's pid> <checkout>: the running proxy's mo
                               # loader (proxy/upstreams.py) from that process's environment, have as their default
                               # the one named zone, marked controlled
   [ -r "/proc/$1/environ" ] || return 1
-  python3 -I - "$2/proxy/upstreams.py" "/proc/$1/environ" <<'PY'
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("upstreams", sys.argv[1])
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-with open(sys.argv[2], "rb") as fh:
-    env = dict(kv.split("=", 1) for kv in fh.read().decode(errors="replace").split("\0") if "=" in kv)
-d = mod.load(env).default
-sys.exit(0 if d.name == "zone" and d.controlled else 1)
-PY
+  python3 -I "$HERE/zone_check.py" proxy-zone "$2/proxy/upstreams.py" "/proc/$1/environ"
 }
 ADMIN="$(stat -c %U /srv/stevin/repo.git)"
 check "the bare repository cannot push out of the zone" hook_refuses "$ADMIN" /srv/stevin/repo.git
@@ -78,23 +69,8 @@ for U in "${ACCOUNTS[@]}"; do
   check "$U: its checkout cannot push out of the zone" hook_refuses "$U" "$H/stevin"
   check "$U: no key for a model outside the zone" test ! -e "$H/.apikeys/openrouter_ai"
   # the configuration and the consent, as the account's own processes read them (server/config.py, server/consent.py)
-  out="$(cd /tmp && "$HERE/as.sh" "$U" python3 -c '
-import os, sys, tempfile
-sys.path.insert(0, ".")
-from server import config, consent
-cfg, wp = config.load_config(), sys.argv[1]
-u = config.upstream(cfg)
-print("upstream", "ok" if u["name"] == "zone" and not u["openrouter"] else "FAIL " + u["url"])
-roles = [r for r, t in (cfg.get("agents") or {}).items() if isinstance(t, dict) and t.get("url")]
-wrong = [r for r in roles if (cfg["agents"][r].get("controlled") is not True or cfg["agents"][r].get("vision") is not False)]
-print("agents", "ok" if roles and not wrong else "FAIL " + ",".join(wrong or ["none"]))
-print("egress", "ok" if config.egress_proxy(cfg) == wp else "FAIL " + repr(config.egress_proxy(cfg)))
-z = consent.zone()
-os.environ["CONSENT_FILE"] = os.path.join(tempfile.mkdtemp(), "consent.toml")
-consent.save({c: True for c in consent.COMPONENTS}, who="zone-check")
-on = [c for c in z.get("locked") or {} if consent.load()[c]]
-print("locked", "ok" if z.get("locked") and not on else "FAIL " + (",".join(on) or "no zone file read"))
-' "$WP" 2>&1)"
+  # as the account, which cannot read this checkout: the program comes on its standard input
+  out="$(cd /tmp && "$HERE/as.sh" "$U" python3 - account "$WP" < "$HERE/zone_check.py" 2>&1)"
   for k in upstream agents egress locked; do
     line="$(grep "^$k " <<< "$out" | head -1)"
     case "$line" in "$k ok") ok "$U: $k" ;; *) bad "$U: $k: ${line:-$(tail -1 <<< "$out")}" ;; esac
@@ -129,36 +105,7 @@ print("locked", "ok" if z.get("locked") and not on else "FAIL " + (",".join(on) 
   # the door: Caddy's own account reaches the server through the firewall (if it is reset, every link answers 502)
   check "$U: Caddy reaches the server on port $PORT" runuser -u caddy -- curl -sS -o /dev/null -m 8 "http://127.0.0.1:$PORT/"
   # the egress gateway's log: every host one egress.toml names (or a paper domain the author allowed), every query short
-  out="$(python3 -I - "$H/stevin" <<'PY' 2>&1
-import json, sys, tomllib
-from pathlib import Path
-from urllib.parse import urlsplit
-root = Path(sys.argv[1])
-eg = tomllib.loads((root / "config" / "egress.toml").read_text())
-hosts = {h for s in eg.get("services", {}).values() for h in s.get("hosts") or []}
-try:
-    domains = set((tomllib.loads((root / "config" / "consent.toml").read_text()).get("papers") or {}).get("domains") or [])
-except OSError:
-    domains = set()
-def known(host, service):
-    return service == "web" or host in hosts or host in domains or any(h.startswith(".") and host.endswith(h) for h in hosts)
-odd, long, n = [], [], 0
-log = root / "logs" / "egress.jsonl"
-for line in (log.open() if log.exists() else []):
-    try:
-        r = json.loads(line)
-    except ValueError:
-        continue
-    n += 1
-    host = urlsplit(r.get("url") or "").hostname or ""
-    if r.get("url") and not known(host, r.get("service")):
-        odd.append(host)
-    if r.get("kind") == "search" and len(str(r.get("asked") or "")) > 300:
-        long.append(str(r["asked"])[:60])
-print("hosts", "ok" if not odd else "FAIL " + ", ".join(sorted(set(odd))[:5]), n)
-print("queries", "ok" if not long else "FAIL " + " | ".join(long[:3]), n)
-PY
-)"
+  out="$(python3 -I "$HERE/zone_check.py" egress-log "$H/stevin" 2>&1)"
   for k in hosts queries; do
     line="$(grep "^$k " <<< "$out" | head -1)"
     case "$line" in "$k ok"*) ok "$U: egress $k (${line##* } requests)" ;; *) bad "$U: egress $k: ${line:-$out}" ;; esac

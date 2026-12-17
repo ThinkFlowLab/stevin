@@ -235,7 +235,7 @@ def test_a_github_assets_digest_is_what_its_download_is_checked_against(reply, w
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        script = ("source <(sed -n '/^github_digest()/,/^}/p' hosted/leansearch-worker.sh); "
+        script = (f"REPO={ROOT}; source <(sed -n '/^github_digest()/,/^}}/p' hosted/leansearch-worker.sh); "
                   f"github_digest http://127.0.0.1:{srv.server_port}/repos/o/r/releases/assets/1 -H 'Authorization: Bearer t'")
         out = subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True, check=True,
                              env={"PATH": "/usr/bin:/bin", "no_proxy": "*"}).stdout.strip()
@@ -277,6 +277,29 @@ def test_lake_prefetch_puts_every_package_at_its_commit_and_leaves_one_that_is(t
     assert out.count("fetched") == 2
     again = run("bash", str(ROOT / "hosted" / "lake-prefetch.sh"), str(proj))
     assert again.count(": at ") == 2 and "fetched" not in again
+
+
+def test_provision_mathlib_fetches_the_packages_as_an_account_that_cannot_read_the_checkout(tmp_path):
+    """hosted/provision-mathlib.sh hands lake-prefetch.sh to the account lean on standard input, where the script has no
+    path of its own. The block that does it is cut out of the script and run, with `runuser` running the command as
+    the test's own account, in a directory from which no relative path leads to the checkout."""
+    def run(*a, cwd):
+        return subprocess.run(a, cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+    src, proj, away = tmp_path / "src", tmp_path / "proj", tmp_path / "away"
+    for d in (src, proj, away):
+        d.mkdir()
+    run("git", "init", "-q", cwd=src)
+    run("git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c", "--allow-empty", cwd=src)
+    rev = run("git", "rev-parse", "HEAD", cwd=src)
+    (proj / "lake-manifest.json").write_text(json.dumps(
+        {"packages": [{"type": "git", "name": "mathlib", "url": f"file://{src}", "rev": rev}]}))
+    script = ('set -euo pipefail; runuser() { shift 3; "$@"; }; HERE="$1" DIR="$2"; '
+              """block="$(sed -n '/^if \\[ -f "$DIR\\/lake-manifest.json" \\]; then/,/^fi/p' "$HERE/provision-mathlib.sh")"; """
+              '[ -n "$block" ]; eval "$block"')
+    r = subprocess.run(["bash", "-c", script, "sh", str(ROOT / "hosted"), str(proj)], cwd=away, capture_output=True, text=True,
+                       env={"PATH": "/usr/bin:/bin", "GIT_CONFIG_GLOBAL": "/dev/null"})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert run("git", "rev-parse", "HEAD", cwd=proj / ".lake" / "packages" / "mathlib") == rev
 
 
 def test_the_shipped_mathlib_manifest_is_the_kernels():
@@ -462,7 +485,7 @@ def _proxy_check(tmp_path, env, upstreams=None):
         (tmp_path / "upstreams.json").write_text(json.dumps(upstreams))
     proc = subprocess.Popen(["sleep", "30"], env={"PATH": "/usr/bin:/bin", **env})
     try:
-        script = (f"source <(sed -n '/^proxy_takes_zone_inside()/,/^}}/p' hosted/zone-check.sh); "
+        script = (f"HERE={ROOT / 'hosted'}; source <(sed -n '/^proxy_takes_zone_inside()/,/^}}/p' hosted/zone-check.sh); "
                   f"proxy_takes_zone_inside {proc.pid} {ROOT}")
         return subprocess.run(["bash", "-c", script], cwd=ROOT, capture_output=True, text=True).returncode
     finally:

@@ -51,6 +51,7 @@ page (`client/welcome.html`): the boards, the operator's notice where one is set
 | `update.sh` | the worker | every account to the newest pushed code, the indexes the admin's account has newer (named theorems, Mathlib index, constants dump), configuration and the unit again, `scripts/restart.sh`; with `--when-idle`, each account only once its user is away (no action for 10 min, no job at work) |
 | `stevin.service` | the worker | each account's user unit (`stevinctl start`, tried again every 15 s until every service is up), written by `add-user.sh` and `update.sh` |
 | `developer-setup.sh` | the worker, in a developer's account | once, by the developer: `gh`, origin on GitHub, a pre-push hook and Claude settings that refuse a push to `main` |
+| `developer_settings.py` | the worker, in a developer's account | the deny rules for a push to main added to the developer's Claude Code settings, by `developer-setup.sh` |
 | `health.sh` | the worker | every account's health, one verdict line each: the user unit, `./stevinctl status` read for what is wrong, the checkout and how far behind and ahead of `main` (`sudo bash hosted/health.sh [-v] [account…]`; read-only, exit 1 when any account is unhealthy) |
 | `as.sh` | the worker | a command in an account's checkout with its user manager reachable (`hosted/as.sh alice ./stevinctl status`) |
 | `sage-image.sh` | the worker | the Sage image saved once by the admin's account (`save`) and loaded by each account under its own rootless Docker (`enable <account…>`) |
@@ -62,6 +63,7 @@ page (`client/welcome.html`): the boards, the operator's notice where one is set
 | `provision-zone.sh` | a zone's server, once | Stevin on one server in a restricted network zone: the registry's `[zone]`, the lock, git that cannot push, `provision-worker.sh`, the bare repository fetching from GitHub, Caddy, LeanSearch on the CPU, `zone-check.sh` (below) |
 | `zone.example.toml` | a zone's server | what `provision-zone.sh` needs to know about the zone, to fill in |
 | `zone-check.sh` | a zone's server | everything a zone's server promises, checked as the machine stands, one verdict line (after every update) |
+| `zone.py`, `zone_check.py` | a zone's server | what `provision-zone.sh` and the `zone-test-*.sh` scripts read of the zone's file and of the model server's answer (`zone.py`), and three of `zone-check.sh`'s checks: the running proxy's model service, the egress gateway's log, and an account's configuration and consent (`zone_check.py`, the last run as the account from its standard input) |
 | `leansearch-bundle.sh` | the worker | LeanSearch's served index as one archive with its Mathlib revision, for a machine that cannot build it |
 | `zone-probe.py`, `zone-search-probe.sh` | a zone's server | what Stevin needs to know about the zone's model endpoint, and which search services its web proxy reaches |
 | `zone-test-curl.sh`, `zone-test-git.sh`, `zone-test-speed.sh` | a zone's server | whether the zone's web proxy carries a large download and git's fetch of Mathlib, over HTTP/2 and over HTTP/1.1, and who refused when it does not; how fast it passes each host provisioning downloads from |

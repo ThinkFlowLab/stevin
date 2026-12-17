@@ -13,6 +13,8 @@ address bar again, and Caddy does not log the link's request (it redacts cookies
     front.py links [<name>]         every user's link, or one user's
     front.py caddyfile              print the Caddyfile
     front.py apply                  write /etc/caddy/Caddyfile, check it, reload Caddy
+    front.py front <host> <worker> internal | files <cert> <key>
+                                    the [front] table, the users kept (hosted/provision-zone.sh, on a zone's server)
 
 In a restricted zone the front is Caddy on the zone's server itself: `worker` is
 127.0.0.1, and since no certificate authority on the internet can reach it, `tls` in [front] is "internal" (Caddy's own
@@ -244,7 +246,7 @@ def apply(cfg: dict, target: Path) -> None:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["add", "rotate", "revoke", "links", "caddyfile", "apply"])
+    ap.add_argument("cmd", choices=["add", "rotate", "revoke", "links", "caddyfile", "apply", "front"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--users", type=Path, default=USERS)
     ap.add_argument("--caddyfile", type=Path, default=CADDYFILE)
@@ -253,6 +255,15 @@ def main(argv: list[str]) -> int:
     a = ap.parse_args(argv)
     cfg = load(a.users)
     users = cfg["users"]
+    if a.cmd == "front":            # front <host> <worker> internal | files <cert> <key>: the [front] table (provision-zone.sh)
+        if len(a.args) not in (3, 5) or a.args[2] not in ("internal", "files") or (a.args[2] == "files") != (len(a.args) == 5):
+            print("front <host> <worker> internal | front <host> <worker> files <cert> <key>", file=sys.stderr)
+            return 2
+        host, worker, tls = a.args[:3]
+        cfg["front"] = {"host": host, "worker": worker, "tls": tls,
+                        **({"tls_cert": a.args[3], "tls_key": a.args[4]} if tls == "files" else {})}
+        save(cfg, a.users)
+        return 0
     if a.cmd in ("add", "rotate", "revoke"):
         if not a.args or not NAME.match(a.args[0]):
             print("a user name: lower-case letters, digits, - and _", file=sys.stderr)

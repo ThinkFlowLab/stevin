@@ -1,25 +1,19 @@
 """No Python written inside a shell script: a shell script calls a Python module's command (`python3 -m …`, or a file
 by its path) and holds no `python3 -c "…"` string or `python3 - <<EOF` block of its own, since only Python in `.py`
-files is read by CodeQL, ruff and the tests. A check that a module imports (`python3 -c "import numpy"`) is allowed."""
+files is read by CodeQL, ruff and the tests. A check that a module imports (`python3 -c "import numpy"`) is allowed, and
+so is a `.py` file handed to Python on its standard input (`python3 - < file.py`, for an account that cannot read the
+file's directory)."""
 import re
 import subprocess
-from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 # `python3 -c`, `python -c`, `uv run python -c`, `'$VENV/bin/python' -c`, `--entrypoint python3 IMAGE -c`, with `-I`
-# or other flags between; and `python3 -` (a program on stdin, a heredoc)
-INLINE = re.compile(r"""\bpython3?(?:\.\d+)?['"]?(?:\s+"?\$\w+"?|\s+-[A-Za-z]+)*?\s+(?:-c\b|-(?=\s|$))""")
+# or other flags between; and `python3 -` with a heredoc (`<<`) on the same line
+INLINE = re.compile(r"""\bpython3?(?:\.\d+)?['"]?(?:\s+"?\$\w+"?|\s+-[A-Za-z]+)*?\s+(?:-c\b|-(?=\s|$)(?=.*<<))""")
 IMPORT_ONLY = re.compile(r"""\s-c\s+(['"])import [\w., ]+\1""")
 
-# Places not yet moved into a module, by file: each pull request of the work removes its own. A new place fails the test.
-NOT_YET_MOVED = Counter({
-    "hosted/add-user.sh": 1, "hosted/developer-setup.sh": 1, "hosted/lake-prefetch.sh": 1,
-    "hosted/leansearch-worker.sh": 5, "hosted/provision-worker.sh": 1, "hosted/provision-zone.sh": 5,
-    "hosted/update.sh": 1, "hosted/zone-check.sh": 3, "hosted/zone-test-curl.sh": 1, "hosted/zone-test-git.sh": 1,
-    "hosted/zone-test-speed.sh": 3,
-})
 
 
 def shell_scripts() -> list[str]:
@@ -74,18 +68,10 @@ def test_inline_python_is_recognised():
     assert inline_python('python3 -c "import numpy" 2>/dev/null || apt-get install python3-numpy\n') == []
     assert inline_python("python3 -m server.config get server.port\npython3 \"$HERE/instance.py\" developers\n") == []
     assert inline_python("# python3 -c 'print(1)' in a comment\n") == []
+    assert inline_python('as.sh "$U" python3 - account "$WP" < "$HERE/zone_check.py"\n') == []
 
 
 def test_no_shell_script_holds_python_of_its_own():
-    found = Counter()
-    where = {}
-    for f in shell_scripts():
-        lines = inline_python((ROOT / f).read_text(errors="replace"))
-        if lines:
-            found[f] = len(lines)
-            where[f] = lines
-    new = {f: where[f] for f in found if found[f] > NOT_YET_MOVED.get(f, 0)}
-    assert not new, ("Python written inside a shell script (file: lines). Move it into a module and call its command, "
-                     f"`python3 -m <module> <command>`: {new}")
-    moved = {f: NOT_YET_MOVED[f] - found.get(f, 0) for f in NOT_YET_MOVED if found.get(f, 0) < NOT_YET_MOVED[f]}
-    assert not moved, f"fewer places than NOT_YET_MOVED says: lower the count there: {moved}"
+    found = {f: lines for f in shell_scripts() if (lines := inline_python((ROOT / f).read_text(errors="replace")))}
+    assert not found, ("Python written inside a shell script (file: lines). Move it into a module and call its command, "
+                       f"`python3 -m <module> <command>`, or a file by its path: {found}")

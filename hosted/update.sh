@@ -242,7 +242,7 @@ behind() {
   # the registry changed since its configuration was written (a new [worker.search] entry, say)
   /usr/local/sbin/stevin-instance local "$U" | cmp -s - "$H/stevin/config/endpoints.local.toml" || return 0
   /usr/local/sbin/stevin-instance budgets "$U" | cmp -s - "$H/stevin/config/budgets.local.toml" || return 0
-  running="$(curl -s --max-time 3 "http://127.0.0.1:${PORT[$U]:-0}/api/idle" | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("commit") or "")' 2>/dev/null || true)"
+  running="$(curl -s --max-time 3 "http://127.0.0.1:${PORT[$U]:-0}/api/idle" | python3 -I "$HERE/../server/status_lines.py" field commit 2>/dev/null || true)"
   head="$(as_user "$U" git -C "$H/stevin" rev-parse --short=12 HEAD)"
   [ -n "$running" ] && [ "$running" != "$head" ]
 }

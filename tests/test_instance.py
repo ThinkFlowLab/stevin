@@ -224,3 +224,34 @@ def test_remove_user_sh_says_how_and_refuses_without_root():
     if os.geteuid() != 0:
         r = subprocess.run(["bash", str(sh), "user2", "--dry-run"], capture_output=True, text=True)
         assert r.returncode == 1 and "run as root" in r.stdout
+
+
+def test_a_user_written_into_the_registry_keeps_the_accounts_other_keys(tmp_path):
+    """`instance.py add-user` (hosted/add-user.sh): a new user at the end; a rerun moves the user's table, keeps its
+    other keys and leaves the rest as written."""
+    reg = tmp_path / "worker.toml"
+    reg.write_text(REG_TEXT)
+    assert inst.main(["add-user", "user9", "--offset", "3000", "--author", "User9", "--registry", str(reg)]) == 0
+    text = reg.read_text()
+    assert text.startswith(REG_TEXT) and text.endswith('\n[users.user9]\noffset = 3000\nauthor = "User9"\n')
+    again = inst.with_user(text, "user3", 0, "User3")
+    users = tomllib.loads(again)["users"]
+    assert users["user3"] == {"offset": 0, "author": "User3", "worktrees": 2} and set(users) == {"user2", "user3", "user22", "user9"}
+    import pytest
+    with pytest.raises(SystemExit):
+        inst.with_user(REG_TEXT, "user9", 1000, "Twice")                  # the offset user2 has
+
+
+def test_a_zones_registry_is_written_from_its_file_with_its_users_kept(tmp_path, capsys):
+    """`instance.py zone-registry` (hosted/provision-zone.sh): the zone's defaults under what the registry says."""
+    conf = tmp_path / "zone.toml"
+    conf.write_text('[zone]\nname = "Zone A"\nhost = "stevin.zone.example"\nmodel_url = "http://192.0.2.9/v1"\n'
+                    'model = "qwen"\nweb_proxy = "http://192.0.2.10:3128"\nmodel_key_file = "/root/key"\n')
+    reg = tmp_path / "worker.toml"
+    reg.write_text('[worker]\nkernel_slots = 6\n\n[users.alice]\noffset = 0\nauthor = "Alice"\n')
+    assert inst.main(["zone-registry", "--conf", str(conf), "--toolchain", "leanprover/lean4:v4.35.0", "--registry", str(reg)]) == 0
+    assert capsys.readouterr().out == f"{reg}: [zone] Zone A, 1 users kept\n"
+    r = tomllib.loads(reg.read_text())
+    assert r["worker"]["kernel_slots"] == 6 and r["worker"]["mathlib_project"] == "/srv/stevin/mathlib-v4.35.0"
+    assert r["worker"]["public_origin"] == "https://stevin.zone.example" and r["zone"]["name"] == "Zone A"
+    assert "model_key_file" not in r["zone"] and r["users"]["alice"] == {"offset": 0, "author": "Alice"}

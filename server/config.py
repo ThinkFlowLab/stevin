@@ -176,6 +176,15 @@ def mathlib_rev(cfg: dict) -> str | None:
     return manifest_rev(Path(os.path.expanduser(cfg.get("kernel", {}).get("mathlib_project", ""))))
 
 
+def lake_packages(project: Path) -> list[tuple[str, str, str, str]]:
+    """Every git package of a Lean project's lake-manifest.json: (the packages' directory, its name, its url, its
+    revision), for hosted/lake-prefetch.sh."""
+    import json
+    m = json.loads((project / "lake-manifest.json").read_text())
+    d = m.get("packagesDir") or ".lake/packages"
+    return [(d, p["name"], p["url"], p["rev"]) for p in m["packages"] if p.get("type") == "git"]
+
+
 def manifest_rev(project: Path, package: str = "mathlib") -> str | None:
     """The revision of a package in a Lean project's lake-manifest.json, or None."""
     import json
@@ -438,12 +447,21 @@ def main(argv: list[str], root: Path = ROOT) -> int:
       port-offset       `[instance] port_offset`
       models            the models a page without a setting runs on, in one line
       mathlib-rev [DIR] the Mathlib revision of the Lean project in DIR, else of [kernel] mathlib_project; exit 1 when
-                        its lake-manifest.json names none"""
+                        its lake-manifest.json names none
+      lake-packages DIR every git package of the Lean project in DIR: its directory, name, url and revision"""
     import json
     import sys
     if len(argv) >= 2 and argv[0] == "--root":
         root, argv = Path(argv[1]).expanduser().resolve(), argv[2:]
     cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd == "lake-packages" and len(args) == 1:
+        try:
+            for row in lake_packages(Path(args[0]).expanduser()):
+                print(*row)
+        except (OSError, ValueError, KeyError) as e:
+            print(f"config: no lake-manifest.json to read in {args[0]} ({e})", file=sys.stderr)
+            return 1
+        return 0
     if cmd == "mathlib-rev" and len(args) == 1:                   # a project by its path: no configuration needed
         rev = manifest_rev(Path(args[0]).expanduser())
         print(rev or "")

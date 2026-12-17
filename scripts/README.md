@@ -23,7 +23,9 @@ Every script here:
 - holds no Python of its own: no `python3 -c "…"` string and no `python3 - <<EOF` block, since only Python in `.py`
   files is read by CodeQL, ruff and the tests. It calls a module's command instead: `python3 -m server.config get
   server.port` for a value of the configuration, `python3 -m server.bearer ensure FILE` for a token, or a file of
-  its own under `scripts/`. A check that a module imports (`python3 -c "import numpy"`) is the one exception.
+  its own under `scripts/`. Two things are allowed: a check that a module imports (`python3 -c "import numpy"`), and
+  a `.py` file handed to Python on its standard input (`python3 - < file.py`), for an account that cannot read the
+  file's directory (`hosted/zone-check.sh`).
   `tests/test_shell_scripts.py` holds every shell script in the repository to this, `stevinctl` and `hosted/` included.
 
 ## Task → script
