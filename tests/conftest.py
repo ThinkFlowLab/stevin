@@ -23,7 +23,7 @@ def pytest_runtest_protocol(item, nextitem):
 def pytest_addoption(parser):
     parser.addoption("--repeat", type=int, default=1, metavar="N",
                      help="run each selected test N times, so that a test that passes or fails by chance shows it "
-                          "(tests/README.md, Tests that fail by chance)")
+                          "(tests/README.md, Tests that pass on any machine)")
 
 
 def pytest_generate_tests(metafunc):

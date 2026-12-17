@@ -174,7 +174,7 @@ Models, money and storage are the specification's: every model one URL, `reasoni
 
 The rule for every change, in this order:
 
-1. **A test with the change, and the fast suite after it** (`scripts/check.sh`, seconds), the test written so that only a fault fails it (*Tests that fail only by chance*, below). The fold is pure, the agents take a `FakeLLM` with canned replies and a fake kernel, and `tests/fixtures/ink/` holds recorded pages, so almost every behaviour is testable without a model or a kernel. A behaviour that can only be seen live is the exception and is said so in the pull request.
+1. **A test with the change, and the fast suite after it** (`scripts/check.sh`, seconds), the test written by *Writing a test*, below, so that only a fault in the code fails it. The fold is pure, the agents take a `FakeLLM` with canned replies and a fake kernel, and `tests/fixtures/ink/` holds recorded pages, so almost every behaviour is testable without a model or a kernel. A behaviour that can only be seen live is the exception and is said so in the pull request.
 2. **The suite that covers what changed**, not all of them: `slow` for `kernel/`, `sandbox/`, `agents/search.py` and the driver; `net` for `agents/llm.py`, the proxy and the gateway; `gpu` for `search/`; `glue` for `agents/leanfile.py`, `agents/assemble.py`, `agents/page_lean.py`, `agents/well_formed.py`, `kernel/outline.py`, `kernel/decls.py` or any caller's way of putting a proof together, and every glue failure found live becomes a fixture in `tests/fixtures/glue/found/` or a mutation in `tests/test_glue_mutations.py` (R-258). Before a pull request that touched any of those: `scripts/check.sh all --here` on a machine with many cores, and `net` or `gpu` on their own where they apply. Elsewhere `scripts/check.sh all` runs the slow suite in one checkout, one Lean at a time (13 min on a laptop).
 3. **`scripts/restart.sh`** (in the checkout the change is in: a worktree slot restarts itself only) after any change under `server/`, `agents/`, `kernel/` or `sandbox/`, so that no process keeps running the old code (it stops the page drivers first; the server starts a fresh one at the next tap); after a change under `kernel/` or `sandbox/` where a server's kernel is configured, deploy it again (`kernel/vm/deploy.sh`). Run `scripts/restart.sh --status` and `scripts/resources.sh` first when another session may be using the machine: a restart cuts the running jobs, and a laptop's own kernel runs one Lean at a time.
 4. **Then it is used.** The mathematician taps the page; a scripted stand-in is `./stevinctl agents run --board … --page … --answers <file>` from a recorded page. Watch with `scripts/run-watch.sh [--follow 30]` and `./stevinctl agents log`; `./stevinctl shot` for the record. What was seen goes into the pull request's *Seen live* the same day, with the numbers from `uv run python -m agents.report --board … --page …`.
@@ -182,34 +182,36 @@ The rule for every change, in this order:
 
 Speeding this cycle up is work of this stage; a change that shortens it is worth the same as a change to the workspace.
 
-## Tests that fail only by chance
+## Writing a test
 
-A test that sometimes fails and passes when run again costs every pull request: a change that does not touch it goes
-red, and a red check gets rerun instead of read. Every test is written so that only a fault in the code can make it
-fail:
+A test is written for CI's runner, not for the machine it is written on. There it runs on four shared cores, slower
+than a laptop, beside other tests, in any order, without a terminal, without Lean and without an installation of
+Stevin. A test that passes on the author's machine and sometimes fails there makes every pull request's checks worth
+less, since a red check that is not about the change gets rerun instead of read. So while a test is written, before it
+first runs, it is made to fail only on a fault in the code:
 
-1. **No bound on how long the code takes.** A CI runner is slower and busier than a development machine, so "answers
-   within 50 ms" fails there by chance. A deadline the code must keep is tested with a fake clock, or with a margin of
-   ten times or more ("at once" against a 30 s hold is under 3 s, not under 50 ms).
-2. **Wait for the thing, not for a while.** A test waits for the event, the file, the port or the line it needs, with
-   a deadline only a fault reaches; never a `sleep` and then a check.
-3. **An order only where the code makes one.** Concurrent tasks, threads and processes finish in any order, and the
-   file system lists in any order; such results are compared sorted, or as sets.
-4. **Everything the test touches is its own**: files under `tmp_path`, `HOME` a temporary folder wherever code may
-   write there, a port the system gives (port 0), no fixed name in `/tmp`, nothing another test left, nothing of this
-   machine's installation. A process the test starts may still be writing after the call returns, so the test waits
-   for it to end before it looks.
-5. **A process, a terminal or a browser gets what it gets on a person's machine.** A terminal's stdin stays open (on
-   `/dev/null`, `script` sends end-of-file in, and a terminal inside echoes it into the output). The fast suite needs
-   nothing (*Run and test*): a fast test that calls a tool of the machine (`lake`, `go`, `script`, Chrome) skips with
-   its reason where the tool is missing, and passes with whatever version CI's runner has.
-6. **Repeated under load before the pull request.** A new or changed test that waits, measures time, or starts a
-   process, a thread, a terminal or a browser is run 200 times, 16 at once on four cores, as on CI's runner:
-   `taskset -c 0-3 uv run pytest -n 16 --repeat 200 <test>` (`tests/README.md`); the pull request's *Test* gives the
-   count.
-7. **A failure that passed when run again is a defect.** It gets a `[Defect]` issue with its failure line, the same
-   day, and the fix is to the test or to the code the test caught; running the job again only unblocks the pull
-   request.
+1. **It checks what the code does, never how fast.** Where the behaviour is about time (a deadline, a hold, a
+   timeout, a retry), the test sets the time: a fake clock, or the constant made small with `monkeypatch`; a margin of
+   ten times or more where neither can be done ("at once" against a 30 s hold is under 3 s, not under 50 ms).
+2. **It waits for a condition, not for a while.** What the test needs (an event, a file, a port, a line of output) is
+   waited for with a deadline only a fault reaches; it never sleeps and then checks.
+3. **It expects an order only where the code makes one.** Concurrent tasks, threads and processes finish in any
+   order, and the file system lists in any order: such results are compared sorted, or as sets.
+4. **Everything it touches is its own**: files under `tmp_path`, `HOME` a temporary folder wherever the code may write
+   there, a port the system gives (port 0), no fixed name in `/tmp`, nothing another test leaves or needs, nothing of
+   the machine's installation. A process it starts may still be writing after the call returns, so the test waits for
+   it to end before it looks.
+5. **A process, a terminal or a browser it starts gets what it gets on a person's machine.** A terminal's stdin stays
+   open (on `/dev/null`, `script` sends end-of-file in, and a terminal inside echoes it into the output). The fast
+   suite needs nothing (*Run and test*): a fast test that calls a tool of the machine (`lake`, `go`, `script`, Chrome)
+   skips with its reason where the tool is missing, and passes with whatever version CI's runner has.
+6. **It is run under load before the pull request.** A new or changed test that waits, sets or reads the time, or
+   starts a process, a thread, a terminal or a browser is run 200 times, 16 at once on four cores:
+   `taskset -c 0-3 uv run pytest -n 16 --repeat 200 <test>` (`tests/README.md`), and the pull request's *Test* gives
+   the count. A failure there is fixed in the test before the pull request, not after CI finds it.
+
+A test that still fails on CI and passes when run again is a defect: a `[Defect]` issue with its failure line, the
+same day, and a fix by the rules above; running the job again only unblocks the pull request.
 
 ## Working with Lean text
 

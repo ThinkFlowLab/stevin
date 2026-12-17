@@ -49,9 +49,10 @@ The fast suite is every test with none of these; `pyproject.toml` defines them.
 - `formats/`: a recorded page in each older format of the record and the state it folds to (R-244; its README).
 - the rest (`c1/`, `comparator/`, `figures/`, `papers/`, `snippets/`, `zbmath/`, …) belong to the test that names them.
 
-## Tests that fail by chance
+## Tests that pass on any machine
 
-`AGENTS.md` (*Tests that fail only by chance*) has the rules. The check is the test run many times under load:
+`AGENTS.md` (*Writing a test*) has the rules a test is written by. The check, before the pull request,
+is the test run many times under load:
 
 ```
 taskset -c 0-3 uv run pytest -n 16 --repeat 200 tests/test_x.py::test_name
