@@ -66,15 +66,24 @@ def with_local(cfg: dict, local: dict) -> dict:
     return out
 
 
-def check_query(q: object, max_chars: int) -> str | None:
-    """Why a query may not leave, or None. Keywords only: short, and from an alphabet that cannot carry a formula or a file."""
+def query_refusal(q: object, max_chars: int, sentence: bool = False) -> dict | None:
+    """Why a query may not leave, typed ({"error", "refused", "reason", …}), or None. Keywords only: short, and from an alphabet
+    that cannot carry a formula or a file. A service that takes a sentence (`query = "sentence"`, under web research alone) is
+    held to the length, the one ground there (R-276), and to one line."""
+    no = {"refused": True}
     if not isinstance(q, str) or not q.strip():
-        return "empty query"
+        return {**no, "error": "empty query", "reason": "empty"}
     if len(q) > max_chars:
-        return f"query longer than {max_chars} characters"
-    if not QUERY_OK.match(q):
-        return "query may hold words, digits, spaces and . , : ; ' ( ) - + / = < > * | only"
-    return None
+        return {**no, "error": f"query longer than {max_chars} characters", "reason": "length", "limit": max_chars, "length": len(q)}
+    if sentence and q.isprintable() or not sentence and QUERY_OK.match(q):
+        return None
+    return {**no, "reason": "characters", "error": "query may hold one line of text" if sentence else
+            "query may hold words, digits, spaces and . , : ; ' ( ) - + / = < > * | only"}
+
+
+def check_query(q: object, max_chars: int, sentence: bool = False) -> str | None:
+    """The words of `query_refusal`, or None."""
+    return (query_refusal(q, max_chars, sentence) or {}).get("error")
 
 
 def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident: str | None = None, n: int = 5) -> tuple[str | None, str | None]:
@@ -84,7 +93,7 @@ def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident
         return None, f"no {kind} on service {service!r}"
     template = svc[kind]
     if kind == "search" and "search_json" in svc:       # the query goes in a body the gateway posts (post_body), not in the URL
-        bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)))
+        bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)), svc.get("query") == "sentence")
         if bad:
             return None, bad
         url = template
@@ -92,14 +101,19 @@ def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident
         bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)))
         if bad:
             return None, bad
-        url = template.format(q=urllib.parse.quote(q.strip(), safe=""), max=max(1, min(int(n), 10)))
+        url = template.format(q=urllib.parse.quote(q.strip(), safe=""), max=results(svc, n))
     else:
         if not isinstance(ident, str) or not re.match(svc.get("id_regex", r"^$"), ident):
             return None, "identifier does not have the service's form"
-        url = template.format(id=ident)
+        url = template.format(id=ident, max=results(svc, n))
     if not host_allowed(svc, url):
         return None, "the template's host is not on the service's list"      # a configuration error, caught here
     return url, None
+
+
+def results(svc: dict, n: int) -> int:
+    """How many results are asked for: at most 10, or the service's `max_results`."""
+    return max(1, min(int(n), int(svc.get("max_results", 10))))
 
 
 def url_problem(url: object) -> str | None:
@@ -126,7 +140,7 @@ def post_body(svc: dict, q: str, n: int) -> bytes | None:
     template = svc.get("search_json")
     if not template:
         return None
-    return template.replace("{q}", json.dumps(q.strip())).replace("{max}", str(max(1, min(int(n), 10)))).encode()
+    return template.replace("{max}", str(results(svc, n))).replace("{q}", json.dumps(q.strip())).encode()      # the query last: it may say "{max}"
 
 
 def host_allowed(svc: dict, url: str) -> bool:
@@ -450,11 +464,15 @@ def handler_for(gw: Gateway):
                 kind, shown = "search", p.get("q", "")
                 n = int(p["max"]) if p.get("max", "").isdigit() else 5
                 url, why = build_url(gw.cfg, p.get("service", ""), "search", q=p.get("q"), n=n)
+                svc = (gw.cfg.get("services") or {}).get(p.get("service", ""))
+                no = query_refusal(p.get("q"), int(gw.gw.get("max_query_chars", 160)), svc.get("query") == "sentence") if svc and "search" in svc else None
+                if no:
+                    return self.reply(400, json.dumps(no).encode())
                 if not why:
                     body = post_body(gw.cfg["services"][p["service"]], p["q"], n)
             elif u.path == "/paper":
-                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text", "releases") else "pdf", p.get("id", "")
-                url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"))
+                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text", "releases", "references", "citations") else "pdf", p.get("id", "")
+                url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"), n=int(p["max"]) if p.get("max", "").isdigit() else 5)
             elif u.path == "/fetch":
                 return self.fetch_url(p)
             else:
