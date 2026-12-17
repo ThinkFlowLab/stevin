@@ -21,7 +21,7 @@ choose.
 | For | People an operator serves | Anyone with a computer: a workstation, a laptop or a headless server | Whoever wants every component on machines they choose |
 | Install | None: a link from the operator | One command (R-96) | Documented, not one command |
 | Models and search | The operator's | Online: a model endpoint the mathematician names and pays, the public search services | Wherever the mathematician puts them |
-| Consent by default | Every component but telemetry, the check for updates and MCP | Models, speech, Mathlib search, literature search, the check for updates; web search and downloads on (the opt-out) | None; web search and downloads off |
+| Consent by default | Every component but telemetry, web research, the check for updates and MCP | Models, speech, Mathlib search, literature search, the check for updates | None |
 
 *Table: the tiers. In Tiers 2 and 3 the mathematician installs and runs the workspace.*
 
@@ -181,6 +181,7 @@ Telemetry MUST be off until the mathematician turns it on, and turning it off MU
 
 ## Not built
 
+- **Web research off in every tier** (R-166 in `7-platform/consent.md`): the setup of Tiers 1 and 2 still turns the component on, under its present name, web search and downloads.
 - **The basic install's door** (`7-platform/machines-and-processes.md`): a tablet reaches the computer only as before.
 - **macOS and native Windows.** Setup refuses them in one sentence, before it writes or downloads anything (a Python
   included): the kernel and the sandbox are confined by Linux's own means. Windows has the WSL distribution (*The virtual machine*, above); macOS's VM (Lima) is not built.

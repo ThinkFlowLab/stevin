@@ -4,7 +4,7 @@ order: 30
 ---
 # The egress gateway and the search services
 
-Looking something up in the literature or in Mathlib means asking a service, and a service that is not on the mathematician's machines learns what was asked. What can be hosted on a machine the mathematician controls is therefore hosted there, so that most searches never leave (R-71). What must go outside passes one narrow door, the egress gateway, which builds every request itself (R-64), controls its traffic so that the workspace is a well-behaved client (R-72), and enforces consent (`7-platform/consent.md`).
+Looking something up in the literature or in Mathlib means asking a service, and a service that is not on the mathematician's machines learns what was asked. What can be hosted on a machine the mathematician controls is therefore hosted there, so that most searches never leave (R-71). What must go outside passes one narrow door, the egress gateway, which makes every request itself (R-64), controls its traffic so that the workspace is a well-behaved client (R-72), and enforces consent (`7-platform/consent.md`).
 
 ## Design
 
@@ -20,7 +20,7 @@ The mathematician sees every lookup on the page with what it returned, and what 
 
 ## How it works
 
-**The gateway** is a process on the workspace's machine, listening on the local interface only. Its services are the tables of `config/egress.toml`: for each, the hosts it may reach, the minimum interval, the daily cap. With consent to the component concerned it reaches arXiv, zbMATH Open's live interface (the fallback when the mirror is down), Crossref and the other literature services, the public LeanSearch where the mathematician runs none, the Internet Archive and the sites a web search found (R-166 in `7-platform/consent.md`), a paper's allowed hosts, GitHub's list of Stevin's releases for the check for updates (R-268), and telemetry.
+**The gateway** is a process on the workspace's machine, listening on the local interface only. Its services are the tables of `config/egress.toml`: for each, the hosts it may reach, the minimum interval, the daily cap. With consent to the component concerned it reaches arXiv, zbMATH Open's live interface (the fallback when the mirror is down), Crossref and the other literature services, the public LeanSearch where the mathematician runs none, the Internet Archive and the sites a web search found (under web research, R-166 in `7-platform/consent.md`), a paper's allowed hosts, GitHub's list of Stevin's releases for the check for updates (R-268), and telemetry.
 
 **The search services** are endpoints under `[search]` in `config/endpoints.toml`, each stating `controlled`. In a hosted installation they run once on the worker and are shared read-only by every installation (`7-platform/hosted-and-operations.md`).
 
@@ -28,9 +28,9 @@ The mathematician sees every lookup on the page with what it returned, and what 
 
 ## Requirements
 
-### R-64 · Lookups pass one gateway: named services, keywords, never a URL
+### R-64 · Lookups pass one gateway: keywords to named services, a URL only to a fetch route
 
-Every lookup at an outside service MUST pass one gateway on the workspace's machine in which the caller names a service from a fixed list and gives keywords or an identifier; the gateway builds the request and never takes a URL from an agent. The one exception is a paper's URL from a host the mathematician allowed by name: only the workspace server may ask for it, with a token no driver holds, and a redirect stays among the allowed hosts (R-123 in `5-agents/papers.md`). A query MUST be short and from an alphabet that cannot carry a formula or a paragraph; requests MUST be GET without a body or a cookie; a redirect MUST stay within the service; a fetched document is untrusted input and MUST be parsed inside the confinement of R-63 (`7-platform/confinement.md`).
+Every lookup at an outside service MUST pass one gateway on the workspace's machine in which the caller names a service from a fixed list and gives keywords or an identifier; the gateway builds the request, and such a service route never takes a URL. A URL goes only to a fetch route, which fetches it with one GET request of the gateway's own. The fetch routes are three, each with its callers and their tokens: a page's paper, asked for by the workspace server alone with a token no driver holds (R-123 in `5-agents/papers.md`); a work out of copyright that a web search found (R-164, R-165 in `5-agents/librarian.md`); and the research fetch route (R-275). A query MUST be short and from an alphabet that cannot carry a formula or a paragraph; requests MUST be GET without a body or a cookie; a redirect MUST stay within the service, or pass a fetch route's own checks again; a fetched document is untrusted input and MUST be parsed inside the confinement of R-63 (`7-platform/confinement.md`).
 
 A search runs only inside a job the mathematician started by a tap, never unasked. Every query MUST be logged and shown on the page with what it returned, and the status strip MUST count them. Programs the agents write MUST NOT have a network at all. Whether a service may be asked is the consent of R-107. The gateway MUST control its traffic as R-72 says.
 
@@ -62,3 +62,21 @@ check-mark that turns the service off. The terms of use of a service MUST be rea
 ## Not built / open
 
 - OpenAlex was considered as a literature service and declined by the maintainers over its terms of use.
+- The research fetch route and the search adapter, below, and the research task that uses them (`5-agents/librarian.md`).
+
+### R-275 · The research fetch route
+
+The egress gateway MUST have a fetch route for web research (R-166 in `7-platform/consent.md`). It has two callers, each with a token of its own: the research task, and the workspace server for a URL the mathematician confirmed (R-123 in `5-agents/papers.md`). At each request it reads the consent and refuses the request unless web research is on and no zone's lock forbids it (R-223). It makes one GET request without a body, over http or https on ports 80 and 443 only.
+
+It MUST refuse, each with a typed reason that reaches the agent that asked, never as an empty result:
+
+- an address that is loopback, private, link-local or on the installation's own network, for IPv4 and IPv6: the gateway resolves the name itself and connects to the address it checked;
+- a URL longer than a limit, and the result pages of the search engines listed in `config/egress.toml`;
+- every host of a service that has a route of its own, matched by the host's suffix: the refusal names the tool to use instead;
+- a URL whose decoded query string is longer than the limit on a query of R-276: the refusal gives the limit and the length.
+
+Each of these checks MUST be made again at each redirect. The gateway MUST control its traffic per host: one request in flight, a minimum interval, `Retry-After` obeyed (R-72), a cap on the bytes of one answer and a daily cap per token. It MUST record every request with its whole URL, and mark a fetch whose URL has a query string as a possible search, since a site's own search page takes keywords that way. The job's `told` record names the hosts, and the status strip counts the requests per host.
+
+### R-276 · The search adapter
+
+Every search of a research task MUST go through one search adapter, which asks services through their interfaces for programs and never reads a search engine's result pages. The adapter MUST check each query before it leaves and refuse one longer than its limit; length is the only ground, since a search for a theorem by its meaning uses the words of the question by its nature. The agent MUST be told the reason, the limit and the query's length, so that it can shorten the query, and MUST NOT be given an empty result. The task's record MUST list a refused query as refused, apart from the searches that found nothing. A web search MUST be given the checked query as its whole prompt and nothing else.
