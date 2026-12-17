@@ -143,6 +143,13 @@ class Kernel:
         # the longest wall clock a compile may ask for (`clock`): an assembled proof's precheck asks for what its size
         # needs (agents/assemble.wall_s), which for a plan of a hundred steps is well over the default's 300 s
         self.max_timeout = max(self.timeout, float(cfg.get("max_timeout_s", 7200)))
+        # the threads of every Lean a prover runs (`-j`): Lean's default is every hardware thread, and `exact?`'s first
+        # call in a process builds its index on all of them, about seven times the CPU of 2 or 4 threads for the same wall
+        # clock on a large machine; later calls run on one thread whatever the number
+        threads = cfg.get("lean_threads", 2)
+        if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+            raise ValueError(f"[kernel] lean_threads = {threads!r}: the threads each Lean runs on, a whole number of 1 or more")
+        self.lean_threads = threads
         # the permitted axioms are fixed by invariants 2 and 4, not configured: a configuration that names others is refused
         if "permitted_axioms" in cfg and set(cfg["permitted_axioms"]) != PERMITTED_AXIOM_SET:
             raise ValueError(f"[kernel] permitted_axioms = {cfg['permitted_axioms']!r}: the permitted axioms are "
@@ -188,7 +195,7 @@ class Kernel:
         if self.lenv is None:
             self.lenv = confine.lean_env(self.lean)
         limits = confine.lean_limits(wall_s=LIFETIME_S, memory_mb=self.limits.memory_mb, data_mb=None)
-        spec = confine.spec("read", [self._lean_bin(), "--run", "Warm.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
+        spec = confine.spec("read", [self._lean_bin(), f"-j{self.lean_threads}", "--run", "Warm.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
                             packages=self.packages, tools=[self.comparator.parents[3], self.nanoda.parent, self.landrun.parent],
                             meta=ROOT / ".run" / "kernel" / f"{unit}.json", limits=limits)
         # in this kernel's own slice, as its cold compiles are (sandbox/runner.py): a worktree slot's, or a slice given
@@ -432,6 +439,10 @@ class Kernel:
         for f in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
             if (self.lean / f).exists():
                 (run / f).write_bytes((self.lean / f).read_bytes())
+        if (run / "lakefile.toml").exists():
+            # the stubs' builds on the compiles' threads: a key of the package, so before the file's first table
+            text = (run / "lakefile.toml").read_text(encoding="utf-8")
+            (run / "lakefile.toml").write_text(f'moreLeanArgs = ["-j{self.lean_threads}"]\n' + text, encoding="utf-8")
         if (self.lean / "mathlib-project").exists() and not (run / "mathlib-project").exists():
             (run / "mathlib-project").symlink_to((self.lean / "mathlib-project").resolve())
         return run
@@ -503,7 +514,7 @@ class Kernel:
                 path.write_text(text, encoding="utf-8")
                 try:
                     async with self.slot():
-                        rc2, out2, _ = await self.exec("read", [self._lean_bin(), "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
+                        rc2, out2, _ = await self.exec("read", [self._lean_bin(), f"-j{self.lean_threads}", "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
                                                        lake_env=True, timeout=timeout, project=project)
                 finally:
                     path.unlink(missing_ok=True)
@@ -522,7 +533,7 @@ class Kernel:
                     lean = self._lean_bin() if self.sandbox_on else "lean"
                     # autoImplicit off, as the package intends: `lean` under `lake env` does not read the lakefile's
                     # leanOptions, and `theorem t (h : 0 < n) : n ≠ 0` would compile with `n` bound out of sight
-                    rc, out, secs = await self.exec("read", [lean, "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
+                    rc, out, secs = await self.exec("read", [lean, f"-j{self.lean_threads}", "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
                                                     lake_env=True, timeout=timeout, project=project)
             finally:
                 path.unlink(missing_ok=True)

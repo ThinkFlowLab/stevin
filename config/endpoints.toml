@@ -297,6 +297,10 @@ machine = "this machine"
 host = "127.0.0.1"
 port = 8600
 slots = 1
+# The threads each of a prover's Lean runs takes (`lean -j`): a compile, a job's warm Lean, a stub module's build. Lean's
+# default is every hardware thread, on which the first `exact?` or `rw?` of a process builds its index; 2 or 4 build it
+# in nearly the same wall clock for a fraction of the CPU. A whole number of 1 or more.
+lean_threads = 2
 mathlib_project = "~/src/lean/stevin-mathlib"
 toolchain = "leanprover/lean4:v4.35.0"
 # Certificate check (R-5): comparator at the tag matching the toolchain, its lean4export, the
