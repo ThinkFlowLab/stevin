@@ -20,6 +20,26 @@ def pytest_runtest_protocol(item, nextitem):
         watchdog.disarm()
 
 
+def pytest_addoption(parser):
+    parser.addoption("--repeat", type=int, default=1, metavar="N",
+                     help="run each selected test N times, so that a test that passes or fails by chance shows it "
+                          "(tests/README.md, Tests that pass on any machine)")
+
+
+def pytest_generate_tests(metafunc):
+    """`--repeat N`: each test N times, as `[r0]` to `[rN-1]`, which pytest-xdist spreads over its workers like any
+    other tests."""
+    n = metafunc.config.getoption("repeat")
+    if n > 1:
+        metafunc.fixturenames.append("repeat_run")
+        metafunc.parametrize("repeat_run", range(n), indirect=True, ids=lambda i: f"r{i}")
+
+
+@pytest.fixture
+def repeat_run(request):
+    return request.param
+
+
 def pytest_collection_modifyitems(config, items):
     """`STEVIN_PART=k/n` (scripts/check.sh --part) keeps the k-th of every n tests in collection order, so that n jobs
     run a suite between them, each test in exactly one. The tests are dealt out one by one, not file by file, so a file
