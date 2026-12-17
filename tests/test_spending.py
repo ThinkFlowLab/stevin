@@ -274,3 +274,12 @@ async def test_continue_at_a_spent_part_takes_from_the_rest_of_the_week(setup):
     assert (await client.post("/api/hold", json={"choice": "continue", "take_usd": -1})).status == 400
     r = await client.put("/api/spending", json={"day_marker_utc": 6, "split_marker_utc": 13})
     assert r.status == 200 and (await r.json())["settings"]["split_marker_utc"] == 13
+
+
+def test_daily_alone_says_the_limit_for_the_proxy(tmp_path, monkeypatch, capsys):
+    f = tmp_path / "spending.toml"
+    f.write_text("[spending]\ndaily_usd = 12.5\n")
+    monkeypatch.setenv("SPENDING_FILE", str(f))
+    from server import spending as sp
+    assert sp.main(["daily"]) == 0
+    assert capsys.readouterr().out == "12.5\n"

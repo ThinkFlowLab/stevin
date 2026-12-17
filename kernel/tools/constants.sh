@@ -12,7 +12,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/search/data/constants.jsonl.gz"
 DRY=0; [ "${1:-}" = "--dry-run" ] && DRY=1
 [ "${1:-}" = "--help" ] && { sed -n 2,8p "$0"; exit 0; }
-project="$(cd "$ROOT" && python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['kernel']['mathlib_project'])")"
+project="$(cd "$ROOT" && python3 -m server.config get kernel.mathlib_project)"
 project="${project/#\~/$HOME}"
 [ -f "$project/lake-manifest.json" ] || { echo "constants: no Mathlib project at $project ([kernel] mathlib_project)"; exit 1; }
 [ -s "$OUT" ] && { echo "constants: $OUT is there"; exit 0; }

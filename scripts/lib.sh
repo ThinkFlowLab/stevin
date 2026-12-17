@@ -147,15 +147,16 @@ pid_of() {
 
 # --- the configuration the services agree on ----------------------------------
 
-port() {
-  python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['$1']['port'])" 2>/dev/null || true   # the merged configuration, moved by [instance] port_offset
-}
+# config ARGS: server/config.py's command on the configuration of the checkout in the current directory, with this
+# checkout's code, since that one (a worktree slot's, another branch's) may be older
+config() { (cd "$ROOT" && python3 -m server.config --root "$OLDPWD" "$@"); }
+port() { config get "$1.port" 2>/dev/null || true; }   # the merged configuration's, moved by [instance] port_offset
 
 # box_dir: where the slow suite's copies live (scripts/slow-copies.sh): ~/stevin-box for an account's main installation,
 # ~/stevin-box-<offset> for a worktree slot, so that two installations' slow suites never share copies.
 box_dir() {
   local off
-  off="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, port_offset; print(port_offset(load_config()) % 1000)" 2>/dev/null || echo 0)"
+  off="$(config port-offset 2>/dev/null || echo 0)"; off=$(( ${off:-0} % 1000 ))
   if [ "${off:-0}" = 0 ]; then echo "$HOME/stevin-box"; else echo "$HOME/stevin-box-$off"; fi
 }
 

@@ -81,3 +81,31 @@ def agents_headers(path: Path | None = None) -> dict:
     path = AGENTS_TOKEN if path is None else path
     t = path.read_text().strip() if path.exists() else ""
     return {"Authorization": f"Bearer {t}"} if t else {}
+
+
+def main(argv: list[str], root: Path = ROOT) -> int:
+    """The shell scripts' commands for tokens (`python3 -m server.bearer <command>`):
+      ensure <file>...   write a token into each file that is missing or empty, readable by the account alone
+      token-files        the kernel's and the sandbox's token files, where the configuration names them
+      mcp-token-file     stevin-mcp's token file (`.run/mcp.token` unless `[mcp] token_file` names another)"""
+    import sys
+    cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    if cmd == "ensure" and args:
+        for f in args:
+            ensure(Path(f))
+        return 0
+    if cmd in ("token-files", "mcp-token-file") and not args:
+        from server.config import load_config
+        cfg = load_config(root)
+        if cmd == "token-files":
+            print(" ".join(str(p) for p in (token_path(cfg.get(n) or {}, root) for n in ("kernel", "sandbox")) if p))
+        else:
+            print(token_path({"token_file": ".run/mcp.token", **(cfg.get("mcp") or {})}, root))
+        return 0
+    print(main.__doc__, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))

@@ -41,7 +41,7 @@ done
 
 SERVER_PORT="$(port server)"
 # no fallback to 8765: in a worktree slot that would ask the account's main installation and report it
-[ -n "$SERVER_PORT" ] || die "restart: the configuration does not load here (uv run python -c 'import server.config as c; c.load_config()')"
+[ -n "$SERVER_PORT" ] || die "restart: the configuration does not load here (python3 -m server.config get server.port says why)"
 answers() { curl -s -o /dev/null --max-time 3 "http://127.0.0.1:$SERVER_PORT/api/status"; }
 
 if [ "$STATUS_ONLY" = 1 ]; then

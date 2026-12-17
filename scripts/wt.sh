@@ -100,7 +100,7 @@ cmd_new() {
     run git -C "$LIVE" worktree add -q -b "$branch" "$d" "$base"
   fi
   [ "$DRY_RUN" = 1 ] || cd "$d"
-  section "config (ports at offset $(python3 -c "import tomllib,sys; print(int(tomllib.load(open('$LIVE/config/endpoints.local.toml','rb'))['instance'].get('port_offset',0)) + 100*$k)"))"
+  section "config (ports at offset $(python3 "$WTC" offset "$LIVE" "$k"))"
   run mkdir -p "$d/config" "$d/logs" "$d/.run" "$d/server/pages"
   write_config "$k" "$d"
   if [ "$DRY_RUN" = 1 ]; then say "+ $WTC spending $LIVE ${daily:+--daily $daily} > $d/config/spending.toml"

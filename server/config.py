@@ -408,3 +408,69 @@ def save_provider_probes(on: bool, root: Path = ROOT) -> None:
 def save_cheap_edits(on: bool, root: Path = ROOT) -> None:
     """Written by the gear's Models tab; the installation's own choice, as the shortlist is."""
     _save_models_local(root, edits=on)
+
+
+def shell_value(v) -> str:
+    """A configuration value as a shell script reads it: a string as it is, a boolean as TOML writes it, a table or a
+    list as JSON."""
+    import json
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (dict, list)):
+        return json.dumps(v)
+    return str(v)
+
+
+def main(argv: list[str], root: Path = ROOT) -> int:
+    """The shell scripts' one way to read the configuration (`python3 -m server.config [--root DIR] <command>`), so that
+    none of them holds Python of its own. `--root` reads another checkout's configuration with this checkout's code (a
+    worktree slot's, an account's on a hosted worker), which may be older and lack these commands:
+      get <table.key>   a value of the merged configuration; nothing and exit 1 when it is not there
+      upstream-info     the default model service: its url, its key file (- for none), 1 when it is OpenRouter, 1 when
+                        it is on a machine the mathematician controls
+      upstreams         every model service, as JSON for the proxy (`upstreams`)
+      egress-port       the egress gateway's port (config/egress.toml, moved by the port offset)
+      egress-proxy      the web proxy the egress gateway alone goes out through, or nothing
+      port-offset       `[instance] port_offset`
+      models            the models a page without a setting runs on, in one line"""
+    import json
+    import sys
+    if len(argv) >= 2 and argv[0] == "--root":
+        root, argv = Path(argv[1]).expanduser().resolve(), argv[2:]
+    cmd, args = (argv[0], argv[1:]) if argv else ("", [])
+    try:
+        cfg = load_config(root)
+        if cmd == "get" and len(args) == 1:
+            v = cfg
+            for k in args[0].split("."):
+                if not isinstance(v, dict) or k not in v:
+                    return 1
+                v = v[k]
+            print(shell_value(v))
+        elif cmd == "upstream-info":
+            u = upstream(cfg)
+            print(u["url"], u["key_file"] or "-", int(u["openrouter"]), int(u["controlled"]))
+        elif cmd == "upstreams":
+            print(json.dumps(upstreams(cfg), indent=1))
+        elif cmd == "egress-port":
+            with (root / "config" / "egress.toml").open("rb") as f:
+                print(egress_port(tomllib.load(f), root))
+        elif cmd == "egress-proxy":
+            print(egress_proxy(cfg))
+        elif cmd == "port-offset":
+            print(port_offset(cfg))
+        elif cmd == "models":
+            m = model_defaults(cfg.get("agents") or {})
+            print(f"agents {m['model']}, prover {m['prover_model']}, critic {m['critic_model']}")
+        else:
+            print(main.__doc__, file=sys.stderr)
+            return 2
+    except (OSError, ValueError, tomllib.TOMLDecodeError) as e:
+        print(f"config: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(main(sys.argv[1:]))
