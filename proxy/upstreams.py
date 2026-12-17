@@ -252,3 +252,21 @@ def stevin_entry(up: Upstream, entry: dict) -> dict:
     if price and not (e.get("pricing") or {}).get("prompt"):
         e["pricing"] = {**(e.get("pricing") or {}), "prompt": f"{price[0]:.12g}", "completion": f"{price[1]:.12g}"}
     return e
+
+
+def key_files(path):
+    """The key files a `.run/upstreams.json` names, `~` expanded: `./stevinctl start` restarts the proxy when one of them
+    changed since it started."""
+    try:
+        spec = json.loads(open(path).read())
+    except (OSError, ValueError):
+        return []
+    return [os.path.expanduser(u["key_file"]) for u in (spec.get("upstreams") or {}).values() if u.get("key_file")]
+
+
+if __name__ == "__main__":       # python3 -m proxy.upstreams key-files .run/upstreams.json
+    import sys
+    if sys.argv[1:2] == ["key-files"] and len(sys.argv) == 3:
+        print("\n".join(key_files(sys.argv[2])))
+    else:
+        sys.exit("usage: python3 -m proxy.upstreams key-files <upstreams.json>")

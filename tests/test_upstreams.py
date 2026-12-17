@@ -3,6 +3,8 @@ in the form its upstream takes, a call that cannot be metered is refused before 
 upstream, and the catalogue is every upstream's at once."""
 import importlib
 import json
+import os
+import subprocess
 import sys
 import threading
 import time
@@ -11,6 +13,8 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+
+from pathlib import Path
 
 from proxy import upstreams as ups
 from server.config import upstreams as config_upstreams
@@ -371,3 +375,16 @@ def test_the_consent_panel_names_every_upstream_a_model_may_go_to():
     row = next(r for r in outside(cfg, {}) if r["component"] == "models")
     assert row["outside"] == ["openrouter.ai (cloud, via proxy)", "oai: api.openai.com (outside, via proxy)"]
     assert row["own"] == ["local: 10.0.0.5"]
+
+
+def test_the_key_files_of_the_model_services_are_listed_for_stevinctl(tmp_path, monkeypatch):
+    # ./stevinctl start restarts the proxy when one of them changed since it started
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    spec = tmp_path / "upstreams.json"
+    spec.write_text(json.dumps({"default": "a", "upstreams": {"a": {"key_file": "~/.apikeys/a"}, "local": {"key_file": ""},
+                                                             "b": {"key_file": "/k/b"}}}))
+    assert ups.key_files(spec) == [str(tmp_path / "home/.apikeys/a"), "/k/b"]
+    assert ups.key_files(tmp_path / "none.json") == []
+    r = subprocess.run([sys.executable, "-m", "proxy.upstreams", "key-files", str(spec)], capture_output=True, text=True,
+                       cwd=Path(__file__).resolve().parent.parent, env={**os.environ, "HOME": str(tmp_path / "home")})
+    assert r.returncode == 0 and r.stdout.split() == [str(tmp_path / "home/.apikeys/a"), "/k/b"]
