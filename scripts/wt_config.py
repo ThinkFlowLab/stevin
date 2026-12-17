@@ -8,6 +8,7 @@ a branch of its own, with its own server, driver, kernel, sandbox, proxy and gat
 slots' ports). This writes, standard library only, from the main installation's files:
 
     wt_config.py slots <live root>                   how many slots the account has (0: none)
+    wt_config.py offset <live root> <k>              the slot's port offset
     wt_config.py local <live root> <k>               the slot's config/endpoints.local.toml
     wt_config.py spending <live root> [--daily USD]  the slot's config/spending.toml: a fifth of the live daily limit
     wt_config.py earlier <live root>                 the kept earlier kernel projects, `<lean_dir> <mathlib project>`
@@ -135,7 +136,7 @@ def read(path: Path) -> dict:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("cmd", choices=["slots", "local", "spending", "earlier", "links"])
+    ap.add_argument("cmd", choices=["slots", "offset", "local", "spending", "earlier", "links"])
     ap.add_argument("live_root", type=Path)
     ap.add_argument("k", type=int, nargs="?")
     ap.add_argument("--daily", type=float)
@@ -147,6 +148,10 @@ def main(argv: list[str]) -> int:
     live = read(local_file) if local_file.exists() else {}
     if a.cmd == "slots":
         print(int((live.get("instance") or {}).get("worktree_slots") or 0))
+    elif a.cmd == "offset":
+        if a.k is None:
+            ap.error("offset needs the slot number")
+        print(slot_offset(live, a.k))
     elif a.cmd == "local":
         if a.k is None:
             ap.error("local needs the slot number")

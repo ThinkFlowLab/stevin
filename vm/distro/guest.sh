@@ -66,8 +66,7 @@ put setup_rounds "$rounds"; put setup_named "${named:-nothing}"; put setup_secon
 # 4. start, and the kernel's self-test
 t0=$(t)
 ./stevinctl start >"$LOGS/start.log" 2>&1 || { put start_said "$(tail -5 "$LOGS/start.log")"; fail "start failed" start; }
-cfg() { uv run python -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)" 2>/dev/null; }
-kport="$(cfg "['kernel']['port']")"; sport="$(cfg "['server']['port']")"
+kport="$(python3 -m server.config get kernel.port 2>/dev/null)"; sport="$(python3 -m server.config get server.port 2>/dev/null)"
 # the kernel's self-test (R-63): its walls' probe and a certification, in /info's `sandbox` once done
 walls() { curl -s --max-time 3 "http://127.0.0.1:$kport/info" | python3 -c '
 import sys, json

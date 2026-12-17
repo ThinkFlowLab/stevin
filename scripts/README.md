@@ -19,7 +19,12 @@ Every script here:
 - takes `--help`;
 - matches processes through `stevin_pids` in `lib.sh`, never a bare `pgrep -f` (see
   *Matching processes* below), and sees only its own installation's: a process of another account, or of another
-  installation of this account (`~/stevin`, `~/stevin-wt/wt<k>` and their slow-suite copies), is left out.
+  installation of this account (`~/stevin`, `~/stevin-wt/wt<k>` and their slow-suite copies), is left out;
+- holds no Python of its own: no `python3 -c "…"` string and no `python3 - <<EOF` block, since only Python in `.py`
+  files is read by CodeQL, ruff and the tests. It calls a module's command instead: `python3 -m server.config get
+  server.port` for a value of the configuration, `python3 -m server.bearer ensure FILE` for a token, or a file of
+  its own under `scripts/`. A check that a module imports (`python3 -c "import numpy"`) is the one exception.
+  `tests/test_shell_scripts.py` holds every shell script in the repository to this, `stevinctl` and `hosted/` included.
 
 ## Task → script
 

@@ -199,3 +199,10 @@ def test_a_refresh_installs_the_unit_from_the_slot_s_own_checkout(tmp_path):
     assert r.returncode == 0, r.stderr
     assert f"cp {slot}/hosted/stevin-wt@.service" in r.stdout and "daemon-reload" in r.stdout
     assert r.stdout.index("stevin-wt@.service") < r.stdout.index("scripts/restart.sh")
+
+
+def test_a_slots_port_offset_is_said_for_the_shell(tmp_path, capsys):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "endpoints.local.toml").write_text("[instance]\nport_offset = 2000\n")
+    assert wt.main(["offset", str(tmp_path), "3"]) == 0
+    assert capsys.readouterr().out == "2300\n"

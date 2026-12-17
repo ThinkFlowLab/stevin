@@ -1,5 +1,6 @@
 """config/endpoints.toml with an installation's own endpoints.local.toml merged over it (server.load_config)."""
 
+import json
 from pathlib import Path
 
 from server.app import load_config, merge_config
@@ -102,3 +103,53 @@ def test_no_offset_no_change(tmp_path: Path):
     (tmp_path / "config").mkdir()
     (tmp_path / "config" / "endpoints.toml").write_text('[proxy]\nurl = "http://127.0.0.1:8402"\nport = 8402\n')
     assert load_config(tmp_path) == {"proxy": {"url": "http://127.0.0.1:8402", "port": 8402}}
+
+
+def test_the_shell_scripts_read_the_configuration_through_its_commands(tmp_path: Path, capsys):
+    """`python3 -m server.config …`, which stevinctl and the scripts call instead of Python of their own."""
+    from server.config import main
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "endpoints.toml").write_text(
+        '[server]\nport = 8765\n[proxy]\nport = 8402\nupstream = "anthropic"\n[mcp]\nautostart = true\n'
+        '[upstream.anthropic]\nurl = "https://api.anthropic.com/v1"\napi_key_file = "/k/anthropic"\nkind = "anthropic"\n'
+        '[agents.genius]\nurl = "http://127.0.0.1:8402/v1"\nmodel = "anthropic/claude-opus-5.5"\n'
+        '[agents.verifier]\nurl = "http://127.0.0.1:8402/v1"\nmodel = "openai/gpt-6"\n'
+        '[agents.prover]\nurl = "http://127.0.0.1:8402/v1"\nmodel = "deepseek/v4"\n')
+    (tmp_path / "config" / "endpoints.local.toml").write_text('[instance]\nport_offset = 1000\n[egress]\nproxy = "http://wp:3128"\n')
+    (tmp_path / "config" / "egress.toml").write_text("[gateway]\nport = 8404\n")
+
+    def run(*argv):
+        code = main(list(argv), tmp_path)
+        return code, capsys.readouterr().out
+    assert run("get", "server.port") == (0, "9765\n")                  # merged, with the port offset
+    assert run("get", "mcp.autostart") == (0, "true\n")
+    assert run("get", "mcp.token_file") == (1, "")
+    assert run("get", "server") == (0, '{"port": 9765}\n')
+    assert run("upstream-info") == (0, "https://api.anthropic.com/v1 /k/anthropic 0 0\n")
+    assert json.loads(run("upstreams")[1])["default"] == "anthropic"
+    assert run("egress-port") == (0, "9404\n")
+    assert run("egress-proxy") == (0, "http://wp:3128\n")
+    assert run("port-offset") == (0, "1000\n")
+    assert run("models") == (0, "agents anthropic/claude-opus-5.5, prover deepseek/v4, critic openai/gpt-6\n")
+    assert run("nonsense")[0] == 2
+
+
+def test_a_configuration_that_does_not_load_is_said_and_fails(tmp_path: Path, capsys):
+    from server.config import main
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "endpoints.toml").write_text("[server\n")
+    assert main(["get", "server.port"], tmp_path) == 1
+    assert capsys.readouterr().err.startswith("config: ")
+
+
+def test_another_checkouts_configuration_is_read_with_this_ones_code(tmp_path: Path, capsys):
+    """A worktree slot's or another account's checkout may be older and lack these commands: `--root` reads it."""
+    import subprocess
+    import sys
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "endpoints.toml").write_text("[server]\nport = 8765\n")
+    (tmp_path / "config" / "endpoints.local.toml").write_text("[instance]\nport_offset = 300\n")
+    root = Path(__file__).resolve().parent.parent
+    for argv in ([sys.executable, "-m", "server.config"], [sys.executable, "-I", str(root / "server" / "config.py")]):
+        r = subprocess.run([*argv, "--root", str(tmp_path), "get", "server.port"], cwd=root, capture_output=True, text=True)
+        assert (r.returncode, r.stdout) == (0, "9065\n"), r.stderr

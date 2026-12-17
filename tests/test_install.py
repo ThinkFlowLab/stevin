@@ -1101,6 +1101,9 @@ class SageSetup:
             d.mkdir(parents=True)
         shutil.copy(ROOT / "stevinctl", self.clone / "stevinctl")
         shutil.copy(ROOT / "config" / "endpoints.toml", self.clone / "config" / "endpoints.toml")
+        (self.clone / "server").mkdir()                 # stevinctl reads the configuration through server/config.py
+        for f in ("__init__.py", "config.py"):
+            shutil.copy(ROOT / "server" / f, self.clone / "server" / f)
         (fake / "docker").write_text(FAKE_DOCKER)
         (fake / "docker").chmod(0o755)
         self.here = f"unix://{run}/docker.sock"

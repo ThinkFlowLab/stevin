@@ -20,7 +20,7 @@ export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNT
 prop() { systemctl --user show -P "$1" "$UNIT"; }
 
 systemctl --user is-enabled -q "$UNIT" 2>/dev/null || exit 0
-port="$(cd ~/stevin && python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()['server']['port'])" 2>/dev/null)"
+port="$(cd ~/stevin && python3 -m server.config get server.port 2>/dev/null)"
 url="http://localhost:${port:-8765}/"
 open_page() {
   [ "$OPEN" = 1 ] || return 0

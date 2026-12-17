@@ -106,33 +106,33 @@ fi
 
 # ports from the merged configuration (endpoints.local.toml included), moved by `[instance] port_offset` on a machine
 # that runs one installation per account (a hosted installation, hosted/)
-cfgval() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print(load_config()$1)"; }
-port() { cfgval "['$1']['port']"; }
+cfgval() { python3 -m server.config get "$1"; }   # a value by its table and key: cfgval proxy.admin_port
+port() { cfgval "$1.port"; }
 SERVER_PORT="$(port server)"
 KERNEL_PORT="$(port kernel)"
 SANDBOX_PORT="$(port sandbox)"
-EGRESS_PORT="$(python3 -c "import sys, tomllib; sys.path.insert(0, '.'); from server.config import egress_port; print(egress_port(tomllib.load(open('config/egress.toml','rb'))))")"
+EGRESS_PORT="$(python3 -m server.config egress-port)"
 
 MCP_PORT="$(port mcp)"
 PROXY_PORT="$(port proxy)"
-PROXY_ADMIN="$(cfgval "['proxy']['admin_port']")"
+PROXY_ADMIN="$(cfgval proxy.admin_port)"
 declare -A CMD=( [server]="uv run python -m server.app" [kernel]="uv run python -m kernel.service" [sandbox]="uv run python -m sandbox.service" [proxy]="python3 proxy/broker.py" [egress]="python3 proxy/egress.py" [mcp]="uv run python -m mcpserver.service" )
 declare -A PORT=( [server]="$SERVER_PORT" [kernel]="$KERNEL_PORT" [sandbox]="$SANDBOX_PORT" [proxy]="$PROXY_PORT" [egress]="$EGRESS_PORT" [mcp]="$MCP_PORT" )
 
 # the model endpoint the proxy forwards to, its key file, and 1 when it is OpenRouter (server/config.upstream; a
 # restricted zone names its own vLLM in config/endpoints.local.toml)
-upstream_info() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, upstream; u = upstream(load_config()); print(u['url'], u['key_file'] or '-', int(u['openrouter']), int(u['controlled']))"; }
+upstream_info() { python3 -m server.config upstream-info; }
 # every upstream, written for the proxy (server/config.upstreams): the key files' paths, never the keys
-write_upstreams() { (umask 077; python3 -c "import sys, json; sys.path.insert(0, '.'); from server.config import load_config, upstreams; print(json.dumps(upstreams(load_config()), indent=1))" > "$ROOT/.run/upstreams.json"); }
+write_upstreams() { (umask 077; python3 -m server.config upstreams > "$ROOT/.run/upstreams.json"); }
 # this account's share of a part of a shared key's week, `[proxy] part_share` (the worker's registry writes it); empty: none
-part_share() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; print((load_config().get('proxy') or {}).get('part_share') or '')"; }
+part_share() { cfgval proxy.part_share || true; }
 
 proxy_env() {   # environment for proxy/broker.py: key from the key file, tokens under proxy/, state under .run/
   local url keyfile openrouter controlled key
   read -r url keyfile openrouter controlled < <(upstream_info 2>/dev/null) || { echo "proxy: [proxy] upstream names no [upstream.<name>] url"; return 1; }
   if [ "$keyfile" != - ]; then [ -r "$keyfile" ] || { echo "proxy: no key at $keyfile"; return 1; }; fi
   mkdir -p "$ROOT/.run" && write_upstreams || { echo "proxy: the [upstream.*] tables could not be read"; return 1; }
-  [ -f proxy/.admin-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(18))" > proxy/.admin-token)
+  python3 -m server.bearer ensure proxy/.admin-token
   # PART_SHARE: at most this share of a part of the key's week for this account's own calls (proxy/broker.py)
   export PART_SHARE="$(part_share 2>/dev/null)"
   # UPSTREAMS_FILE: every upstream, the proxy reading each key file itself (proxy/upstreams.py); KEY_BUDGET=0: a default
@@ -144,7 +144,7 @@ proxy_env() {   # environment for proxy/broker.py: key from the key file, tokens
 # Only the egress gateway goes out through a web proxy: the one `[egress] proxy` names, else whatever the environment
 # has. Every other process starts with no proxy in its environment, so that
 # nothing but the gateway can reach the outside through one, whatever the shell that ran ./stevinctl had set.
-EGRESS_PROXY="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, egress_proxy; print(egress_proxy(load_config()))" 2>/dev/null)"
+EGRESS_PROXY="$(python3 -m server.config egress-proxy 2>/dev/null)"
 NO_PROXY_ENV=(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY -u ftp_proxy -u FTP_PROXY)
 svc_env() {
   if [ "$1" != egress ]; then echo "${NO_PROXY_ENV[*]}"
@@ -156,7 +156,7 @@ svc_env() {
 bearer() { printf 'Authorization: Bearer %s\n' "$(tr -d '[:space:]' < "$1")"; }
 proxy_admin() { curl -s --max-time 5 -H @<(bearer proxy/.admin-token) "$@"; }
 proxy_configure() {   # after start: app token to proxy/.app-token, the daily limit from config/spending.toml (else budgets.toml)
-  local usd; usd="$(python3 -c "import sys; sys.path.insert(0, '.'); from server.spending import load; print(load()['daily_usd'])")"
+  local usd; usd="$(python3 -m server.spending daily)"
   proxy_admin -X POST "http://127.0.0.1:$PROXY_ADMIN/api/apps/agents/budget_usd" -H 'content-type: application/json' -d "{\"budget_usd\": $usd}" >/dev/null
   (umask 077; proxy_admin "http://127.0.0.1:$PROXY_ADMIN/api/state" | python3 -c "import json,sys; print(json.load(sys.stdin)['apps']['agents']['token'])" > proxy/.app-token.tmp) && mv proxy/.app-token.tmp proxy/.app-token
   echo "proxy: application agents, budget \$$usd today, token in proxy/.app-token"
@@ -202,22 +202,19 @@ alive() {   # a positive pid only: `kill -0 0` (and `kill 0` after it) is the ca
   local pid; pid="$(cat ".run/$1.pid" 2>/dev/null)"; [[ "$pid" =~ ^[1-9][0-9]*$ ]] && kill -0 "$pid" 2>/dev/null; }
 listening() { curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/" || curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$1/info"; }
 egress_token() {
-  [ -f proxy/.egress-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > proxy/.egress-token)
-  # the server's own, for /fetch (a page's paper by its URL): no driver is given it
-  [ -f proxy/.egress-server-token ] || (umask 077; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > proxy/.egress-server-token)
+  # the drivers' token, and the server's own for /fetch (a page's paper by its URL), which no driver is given
+  python3 -m server.bearer ensure proxy/.egress-token proxy/.egress-server-token
 }
 link_mathlib() {   # kernel/lean requires Mathlib's packages through kernel/lean/mathlib-project, a link to [kernel] mathlib_project (or to $1)
   local project="${1:-}"
-  [ -n "$project" ] || project="$(cfgval "['kernel']['mathlib_project']")"; project="${project/#\~/$HOME}"
+  [ -n "$project" ] || project="$(cfgval kernel.mathlib_project)"; project="${project/#\~/$HOME}"
   [ -f "$project/lake-manifest.json" ] || { echo "kernel: no Mathlib project at $project ([kernel] mathlib_project)"; return 1; }
   [ "$(readlink kernel/lean/mathlib-project 2>/dev/null)" = "$project" ] || ln -sfn "$project" kernel/lean/mathlib-project
 }
 service_tokens() {   # the kernel's and the sandbox's own tokens where the config names a file for them (server/bearer.py)
-  local f
-  for f in $(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; from server.bearer import token_path
-c = load_config(); print(' '.join(str(p) for p in (token_path(c.get(n, {})) for n in ('kernel', 'sandbox')) if p))"); do
-    [ -f "$f" ] || (umask 077; mkdir -p "$(dirname "$f")"; python3 -c "import secrets; print(secrets.token_urlsafe(24))" > "$f")
-  done
+  local files
+  files="$(python3 -m server.bearer token-files)" || return 1
+  [ -z "$files" ] || python3 -m server.bearer ensure $files
 }
 
 code_newer() {   # the first source file of a running service changed since it started (its pid file's mtime), if any
@@ -280,9 +277,8 @@ stop_one() {
 }
 
 # stevin-mcp (mcpserver/README.md, R-263): with the other services unless `[mcp] autostart = false`, or started by hand
-mcp_wanted() { [ "$(cfgval "['mcp'].get('autostart')")" = True ]; }
-mcp_token_file() { python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config; from server.bearer import token_path
-print(token_path({'token_file': '.run/mcp.token', **load_config().get('mcp', {})}))"; }
+mcp_wanted() { [ "$(cfgval mcp.autostart)" = true ]; }
+mcp_token_file() { python3 -m server.bearer mcp-token-file; }
 mcp_consent() { uv run python -m server.consent mcp-started "$1"; }   # `mcp start` by hand is consent to MCP: the component on (server/consent.py)
 mcp_line() {
   if alive mcp; then echo "mcp: running, pid $(cat .run/mcp.pid), http://127.0.0.1:$MCP_PORT/mcp (the token: $(mcp_token_file))"
@@ -344,15 +340,9 @@ case "${1:-}" in
       fi
       if docker info --format '{{json .SecurityOptions}}' 2>/dev/null | grep -q rootless; then mode=rootless; else mode="the system's"; fi
       echo "docker: $mode daemon, context $(docker context show 2>/dev/null || echo default)"
-      img="$(python3 -c "import tomllib; print(tomllib.load(open('config/endpoints.toml','rb'))['sandbox']['docker_image'])")"
+      img="$(cfgval sandbox.docker_image)"
       # a saved image a machine shares (a hosted worker's /srv/stevin/images, hosted/sage-image.sh): loaded, not built
-      file="$(python3 -c "
-import os, tomllib
-f = ''
-for name in ('config/endpoints.toml', 'config/endpoints.local.toml'):
-    if os.path.exists(name):
-        f = tomllib.load(open(name, 'rb')).get('sandbox', {}).get('docker_image_file', f)
-print(f or '')" 2>/dev/null || true)"
+      file="$(cfgval sandbox.docker_image_file 2>/dev/null || true)"
       if [ -n "$file" ] && [ -r "$file" ]; then
         echo "sage: loading $img from $file (about a minute)"
         if docker load -q -i "$file" >/dev/null && docker image inspect "$img" >/dev/null 2>&1; then
@@ -561,7 +551,7 @@ print(f or '')" 2>/dev/null || true)"
           uv run python -m server.model_picker $([ "${rc:-}" = 0 ] && echo --no-speech) || say "setup: the models stay as configured; ./stevinctl models chooses them later"
         fi
         # the picker runs at the terminal, out of the log: what it left is logged
-        say "models: $(python3 -c "import sys; sys.path.insert(0, '.'); from server.config import load_config, model_defaults; m = model_defaults(load_config().get('agents') or {}); print(f\"agents {m['model']}, prover {m['prover_model']}, critic {m['critic_model']}\")" 2>&1)"
+        say "models: $(python3 -m server.config models 2>&1)"
       fi
       step "4/8 Lean and Mathlib at $mdir"
       logged bash kernel/tools/mathlib.sh "$mdir" || exit 1

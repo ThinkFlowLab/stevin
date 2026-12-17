@@ -18,7 +18,7 @@ SETUPTOOL="${DOCKERD_ROOTLESS_SETUPTOOL:-/usr/share/docker.io/contrib/dockerd-ro
 [ "$(id -u)" = 0 ] || { echo "run as root: sudo bash $0 $*"; exit 1; }
 ADMIN="$(stat -c %U /srv/stevin/repo.git)"
 image_of() {   # the image the account's checkout names
-  bash "$HERE/as.sh" "$1" python3 -c "import tomllib; print(tomllib.load(open('config/endpoints.toml','rb'))['sandbox']['docker_image'])"
+  python3 -I "$HERE/../server/config.py" --root "$(getent passwd "$1" | cut -d: -f6)/stevin" get sandbox.docker_image
 }
 case "${1:-}" in
   save)

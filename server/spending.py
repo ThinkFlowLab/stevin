@@ -260,9 +260,13 @@ def answer_continue(root: Path = ROOT) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """./stevinctl spending [show] · daily <dollars> · hold <percent>|off|on · markers <day hour> <split hour> · continue"""
+    """./stevinctl spending [show] · daily [<dollars>] · hold <percent>|off|on · markers <day hour> <split hour> · continue
+    `daily` alone prints today's limit in dollars and nothing else, for ./stevinctl to send to the proxy."""
     import sys
     a = list(sys.argv[1:] if argv is None else argv) or ["show"]
+    if a == ["daily"]:
+        print(load()["daily_usd"])
+        return 0
     change: dict | None = None
     if a == ["continue"]:
         said = answer_continue()
