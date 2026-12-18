@@ -283,13 +283,13 @@ async def _done(a):
 _seen: list = []
 
 
-def test_by_default_both_machines_and_both_benchmarks_run_side_by_side_with_the_pilots_caps(monkeypatch):
+def test_by_default_both_machines_and_both_benchmarks_run_side_by_side_with_the_default_caps(monkeypatch):
     monkeypatch.setattr(bench, "_run", lambda a: _done(a))
     monkeypatch.setattr(bench.os, "cpu_count", lambda: 128)
     _seen.clear()
     assert bench.main(["run", "--memory-gib", "190", "--out", "x"]) == 0
     a = _seen[-1]
-    assert (a.cap_usd, a.cap_wall_min, a.wall_h, a.cap_cpu_min) == (0.15, 12, 1.0, None)
+    assert (a.cap_usd, a.cap_wall_min, a.wall_h, a.cap_cpu_min) == (None, 12, 1.0, None)
     assert [[(t["machine"], t["bench"], t["n"]) for t in w] for w in a.waves] == \
         [[("16gb", "minif2f", 2), ("32gb", "minif2f", 2), ("16gb", "putnam", 2), ("32gb", "putnam", 2)]]
     t = bench.track_args(a, "32gb", "putnam", 2, ["16gb/minif2f"])
@@ -423,3 +423,12 @@ def test_a_targeted_run_takes_the_named_statements_of_its_track_in_the_fixed_ord
     assert bench.chosen(order, SimpleNamespace(ids="d, b,putnam_x", limit=0)) == ["b", "d"]     # the fixed order kept
     assert bench.chosen(order, SimpleNamespace(ids="d,b,a", limit=2)) == ["a", "b"]
     assert bench.chosen(order, SimpleNamespace(ids="putnam_x", limit=0)) == []                  # another track's
+
+
+def test_a_statement_may_spend_a_quarter_of_its_track_unless_a_cap_is_given():
+    """The statement's cap guards against a runaway eating the others' budget; the track's money is the run's limit."""
+    from types import SimpleNamespace
+    assert bench.statement_cap(SimpleNamespace(cap_usd=None, usd=None), "minif2f") == 0.5
+    assert bench.statement_cap(SimpleNamespace(cap_usd=None, usd=None), "putnam") == 1.0
+    assert bench.statement_cap(SimpleNamespace(cap_usd=None, usd=1.0), "putnam") == 0.25
+    assert bench.statement_cap(SimpleNamespace(cap_usd=0.15, usd=None), "putnam") == 0.15
