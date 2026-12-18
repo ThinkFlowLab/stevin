@@ -414,3 +414,12 @@ def test_two_benchmarks_on_one_machine_are_not_compared(tmp_path):
         (tmp_path / "a" / b / "header.json").write_text(json.dumps({**h, "bench": b}))
     text = bench.report_text([tmp_path / "a" / "minif2f", tmp_path / "a" / "putnam"])
     assert "of different benchmarks (minif2f, putnam)" in text and "McNemar" not in text
+
+
+def test_a_targeted_run_takes_the_named_statements_of_its_track_in_the_fixed_order():
+    from types import SimpleNamespace
+    order = ["a", "b", "c", "d"]
+    assert bench.chosen(order, SimpleNamespace(ids="", limit=0)) == order
+    assert bench.chosen(order, SimpleNamespace(ids="d, b,putnam_x", limit=0)) == ["b", "d"]     # the fixed order kept
+    assert bench.chosen(order, SimpleNamespace(ids="d,b,a", limit=2)) == ["a", "b"]
+    assert bench.chosen(order, SimpleNamespace(ids="putnam_x", limit=0)) == []                  # another track's

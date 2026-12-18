@@ -570,7 +570,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                  route: str = "", briefing: dict | None = None, repair=None, negation: bool = False,
                  left_out: list[dict] | None = None, certify: bool = True, sheet: str = "", ask=None, asks: int = 0,
                  prover_asks: bool = False, edits: bool = True, whole_after_refusal: bool = False,
-                 decline_ends: bool = False) -> dict | None:
+                 decline_ends: bool = False, restart: bool = True) -> dict | None:
     """Returns the certificate event if the kernel accepted a proof; the `search` event of a conditional proof when
     `stubs` were given and the proof used some (R-91); else None (a stopped search event is appended). `own_names`:
     the file may not restate a stub or take another step's name (a row of a plan, whose proof is put together with
@@ -596,7 +596,9 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
     refused edit the next turn is offered no edit tool and asked for the whole file; the refusal still counts.
     `edits` (on by default; a cheap model is offered no edit tool unless the gear allows it, llm.may_edit): a compile
     turn with a current file may send edits to it instead of the whole file (EDIT_TOOL, or apply_patch on the Responses
-    API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed."""
+    API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed.
+    `restart` false: one context, as a row's and a step's search run now (`agents/contexts.py`): IDLE_RESTART turns
+    without progress stop it ("no progress in … turns") instead of restarting it, and the caller opens the next context."""
     if repair is None:
         from agents.lean_tools import repair_names as repair
     theorem = statement["theorem"]
@@ -1077,6 +1079,10 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                 feedback += ("\n\nCode removed " + ", ".join(fix[1]) + ", where the compiler said no goals were left, and "
                              "compiles the file again: the reply after this message is that file.")
                 log(f"search: {claim['short']} turn {turn}: code removes {', '.join(fix[1])}")
+            if idle >= IDLE_RESTART and repaired is None and not restart:
+                # one context: what a restart would do, the caller's next context does, with what it is given
+                await progress("stopped", turn, f"no progress in {IDLE_RESTART} turns: {(last_msg.splitlines() or [''])[0][:120]}", file=kept["id"])
+                return None
             if idle >= IDLE_RESTART and repaired is None:     # a repair pending is tried before any restart
                 first_line = (last_msg.splitlines() or [""])[0]
                 # the same error is the same text at the same place in the prover's file: the text alone repeats ("omega
