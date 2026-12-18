@@ -209,6 +209,7 @@ async def test_a_jobs_files_go_side_by_side_to_its_repl_up_to_its_number(tmp_pat
     got = await asyncio.gather(*[ask(p, "a", "seen SHORT") for _ in range(4)])
     assert time.monotonic() - t0 < 0.9, "four files of 0.3 s at once, not one after another"
     assert len({pid(x) for x in got}) == 1 and p.info()["started"] == 1
+    assert p.info()["files by how many at once"] == {1: 2, 2: 1, 3: 1, 4: 1}, "the first file, then four at once"
     t0 = time.monotonic()
     await asyncio.gather(*[ask(p, "a", "seen SHORT") for _ in range(5)])
     assert time.monotonic() - t0 >= 0.6, "the fifth waits for a thread"
