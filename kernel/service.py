@@ -156,6 +156,13 @@ class Kernel:
         if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
             raise ValueError(f"[kernel] lean_threads = {threads!r}: the threads each Lean runs on, a whole number of 1 or more")
         self.lean_threads = threads
+        # a REPL's: the threads its files share, and how many of a job's files it elaborates at once; a file is as fast
+        # beside others as alone while they are no more than its threads
+        for key in ("repl_threads", "repl_files"):
+            v = cfg.get(key, 4)
+            if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                raise ValueError(f"[kernel] {key} = {v!r}: a whole number of 1 or more")
+        self.repl_threads, self.repl_files = cfg.get("repl_threads", 4), cfg.get("repl_files", 4)
         # the permitted axioms are fixed by invariants 2 and 4, not configured: a configuration that names others is refused
         if "permitted_axioms" in cfg and set(cfg["permitted_axioms"]) != PERMITTED_AXIOM_SET:
             raise ValueError(f"[kernel] permitted_axioms = {cfg['permitted_axioms']!r}: the permitted axioms are "
@@ -206,7 +213,7 @@ class Kernel:
         self.total_memory_mb = int(cfg.get("total_memory_mb", max(1024, (self.memory_gib - 1) * 1024)))
         self.repl_memory_mb = min(int(cfg.get("repl_memory_max_mb", 9216)), self.total_memory_mb)
         self.certify_alone = certifies_alone(self.memory_gib)
-        self.repls = ReplPool(self.native, self.repl_spec, size=int(repls), gate=self.slot, log=log.info,
+        self.repls = ReplPool(self.native, self.repl_spec, size=int(repls), gate=self.slot, log=log.info, files_at_once=self.repl_files,
                               tag=hashlib.sha256(f"{lean_dir}:{self.native.slice}".encode()).hexdigest()[:8]) \
             if self.sandbox_on and int(repls) else None
 
@@ -215,7 +222,7 @@ class Kernel:
         if self.lenv is None:
             self.lenv = confine.lean_env(self.lean)
         limits = confine.lean_limits(wall_s=WALL_S, memory_mb=self.repl_memory_mb, data_mb=None)
-        spec = confine.spec("read", [self._lean_bin(), f"-j{self.lean_threads}", "--run", "Repl.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
+        spec = confine.spec("read", [self._lean_bin(), f"-j{self.repl_threads}", "--run", "Repl.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
                             packages=self.packages, tools=[self.comparator.parents[3], self.nanoda.parent, self.landrun.parent],
                             meta=ROOT / ".run" / "kernel" / f"{unit}.json", limits=limits)
         # in this kernel's own slice, as its cold compiles are (sandbox/runner.py): a worktree slot's, or a slice given

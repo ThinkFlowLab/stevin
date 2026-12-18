@@ -2,6 +2,8 @@
 challenge name, every answer naming the machine that ran it. The Lean runs are faked; the real ones are the slow suite."""
 
 import asyncio
+
+import pytest
 import socket
 
 from kernel.service import Kernel
@@ -10,11 +12,11 @@ CFG = {"comparator": "kernel/tools/none/a/b/c/comparator", "lean4export": "x", "
        "nanoda": "/nonexistent/nanoda", "mathlib_project": "/nonexistent", "sandbox": False}
 
 
-def kernel(tmp_path, slots):
+def kernel(tmp_path, slots, **cfg):
     for d in ("Scratch", "Challenges", "Solutions"):
-        (tmp_path / d).mkdir()
+        (tmp_path / d).mkdir(exist_ok=True)
     (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.33.0-rc2\n")
-    k = Kernel({**CFG, "slots": slots}, tmp_path)
+    k = Kernel({**CFG, "slots": slots, **cfg}, tmp_path)
     k.running = k.peak = 0
 
     async def exec_(shape, argv, **kw):
@@ -248,14 +250,19 @@ def test_a_repl_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
 
 def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatch):
     """`exact?`'s first call builds its index on every thread Lean is given: on 128 hardware threads it took 239 CPU-s
-    for the 34 it takes on 2 or 4, in about the same wall clock. So every Lean a prover runs gets `-j<lean_threads>`."""
+    for the 34 it takes on 2 or 4, in about the same wall clock. So every Lean a prover runs gets `-j<lean_threads>`; a
+    REPL, whose files share its threads, gets `-j<repl_threads>`, 4 by default, as many as the files it takes at once."""
     from types import SimpleNamespace
 
     from kernel import confine
     monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
     k = kernel(tmp_path, 1)
-    assert k.lean_threads == 2
-    assert "-j2" in k.repl_spec("stevin-r-1").argv
+    assert (k.lean_threads, k.repl_threads, k.repl_files) == (2, 4, 4)
+    assert "-j4" in k.repl_spec("stevin-r-1").argv
+    other = kernel(tmp_path, 1, repl_threads=8, repl_files=6)
+    assert "-j8" in other.repl_spec("stevin-r-1").argv and other.repl_files == 6
+    with pytest.raises(ValueError, match="repl_files"):
+        kernel(tmp_path, 1, repl_files=0)
     seen = []
 
     async def exec_(shape, argv, **kw):

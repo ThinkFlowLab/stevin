@@ -13,34 +13,51 @@ from kernel.repl import GIB, ReplPool, certifies_alone, pool_size
 
 # Repl.lean's protocol, with the misbehaviour a model's file could cause in the real one, chosen by the file's text
 FAKE = r'''
-import json, os, sys, time
-headers, bad = [], False
+import json, os, sys, threading, time
+headers, bad, lock = [], [False], threading.Lock()
+
+
+def say(*objs):
+    with lock:                                # an answer in one piece, as Repl.lean prints it
+        for o in objs:
+            print(json.dumps(o))
+        sys.stdout.flush()
+
+
+def answer(text, nonce):
+    if "EXIT" in text:
+        time.sleep(0.2 if "LATER" in text else 0)
+        os._exit(3)
+    for word, secs in (("SLEEP", 30), ("PAUSE", 1.0), ("SHORT", 0.3)):
+        if word in text:
+            time.sleep(secs)
+    if "SPOIL" in text:
+        bad[0] = True
+    out = []
+    if "FORGE" in text:
+        out.append({"done": "0" * 32, "header": "warm"})
+    if "exact?" in text:
+        out.append({"severity": "information", "pos": {"line": 5, "column": 0}, "data": "Try this: exact Nat.lt_add_one_of_le h"})
+    if "seen" in text or "replFalse" in text and not bad[0]:
+        out.append({"severity": "error", "pos": {"line": 2, "column": 0}, "endPos": None, "data": f"{os.getpid()}"})
+    say(*out, {"done": nonce, "header": "warm"})
+    if "LATE" in text:
+        time.sleep(0.2)
+        say({"severity": "error", "pos": {"line": 1, "column": 0}, "data": "late"})
+
+
 for line in sys.stdin:
     req = json.loads(line)
     text, nonce = req["text"], req["nonce"]
     head = text.split("\n", 1)[0]
     if headers and head != headers[0]:        # a Lean imports once: other imports are not elaborated here
-        print(json.dumps({"done": nonce, "header": "other"}), flush=True)
+        say({"done": nonce, "header": "other"})
         continue
-    headers.append(head)
-    if "EXIT" in text:
-        sys.exit(3)
-    if "SLEEP" in text:
-        time.sleep(30)
-    if "SHORT" in text:
-        time.sleep(0.3)
-    if "SPOIL" in text:
-        bad = True
-    if "FORGE" in text:
-        print(json.dumps({"done": "0" * 32, "header": "warm"}), flush=True)
-    if "exact?" in text:
-        print(json.dumps({"severity": "information", "pos": {"line": 5, "column": 0}, "data": "Try this: exact Nat.lt_add_one_of_le h"}))
-    if "seen" in text or "replFalse" in text and not bad:
-        print(json.dumps({"severity": "error", "pos": {"line": 2, "column": 0}, "endPos": None, "data": f"{os.getpid()}"}))
-    print(json.dumps({"done": nonce, "header": "warm"}), flush=True)
-    if "LATE" in text:
-        time.sleep(0.2)
-        print(json.dumps({"severity": "error", "pos": {"line": 1, "column": 0}, "data": "late"}), flush=True)
+    if not headers:                           # the imports, then each later file in a thread of its own
+        headers.append(head)
+        answer(text, nonce)
+    else:
+        threading.Thread(target=answer, args=(text, nonce), daemon=True).start()
 '''
 
 
@@ -184,8 +201,59 @@ async def test_on_a_small_machine_the_check_waits_for_another_jobs_repl(tmp_path
     await p.close()
 
 
-async def test_the_steps_of_one_job_borrow_an_idle_repl_and_give_it_to_a_job_that_waits(tmp_path):
-    p = made(tmp_path, size=2)
+async def test_a_jobs_files_go_side_by_side_to_its_repl_up_to_its_number(tmp_path):
+    import time
+    p = made(tmp_path, files_at_once=4)
+    await ask(p, "a")
+    t0 = time.monotonic()
+    got = await asyncio.gather(*[ask(p, "a", "seen SHORT") for _ in range(4)])
+    assert time.monotonic() - t0 < 0.9, "four files of 0.3 s at once, not one after another"
+    assert len({pid(x) for x in got}) == 1 and p.info()["started"] == 1
+    t0 = time.monotonic()
+    await asyncio.gather(*[ask(p, "a", "seen SHORT") for _ in range(5)])
+    assert time.monotonic() - t0 >= 0.6, "the fifth waits for a thread"
+    await p.close()
+
+
+async def test_a_stopped_step_leaves_the_repl_to_the_others(tmp_path):
+    p = made(tmp_path)
+    first = await ask(p, "a")
+    step = asyncio.create_task(ask(p, "a", "seen PAUSE"))
+    await until(lambda: p.repls and p.repls[0].pending)
+    step.cancel()
+    other = await ask(p, "a", "seen SHORT")
+    assert pid(other) == pid(first) and not p.stopped
+    await until(lambda: not p.repls[0].pending)
+    assert pid(await ask(p, "a")) == pid(first) and not p.stopped, "its late answer was read and dropped"
+    await p.close()
+
+
+async def test_a_repl_that_ends_with_several_files_in_flight_leaves_them_to_a_cold_lean(tmp_path):
+    p = made(tmp_path)
+    await ask(p, "a")
+    runaway, sibling = await asyncio.gather(ask(p, "a", "EXIT LATER"), ask(p, "a", "seen PAUSE"))
+    assert runaway[3] == sibling[3] == "other", "whose doing it was is not known: both are compiled cold"
+    assert p.stopped["its process ended"] == 1 and (await ask(p, "a"))[3] == "repl"
+    await p.close()
+
+
+async def test_a_repl_that_has_grown_takes_no_more_files_and_ends_when_its_last_is_answered(tmp_path):
+    own = {"gib": 5.0}
+    p = made(tmp_path, own_memory=lambda r: int(own["gib"] * GIB))
+    first = await ask(p, "a")
+    own["gib"] = 6.1
+    slow = asyncio.create_task(ask(p, "a", "seen PAUSE"))
+    await ask(p, "a", "seen")
+    assert p.repls[0].retiring == "grown" and not p.stopped, "its file in flight goes on"
+    own["gib"] = 5.0
+    assert pid(await slow) == pid(first)
+    await until(lambda: p.stopped["grown"] == 1)
+    assert pid(await ask(p, "a")) != pid(first)
+    await p.close()
+
+
+async def test_the_steps_of_one_job_borrow_an_idle_repl_when_theirs_is_full_and_give_it_to_a_job_that_waits(tmp_path):
+    p = made(tmp_path, size=2, files_at_once=1)
     p.here("driver")
     await ask(p, "a")
     await until(lambda: p.info()["idle"] == 1)
@@ -232,10 +300,11 @@ async def test_what_stops_a_repl_in_a_file(tmp_path):
     p = made(tmp_path)
     assert (await ask(p, "a", "EXIT"))[0] == 1
     assert (await ask(p, "a"))[0] == 1 and p.info()["started"] == 2, "a new one for the same job"
-    assert (await ask(p, "a", "seen FORGE"))[0] == 1 and p.stopped["an answer out of turn"] == 1
+    assert (await ask(p, "a", "seen FORGE"))[3] == "other" and p.stopped["an answer out of turn"] == 1, "compiled cold"
     assert (await ask(p, "a", "seen LATE"))[3] == "repl"
     await asyncio.sleep(0.4)
-    assert (await ask(p, "a"))[2] == 0.0 and p.stopped["it printed outside a request"] == 1
+    await until(lambda: p.stopped["it printed outside a request"] == 1)
+    assert (await ask(p, "a"))[3] == "repl", "a new one"
     assert (await ask(p, "a", "SLEEP", timeout=0.5))[0] == 124 and p.stopped["past its clock"] == 1
     await p.close()
 
@@ -326,6 +395,7 @@ def test_the_number_of_repls_is_the_configured_one_or_the_memorys(tmp_path, monk
     k = service.Kernel(on, tmp_path)
     assert (k.repls.size, k.repl_memory_mb, k.total_memory_mb, k.certify_alone) == (2, 9216, 30 * 1024, False)
     assert service.Kernel({**on, "repls": 5}, tmp_path).repls.size == 5
+    assert service.Kernel(on, tmp_path).repls.files_at_once == 4 and service.Kernel({**on, "repl_files": 2}, tmp_path).repls.files_at_once == 2
     monkeypatch.setattr(service, "visible_memory_gib", lambda slice_=None: 247.0)
     shared = {**on, "pool_dir": str(tmp_path / "pool"), "pool_size": 4}
     assert (service.Kernel(on, tmp_path).repls.size, service.Kernel(shared, tmp_path).repls.size) == (15, 2)
