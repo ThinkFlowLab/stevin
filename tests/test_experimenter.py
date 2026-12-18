@@ -377,3 +377,17 @@ async def test_a_python_fence_that_imports_sage_runs_as_sage_where_the_container
                 assert sent[0][1] == ran == res["code"]
         finally:
             await srv.close()
+
+
+def test_every_evidence_text_fits_the_servers_bound_with_its_tail_kept():
+    long = "URL exists: https://arxiv.org/abs/2608.13637: computed False, stated exists; " * 4
+    texts = [evidence_text({"status": "disagrees", "value": long}, confirmed=True),
+             evidence_text({"status": "counterexample", "counterexample": long}, confirmed=True),
+             evidence_text({"status": "no counterexample", "bound": long, "checked": 10 ** 12}),
+             evidence_text({"status": "agrees", "value": long}), evidence_text({"status": "value", "value": long}),
+             evidence_text({"status": "inconclusive", "withdrawn": long}), evidence_text({"status": "inconclusive", "notes": long})]
+    for t in texts:
+        assert len(t) <= 160 and not validate({"type": "evidence", "id": "e", "claimId": "c", "author": "experimenter",
+                                                "purpose": "refute", "status": "inconclusive", "text": t,
+                                                "board": "b", "page": "1"}) , t
+    assert texts[0].endswith(" · recomputed by a second program") and texts[1].endswith(" · re-run by a second program · not kernel-checked")

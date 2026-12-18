@@ -262,6 +262,14 @@ def _clip(s: object, n: int) -> str:
     return s if len(s) <= n else s[:n - 1] + "…"
 
 
+EVIDENCE_MAX = 160                  # server/store.py refuses a longer evidence text
+
+
+def _fit(head: str, tail: str = "") -> str:
+    """head clipped so that head + tail stays within EVIDENCE_MAX: the tail (what checked it, what it is not) is kept whole"""
+    return _clip(head, EVIDENCE_MAX - len(tail)) + tail
+
+
 def evidence_text(result: dict, *, confirmed: bool = False) -> str:
     """What the small print says about a run, written here from the program's own numbers and never by the model
     (R-7: the bound tested is stated; a counterexample that no kernel has seen is said to be just that)."""
@@ -270,19 +278,19 @@ def evidence_text(result: dict, *, confirmed: bool = False) -> str:
     n = f"{checked:,}".replace(",", " ") + " cases" if isinstance(checked, int) and not isinstance(checked, bool) else None
     scope = " · ".join(x for x in (_clip(bound, 70) if bound else None, n) if x)
     if status == "counterexample":                  # the Experimenter reports one only after a second program confirmed it
-        return _clip(f"counterexample {_clip(result.get('counterexample'), 90)}", 110) + (" · re-run by a second program" if confirmed else "") + " · not kernel-checked"
+        return _fit(f"counterexample {_clip(result.get('counterexample'), 90)}", (" · re-run by a second program" if confirmed else "") + " · not kernel-checked")
     if result.get("withdrawn"):
-        return _clip(f"inconclusive: a reported counterexample ({_clip(result['withdrawn'], 60)}) did not survive a second program", 158)
+        return _fit(f"inconclusive: a reported counterexample ({_clip(result['withdrawn'], 60)}) did not survive a second program")
     if status == "no counterexample":
-        return _clip("no counterexample" + (f": {scope}" if scope else ""), 140) + " · evidence"
+        return _fit("no counterexample" + (f": {scope}" if scope else ""), " · evidence")
     if status == "agrees":
-        return _clip("your example checks out" + (f": {_clip(result.get('value'), 80)}" if result.get("value") is not None else ""), 150)
+        return _fit("your example checks out" + (f": {_clip(result.get('value'), 80)}" if result.get("value") is not None else ""))
     if status == "disagrees":
         said = failing_checks(result) or result.get("value") or result.get("notes") or "?"
-        return _clip(f"your example does not check out: {_clip(said, 100)}", 150) + (" · recomputed by a second program" if confirmed else "")
+        return _fit(f"your example does not check out: {_clip(said, 100)}", " · recomputed by a second program" if confirmed else "")
     if status == "value":
-        return _clip(f"computed {_clip(result.get('value'), 90)}", 125) + " · not kernel-checked"
-    return _clip("inconclusive" + (f": {_clip(result.get('notes'), 100)}" if result.get("notes") else ""), 150)
+        return _fit(f"computed {_clip(result.get('value'), 90)}", " · not kernel-checked")
+    return _fit("inconclusive" + (f": {_clip(result.get('notes'), 100)}" if result.get("notes") else ""))
 
 
 # ---- the Genius and the Critic's verification ----

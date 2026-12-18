@@ -428,10 +428,19 @@ def mark_of(claim: dict, by_type: dict[str, list[dict]]) -> Mark:
         draft = open_draft(claim["id"], by_type)
         if draft:                          # on the row as soon as it exists, unchecked (R-233); it changes no mark
             short = " ".join(str(draft.get("short") or "").split())
-            m.small_print = f"the Genius's draft, not yet checked: {short[:140] + ('…' if len(short) > 140 else '')} · {m.small_print}"
+            state = "its checks failed" if draft_failed(claim["id"], draft, by_type) else "not yet checked"
+            m.small_print = f"the Genius's draft, {state}: {short[:140] + ('…' if len(short) > 140 else '')} · {m.small_print}"
     if claim.get("proposedBy") == "external":   # a row a program wrote (R-259): never taken for the person's, whatever its mark
         m.small_print = f"written by the program {claim.get('client') or '?'} · {m.small_print}"
     return m
+
+
+def draft_failed(cid: str, draft: dict, by_type: dict[str, list[dict]]) -> bool:
+    """Whether the Genius's job that wrote this draft ended without its reply: a failed `told` of the Genius's lane on
+    the claim after the draft (a crash in the checks, say), so the row does not say the draft is still being checked."""
+    after = draft.get("seq") or 0
+    return any(t.get("claimId") == cid and t.get("lane") == "genius" and str(t.get("status") or "").startswith("failed")
+               and (t.get("seq") or 0) > after for t in by_type.get("told", []))
 
 
 def open_draft(cid: str, by_type: dict[str, list[dict]]) -> dict | None:

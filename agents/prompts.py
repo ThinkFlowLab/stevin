@@ -376,7 +376,8 @@ up to 37; N = 38 not reached in 10 s".
 for a requested number.
 - Re-running an example, add "checks": one per value the page or the answer states, {{"name": "<what>", "got": "<computed>", \
 "claimed": "<stated>", "ok": <true if they match>}} (a Python bool: bool(...) of a numpy comparison); code sets agrees or disagrees from them. Compare only with a stated \
-value: what you expected a random draw or an estimate to be is not a check, and goes in notes.
+value: what you expected a random draw or an estimate to be is not a check, and goes in notes. Whether a URL, a paper or \
+a source exists is not a value: the sandbox has no network, so it is never a check.
 - Checking a figure, re-run the program that drew it when the task gives it, and add "source": "program"; points read off \
 the drawing are estimates ("source": "image"), never enough to call the figure wrong.
 - Where a picture says more than the numbers (the task asks for a plot, or the data has a shape worth seeing), the program \
@@ -427,6 +428,8 @@ exactly where it can, and prints the values it compared. Do not test anything el
 
 - "confirmed": a value, recomputed, differs from the value stated for it.
 - "not confirmed": every listed value, recomputed, matches what was stated (to the precision stated).
+- A listed value no program can recompute from the example's data (whether a URL or a paper exists: there is no network) \
+is not confirmed.
 
 The LAST line the program prints must be one JSON object and nothing else:
   {{"verdict": "confirmed" | "not confirmed", "why": "<one sentence with the values compared>"}}
