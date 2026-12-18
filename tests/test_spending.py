@@ -20,7 +20,8 @@ def test_settings_default_save_and_refuse(tmp_path):
     d = sp.load(p)
     assert d["hold"] is True and d["hold_percent"] == 10.0 and d["daily_usd"] == sp.default_daily()
     now = sp.save({"daily_usd": 12, "hold_percent": 25}, path=p, who="gear")
-    assert now == {"daily_usd": 12.0, "hold": True, "hold_percent": 25.0, "day_marker_utc": 5, "split_marker_utc": 12} and sp.load(p) == now
+    assert now == {"daily_usd": 12.0, "hold": True, "hold_percent": 25.0, "day_marker_utc": 5, "split_marker_utc": 12,
+                   "plan_early": True} and sp.load(p) == now
     sp.save({"hold": False}, path=p, who="gear")
     assert sp.load(p)["hold"] is False and sp.load(p)["daily_usd"] == 12.0
     lines = [json.loads(l) for l in p.with_suffix(".jsonl").read_text().splitlines()]
@@ -130,6 +131,9 @@ def test_the_command(tmp_path, monkeypatch, capsys):
     assert sp.main(["hold", "off"]) == 0 and sp.load()["hold"] is False
     assert sp.main(["hold", "nope"]) == 2 and sp.main(["daily", "0"]) == 2 and sp.main(["what"]) == 2
     assert "no hold" in capsys.readouterr().out
+    assert sp.main(["plan-early", "off"]) == 0 and sp.load()["plan_early"] is False
+    assert sp.main(["plan-early", "maybe"]) == 2
+    assert "starts after its search has failed" in capsys.readouterr().out
 
 
 def test_show_says_a_hold_in_force_though_the_setting_is_off(tmp_path, monkeypatch, capsys):
@@ -294,3 +298,16 @@ def test_daily_alone_says_the_limit_for_the_proxy(tmp_path, monkeypatch, capsys)
     from server import spending as sp
     assert sp.main(["daily"]) == 0
     assert capsys.readouterr().out == "12.5\n"
+
+
+def test_a_rows_plan_beside_its_search_is_on_unless_the_money_tab_turns_it_off(tmp_path):
+    """R-115: `plan_early` in the gear's Money, on by default; off, a row's search runs its contexts to their end and
+    plans after them. The driver reads it at each row's Prove (driver.plans_early)."""
+    from agents import driver
+    p = tmp_path / "spending.toml"
+    assert sp.load(p)["plan_early"] is True
+    sp.save({"plan_early": False}, path=p, who="gear")
+    assert sp.load(p)["plan_early"] is False and "plan_early = false" in p.read_text()
+    assert sp.valid_change({"plan_early": "no"}) and sp.valid_change({"plan_early": False}) is None
+    assert driver.plans_early({}) is True                   # the test's own spending file: the default
+    assert driver.plans_early({"plan_early": False}) is False

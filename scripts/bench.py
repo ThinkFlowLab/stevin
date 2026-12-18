@@ -725,6 +725,7 @@ def header(bench: str, args) -> dict:
             "started": time.strftime("%Y-%m-%d %H:%M:%S %z"), "usd": args.usd, "cpu_h": args.cpu_h,
             "machine_h": getattr(args, "machine_h", None), "machine": MACHINES.get(getattr(args, "machine", None) or ""),
             **({"ids": [x.strip() for x in args.ids.split(",") if x.strip()]} if getattr(args, "ids", "") else {}),
+            "plan_early": _plan_early(),
             "at_once": args.at_once, "cap_usd": args.cap_usd, "cap_cpu_min": args.cap_cpu_min,
             "cap_wall_min": args.cap_wall_min, "alongside": getattr(args, "alongside", []), "models": roles,
             "lean_threads": (cfg.get("kernel") or {}).get("lean_threads", 2),
@@ -841,6 +842,12 @@ def board_name(machine: str | None, bench: str) -> str:
     lines of its board and page (scripts/cache-run.py `calls_of`), so tracks that start in the same second need names
     of their own, or each counts the other's calls."""
     return f"Bench{machine or ''}{bench}{time.strftime('%m%d%H%M%S')}"
+
+
+def _plan_early() -> bool:
+    """The installation's Money setting the headless drivers read: a row's plan beside its search (R-115)."""
+    from server import spending
+    return spending.load()["plan_early"]
 
 
 def chosen(ids: list[str], args) -> list[str]:

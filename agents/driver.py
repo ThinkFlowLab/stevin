@@ -1160,7 +1160,8 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                 # a plan of this row died: no search without a plan again; Ideas makes the next one
                 await progress("Formaliser", "the last plan failed: a new plan first (Ideas) · no search without a plan", done=True)
                 return "search stopped"
-            elif verb == "prove" and not plan_reply(cur, statement["id"]) and not await planned_in_tree(bus, claim, statement):
+            elif verb == "prove" and plans_early(ctx) and not plan_reply(cur, statement["id"]) \
+                    and not await planned_in_tree(bus, claim, statement):
                 # a row without a plan: its first context alone; when that finds nothing, the next contexts and the plan
                 # beside them, the first proof ending the other (R-115)
                 async def plan() -> dict | str | None:
@@ -3542,6 +3543,16 @@ async def row_contexts(ctx: dict, claim: dict, statement: dict, one, *, on_turn,
                    + ("with a sheet written after that failure" if given["sheet"] else "from the last file" if given["start"] else "fresh"))
         return True
     return await contexts.over(n, run, bool, next_)
+
+
+def plans_early(ctx: dict) -> bool:
+    """The gear's Money setting `plan_early` (server/spending.py, on by default): a row's plan starts beside its search once
+    the first context fails (`plan_beside`); off, the contexts run to their end first and the row plans after them, as one
+    after another. Read at each row's Prove, so a change applies from the next. `ctx["plan_early"]`: a test's."""
+    if "plan_early" in ctx:
+        return bool(ctx["plan_early"])
+    from server import spending
+    return spending.load()["plan_early"]
 
 
 async def plan_beside(ctx: dict, claim: dict, search, plan) -> tuple[dict | str | None, bool]:

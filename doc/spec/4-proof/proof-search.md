@@ -182,7 +182,8 @@ records it; the fast suite fails on a snippet changed since.
 A row's proof search whose first context stops without a proof MUST plan, once per signed statement, while its next
 contexts go on (*The next context*, above): the first proof either finds, of the search or of the plan's tree, MUST end the other, whose
 unfinished steps are then superseded, not stopped; a search that ends before a next context opens (a budget, a hold,
-one context) plans after it. The plan is a separate call in a fresh context, with reasoning and the tools of R-113, that writes helper lemmas and a proof of the signed theorem from them. Code MUST
+one context) plans after it. With `plan_early` turned off in the gear's Money tab (`./stevinctl spending plan-early off`), the
+contexts run to their end and the row plans after them, one after another. The plan is a separate call in a fresh context, with reasoning and the tools of R-113, that writes helper lemmas and a proof of the signed theorem from them. Code MUST
 check that this skeleton declares nothing but its lemmas and the frozen theorem, MUST name each lemma after the
 theorem itself (the planner names its lemmas as it likes; R-252), and that it compiles with the theorem resting on `sorry` and the permitted axioms alone; a refused skeleton is sent back with
 the reason, at most three times. The skeleton starts from the signed file's definition sections and ends the
