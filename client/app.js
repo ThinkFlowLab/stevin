@@ -1250,7 +1250,7 @@ function showOff(off, verbsOff) {
 let verbsOffKey = 'null';
 // What the agents may spend, and the hold (client/spending.js): the gear's section, and the bar under the toolbar.
 const spendingPanel = new SpendingPanel({ daily: $('daily-usd'), holdOn: $('hold-on'), holdPct: $('hold-pct'), now: $('spend-now'),
-  dailyRow: $('daily-row'), markersRow: $('markers-row'), dayMarker: $('day-marker'), splitMarker: $('split-marker'), week: $('week-now'), holdOf: $('hold-of') });
+  planEarly: $('plan-early'), dailyRow: $('daily-row'), markersRow: $('markers-row'), dayMarker: $('day-marker'), splitMarker: $('split-marker'), week: $('week-now'), holdOf: $('hold-of') });
 spendingPanel.load().catch(() => {});
 // Who each model's calls leave out, and why (client/providers.js): read when the gear opens.
 const providersPanel = new Providers($('providers'), $('provider-probes'), $('provider-probes-note'));

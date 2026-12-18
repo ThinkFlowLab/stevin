@@ -70,5 +70,12 @@ export default async function (stevin) {
       daily.dispatchEvent(new Event('change'));
       await waitFor(async () => (await (await fetch('/api/spending')).json()).settings.daily_usd === 25, 'the server to hold $25');
     }],
+    ['a_rows_plan_beside_its_search_on_by_default_and_turned_off_here', async () => {
+      const early = document.getElementById('plan-early');
+      await waitFor(() => early.checked, 'the plan beside the search on by default (R-115)');
+      early.checked = false;
+      early.dispatchEvent(new Event('change'));
+      await waitFor(async () => (await (await fetch('/api/spending')).json()).settings.plan_early === false, 'the server to plan after the search');
+    }],
   ]);
 }

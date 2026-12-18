@@ -28,7 +28,8 @@ The life of a node:
 - **compared** by the kernel with what the page already has; a match closes it without attack or search (R-188);
 - **attacked** by the Critic before its search (R-178; `5-agents/critic-and-attack.md`);
 - **searched** as any statement is, a briefing turn, compile turns, the name check (R-179;
-  `4-proof/proof-search.md`); with a cheaper prover alone first, then once more with a cheat sheet
+  `4-proof/proof-search.md`); in at most four rounds of ten turns, each a fresh context, a row's rule; with a cheaper
+  prover alone first, then up to three times more, each with a cheat sheet written after the round before failed
   (`4-proof/prover-model-and-toolkit.md`); it may pull the page's closed facts (R-208);
 - **planned** into lemmas one level down when its search stops (R-179);
 - **closed** when its file compiles, or when the lemmas its plan's proof uses have closed (R-179).
@@ -93,8 +94,10 @@ after any failed first round. A step its planner finds false or unprovable as st
 planner's reason and that no program checked it. No row MAY show a node `refuted`. A step taken up again after it had
 passed its attack is not attacked again.
 
-### R-179 · Ten turns, planned when stuck, three levels, twelve lemmas
-A node MUST be searched for at most 10 turns and planned when stuck by R-115's planner, its lemmas nodes one level
+### R-179 · Four rounds of ten turns, planned when stuck, three levels, twelve lemmas
+A node MUST be searched as a row is, for at most 10 turns a round, in at most four rounds, each a fresh context (R-114;
+`[formal] contexts` and `[formal] context_turns`; with a cheaper prover each round after the first after a sheet
+written from the round before, R-196), and planned when stuck by R-115's planner, its lemmas nodes one level
 down: at most 3 levels under the row, at most 12 lemmas a plan. A planned node closes when the lemmas its plan's proof
 uses have closed, followed through the kept proofs of R-177 and checked after every closure, its file put together
 from theirs; the lemmas its proof does not use are never started, and those still at work are stopped and shown
