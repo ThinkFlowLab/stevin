@@ -407,6 +407,8 @@ async function actOnProposal(reply, p) {
     await link.send({ type: 'lesson', id: newId('ls'), ...base });
   } else if (p.kind === 'tutor') {         // a tutor page on a subject (R-144): opened by this tap, linked to this page
     goTo(await openTutor(BOARD, p.subject, { page: PAGE }, via));
+  } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
+    await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
     await chairPanel.say(p.text, 'keyboard', null, via);
   } else if (p.kind === 'order') {
