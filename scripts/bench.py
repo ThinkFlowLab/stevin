@@ -12,7 +12,7 @@ compare on their common prefix; a run stops starting statements once its money o
     scripts/bench.py fetch                       clone the benchmarks at their pinned commits; write the statements
     scripts/bench.py prepare [--bench B]         compile each statement with `sorry` in this kernel; list the refused
     scripts/bench.py order [--bench B] [--seed 0]  the fixed order, written once
-    scripts/bench.py run --out DIR [--memory-gib M] [--wall-h 1] [--cap-usd 0.15] [--cap-wall-min 12] [--limit N]
+    scripts/bench.py run --out DIR [--memory-gib M] [--wall-h 1] [--cap-usd X] [--cap-wall-min 12] [--limit N]
                          [--machine 16gb|32gb …] [--bench B …] [--usd X] [--machine-h Z] [--at-once K]
     scripts/bench.py run --machine none --bench B --usd 5 --cpu-h 10 --out DIR [--at-once 16] [--cap-cpu-min 10]
     scripts/bench.py report DIR [DIR2 …] [--usd X] [--cpu-h Y] [--machine-h Z]
@@ -38,8 +38,10 @@ By default a run is four tracks, both machine sizes times both benchmarks, side 
 evenly and the run ends within `--wall-h` (an hour). The run's memory (`--memory-gib`, or nine tenths of what the host
 has available) is shared out by `schedule`, each machine counted at its whole memory: parallel first over the machine
 sizes, then over the benchmarks, then over each benchmark's statements, as many machines to a track as fit. Each
-track's machine time is its machines for the run's hour less a statement's cap. The caps, $0.15 and 12 min a
-statement, were set from a pilot: no statement it proved took more than $0.09 or 11.2 min. `--machine none` runs the
+track's machine time is its machines for the run's hour less a statement's cap. A statement's money is capped at a
+quarter of its track's (`CAP_SHARE`; $0.50 on miniF2F, $1.00 on PutnamBench), only so that no runaway statement eats the
+others' budget: the track's money is the run's limit. Its 12 min were set from a pilot: no statement it proved took
+more than 11.2 min. `--machine none` runs the
 kernels on the whole server instead, its budget proving CPU, one benchmark after the other.
 
 Files under logs/benches/bench/ (DIR): upstream/<bench>/ (the clones), <bench>/statements.jsonl, prepared.jsonl,
@@ -850,7 +852,19 @@ def chosen(ids: list[str], args) -> list[str]:
     return ids[:args.limit] if args.limit else ids
 
 
+CAP_SHARE = 4       # a statement's money: at most a quarter of its track's, against a runaway, not a limit of the run
+
+
+def statement_cap(args, bench: str) -> float:
+    """A statement's money: `--cap-usd` when given, else a quarter of its track's (`--usd`, or the benchmark's)."""
+    if args.cap_usd is not None:
+        return args.cap_usd
+    return round((args.usd if args.usd is not None else BENCHES[bench]["usd"]) / CAP_SHARE, 2)
+
+
 async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> None:
+    args = argparse.Namespace(**vars(args))     # this track's: its cap, not the next benchmark's
+    args.cap_usd = statement_cap(args, bench)
     out.mkdir(parents=True, exist_ok=True)
     for w in workers:
         w.meter.start()
@@ -1304,7 +1318,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--at-once", type=int,
                    help="with machines, at most this many for a track (default: as many as fit); with --machine none, "
                         "the kernels (default 16)")
-    p.add_argument("--cap-usd", type=float, default=0.15, help="a statement's money (default 0.15)")
+    p.add_argument("--cap-usd", type=float, default=None,
+                   help="a statement's money (default: a quarter of its track's, against a runaway)")
     p.add_argument("--cap-cpu-min", type=float, help="a statement's proving CPU, its certificate's apart "
                                                       "(default 10 with --machine none, none with machines)")
     p.add_argument("--cap-wall-min", type=float, default=12, help="a statement's wall clock (default 12)")
