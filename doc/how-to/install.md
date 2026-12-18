@@ -70,6 +70,12 @@ distributions with systemd and Landlock should work the same way.
   (needs Docker; a 1.5 GB download, about 5 GB on disk). [Rootless Docker](https://docs.docker.com/engine/security/rootless/) works
   and needs no administrator for its daemon; the command first checks that `docker` reaches a daemon and says how to
   mend it when not. Without it, experiments run in Python.
+- `./stevinctl setup research` (experimental) installs the loop of the **research task**, the long search of the
+  literature on a row: [Deep Agents](https://github.com/langchain-ai/deepagents) and LangChain in an environment of their
+  own, `research/.venv` (about 170 MB). The loop runs with no network of its own and reaches the services through
+  Stevin, so it needs a system that lets a user make a network namespace (`unshare -rn`; the command checks it). It is
+  used only with **Web research** ticked in the gear's Services. `./stevinctl update` keeps it up to date where it is
+  installed. Not in the WSL image.
 - **A tablet** (Android or iOS): `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair`, and open
   the link on the tablet. If your network keeps devices apart, [`tablet-hotspot.md`](tablet-hotspot.md) shows how to
   pair it through a hotspot of the computer's own.

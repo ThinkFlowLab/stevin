@@ -674,6 +674,27 @@ async def readback(llm, lean: str, uses=None) -> str:
     return text
 
 
+COMPARE_VERDICTS = ("implies", "implied by", "equivalent", "related", "unrelated", "unclear")
+
+
+async def compare(llm, found: str, prose: str, *, lean: str | None = None, readback_text: str | None = None) -> dict:
+    """Whether a statement found in the literature implies the row's, and how their hypotheses differ: a model's reading,
+    {verdict, differences, why, cost}. It grants nothing (invariant 1): a `known` rests on a verbatim passage that two
+    readers take the same way (R-6), a `proved` on the kernel. The research task's loop asks it of what it finds; with the
+    row's Lean, the comparison is with the statement the mathematician signed or will sign."""
+    from agents.prompts import FORMALISER_COMPARE
+    page = prose.strip() + (f"\n\nIts Lean statement:\n```lean\n{lean.strip()}\n```" if lean else "") \
+        + (f"\nRead back: {readback_text.strip()}" if readback_text else "")
+    r = await llm.chat([{"role": "system", "content": FORMALISER_COMPARE},
+                        {"role": "user", "content": f"The statement on the page:\n{page}\n\nThe statement found:\n{found.strip()}"}],
+                       tag="formaliser.compare", cache=False)
+    got = extract_json(r.get("content") or "") if r.get("content") else None
+    if not isinstance(got, dict) or got.get("verdict") not in COMPARE_VERDICTS:
+        return {"verdict": "unclear", "differences": [], "why": r.get("error") or "the reply could not be read", "cost": r.get("cost") or 0.0}
+    diffs = [str(d)[:400] for d in got.get("differences") or [] if str(d).strip()][:8]
+    return {"verdict": got["verdict"], "differences": diffs, "why": str(got.get("why") or "")[:800], "cost": r.get("cost") or 0.0}
+
+
 async def _build_challenge(kernel: KernelClient, short: str, lean: str, version: int, log):
     """Freeze the first statement as a kernel challenge under the first free version name."""
     name = module_name_for(short, version)

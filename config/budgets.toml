@@ -161,5 +161,9 @@ section_turns = 3            # model turns per section, the gates and a compile 
 page_calls = 8               # page.get and the like per turn of the writer
 # a section's turn is a short turn against LaTeX, reasoning off: a turn left to reason once wrote 175 510 tokens in 9 minutes
 
+[research]                  # the research task (agents/research.py): a target, not a limit (R-50); at 80 % the loop is told
+usd = 2.0                   # to write up, at 100 % no tool is offered any more; nothing running is cut. Only the day's
+minutes = 20                # limit, the hold and Stop cut it.
+
 [review]                    # a reviewed change of a signed definition (agents/review.py)
 equivalence_turns = 12      # the proof that a changed definition is equivalent to the signed one: lower than a claim's search
