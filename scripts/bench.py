@@ -722,6 +722,7 @@ def header(bench: str, args) -> dict:
             "upstream_commit": BENCHES[bench]["commit"], "commit": git("rev-parse", "HEAD"), "dirty": bool(git("status", "--porcelain", "-uno")),
             "started": time.strftime("%Y-%m-%d %H:%M:%S %z"), "usd": args.usd, "cpu_h": args.cpu_h,
             "machine_h": getattr(args, "machine_h", None), "machine": MACHINES.get(getattr(args, "machine", None) or ""),
+            **({"ids": [x.strip() for x in args.ids.split(",") if x.strip()]} if getattr(args, "ids", "") else {}),
             "at_once": args.at_once, "cap_usd": args.cap_usd, "cap_cpu_min": args.cap_cpu_min,
             "cap_wall_min": args.cap_wall_min, "alongside": getattr(args, "alongside", []), "models": roles,
             "lean_threads": (cfg.get("kernel") or {}).get("lean_threads", 2),
@@ -840,15 +841,22 @@ def board_name(machine: str | None, bench: str) -> str:
     return f"Bench{machine or ''}{bench}{time.strftime('%m%d%H%M%S')}"
 
 
+def chosen(ids: list[str], args) -> list[str]:
+    """The statements a track runs, in the fixed order: those `--ids` names (of this benchmark; the others are another
+    track's), then the first `--limit` of them."""
+    named = [x for x in (getattr(args, "ids", "") or "").split(",") if x.strip()]
+    if named:
+        ids = [i for i in ids if i in {x.strip() for x in named}]
+    return ids[:args.limit] if args.limit else ids
+
+
 async def _run_bench(args, bench: str, out: Path, workers: list, cfg: dict) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for w in workers:
         w.meter.start()
     sts = {s["id"]: s for s in read_jsonl(DIR / bench / "statements.jsonl")}
     prep = {p["id"]: p for p in read_jsonl(DIR / bench / "prepared.jsonl")} if (DIR / bench / "prepared.jsonl").exists() else {}
-    ids = json.loads((DIR / bench / "order.json").read_text())["ids"]
-    if args.limit:
-        ids = ids[:args.limit]
+    ids = chosen(json.loads((DIR / bench / "order.json").read_text())["ids"], args)
     hdr = header(bench, args)
     hdr["kernel_repls"] = (await workers[0].info()).get("repls")      # the REPL pool, as the kernel reports it
     (out / "header.json").write_text(json.dumps(hdr, indent=1))
@@ -1302,6 +1310,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--cap-wall-min", type=float, default=12, help="a statement's wall clock (default 12)")
     p.add_argument("--port", type=int, default=0, help="the first worker kernel's port (default: this kernel's + 40)")
     p.add_argument("--limit", type=int, default=0, help="only the first N of the order (a pilot)")
+    p.add_argument("--ids", default="", help="only these statements, comma-separated, in the fixed order (a targeted run)")
     p = sub.add_parser("report")
     p.add_argument("dirs", nargs="+")
     p.add_argument("--usd", type=float, help="cut each run to what this money bought, in order")

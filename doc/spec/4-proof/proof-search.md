@@ -11,8 +11,7 @@ the negation that runs beside it. A claim that needs several searches is proved 
 (`4-proof/proof-plans.md`) whose steps are each searched this way (`4-proof/hidden-step-trees.md`).
 
 The loop is built on five lessons from a campaign on a Lean proof benchmark with a cheap model, fixed for every agent loop here: short compile
-turns against the compiler's goal state beat long turns of reasoning; a stuck search restarts from the proof file in a
-fresh context; gates are code, not prompts; a proof is decomposed into lemmas and what compiled is cached; there is
+turns against the compiler's goal state beat long turns of reasoning; a stuck search goes on in a fresh context; gates are code, not prompts; a proof is decomposed into lemmas and what compiled is cached; there is
 always a ceiling on spending (`6-runtime/money-and-storage.md`).
 
 ## Design
@@ -35,14 +34,20 @@ A Prove runs in this order:
    the current file (R-212 in `6-runtime/models.md`); code compiles the whole file; the prover gets the compiler's
    message whole (R-111): every error, what Lean printed for `#check` and `#eval`, Lean's "Try
    this:" lines, the goal at each `sorry`, and the names near those Lean did not find (R-127).
-4. **Restart** after eight turns without progress, from the proof file in a fresh context: what the prover was given
-   at the start, the helpers that compiled, the current file and the last message, and none of its earlier turns
-   (R-114).
+4. **The next context**: a row's search and a hidden step's are one rule (`agents/contexts.py`): at most four fresh
+   contexts of ten turns each (`[formal] contexts`, `[formal] context_turns`). A context ends when it would stop: five
+   turns in a row with no proof, eight turns without progress, or its ten turns (a hidden step's also at a decline,
+   R-131); the next one is given a
+   cheat sheet the planner writes from that context's last file and message, or, where no sheet is written, that
+   file to start from, and none of the earlier turns (R-114). A hidden step's rounds are the same (R-179). A search on
+   the negation, and an exercise's Check answer, restart from the proof file after eight turns without progress
+   instead.
 5. **The end**: a file that compiles, declares the frozen theorem and has no `sorry` goes to the certificate check
    (`3-statements/certificate-and-kernel.md`); a file that proves the theorem from stubs is kept as a conditional
-   proof (R-91); otherwise it stops: five turns in a row with no proof, or a name the kernel cannot find (R-114); a
+   proof (R-91); otherwise it stops when its last context stops, or on a name the kernel cannot find (R-114); a
    restart on the same error (R-127); the turn limit (R-131); R-257 when the signed statement does not declare its
-   theorem. A stopped search plans once (R-115).
+   theorem. A row without a plan plans once (R-115): when its first context stops without a proof, beside the next
+   contexts, and the first proof either finds ends the other.
 
 A search has no limit of money or time of its own: the daily limit and the hold apply to all agents together
 (`6-runtime/money-and-storage.md`), and a call is cut only when it goes silent. The turn limit is a setting of the
@@ -53,9 +58,11 @@ The counts of turns in one search, as the requirements state them:
 
 | Count | What it does | Set by | Rule |
 |---|---|---|---|
-| 5 turns in a row that wrote no proof | stops the search | code | R-114 |
-| 8 turns without progress | restarts it from the proof file | code | R-114 |
-| the 30th turn, or the first decline, or an end without a proof before it | starts the search on the negation beside it | `[formal] refute_after_turns` | R-93, R-131 |
+| 5 turns in a row that wrote no proof | ends the context (the search, in its last) | code | R-114 |
+| 8 turns without progress | ends the context; on the negation and a Check answer, restarts from the proof file | code | R-114 |
+| 4 contexts | a row's and a hidden step's search: each after a failure with a sheet written from it | `[formal] contexts` | R-114, R-131, R-179 |
+| 10 turns | one context | `[formal] context_turns` | R-114, R-179 |
+| the end of the first context, or the first decline, or an end without a proof before it | starts the search on the negation beside it | code (`[formal] refute_after_turns` with one context) | R-93, R-131 |
 | 20 turns | the search on the negation, its own | `[formal] refute_turns` | R-93 |
 | 40 compile turns | the limit of one search run | `[session] max_turns_per_claim` | R-131 |
 | as configured | the limit of an exercise's Check answer | `[tutor] check_turns` | R-131 |
@@ -106,8 +113,8 @@ put above the prover's file; the prover then writes only its own declarations, a
 MUST be said as the stubs', never as the prover's.
 
 ### R-93 · The search on the negation
-When a proof search meets the prover's first decline, or ends without a proof before its 30th turn, or reaches its
-30th turn, a search on the negation of the signed statement MUST start beside it, with twenty turns of its own. The
+When a proof search meets the prover's first decline, or its first context ends without a proof (R-114), or the
+search ends without a proof, a search on the negation of the signed statement MUST start beside it, with twenty turns of its own. The
 negation MUST be derived from the signed Lean in code and frozen as a challenge of its own; it is not a new statement
 to sign. It is the signed file whole, its theorem with its `sorry` included, with one theorem added after it, before
 the page's `end Page`: `theorem <theorem>_neg : ¬ (type_of% @<theorem>) := by sorry`. Lean elaborates the signed
@@ -136,9 +143,14 @@ proof: it MUST NOT be sent to Lean or put into the next turn's context. It is ke
 file Lean could not read: the prover is told its size and writes the whole file again, and the search stops on the
 third such turn in a row, its reason on the row.
 
-A search stops after five turns in a row that wrote no proof (a file with `sorry` that cached no new helper, a
-refusal, or a reply with no Lean in it). Eight turns without progress (fewer errors or a new helper) restart it from
-the proof file; a restart on the same error as the last restart stops it (R-127). When the only error of a compile
+A row's search and a hidden step's MUST follow one rule: at most four fresh contexts of ten turns each (R-179 for a
+step's rounds), both numbers settings. A context ends after five turns in a row that wrote no proof (a file with `sorry` that cached no new helper, a
+refusal, or a reply with no Lean in it), after eight turns without progress (fewer errors or a new helper), and after
+its turns; no context has a money limit of its own (R-50); the next context MUST be given a cheat sheet written from the last file and message of the context before
+(R-196), or, where none is written, that file, and none of the earlier turns. The search stops when its last context
+does. A search on the negation and an exercise's Check answer run in one context: five turns in a row that wrote no
+proof stop it, eight turns without progress restart it from the proof file, and a restart on the same error as the
+last restart stops it (R-127). When the only error of a compile
 turn is the kernel's failing to find the theorem or a helper by its name, which no file the prover writes can mend,
 the search MUST stop at that turn on the row's warning sign.
 
@@ -166,9 +178,11 @@ among them), MUST be the certificate check's. A forged answer costs work, never 
 caught by the row's certificate check. Every snippet MUST be the text the slow suite last elaborated with Lean, which
 records it; the fast suite fails on a snippet changed since.
 
-### R-115 · A stuck proof search plans once
-A proof search that stops without a proof MUST plan, once per signed statement: a separate call in a fresh context,
-with reasoning and the tools of R-113, writes helper lemmas and a proof of the signed theorem from them. Code MUST
+### R-115 · A stuck proof search plans once, beside its next contexts
+A row's proof search whose first context stops without a proof MUST plan, once per signed statement, while its next
+contexts go on (*The next context*, above): the first proof either finds, of the search or of the plan's tree, MUST end the other, whose
+unfinished steps are then superseded, not stopped; a search that ends before a next context opens (a budget, a hold,
+one context) plans after it. The plan is a separate call in a fresh context, with reasoning and the tools of R-113, that writes helper lemmas and a proof of the signed theorem from them. Code MUST
 check that this skeleton declares nothing but its lemmas and the frozen theorem, MUST name each lemma after the
 theorem itself (the planner names its lemmas as it likes; R-252), and that it compiles with the theorem resting on `sorry` and the permitted axioms alone; a refused skeleton is sent back with
 the reason, at most three times. The skeleton starts from the signed file's definition sections and ends the
@@ -200,8 +214,8 @@ is shown the file. The repaired file is a proposal like any other: it is compile
 
 ### R-131 · The turn limit is per search; a decline is not compiled
 The proof search's limit of turns MUST be per search run, not per row, each Prove tap or automatic start having its
-own (40 compile turns as shipped, `[session] max_turns_per_claim`, a tutor's derived result included; an exercise's
-Check answer has `[tutor] check_turns`); a second
+own (40 compile turns as shipped, `[session] max_turns_per_claim`, a tutor's derived result included, over its
+contexts (R-114); an exercise's Check answer has `[tutor] check_turns`); a second
 search on a statement MUST be told where the last one stopped, with its last file and error, or its last reply as words where it gave no Lean. A reply with no Lean in
 it MUST NOT be compiled: it is a decline, and in a proof search it counts as a turn that wrote no proof (R-114). The
 first decline of a search on the negation ends that search, and the row shows its argument; the first decline of a

@@ -54,7 +54,9 @@ model.
 When the prover's model is not the planner's, a hidden step is searched alone first (10 turns, the plan's toolkit
 above the file, no sheet); only after that search failed, and outside the kernel's slots, so that a planner at work
 holds no Lean run, the planner MUST write the prover a cheat sheet from that failure and extend the toolkit from
-it, and the step is searched once more; a step that fails again is planned. No search has a sheet before a failure
+it, and the step is searched again in a fresh context; after each further failure once more, with a sheet written from
+that one (four rounds, R-179); a step that fails its fourth round is planned. A row's search does the same between its
+contexts (R-114). No search has a sheet before a failure
 of its own.
 
 A sheet is written at the reasoning effort of a role of its own (`[agents.efforts]` in `config/endpoints.toml`): the
