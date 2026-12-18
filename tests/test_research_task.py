@@ -373,6 +373,7 @@ def test_the_record_is_checked_and_its_small_print_says_what_was_searched():
     assert validate({"type": "request", "id": "r", "claimId": "c1", "verb": "literature", "question": "What is known?"})
     day = time.strftime("%-d %b", time.localtime(1_800_000_000))
     assert research_print({**base, "t0": 1_800_000_000_000}) == f"literature searched {day} · nothing found · 34 queries"
+    assert research_print({**base, "verdict": None, "note": "not started: web research is off"}) == "research not started: web research is off"
 
 
 @pytest.mark.skipif(not research.confinement()[0], reason="this system lets no user make a network namespace")
