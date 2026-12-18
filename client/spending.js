@@ -59,7 +59,8 @@ export class StoragePanel {
 
 export class SpendingPanel {
   /** `els`: daily (number input), holdOn (checkbox), holdPct (number input), now (the line of what was spent); for the
-   *  weekly key budget: dailyRow, markersRow, dayMarker and splitMarker (number inputs), week (its lines), holdOf. */
+   *  weekly key budget: dailyRow, markersRow, dayMarker and splitMarker (number inputs), week (its lines), holdOf;
+   *  planEarly (checkbox): a row's plan beside its search (R-115). */
   constructor(els) {
     this.els = els;
     els.daily.addEventListener('change', () => this.set({ daily_usd: Number(els.daily.value) }));
@@ -67,6 +68,7 @@ export class SpendingPanel {
     if (els.splitMarker) els.splitMarker.addEventListener('change', () => this.set({ split_marker_utc: Number(els.splitMarker.value) }));
     els.holdOn.addEventListener('change', () => this.set({ hold: els.holdOn.checked }));
     els.holdPct.addEventListener('change', () => this.set({ hold_percent: Number(els.holdPct.value) }));
+    if (els.planEarly) els.planEarly.addEventListener('change', () => this.set({ plan_early: els.planEarly.checked }));
   }
 
   async load() {
@@ -86,6 +88,7 @@ export class SpendingPanel {
     if (document.activeElement !== this.els.holdPct) this.els.holdPct.value = s.hold_percent;
     this.els.holdOn.checked = !!s.hold;
     this.els.holdPct.disabled = !s.hold;
+    if (this.els.planEarly) this.els.planEarly.checked = s.plan_early !== false;
     const weekly = h.mode === 'weekly';
     if (this.els.markersRow) {
       this.els.dailyRow.hidden = weekly;

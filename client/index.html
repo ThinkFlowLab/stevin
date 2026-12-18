@@ -150,6 +150,8 @@
     <label class="row" id="daily-row">Today's limit, all agents together · $<input id="daily-usd" type="number" min="1" step="1" aria-label="today's limit in dollars"></label>
     <!-- doc/spec/6-runtime/money-and-storage.md: a key with a weekly limit is spread over the working week, by day and half day. -->
     <label class="row" id="markers-row" hidden>A working day starts at <input id="day-marker" type="number" min="0" max="23" step="1" aria-label="the hour a working day starts, UTC">:00 UTC (Monday at 00:00), and is split at <input id="split-marker" type="number" min="0" max="23" step="1" aria-label="the hour that splits a day, UTC">:00 UTC</label>
+    <!-- doc/spec/4-proof/proof-search.md, R-115: a row's plan beside its search, sooner and dearer, or after it. -->
+    <label class="row"><input id="plan-early" type="checkbox"> start a row's plan as soon as its search's first attempt fails, beside the next: a split proof comes sooner, and a row the search then proves pays for the plan too</label>
     <label class="row"><input id="hold-on" type="checkbox"> hold all agent work when it spends <input id="hold-pct" type="number" min="1" max="100" step="1" aria-label="share of the limit"> % of <span id="hold-of">the limit</span> while you are away</label>
     <h3>Spent</h3>
     <p class="small" id="week-now" style="white-space: pre-line" hidden></p>

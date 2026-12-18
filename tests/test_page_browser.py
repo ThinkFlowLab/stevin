@@ -305,7 +305,7 @@ def test_the_hold_bar_and_the_spending_settings(server, monkeypatch, tmp_path):
     r = drive(server, "hold", "7")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 5, r
+    assert len(r) >= 6, r
 
 
 def test_margin_edits_undone_and_outputs_outdated(server):
