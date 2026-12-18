@@ -150,10 +150,20 @@ def test_show_says_a_hold_in_force_though_the_setting_is_off(tmp_path, monkeypat
     assert sp.main(["show"]) == 0 and "held since" not in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("host, want", [(None, "127.0.0.1"), ("127.0.0.1", "127.0.0.1"), ("0.0.0.0", "127.0.0.1"),
+                                        (["127.0.0.1", "10.1.2.3"], "127.0.0.1"), (["10.1.2.3"], "10.1.2.3"),
+                                        ("::", "127.0.0.1"), ("fd00::1", "[fd00::1]")])
+def test_continue_reaches_the_server_on_an_address_it_listens_on(host, want):
+    assert sp.local_host(host) == want
+
+
 def test_continue_answers_the_hold_through_the_workspace_else_the_proxy(tmp_path, monkeypatch, capsys):
     import urllib.request
     monkeypatch.setenv("SPENDING_FILE", str(tmp_path / "s.toml"))
     monkeypatch.setattr(sp, "proxy_report", lambda root=sp.ROOT: None)
+    import server.config
+    monkeypatch.setattr(server.config, "load_config", lambda root=None: {"server": {"host": ["127.0.0.1", "10.1.2.3"],
+                                                                                   "port": 8765}})
     asked, up = [], {"server": True, "proxy": True}
 
     class R:
@@ -173,6 +183,7 @@ def test_continue_answers_the_hold_through_the_workspace_else_the_proxy(tmp_path
     monkeypatch.setattr(sp.Proxy, "__init__", lambda self, cfg, root=sp.ROOT: (setattr(self, "token_path", tok),
                         setattr(self, "url", "http://127.0.0.1:1"), setattr(self, "app", "agents"))[0])
     assert sp.main(["continue"]) == 0 and json.loads(asked[-1][1]) == {"choice": "continue"}
+    assert asked[-1][0] == "http://127.0.0.1:8765/api/hold"
     assert "continued: the hold is lifted" in capsys.readouterr().out
     up["server"] = False
     assert sp.main(["continue"]) == 0 and asked[-1][0].endswith("/api/apps/agents/release")
