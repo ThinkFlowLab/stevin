@@ -231,6 +231,15 @@ def held_line(rep: dict | None) -> str | None:
             "Continue on the page, or ./stevinctl spending continue")
 
 
+def local_host(host) -> str:
+    """The address on which this computer reaches its own workspace server: `[server] host` may be one address or a
+    list (a hosted account's is loopback and its tunnel); loopback whenever the server listens there or everywhere."""
+    hosts = [str(h) for h in (host if isinstance(host, list) else [host or "127.0.0.1"])] or ["127.0.0.1"]
+    if any(h in ("127.0.0.1", "localhost", "0.0.0.0", "::", "") for h in hosts):
+        return "127.0.0.1"
+    return f"[{hosts[0]}]" if ":" in hosts[0] else hosts[0]
+
+
 def answer_continue(root: Path = ROOT) -> str:
     """`./stevinctl spending continue`: the page's Continue, through the workspace server (which also counts it as an
     action and tells the open pages); the proxy's own release when the server is not running."""
@@ -239,7 +248,7 @@ def answer_continue(root: Path = ROOT) -> str:
     cfg = load_config(root)
     srv = cfg.get("server") or {}
     try:
-        req = urllib.request.Request(f"http://{srv.get('host', '127.0.0.1')}:{srv.get('port', 8765)}/api/hold",
+        req = urllib.request.Request(f"http://{local_host(srv.get('host'))}:{srv.get('port', 8765)}/api/hold",
                                      data=b'{"choice": "continue"}', headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=10) as r:
             if r.status == 200:
