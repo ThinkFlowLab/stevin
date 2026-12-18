@@ -73,3 +73,28 @@ async def test_a_certificate_check_that_runs_alone_is_not_blocked_by_its_own_job
     finally:
         for d in ("Challenges", "Solutions"):
             (k.lean / d / f"{name}.lean").unlink(missing_ok=True)
+
+
+async def test_a_jobs_files_side_by_side_in_its_repl_say_what_a_cold_lean_says(aiohttp_client):
+    """The parallel steps of a plan send their files at once: each is answered as alone, unseen by the others."""
+    app = make_app({**load_config(), "repls": 1, "slots": 8, "repl_files": 4})
+    c = await aiohttp_client(app, headers=bearer.headers(load_config()))
+
+    async def ask(body: dict) -> dict:
+        r = await c.post("/compile", json=body)
+        assert r.status == 200, await r.text()
+        d = await r.json()
+        if not d["ok"] or "sorryAx" in str(d.get("axioms")):
+            for x in (*(d.get("inspect") or {}).values(), *(d.get("own") or {}).values()):
+                for k in [k for k in x if k.lower().endswith("hash")]:
+                    del x[k]
+        return {k: v for k, v in d.items() if k not in ("seconds", "wall_s")}
+    cases = [(what, {"source": s, "names": n, "inspect": True, "own": True}) for what, (s, n) in FILES.items()
+             if what not in ("does not parse", "other imports", "a name of the file before")]
+    cold = [await ask(body) for _, body in cases]
+    await ask({**cases[0][1], "session": "one"})                 # the REPL's imports, before the files at once
+    warm = await asyncio.gather(*[ask({**body, "session": "one"}) for _, body in cases])
+    for (what, _), w, k in zip(cases, warm, cold):
+        assert w == k, what
+    pool = (await (await c.get("/info")).json())["repls"]
+    assert pool["started"] == 1 and pool["stopped"] == {}, pool

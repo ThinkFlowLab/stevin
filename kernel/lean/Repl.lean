@@ -1,4 +1,5 @@
 import Lean
+import Std.Sync.Mutex
 open Lean Elab
 
 /-!
@@ -10,7 +11,11 @@ imported, once: Lean cannot import a second time in one process (the second envi
 `lean -DautoImplicit=false --json` elaborates it, against that environment, and its messages are printed one JSON object
 a line as `lean --json` prints them, then `{"done": "<nonce>", "header": "warm" | "cold"}`; a file with other imports
 gets `{"done": "<nonce>", "header": "other"}` alone, and the kernel compiles it cold. Every file starts from the
-imported environment: nothing one file declares is seen by the next.
+imported environment: nothing one file declares is seen by the next, or by another elaborated beside it.
+
+Every file after the first is elaborated in a thread of its own, so that several are elaborated at once (how many is the
+kernel's to bound); their elaboration shares Lean's pool of `-j` threads. Each answer, its messages and its `done` line,
+is printed in one piece, so answers never interleave; they come in the order the files end.
 
 The file's own code runs in this process while it is elaborated, as it runs in a cold Lean, so what this process prints
 is as untrusted as a cold run's output: the kernel reads it as it reads that, and checks the process on known files
@@ -28,11 +33,25 @@ def msgJson (m : Message) : IO Json := do
     | none => Json.null
   return Json.mkObj [("severity", sevStr m.severity), ("pos", pos), ("endPos", endPos), ("data", data)]
 
+/-- A file's answer as printed: its messages, then its `done` line. -/
+def answer (env : Environment) (opts : Options) (text nonce how : String) : IO String := do
+  let inputCtx := Parser.mkInputContext text "<file>"
+  let (_, parserState, msgs) ← Parser.parseHeader inputCtx
+  let s ← IO.processCommands inputCtx parserState (Command.mkState env msgs opts)
+  let mut out := ""
+  for m in s.commandState.messages.toList do
+    out := out ++ (← msgJson m).compress ++ "\n"
+  return out ++ (Json.mkObj [("done", nonce), ("header", how)]).compress ++ "\n"
+
 unsafe def main : IO Unit := do
   initSearchPath (← findSysroot)
   enableInitializersExecution
   let stdin ← IO.getStdin
   let stdout ← IO.getStdout
+  let lock ← Std.Mutex.new ()
+  let say (s : String) : IO Unit := lock.atomically do
+    stdout.putStr s
+    stdout.flush
   let opts : Options := ({} : Options).setBool `autoImplicit false
   let mut kept : Option (String × Environment) := none
   repeat
@@ -42,25 +61,22 @@ unsafe def main : IO Unit := do
     let nonce := (req.getObjValAs? String "nonce").toOption.getD ""
     let text := (req.getObjValAs? String "text").toOption.getD ""
     let inputCtx := Parser.mkInputContext text "<file>"
-    let (header, parserState, msgs) ← Parser.parseHeader inputCtx
+    let (header, _, msgs) ← Parser.parseHeader inputCtx
     let hs : HeaderSyntax := header
     let imports := toString (hs.imports.map fun i => (i.module, i.isMeta, i.importAll, i.isExported)) ++ toString hs.isModule
-    let (env, how) ← match kept with
-      | some (k, env) => pure (if k == imports then (some env, "warm") else (none, "other"))
-      | none => do
-        let (env, msgs') ← processHeader header opts msgs inputCtx (mainModule := `Scratch.repl)
-        if msgs'.hasErrors then
-          pure (none, "other")      -- the imports failed: nothing is kept, the file goes to a cold Lean
-        else
-          kept := some (imports, env)
-          pure (some env, "cold")
-    match env with
+    let done (how : String) : String := (Json.mkObj [("done", nonce), ("header", how)]).compress ++ "\n"
+    match kept with
+    | some (k, env) =>
+      if k == imports then
+        let _ ← IO.asTask (prio := .dedicated) do
+          try say (← answer env opts text nonce "warm")
+          catch _ => say (done "other")      -- not answered here: the kernel compiles the file cold
+      else
+        say (done "other")
     | none =>
-      stdout.putStrLn (Json.mkObj [("done", nonce), ("header", how)]).compress
-    | some env =>
-      let cmdState := Command.mkState env msgs opts
-      let s ← IO.processCommands inputCtx parserState cmdState
-      for m in s.commandState.messages.toList do
-        stdout.putStrLn (← msgJson m).compress
-      stdout.putStrLn (Json.mkObj [("done", nonce), ("header", how)]).compress
-    stdout.flush
+      let (env, msgs') ← processHeader header opts msgs inputCtx (mainModule := `Scratch.repl)
+      if msgs'.hasErrors then
+        say (done "other")                    -- the imports failed: nothing is kept, the file goes to a cold Lean
+      else
+        kept := some (imports, env)
+        say (← answer env opts text nonce "cold")

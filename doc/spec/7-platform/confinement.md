@@ -57,16 +57,20 @@ compile (R-63), its standard input and output the kernel's. Its answers are as u
 is accepted on them; a certification stays cold, in a project of its own (R-5).
 
 **Whose turn it is.** A job (the work one tap started, with every step of its plan) takes a REPL at its first file and
-keeps it to its end. While every REPL is in use the next job waits, first come, first served; the wait MUST be shown on
-its row with its reason (R-49), MUST end when the job is stopped, and MUST hold no slot of the kernel. While another job
-waits, a job MUST give its REPL back early when it has sent no file for 160 s, when its certificate check has begun, or
-when it has a second one, which a job whose files overlap MAY borrow while nobody waits. It queues again at its next file.
+keeps it to its end. Its files MAY be elaborated side by side in it, up to `[kernel] repl_files` at once, each from
+the imported environment alone and unseen by the others. While every REPL is in use the next job waits, first come,
+first served; the wait MUST be shown on its row with its reason (R-49), MUST end when the job is stopped, and MUST
+hold no slot of the kernel. While another job waits, a job MUST give its REPL back early when it has sent no file for
+160 s, when its certificate check has begun, or when it has a second one, which a job whose REPL is full MAY borrow
+while nobody waits. It queues again at its next file.
 
-**Reuse.** A file's code runs in the REPL's process and could change what it says of a later file. So before another job
-gets a REPL it MUST be checked on known files: a false theorem refused, a true one passed, `exact?` answering as in a
-fresh process. A REPL MUST NOT serve two installations. It MUST be stopped, never reused, when that check fails, when its
-process ends, when it prints outside a request, when an answer does not end with its request's nonce, when a request
-runs past its clock, when its job ends inside a file, and when its own memory has passed 6 GiB.
+**Reuse.** A file's code runs in the REPL's process and could change what it says of a later file. So before another
+job gets a REPL it MUST be checked on known files: a false theorem refused, a true one passed, `exact?` answering as
+in a fresh process. A REPL MUST NOT serve two installations. It MUST be stopped, never reused, when that check fails,
+when its process ends, when it prints outside a request, when an answer names no file in flight, when a request runs
+past its clock, when its job ends inside a file, and once its files in flight are answered when its own memory has
+passed 6 GiB. When it ends with several files in flight, each of them MUST be compiled cold, since which one ended it
+is not known. A step that is stopped leaves its file to be answered and dropped; the REPL goes on.
 
 **Memory.** The pool's size is `[kernel] repls`; setup proposes it from the memory the machine has and asks. Without
 it the kernel keeps one REPL on a machine of up to 31 GB, two from 32 GB and one more for every further 16 GB, but at
