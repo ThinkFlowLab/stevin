@@ -37,7 +37,7 @@ from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, port
 from agents import assemble, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import fix as fix_round
-from agents import plan_edits
+from agents import notices, plan_edits
 from agents import assumptions as page_assumptions, definitions, page_lean
 from agents.schemas import extract_json
 from agents.lean_tools import config as lean_config, lean_tools
@@ -341,8 +341,12 @@ async def _run(args, report: dict) -> dict:
             key, cfg = (role,), None
         else:
             # the role's table, or its `local` one, as consent allows at this job's start (invariant 6); NotAllowed says why
-            cfg = consent.model_table(role_config(endpoints["agents"], role, settings, hosts=endpoints.get("hosts"),
-                                                  upstreams=endpoints.get("upstream")))
+            try:
+                cfg = consent.model_table(role_config(endpoints["agents"], role, settings, hosts=endpoints.get("hosts"),
+                                                      upstreams=endpoints.get("upstream")))
+            except consent.NotAllowed:
+                consent.refused("models", "An agent could not work.")
+                raise
             key = (role, cfg["url"], cfg["model"], json.dumps(cfg.get("reasoning"), sort_keys=True))
         if key not in llms:
             llms[key] = FakeLLM(json.loads(Path(args.fake).read_text()), ledger) if args.fake \
@@ -3776,6 +3780,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
     register: dict = ctx.setdefault("at_work", {})     # one record per running thing (agents/context.AT_WORK): every task inherits it
     AT_WORK.set(register)
     TAP_ANSWERS.set(tap_answers := ctx.setdefault("tap_answers", {}))
+    notices.listen(bus, log=log)                # a refusal for want of consent, in any job: the Chair's notice (R-107)
     definitions.PAGE_LOCK.set(asyncio.Lock())   # one writer per definition's name (formaliser.settled)
     restated: set[str] = set()                  # statements left on a version that lost, taken up (`restate_lost`)
     handled: set[str] = set()
