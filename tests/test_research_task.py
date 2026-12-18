@@ -372,8 +372,50 @@ def test_the_record_is_checked_and_its_small_print_says_what_was_searched():
     assert validate({"type": "request", "id": "r", "claimId": "c1", "verb": "research", "question": "What is known?"}) is None
     assert validate({"type": "request", "id": "r", "claimId": "c1", "verb": "literature", "question": "What is known?"})
     day = time.strftime("%-d %b", time.localtime(1_800_000_000))
-    assert research_print({**base, "t0": 1_800_000_000_000}) == f"literature searched {day} · nothing found · 34 queries"
+    assert research_print({**base, "t0": 1_800_000_000_000}) == f"research {day} · nothing found · 34 queries"
     assert research_print({**base, "verdict": None, "note": "not started: web research is off"}) == "research not started: web research is off"
+    assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r"}) == f"research {day} · stated in a work · 34 queries"
+    assert validate({**base, "summary": "s" * 2_500}) is None and validate({**base, "summary": "s" * 2_501})
+
+
+REPORT = """Verdict: stated
+
+## Relationship with the question
+
+Background [1].
+
+## Bottom line
+
+Alpöge and Furman (2026) claim it [1].
+
+## Chronology and primary-source quotations
+
+August, then November [2].
+
+### Sources
+[1] More than two thirds…, Alpöge and Furman, 2026: https://arxiv.org/abs/2608.13637
+[2] A note, Someone, 2026: https://example.org
+"""
+
+
+def test_the_bottom_line_comes_first_and_the_summary_is_it_with_the_sources():
+    r = research.bottom_line_first(REPORT)
+    assert r.index("## Bottom line") < r.index("## Relationship") < r.index("## Chronology") < r.index("### Sources")
+    assert r.startswith("Verdict: stated\n\n## Bottom line") and sorted(r.split()) == sorted(REPORT.split())
+    assert research.bottom_line_first(r) == r and research.bottom_line_first("Verdict: related\n\nno headings") == "Verdict: related\n\nno headings"
+    s = research.summary_of(REPORT)
+    assert s.startswith("## Bottom line\n\nAlpöge and Furman (2026) claim it [1].") and "[2] A note" in s and "Chronology" not in s
+    assert len(research.summary_of(REPORT.replace("[2] A note", "[2] " + "x" * 5000))) <= research.SUMMARY_CHARS
+    assert research.summary_of("## Only\n\nthis") == "## Only\n\nthis"
+
+
+def test_the_chairs_view_of_a_row_carries_the_research_reports_bottom_line():
+    from agents.context import row_text
+    row = {"id": "c1", "ref": "q1", "kind": "question", "prose": "What is known?", "marks": ["open"], "smallPrint": "",
+           "record": {"literature": [{"id": "lt1", "kind": "research", "verdict": "stated", "counts": {"queries": 11},
+                                      "summary": research.summary_of(REPORT)}]}}
+    t = row_text(row)
+    assert "research task (stated, 11 queries)" in t and "Alpöge and Furman (2026) claim it" in t and "lt1" in t
 
 
 @pytest.mark.skipif(not research.confinement()[0], reason="this system lets no user make a network namespace")
