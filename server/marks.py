@@ -520,8 +520,7 @@ def literature_print(search: dict) -> str:
     return said + (f" · {search['note']}" if search.get("note") else "")
 
 
-RESEARCH_SAID = {"stated": "stated in a work, its passage not found verbatim", "related": "related works, none states it",
-                 "not found": "nothing found"}
+RESEARCH_SAID = {"stated": "stated in a work", "related": "related works, none states it", "not found": "nothing found"}
 
 
 def research_print(search: dict) -> str:
@@ -531,7 +530,7 @@ def research_print(search: dict) -> str:
     n = int((search.get("counts") or {}).get("queries") or 0)
     if str(search.get("note") or "").startswith("not started"):        # the gate (agents/research.gate): nothing was searched
         return f"research {search['note']}"
-    parts = [f"literature searched {when}".strip(), RESEARCH_SAID.get(search.get("verdict") or "", "no report") if not search.get("note")
+    parts = [f"research {when}".strip(), RESEARCH_SAID.get(search.get("verdict") or "", "no report") if not search.get("note")
              or search.get("report") else str(search["note"]), f"{n} quer{'y' if n == 1 else 'ies'}"]
     return " · ".join(parts)
 

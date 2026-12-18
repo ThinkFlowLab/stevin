@@ -214,6 +214,8 @@ again changes nothing. When the answer says the budget is spent, stop searching 
 Write `/final_report.md` as the workflow says, and begin it with one line, exactly one of:
 `Verdict: stated` (a work states or proves the claim as asked), `Verdict: related` (works close to it, none states
 it) or `Verdict: not found`.
+Then, before any other section, `## Bottom line`: the answer in a few sentences, naming the work (authors, year) that
+states it, as the mathematician would want it if they read nothing else. The other sections follow it as evidence.
 In `### Sources`, give each work as `[n] Title, authors, year: URL`, and add its identifier when you know it
 (`arXiv:2401.12345`, `DOI:10.…`, `Zbl 1234.56789`). For a work that states the claim, quote its statement and say
 where it is (theorem, lemma, page). Stevin checks every such quotation in the work itself before it shows it as known.
