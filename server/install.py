@@ -634,6 +634,26 @@ def write_config(upstream: str, mathlib: Path, *, key_file: str | None = None, f
     return f"{path.relative_to(ROOT) if path.is_relative_to(ROOT) else path}: written for a basic install on {upstream}"
 
 
+def repls_proposal(memory_gib: float) -> tuple[int, str]:
+    """How many REPLs the kernel should keep here, and the line that says so (kernel/repl.py)."""
+    from kernel.repl import pool_size
+    n = pool_size(memory_gib)
+    return n, (f"Stevin keeps Lean ready while a page is open, so that a proof does not wait for it to start: about 5 GB each. "
+               f"This computer gives it {memory_gib:.0f} GB, which fits {n}; that many proofs run at once, others wait their turn.")
+
+
+def write_repls(answer: str, *, memory_gib: float | None = None, path: Path = LOCAL) -> str:
+    """[kernel] repls in config/endpoints.local.toml: the number given, or the one proposed; what was done, in one line."""
+    from kernel.repl import visible_memory_gib
+    n, _ = repls_proposal(visible_memory_gib() if memory_gib is None else memory_gib)
+    answer = answer.strip()
+    if answer and not (answer.isascii() and answer.isdigit()):
+        raise ValueError(f"{answer!r} is no whole number")
+    n = int(answer) if answer else n
+    path.write_text(set_keys(path.read_text(), {"kernel": {"repls": n}}))
+    return f"Leans kept ready: {n} ([kernel] repls in {path.name})"
+
+
 def kept_config_refusal(current: str, asked: str | None, key: str | None, key_file: str, path: Path = LOCAL) -> str | None:
     """Why setup stops, or None, when a configuration is in place and is kept (no --force-config): a model service other
     than the configured one, or a key that would replace the one in place, would not be used, so setup says how to
@@ -1076,6 +1096,18 @@ def main(argv: list[str]) -> int:
         return 0
     if cmd == "mathlib-dir":
         print(mathlib)
+        return 0
+    if cmd == "repls":                        # the Leans kept ready: `--ask` prints the proposal (nothing when one is set), else it is written
+        from kernel.repl import visible_memory_gib
+        if "--ask" in argv:
+            if not LOCAL.exists() or "repls" not in (tomllib.loads(LOCAL.read_text()).get("kernel") or {}):
+                print(*repls_proposal(visible_memory_gib()), sep="\t")
+            return 0
+        try:
+            print(write_repls(argv[1] if len(argv) > 1 else ""))
+        except ValueError as e:
+            print(f"setup: {e}")
+            return 2
         return 0
     if cmd == "model-services":               # the names setup offers, for its question
         print(" ".join(UPSTREAMS))

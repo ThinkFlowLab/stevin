@@ -58,6 +58,7 @@ def slot_local(live: dict, k: int, live_root: Path, base: dict | None = None) ->
     ks, ss = slice_names(k)
     kernel = dict(out.get("kernel") or {})
     kernel["slots"] = min(int(kernel.get("slots", SLOT_KERNEL_SLOTS)), SLOT_KERNEL_SLOTS)
+    kernel["repls"] = min(int(kernel.get("repls", 1)), 1)      # each holds about 5 GB while a page is open in the slot
     kernel["slice"] = ks
     for tool in TOOLS:
         rel = kernel.get(tool) or ((base or {}).get("kernel") or {}).get(tool)

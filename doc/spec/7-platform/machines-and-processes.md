@@ -89,7 +89,7 @@ names a server's kernel. The number of Lean runs at once (`[kernel] slots`) boun
 laptop whose memory allows no more, many on a server; a plan's steps queue for a slot, and every such wait is visible
 (`8-invariants/invariant-8.md`). Where several installations share one machine, a pool of Lean runs
 (`[kernel] pool_dir`) bounds the machine as a whole: a run takes a token from it before its slot's run, and a kernel
-that stops gives its tokens back. Each of a prover's Lean runs (a compile, a job's warm Lean, the build of a file's stub
+that stops gives its tokens back. Each of a prover's Lean runs (a compile, a job's REPL, the build of a file's stub
 modules) runs on `[kernel] lean_threads` threads, 2 by default. Lean's own default is every hardware thread, and the
 index that `exact?`, `apply?` and `hint` share, and the one `rw?` keeps, are built at their first call in a process on
 all of them: on a machine of 128 threads, seven times the CPU of 2 or 4 threads, for nearly the same wall clock.

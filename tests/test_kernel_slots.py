@@ -235,7 +235,7 @@ async def test_a_cancelled_run_kills_its_process_group(tmp_path):
     assert all(gone(int(p)) for p in pids.read_text().split())
 
 
-def test_a_warm_lean_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
+def test_a_repl_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
     from types import SimpleNamespace
 
     from kernel import confine
@@ -243,7 +243,7 @@ def test_a_warm_lean_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
     k.native.slice = "stevin-wt3-kernel.slice"           # a worktree slot's, as Native is given it
     monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
     k.lenv = None
-    assert k.warm_spec("stevin-w-1").slice == "stevin-wt3-kernel.slice", "never the default installation's slice"
+    assert k.repl_spec("stevin-r-1").slice == "stevin-wt3-kernel.slice", "never the default installation's slice"
 
 
 def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatch):
@@ -255,7 +255,7 @@ def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatc
     monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
     k = kernel(tmp_path, 1)
     assert k.lean_threads == 2
-    assert "-j2" in k.warm_spec("stevin-w-1").argv
+    assert "-j2" in k.repl_spec("stevin-r-1").argv
     seen = []
 
     async def exec_(shape, argv, **kw):

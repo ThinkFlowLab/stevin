@@ -255,7 +255,8 @@ def local(reg: dict, user: str, *, home: Path | None = None) -> str:
         ("server", {"host": hosts, "tls": False}),
         ("kernel", {"url": "http://127.0.0.1:8600", "fallback_url": "http://127.0.0.1:8600", "machine": machine,
                     "fallback_machine": machine, "controlled": True, "fallback_controlled": True,
-                    "slots": int(u.get("kernel_slots", w.get("kernel_slots", 32))), "mathlib_project": str(mathlib),
+                    "slots": int(u.get("kernel_slots", w.get("kernel_slots", 32))),
+                    "repls": int(u.get("repls", w.get("repls", 2))), "mathlib_project": str(mathlib),
                     # the machine's pool of Lean runs, shared by every account's kernel (kernel/pool.py)
                     **({"pool_dir": w["lean_pool_dir"], "pool_size": int(w.get("lean_pool", 64))} if w.get("lean_pool_dir") else {}),
                     "token_file": ".run/kernel.token", **({"earlier": earlier} if earlier else {})}),

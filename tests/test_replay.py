@@ -1,8 +1,8 @@
 """agents/llm.py Recording and Replaying: a run's model calls kept, then served again without a host, each to the
-request it answered; and agents/kernel_client.Warmed, the job's warm session on every compile."""
+request it answered; and agents/kernel_client.WithRepl, the job named on every compile."""
 import asyncio
 
-from agents.kernel_client import Warmed
+from agents.kernel_client import WithRepl, given_back
 from agents.llm import FakeLLM, Ledger, Recording, Replaying
 
 
@@ -37,7 +37,7 @@ def test_a_replay_serves_each_request_the_reply_it_had_even_where_a_prompt_names
 
 
 class Kernel:
-    warm_sessions = True
+    takes_session = True
 
     def __init__(self):
         self.kw = []
@@ -48,16 +48,48 @@ class Kernel:
 
 
 class OldKernel(Kernel):
-    warm_sessions = False
+    takes_session = False
 
 
-def test_every_compile_of_a_job_names_its_warm_session_but_one_with_stub_modules():
+def test_every_compile_of_a_job_names_the_job_but_one_with_stub_modules():
     k, old = Kernel(), OldKernel()
 
     async def go():
-        await Warmed(k, "j1").compile("import Mathlib", [])
-        await Warmed(k, "j1").compile("import Mathlib", [], modules={"Parts.A.B": "x"}, key="k")
-        await Warmed(old, "j1").compile("import Mathlib", [])
+        await WithRepl(k, "j1").compile("import Mathlib", [])
+        await WithRepl(k, "j1").compile("import Mathlib", [], modules={"Parts.A.B": "x"}, key="k")
+        await WithRepl(old, "j1").compile("import Mathlib", [])
     asyncio.run(go())
     assert [kw.get("session") for kw in k.kw] == ["j1", None]
     assert old.kw == [{}], "a kernel that takes no session is asked as before"
+
+
+def test_a_jobs_wait_for_a_repl_is_said_once_and_its_end_gives_the_repl_back():
+    said, released = [], []
+
+    class Busy(Kernel):
+        async def compile(self, source, names=None, *, session=None, waiting=None, **kw):
+            for why in ("another job is using it", "another job is using it", None):
+                await waiting(why)
+            return {"ok": True}
+
+        async def certify(self, *args, session=None, **kw):
+            return {"session": session}
+
+        async def repls(self, **body):
+            released.append(body)
+
+    async def go():
+        async def say(why):
+            said.append(why)
+        job = WithRepl(Busy(), "j1", say)
+        step = WithRepl(job, "j1", job._waiting)            # a plan's step, inside its row's job
+        await step.compile("import Mathlib", [])
+        assert (await step.certify("C", "s", ["t"])) == {"session": "j1"}
+        job.done()
+        idle = WithRepl(Busy(), "j2", say)
+        idle.done()
+        await given_back()
+    asyncio.run(go())
+    assert said == ["another job is using it", None]
+    assert released == [{"release": "j1"}], "a job that compiled nothing has none to give back"
+

@@ -10,7 +10,7 @@ of setup does and changes, which Linux distributions it was tried on, and what c
   stops in one sentence and changes nothing. On Windows 11 the simpler way is Stevin as a WSL distribution of its
   own, with Lean and Mathlib already built inside: one command in PowerShell, which the
   [README's quick start](../../README.md#quick-start) gives and [`vm/README.md`](../../vm/README.md) describes.
-- **25 GB of free disk and 8 GB of RAM.**
+- **25 GB of free disk and 8 GB of RAM, 16 GB recommended.**
 - **git, curl, [uv](https://docs.astral.sh/uv/), Go 1.21 or later and bubblewrap.** uv gets a Python 3.11 or later when
   the computer's is older; Go builds the tool that confines Lean's builds, and the certificate check runs Lean
   inside bubblewrap.

@@ -850,6 +850,39 @@ def test_setup_asks_for_the_model_service_again_until_it_is_one_it_offers(answer
     assert sum("Stevin has no model service called" in line for line in lines) == refused
 
 
+@pytest.mark.parametrize("gib, answer, kept", [(15.5, "", 1), (31.0, " ", 2), (31.0, "1", 1), (15.5, "0", 0)])
+def test_the_leans_kept_ready_are_those_confirmed_or_given(tmp_path, gib, answer, kept):
+    import tomllib
+    local = tmp_path / "endpoints.local.toml"
+    local.write_text('[kernel]\nmathlib_project = "/m"   # kept\n')
+    n, why = install.repls_proposal(gib)
+    assert f"fits {n}" in why and "5 GB each" in why
+    install.write_repls(answer, memory_gib=gib, path=local)
+    assert tomllib.loads(local.read_text())["kernel"] == {"mathlib_project": "/m", "repls": kept} and "# kept" in local.read_text()
+    with pytest.raises(ValueError):
+        install.write_repls("two", memory_gib=gib, path=local)
+
+
+@pytest.mark.parametrize("answers, given", [("3\n", ["3"]), ("\n", [""]), ("many\n2\n", ["many", "2"])])
+def test_setup_asks_how_many_leans_to_keep_until_it_gets_a_number(tmp_path, answers, given):
+    """The question of `./stevinctl setup`, run as written there at a terminal, with the installer's answers stood in for."""
+    import pty
+    text = (ROOT / "stevinctl").read_text()
+    step = text[text.index("        IFS=$'\\t' read -r repls why"):]
+    step = step[:step.index("        fi\n        say \"model service:") + len("        fi\n")]
+    shim = f"""say() {{ echo "$*"; }}
+logged() {{ echo "${{@: -1}}" >> {tmp_path}/given; [[ "${{@: -1}}" =~ ^[0-9]*$ ]]; }}
+python3() {{ printf '2\\tthis fits 2\\n'; }}
+"""
+    a, b = pty.openpty()
+    os.write(a, answers.encode())
+    r = subprocess.run(["bash", "-c", shim + step], stdin=b, capture_output=True, text=True, timeout=30)
+    os.close(a)
+    os.close(b)
+    assert r.returncode == 0 and "this fits 2" in r.stdout, r.stderr
+    assert (tmp_path / "given").read_text().splitlines() == given
+
+
 def test_stevinctl_finds_uv_where_its_installer_puts_it_without_the_profile_line(tmp_path):
     """The WSL distribution installs uv into ~/.local/bin with no profile line: `./stevinctl models` in a shell of the
     distribution said "uv: command not found"."""

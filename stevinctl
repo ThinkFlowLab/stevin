@@ -465,6 +465,17 @@ case "${1:-}" in
         fi
         # --model-service only when it was given or just asked: over a kept configuration it must match the configured one
         logged python3 -m server.install config ${upstream:+--model-service "$upstream"} --mathlib "$mdir" ${keyfile:+--key-file "$keyfile"} $force || exit 1
+        # how many Leans the kernel keeps ready, by this computer's memory: confirmed or changed here, once
+        IFS=$'\t' read -r repls why < <(python3 -m server.install repls --ask) || repls=""
+        if [ -n "$repls" ]; then
+          say "$why"
+          while :; do
+            answer=""
+            if [ -t 0 ]; then read -r -p "How many Leans should it keep ready? [$repls] " answer || answer=""; fi
+            logged python3 -m server.install repls "$answer" && break
+            [ -t 0 ] || exit 1
+          done
+        fi
         say "model service: $(python3 -m server.install model-service)"
         read -r _ kf _ _ < <(upstream_info)
         # rc: 0 taken, 3 refused (and removed), 4 the service could not be asked; anything else is the check's own failure,

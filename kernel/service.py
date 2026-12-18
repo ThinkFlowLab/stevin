@@ -33,6 +33,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import resource
@@ -48,7 +49,7 @@ from aiohttp import web
 
 from kernel.pool import LeanPool
 from kernel import confine, decls as inspection, env as grading, leanid
-from kernel.warm import LIFETIME_S, Warm
+from kernel.repl import WALL_S, ReplPool, certifies_alone, pool_size, visible_memory_gib
 from kernel.certificate import (CompileResult, Message, Step, certificate_accepted, classify_failure, comparator_config, compile_ok,
                                 parse_lake_comparator,
                                 parse_axioms, parse_comparator, parse_lean_json, valid_decl_name,
@@ -135,6 +136,11 @@ REQUEST_MAX_BYTES = 4 * 1024 * 1024
 OUTPUT_CUT = 140
 
 
+# how long a compile waits for a REPL before its client is told, which says so on the row and asks again
+WAIT_S = 3.0
+NAME_OF_A_JOB = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 class Kernel:
     def __init__(self, cfg: dict, lean_dir: Path = LEAN):
         self.cfg = cfg
@@ -185,17 +191,31 @@ class Kernel:
         self.limits = confine.lean_limits(wall_s=self.timeout, memory_mb=int(cfg.get("memory_max_mb", 6144)), data_mb=None)
         self.lenv: confine.LeanEnv | None = None
         self.info_cache = self._info()
-        # a warm Lean per search (kernel/warm.py): a compile that names its `session` goes to it; on by default where the
-        # walls are, since a warm Lean runs behind them like a cold one
-        self.warm = Warm(self.native, self.warm_spec, max_sessions=int(cfg.get("warm_sessions", 8)), log=log.info) \
-            if self.sandbox_on and cfg.get("warm", True) else None
+        # the pool of REPLs (kernel/repl.py): a compile that names its `session` goes to one, behind the walls like a cold
+        # one. STEVIN_KERNEL_REPLS: a kernel started for one purpose (scripts/bench.py) is told its number
+        for old in ("warm", "warm_sessions"):
+            if old in cfg:
+                log.warning("[kernel] %s is no longer read: `repls` is the number of REPLs the kernel keeps (0: none); remove "
+                            "the key, or run ./stevinctl setup, which proposes a number for this machine", old)
+        self.memory_gib = visible_memory_gib(os.environ.get("STEVIN_KERNEL_SLICE"))
+        # a machine whose Leans are one pool (`pool_dir`) is shared with other kernels, its memory too: at most 2 unasked
+        fits = min(pool_size(self.memory_gib), 2 if cfg.get("pool_dir") else math.inf)
+        repls = os.environ.get("STEVIN_KERNEL_REPLS") or cfg.get("repls", fits)
+        if isinstance(repls, bool) or not re.fullmatch(r"\d+", str(repls)):
+            raise ValueError(f"[kernel] repls = {repls!r}: the number of REPLs the kernel keeps, a whole number of 0 or more")
+        self.total_memory_mb = int(cfg.get("total_memory_mb", max(1024, (self.memory_gib - 1) * 1024)))
+        self.repl_memory_mb = min(int(cfg.get("repl_memory_max_mb", 9216)), self.total_memory_mb)
+        self.certify_alone = certifies_alone(self.memory_gib)
+        self.repls = ReplPool(self.native, self.repl_spec, size=int(repls), gate=self.slot, log=log.info,
+                              tag=hashlib.sha256(f"{lean_dir}:{self.native.slice}".encode()).hexdigest()[:8]) \
+            if self.sandbox_on and int(repls) else None
 
-    def warm_spec(self, unit: str):
-        """The walls of a warm session: a cold compile's (`read`), its stdin and stdout the kernel's, its clock a session's."""
+    def repl_spec(self, unit: str):
+        """The walls of a REPL: a cold compile's (`read`), its stdin and stdout the kernel's, its memory cap its own."""
         if self.lenv is None:
             self.lenv = confine.lean_env(self.lean)
-        limits = confine.lean_limits(wall_s=LIFETIME_S, memory_mb=self.limits.memory_mb, data_mb=None)
-        spec = confine.spec("read", [self._lean_bin(), f"-j{self.lean_threads}", "--run", "Warm.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
+        limits = confine.lean_limits(wall_s=WALL_S, memory_mb=self.repl_memory_mb, data_mb=None)
+        spec = confine.spec("read", [self._lean_bin(), f"-j{self.lean_threads}", "--run", "Repl.lean"], unit=unit, lean_dir=self.lean, lenv=self.lenv,
                             packages=self.packages, tools=[self.comparator.parents[3], self.nanoda.parent, self.landrun.parent],
                             meta=ROOT / ".run" / "kernel" / f"{unit}.json", limits=limits)
         # in this kernel's own slice, as its cold compiles are (sandbox/runner.py): a worktree slot's, or a slice given
@@ -259,6 +279,22 @@ class Kernel:
             "leanchecker": True, "systemd_run": self.systemd, "permitted_axioms": self.permitted,
             "sandbox": self.sandbox, "env": self.grading_env(),
         }
+
+    async def make_room(self) -> None:
+        """Before the first run. The REPLs an earlier run of this kernel left are stopped. And every Lean of this kernel
+        together is kept within the machine's memory less 1 GiB for the rest of Stevin, so that when one grows it is a Lean
+        that is ended and no other program. A slice given for one purpose has its giver's limit."""
+        if not self.sandbox_on or self.native.available():
+            return
+        if self.repls is not None:
+            await self.repls.clear()
+        if os.environ.get("STEVIN_KERNEL_SLICE"):
+            return
+        native = self.native if self.native.slice else Native(landrun=self.landrun, scratch_root=self.native.scratch_root, slice=confine.SLICE)
+        try:
+            await native.limit_memory(self.total_memory_mb)
+        except RuntimeError as e:
+            log.warning("%s", e)
 
     # ---- the walls ----
     def comparator_env(self) -> dict:
@@ -480,7 +516,8 @@ class Kernel:
 
     async def compile(self, source: str, names: list[str], timeout: float | None = None, *,
                       inspect: bool = False, modules: dict[str, str] | None = None, key: str | None = None,
-                      own: bool = False, session: str | None = None) -> CompileResult:
+                      own: bool = False, session: str | None = None, owner: str = "",
+                      patience: float | None = None) -> CompileResult | str:
         """`timeout`: this run's wall clock, at most `max_timeout_s` (`clock`); the default's `timeout_s` without one.
         A caller that must not hold a Lean slot long asks for a short one (the Lemma retriever's `exact?`). `inspect`: also report what the file
         declares in `Page` (kernel/decls.py), its output kept out of the messages. `own`: every declaration the file adds,
@@ -504,13 +541,14 @@ class Kernel:
         text = (source.rstrip() + "\n" + (inspection.snippet(source) if inspect else "") + (inspection.own_snippet() if own else "")
                 + "".join(f"\n#print axioms {n}" for n in sent) + "\n")
         how = None
-        if session and self.warm is not None and not modules:
-            # the job's warm Lean (kernel/warm.py): the same text and the same answer, the imports not elaborated again;
-            # a file whose imports are not the session's ("other") is compiled cold below
-            async with self.slot():
-                rc, out, secs, how = await self.warm.elaborate(session, text, timeout or self.timeout)
-            if how != "other" and self.cfg.get("warm_verify"):
-                # a bench's check that the warm answer is the cold one: both kept where they differ
+        if session and self.repls is not None and not modules:
+            # the job's REPL (kernel/repl.py): the same text and the same answer, the imports not elaborated again;
+            # a file whose imports are not a REPL's ("other") is compiled cold below
+            rc, out, secs, how = await self.repls.elaborate(session, text, timeout or self.timeout, owner=owner, patience=patience)
+            if how == "wait":
+                return out
+            if how != "other" and self.cfg.get("repl_verify"):
+                # a bench's check that a REPL's answer is the cold one: both kept where they differ
                 path.write_text(text, encoding="utf-8")
                 try:
                     async with self.slot():
@@ -520,12 +558,12 @@ class Kernel:
                     path.unlink(missing_ok=True)
                 a, b = [m.as_dict() for m in parse_lean_json(out)], [m.as_dict() for m in parse_lean_json(out2)]
                 if a != b or rc != rc2:
-                    d = ROOT / "logs" / "warm-diff"
+                    d = ROOT / "logs" / "repl-diff"
                     d.mkdir(parents=True, exist_ok=True)
                     stem = d / f"{time.strftime('%H%M%S')}-{uuid.uuid4().hex[:6]}"
                     stem.with_suffix(".lean").write_text(text, encoding="utf-8")
-                    stem.with_suffix(".json").write_text(json.dumps({"warm": [rc, a], "cold": [rc2, b]}, indent=1))
-                    log.warning(f"warm: {session}: the warm answer differs from the cold one ({stem.name})")
+                    stem.with_suffix(".json").write_text(json.dumps({"repl": [rc, a], "cold": [rc2, b]}, indent=1))
+                    log.warning(f"repl: {session}: its answer differs from the cold one ({stem.name})")
         if how in (None, "other"):
             path.write_text(text, encoding="utf-8")
             try:
@@ -617,16 +655,20 @@ class Kernel:
                 "seconds": round(secs, 3), "machine": self.machine}
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
-                      parts: dict[str, str] | None = None) -> dict:
+                      parts: dict[str, str] | None = None, session: str | None = None) -> dict:
         """`parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
-        written into the certification's own project and built there with it, never kept."""
+        written into the certification's own project and built there with it, never kept. `session`: the job that asks,
+        whose REPL another may have meanwhile (kernel/repl.py)."""
         if not valid_module_name(name):
             raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         for m in parts or {}:
             if not valid_part_module(m, name):
                 raise web.HTTPBadRequest(text=f"a part's module must be Parts.<Name>.<Name>: {m!r}")
         async with self.name_lock(name):
-            return await self._certify(name, solution, theorem_names, timeout, parts=parts)
+            if self.repls is None:
+                return await self._certify(name, solution, theorem_names, timeout, parts=parts)
+            async with self.repls.certifying(session, self.certify_alone):
+                return await self._certify(name, solution, theorem_names, timeout, parts=parts)
 
     def run_project(self, name: str) -> Path:
         """A Lean project of one certification's own (exploit 16): the kernel project's lakefile, manifest
@@ -856,7 +898,23 @@ async def release_route(request: web.Request) -> web.Response:
 
 
 async def info(request: web.Request) -> web.Response:
-    return web.json_response(_kernel(request).info_cache)
+    k = _kernel(request)
+    return web.json_response({**k.info_cache, **({"repls": k.repls.info()} if k.repls is not None else {})})
+
+
+async def repls_route(request: web.Request) -> web.Response:
+    """`{"driver": id}`: a page's driver runs, so the pool is kept ready. `{"release": job}`: that job has ended."""
+    body, pool = await request.json(), _kernel(request).repls
+    for k in ("driver", "release"):
+        if body.get(k) is not None and not (isinstance(body[k], str) and NAME_OF_A_JOB.fullmatch(body[k])):
+            raise web.HTTPBadRequest(text=f"{k} must be [A-Za-z0-9_-]{{1,64}}")
+    if pool is None:
+        return web.json_response({"repls": None})
+    if body.get("release"):
+        await pool.release(body["release"])
+    if body.get("driver") and _kernel(request).sandbox.get("ok") is True:
+        pool.here(body["driver"])
+    return web.json_response({"repls": pool.info()})
 
 
 async def compile_(request: web.Request) -> web.Response:
@@ -878,10 +936,15 @@ async def compile_(request: web.Request) -> web.Response:
     if key is not None and not (isinstance(key, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key)):
         raise web.HTTPBadRequest(text="key must be [A-Za-z0-9_-]{1,64}")
     session = body.get("session")
-    if session is not None and not (isinstance(session, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", session)):
-        raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
+    owner = body.get("owner") or ""
+    for k_, v in (("session", session), ("owner", owner or None)):
+        if v is not None and not (isinstance(v, str) and NAME_OF_A_JOB.fullmatch(v)):
+            raise web.HTTPBadRequest(text=f"{k_} must be [A-Za-z0-9_-]{{1,64}}")
+    # a client that says `waits` is told when every REPL is in use, and asks again; another one is kept waiting here
     res = await k.compile(body["source"], names, timeout=limit, inspect=body.get("inspect") is True, modules=modules, key=key,
-                          own=body.get("own") is True, session=session)
+                          own=body.get("own") is True, session=session, owner=owner, patience=WAIT_S if body.get("waits") is True else None)
+    if isinstance(res, str):
+        return web.json_response({"waiting": res}, status=202)
     # `wall_s`: the clock the run had, so that a caller whose file needs more than the kernel allows can say so
     return web.json_response({**res.as_dict(), "machine": k.machine, "wall_s": k.clock(limit) or k.timeout})
 
@@ -913,8 +976,11 @@ async def certify(request: web.Request) -> web.Response:
     parts = body.get("parts")
     if parts is not None and (not isinstance(parts, dict) or not all(isinstance(v, str) for v in parts.values())):
         raise web.HTTPBadRequest(text="parts must be {module: source}")
+    session = body.get("session")
+    if session is not None and not (isinstance(session, str) and NAME_OF_A_JOB.fullmatch(session)):
+        raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
     _kernel(request).refuse_if_unsafe()
-    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts))
+    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session))
 
 
 def load_config() -> dict:
@@ -928,12 +994,13 @@ def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     app = web.Application(client_max_size=REQUEST_MAX_BYTES, middlewares=[bearer.middleware(cfg)])
     app["kernel"] = Kernel(cfg, lean_dir)
 
-    async def stop_warm(app: web.Application) -> None:           # no warm Lean outlives the kernel
-        if app["kernel"].warm is not None:
-            await app["kernel"].warm.close()
-    app.on_cleanup.append(stop_warm)
+    async def stop_repls(app: web.Application) -> None:          # no REPL outlives the kernel
+        if app["kernel"].repls is not None:
+            await app["kernel"].repls.close()
+    app.on_cleanup.append(stop_repls)
 
     async def start(app_: web.Application) -> None:
+        await app_["kernel"].make_room()
         await app_["kernel"].self_test()
 
     app.on_startup.append(start)
@@ -941,6 +1008,7 @@ def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     app.router.add_post("/compile", compile_)
     app.router.add_post("/challenges", challenges)
     app.router.add_post("/certify", certify)
+    app.router.add_post("/repls", repls_route)
     app.router.add_post("/hold", hold_route)
     app.router.add_post("/release", release_route)
     return app

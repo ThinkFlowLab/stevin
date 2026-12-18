@@ -5,7 +5,7 @@ here depends on timing, a model, a kernel or a search service. Fast."""
 import asyncio
 
 from agents import page_lean as pl  # noqa: E402  (statements as code writes them: the page's files)
-from agents import driver
+from agents import driver, kernel_client
 from server.marks import lane_of
 
 
@@ -100,6 +100,57 @@ async def test_b10_a_pages_jobs_share_the_tree_slots_and_the_trees():
     a["trees"]["c1"] = "a tree"
     assert b["trees"] == {"c1": "a tree"}, "a job sees another's tree"
     assert a["background"] is b["background"]
+
+
+async def test_the_steps_of_a_job_share_its_repl_and_only_its_end_gives_it_back():
+    """A step waiting for a REPL its own row holds would wait for ever; a step's end is not the job's."""
+    class Kernel:
+        takes_session = True
+
+        def __init__(self):
+            self.asked, self.released = [], []
+
+        async def compile(self, source, names=None, *, session=None, waiting=None, **kw):
+            self.asked.append(session)
+            if len(self.asked) == 1:
+                await waiting("another job is using it")
+                await waiting(None)
+            return {"ok": True}
+
+        async def repls(self, **body):
+            self.released.append(body)
+    row = {"id": "c1", "kind": "claim", "place": 1, "short": "a"}
+    kernel, bus = Kernel(), PageBus([row])
+    ctx = {**base_ctx(bus), "kernel": kernel}
+    job, told = await driver.begin_told(ctx, row, lane="genius")
+    step, told_step = await driver.begin_told(job, row)
+    other, _ = await driver.begin_told(ctx, row)
+    await step["kernel"].compile("import Mathlib")
+    await job["kernel"].compile("import Mathlib")
+    await other["kernel"].compile("import Mathlib")
+    a, b, c = kernel.asked
+    assert a == b != c, "another job has another"
+    said = [(e["lane"], e["text"]) for e in bus.events if e["type"] == "progress"]
+    assert said == [("genius", "waiting for Lean: another job is using it"), ("genius", "Lean is free; going on")]
+    await driver.end_told(job, row, told_step, lane="formal", verb="node", status="closed", seconds=1.0)
+    assert kernel.released == []
+    await driver.end_told(ctx, row, told, lane="genius", verb="prove", status="cancelled", seconds=1.0)
+    assert kernel.released == [], "the job's end waits for no kernel"
+    await kernel_client.given_back()
+    assert kernel.released == [{"release": a}], "however it ended"
+
+
+async def test_a_driver_says_every_minute_that_it_runs_and_goes_on_when_the_kernel_does_not_answer():
+    said = []
+
+    class Kernel:
+        async def repls(self, **body):
+            said.append(body)
+            raise OSError("no kernel")
+    t = asyncio.create_task(driver.stay_here(Kernel(), every=0.01))
+    await asyncio.sleep(0.1)
+    t.cancel()
+    assert len(said) > 2 and len({b["driver"] for b in said}) == 1
 
 
 async def test_a1_a_tap_on_a_definition_row_waits_for_the_job_stating_it(monkeypatch):

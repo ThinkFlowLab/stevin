@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
+import os
+import socket
+from pathlib import Path
 
 import aiohttp
 
 from agents.faults import fault
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 def sha16(text: str) -> str:
@@ -38,6 +44,11 @@ def held_by_other(status: int, answer: dict, text: str) -> bool:
     as before; `other_challenge` still refuses its certificate)."""
     had = status == 409 and isinstance(answer, dict) and answer.get("challengeSha")
     return bool(had) and had != sha16(text.rstrip() + "\n")
+
+
+def installation() -> str:
+    """This installation's name for a kernel it may share with another, made from where it is: a REPL never serves two."""
+    return hashlib.sha256(f"{socket.gethostname()}:{os.getuid()}:{ROOT}".encode()).hexdigest()[:16]
 
 
 class KernelClient:
@@ -74,20 +85,36 @@ class KernelClient:
             async with s.get(self.url + "/info") as r:
                 return await r.json()
 
-    warm_sessions = True                 # `compile` takes a `session` (kernel/warm.py)
+    takes_session = True                 # `compile` and `certify` take a `session`, the job that asks (kernel/repl.py)
+
+    async def repls(self, **body) -> dict | None:
+        """The kernel's pool of REPLs told that a driver runs (`driver`) or a job has ended (`release`); None from a kernel
+        that has none. Asked once: a kernel that does not answer loses nothing by it."""
+        if not self.url:
+            return None
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+            async with s.post(self.url + "/repls", json=body, headers=self.headers) as r:
+                return (await r.json()).get("repls") if r.status == 200 else None
 
     async def compile(self, source: str, names: list[str] | None = None, timeout_s: float | None = None, *,
                       inspect: bool = False, modules: dict[str, str] | None = None, key: str | None = None,
-                      own: bool = False, session: str | None = None) -> dict:
-        """`session`: the search's warm Lean (kernel/warm.py), whose answer is a cold one's without the imports elaborated
-        again; a kernel without warm sessions compiles cold. `inspect`: also what the file declares in `Page`, `{"inspect": {name: {kind, hash, uses, shadows, token}}}`
+                      own: bool = False, session: str | None = None, waiting=None) -> dict:
+        """`session`: the job, whose REPL (kernel/repl.py) answers as a cold Lean does without the imports elaborated again.
+        While every REPL is in use the job waits, and `waiting` is told why, then None once it goes on. `inspect`: also what the file declares in `Page`, `{"inspect": {name: {kind, hash, uses, shadows, token}}}`
         (kernel/decls.py). Names stay bare; the service qualifies them inside `namespace Page`. `own`: every declaration
         the file adds, read from Lean, `{"own": {full name: {kind, axioms, line, typeHash}}}`, and each one's axioms in
         `axioms` by the name the file wrote."""
-        status, d = await self._post("/compile", {"source": source, "names": names or [], **({"timeout_s": timeout_s} if timeout_s else {}),
-                                                  **({"inspect": True} if inspect else {}), **({"own": True} if own else {}),
-                                                  **({"modules": modules, "key": key} if modules else {}),
-                                                  **({"session": session} if session else {})})
+        body = {"source": source, "names": names or [], **({"timeout_s": timeout_s} if timeout_s else {}),
+                **({"inspect": True} if inspect else {}), **({"own": True} if own else {}),
+                **({"modules": modules, "key": key} if modules else {}),
+                **({"session": session, "owner": installation(), "waits": True} if session else {})}
+        while True:
+            status, d = await self._post("/compile", body)
+            if waiting is not None:
+                await waiting(str(d.get("waiting") or "it is in use") if status == 202 else None)
+            if status != 202:
+                break
+            await asyncio.sleep(1.0)
         if status != 200:                   # the service failed, not the Lean: a fault of the job (agents/faults.py)
             fault(f"kernel ({self.url})", f"/compile answered HTTP {status}: {str(d)[:300]}", cls="service")
             # `infra` "service": no Lean ran, so the answer is no verdict on the file (a request over the kernel's
@@ -109,7 +136,7 @@ class KernelClient:
         return name, status, d
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], challenge: str | None = None,
-                      timeout_s: float | None = None, parts: dict[str, str] | None = None) -> dict:
+                      timeout_s: float | None = None, parts: dict[str, str] | None = None, session: str | None = None) -> dict:
         """`challenge`: the signed statement's Lean. It is graded under the name this kernel holds it by (`frozen_as`):
         its own, or, when another text holds that name here, the one made from its text, so a statement named by
         another kernel is still certified against itself. A kernel that has never seen it (the workspace's, standing
@@ -120,25 +147,62 @@ class KernelClient:
             if s2 not in (200, 409) or (s2 == 200 and not c.get("built")):
                 fault(f"kernel ({self.url})", f"the challenge {name} was not frozen: HTTP {s2}: {str(c)[:300]}", cls="service")
         status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,
-                                                **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {})})
+                                                **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {}),
+                                                **({"session": session} if session else {})})
         if status != 200:
             fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
             return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}"}
         return other_challenge(d, challenge, self.url)
 
 
-class Warmed:
-    """A job's kernel: every compile names the job's warm Lean (`session`, kernel/warm.py), so that the formalisation's
-    checks, the planner's tries and the proof search's turns of one job import Mathlib once. A compile with stub modules,
-    and a kernel that takes no session (a test's), are left as they are. Everything else is the kernel's."""
+class WithRepl:
+    """A job's kernel: every compile names the job, so that the formalisation's checks, the planner's tries and the proof
+    search's turns, every step of a plan included, share its REPL (kernel/repl.py). A compile with stub modules, and a
+    kernel that takes no session (a test's), are left as they are. Everything else is the kernel's. `say`: told when the
+    job waits for a REPL, with why, and when it goes on (None)."""
 
-    def __init__(self, kernel, session: str):
-        self.kernel, self.session = kernel, session
+    def __init__(self, kernel, session: str, say=None):
+        self.kernel, self.session, self.say = kernel, session, say
+        self.takes = getattr(kernel, "takes_session", False) is True
+        self.used = False
+        self.waits: str | None = None               # why, as last said
 
     def __getattr__(self, name):
         return getattr(self.kernel, name)
 
+    async def _waiting(self, why: str | None) -> None:
+        if why != self.waits:                       # once for all the steps that wait together
+            self.waits = why
+            if self.say is not None:
+                with contextlib.suppress(Exception):
+                    await self.say(why)
+
     async def compile(self, source, names=None, *args, **kw):
-        if "session" not in kw and not kw.get("modules") and getattr(self.kernel, "warm_sessions", False) is True:
-            kw = {**kw, "session": self.session}
+        if self.takes and not kw.get("modules"):
+            self.used = True
+            kw = {"session": self.session, "waiting": self._waiting, **kw}
         return await self.kernel.compile(source, names, *args, **kw)
+
+    async def certify(self, *args, **kw):
+        return await self.kernel.certify(*args, **{**({"session": self.session} if self.takes else {}), **kw})
+
+    def done(self) -> None:
+        """The job has ended, whichever way: its REPL goes to the next. Told beside the job, whose end waits for no kernel;
+        the driver waits for what is still under way when it ends (`given_back`)."""
+        if self.used:
+            t = asyncio.create_task(self._give_back())
+            GIVING.add(t)
+            t.add_done_callback(GIVING.discard)
+
+    async def _give_back(self) -> None:
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(self.kernel.repls(release=self.session), 10)
+
+
+GIVING: set[asyncio.Task] = set()                   # the REPLs being given back
+
+
+async def given_back() -> None:
+    """Every REPL given back by now has reached the kernel, or ten seconds have passed."""
+    if GIVING:
+        await asyncio.wait(set(GIVING), timeout=10)

@@ -38,6 +38,7 @@ class Told:
     pipeline: str | None = None                             # the statement stage the job ran under: standard or sage
     by_tag: dict = field(default_factory=dict)              # the call's tag -> {calls, cost}: where the money went
     search_token: object = field(default=None, repr=False)  # the search client's hook as it was before this job (not written)
+    repl: object = field(default=None, repr=False)          # the job's kernel, whose REPL is given back at its end (not written)
     forecast: dict | None = None                            # a Prove's plan and its first forecast, for the one at its end (not written)
     # ... and, per tag, the tokens (fresh input, cache read, cache write, output), the seconds, the models and the effort
     # each call ran at: a stage's token profile for the Prove forecast

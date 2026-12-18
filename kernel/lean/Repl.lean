@@ -2,7 +2,7 @@ import Lean
 open Lean Elab
 
 /-!
-A warm Lean (kernel/warm.py): the imports elaborated once, then file after file elaborated against them.
+A REPL (kernel/repl.py): the imports elaborated once, then file after file elaborated against them.
 
 One request a line on stdin, `{"nonce": "<hex>", "text": "<a whole Lean file>"}`. The first file's imports are
 imported, once: Lean cannot import a second time in one process (the second environment comes back without even
@@ -13,8 +13,8 @@ gets `{"done": "<nonce>", "header": "other"}` alone, and the kernel compiles it 
 imported environment: nothing one file declares is seen by the next.
 
 The file's own code runs in this process while it is elaborated, as it runs in a cold Lean, so what this process prints
-is as untrusted as a cold run's output: the kernel reads it as it reads that, and a search's warm Lean is that search's
-alone.
+is as untrusted as a cold run's output: the kernel reads it as it reads that, and checks the process on known files
+before it serves another job.
 -/
 
 def sevStr : MessageSeverity → String
@@ -48,7 +48,7 @@ unsafe def main : IO Unit := do
     let (env, how) ← match kept with
       | some (k, env) => pure (if k == imports then (some env, "warm") else (none, "other"))
       | none => do
-        let (env, msgs') ← processHeader header opts msgs inputCtx (mainModule := `Scratch.warm)
+        let (env, msgs') ← processHeader header opts msgs inputCtx (mainModule := `Scratch.repl)
         if msgs'.hasErrors then
           pure (none, "other")      -- the imports failed: nothing is kept, the file goes to a cold Lean
         else
