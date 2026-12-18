@@ -160,6 +160,7 @@ class ReplPool:
         self.known: str | None = None               # what `exact?` answers on EXACT in a fresh REPL
         self.broken = 0.0                           # until when the pool compiles cold, a REPL having failed to start
         self.started = self.reused = self.files = self.others = 0
+        self.beside: Counter = Counter()      # files sent, by how many of its job's were in flight with it
         self.stopped: Counter = Counter()
         self.own_peak = self.at_cap = 0
         self.changed = asyncio.Event()
@@ -195,6 +196,7 @@ class ReplPool:
                 await asyncio.wait_for(changed.wait(), min(left, 1.0))
         try:
             async with self.gate():
+                self.beside[r.taken] += 1
                 rc, out, secs, how = await self._ask(r, text, timeout)
             if how == "other":
                 self.others += 1
@@ -252,7 +254,7 @@ class ReplPool:
                 "waiting": len(self.waiting), "started": self.started, "reused": self.reused, "files": self.files,
                 "other imports": self.others, "own peak GiB": round(own / GIB, 2),
                 "reclaims at the cap": self.at_cap + sum(self._events(r).get("max", 0) for r in self.repls),
-                "stopped": dict(self.stopped)}
+                "stopped": dict(self.stopped), "files by how many at once": dict(sorted(self.beside.items()))}
 
     async def clear(self) -> None:
         """The REPLs an earlier run of this kernel left, killed before it could stop them: nothing else would end one. Those
