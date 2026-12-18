@@ -953,6 +953,7 @@ it steers>"]}}   a row written in your words when tapped
   {{"propose": "ink", "text": "<typed text, Lean's Unicode notation>", "beside": "c17"}}   typed ink put beside a row when tapped
   {{"propose": "order", "rows": ["d1", "d2", "c3"]}}                            the margin's rows in this order when tapped
   {{"propose": "task", "text": "<what you offer to do, as their request, e.g. Formalise the whole result as one claim>"}}   a button: when tapped, you do it
+  {{"propose": "research", "row": "c3", "question": "<optional: what to find, else the row's words>"}}   a button: when tapped, a research task on the row starts (the long search of the literature; never by page.do)
   {{"propose": "tutor", "subject": "<a subject they want to learn>"}}   a button: when tapped, a tutor page on it opens (only when they want to learn it)
   {{"propose": "lesson", "summary": "<one line>", "body": "<as long as it needs: what went wrong, what you did instead, \
 what would let the agent do it itself>", "agent": "<whose shortcoming: Conjecturer | Formaliser | prover | Lemma retriever | \
@@ -1617,3 +1618,30 @@ inside `namespace Page`): code compiles them the same way and drops an entry tha
 
 Reply with ONLY {"entries": [{"lean": "<the declaration>", "use": "<what it is for, one line>"}]}. Inside JSON strings \
 every backslash must be doubled."""
+
+
+# ---- the research task (agents/research.py) ------------------------------------------------------------------------
+
+RESEARCH_CLARIFY = """You are the Genius, a research mathematician. A colleague is about to search the literature for the \
+question below, from a row of a mathematician's page. Before the search, say in at most 200 words:
+1. what is being asked, in the standard terms of the field;
+2. the standard names of the objects and of any theorem it may be (a name only when you are sure it is used);
+3. the results a proof would most likely need.
+End with one line `SMALL CASES: <what to compute>` when computing the first terms or small instances would let the \
+search look them up (in the OEIS, say), else `SMALL CASES: none`. Write no proof."""
+
+RESEARCH_PLAN = """You are the Librarian. Write the plan of a literature search for the question below, from what \
+Stevin's other agents said about it. In at most 150 words: the sub-questions (at most 3), the names and terms to search \
+for, and the first searches to run (service and query; for TheoremSearch one sentence stating the theorem, for the \
+others a few keywords). Plain text, no preamble."""
+
+RESEARCH_GENIUS = """You are the Genius, a research mathematician, asked by a colleague who is searching the literature. \
+Answer briefly (at most 250 words): standard names, reformulations, what a proof would need, and references only when you \
+are sure of them; say plainly when you are not. Write no proof unless asked for one."""
+
+FORMALISER_COMPARE = """You are the Formaliser. Compare a statement found in the literature with the statement on the \
+mathematician's page. Say whether the found one implies the page's (so that the page's follows from it), how their \
+hypotheses and conclusions differ, and what would be needed to get from one to the other.
+Reply with ONLY a JSON object: {"verdict": "implies" | "implied by" | "equivalent" | "related" | "unrelated" | "unclear", \
+"differences": ["…"], "why": "…"}. "implies": the found statement gives the page's as it stands or by a specialisation; \
+"implied by": the page's is the stronger one; "related": neither follows from the other. When in doubt, "unclear"."""

@@ -11,6 +11,7 @@ followed by a breakdown, yields `proved`; or for that statement's negation as se
 from __future__ import annotations
 
 import re
+import time
 from dataclasses import asdict, dataclass, field
 
 from corpus import reference
@@ -140,6 +141,9 @@ FORMAL_VERBS = ("formalise", "prove", "reformalise")             # the Formalise
 GENIUS_VERBS = ("ideas", "try harder")       # "ideas" on any row (R-61); "try harder" beside a quick answer: the thorough stage
 EXPERIMENTER_VERBS = ("test examples", "check my example", "more examples")     # what they find is evidence (R-7)
 LIBRARIAN_VERBS = ("literature",)            # on any row; nothing is searched for unasked
+# the research task (agents/research.py): a long search under a budget target, on a lane of its own so that a quick
+# Literature tap does not wait behind it; it ends in a `literature` event of kind "research", as a Literature tap does
+RESEARCH_VERBS = ("research",)
 FIGURE_VERBS = ("redraw",)                   # on a diagram row: the ink read again and drawn again by whoever drew it
 # On the row a Genius reply answers (R-90): every claim step of that reply adopted and formalised in one call of
 # the Formaliser, consistently, with the row itself when it is a claim. The row may be a question: the verb is the plan's.
@@ -158,7 +162,7 @@ HINT_VERBS = ("hint",)
 # proof from what the tutor's reply says under its heading, and the breakdown; on the `exercise` lane, started by code after
 # the reply is shown, never by a model.
 VERIFY_VERBS = ("verify",)
-REQUEST_VERBS_WORKED = (FORMAL_VERBS + GENIUS_VERBS + EXPERIMENTER_VERBS + LIBRARIAN_VERBS + FIGURE_VERBS + PLAN_VERBS + CRITIC_VERBS + ANSWER_VERBS
+REQUEST_VERBS_WORKED = (FORMAL_VERBS + GENIUS_VERBS + EXPERIMENTER_VERBS + LIBRARIAN_VERBS + RESEARCH_VERBS + FIGURE_VERBS + PLAN_VERBS + CRITIC_VERBS + ANSWER_VERBS
                         + EXERCISE_VERBS + HINT_VERBS + VERIFY_VERBS)    # the verbs the agents act on
 STEP_LABELS = ("derived", "remembered", "assumed", "defined")
 # Every step of an answer, and every idea beside it, has one kind of row: the kind the row gets when it is adopted.
@@ -295,6 +299,8 @@ def lane_of(verb: str) -> str:
     behind a proof search on the same claim (invariant 8)."""
     if verb in LIBRARIAN_VERBS:
         return "librarian"
+    if verb in RESEARCH_VERBS:
+        return "research"
     if verb in EXERCISE_VERBS + VERIFY_VERBS:     # its own lane: a Check answer runs while a hint is written
         return "exercise"
     if verb in HINT_VERBS:
@@ -348,7 +354,8 @@ def fault_of(cid: str, by_type: dict[str, list[dict]]) -> dict | None:
 # this its "reading the definition back" stood again, the row busy for good
 LANE_ENDS = {"formal": ("statement", "gap", "search", "certificate", "breakdown", "agreement", "citation", "lemmas", "cancel", "withdraw"), "genius": ("reply", "hint", "cancel"),
              "exercise": ("cancel",),         # its note ends when the job says done: a statement or a certificate is a stage of it
-             "experimenter": ("evidence", "cancel"), "librarian": ("literature", "citation", "cancel"), "critic": ("reply", "cancel")}
+             "experimenter": ("evidence", "cancel"), "librarian": ("literature", "citation", "cancel"), "critic": ("reply", "cancel"),
+             "research": ("literature", "citation", "cancel")}
 
 
 def reply_lane(e: dict) -> str:
@@ -459,7 +466,7 @@ def _open_print(claim: dict, by_type: dict[str, list[dict]], sp: str, active: di
     nothing = sp in ("no evidence yet", "Librarian searching", "no citation found")
     if not active:
         ended = {e.get("requestId") for e in mine("figure") + mine("told")}      # a Redraw ends in a figure, or in its job's record
-        pending = [r for r in mine("request") if r.get("verb") in GENIUS_VERBS + EXPERIMENTER_VERBS + LIBRARIAN_VERBS + FIGURE_VERBS
+        pending = [r for r in mine("request") if r.get("verb") in GENIUS_VERBS + EXPERIMENTER_VERBS + LIBRARIAN_VERBS + RESEARCH_VERBS + FIGURE_VERBS
                    and not _answered(r, replies, evidence, searches, ended)]
         if pending:
             sp, nothing = f"{pending[-1]['verb']} requested · waiting for the agents", False
@@ -468,7 +475,8 @@ def _open_print(claim: dict, by_type: dict[str, list[dict]], sp: str, active: di
             sp, nothing = provenance(answers[-1], evidence, by_type.get("citation", []), mine("lookup"), mine("reference")), False
     if searches:                # R-7: what the last Literature tap found, or where it looked when it found nothing
         found = [c for c in by_type.get("citation", []) if c.get("id") in (searches[-1].get("found") or []) and c.get("claimId") == cid]
-        said = " · ".join(pointer_print(c, question=claim.get("kind") == "question") for c in found) or literature_print(searches[-1])
+        said = " · ".join(pointer_print(c, question=claim.get("kind") == "question") for c in found) or (
+            research_print(searches[-1]) if searches[-1].get("kind") == "research" else literature_print(searches[-1]))
         sp, nothing = (said, False) if nothing else (f"{sp} · {said}", False)
     shown = [e for e in evidence if not e.get("replyId")]          # an answer's own test is already in its provenance
     if shown and shown[-1].get("text"):
@@ -512,6 +520,20 @@ def literature_print(search: dict) -> str:
     return said + (f" · {search['note']}" if search.get("note") else "")
 
 
+RESEARCH_SAID = {"stated": "stated in a work, its passage not found verbatim", "related": "related works, none states it",
+                 "not found": "nothing found"}
+
+
+def research_print(search: dict) -> str:
+    """What a research task that made no row `known` says on the tapped row: when it searched, what its report concluded,
+    how many queries it sent (R-65, §5.4 of the plan); its report and its queries are behind a tap on the row."""
+    when = time.strftime("%-d %b", time.localtime(int(search.get("t0") or 0) / 1000)) if search.get("t0") else ""
+    n = int((search.get("counts") or {}).get("queries") or 0)
+    parts = [f"literature searched {when}".strip(), RESEARCH_SAID.get(search.get("verdict") or "", "no report") if not search.get("note")
+             or search.get("report") else str(search["note"]), f"{n} quer{'y' if n == 1 else 'ies'}"]
+    return " · ".join(parts)
+
+
 def pointer_print(c: dict, *, question: bool = False) -> str:
     """What the tapped row says about a passage found for it. The passage's own row carries the `known` mark; this row keeps
     its mark and says how the two relate, as far as both readers agree on it."""
@@ -533,7 +555,7 @@ def _answered(request: dict, replies: list[dict], evidence: list[dict], searches
         return request.get("id") in ended
     if request.get("verb") in GENIUS_VERBS + CRITIC_VERBS:
         return any(r.get("requestId") == request.get("id") for r in replies)
-    if request.get("verb") in LIBRARIAN_VERBS:
+    if request.get("verb") in LIBRARIAN_VERBS + RESEARCH_VERBS:
         return any(s.get("requestId") == request.get("id") for s in searches)
     return any(_order(e) > _order(request) for e in evidence)
 

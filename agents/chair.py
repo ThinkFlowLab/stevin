@@ -66,6 +66,7 @@ REVIEW_UNBOUNDED = 10 ** 6              # in a reviewed change: no count (doc/sp
 # what page.do may start: prove too, on a row whose current statement the mathematician signed; the Chair never signs,
 # and a statement it has formalised waits for the signature
 DO_VERBS = JOBS + ("reformalise", "prove", "report")        # report: the page written up, no row
+RESEARCH_QUESTION_MAX = 2000            # a research proposal's question (server/store.py, a request's question)
 
 
 def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict], list[str]]:
@@ -140,6 +141,15 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
             # an offer's words become the mathematician's message when tapped: whole, never cut
             if fits("offer a task", a["text"].strip(), SAY_MAX):        # tapped, it is the mathematician's message
                 props.append({"kind": "task", "text": a["text"].strip()})
+        elif a.get("propose") == "research" and row(a.get("row")) and row(a["row"]).get("kind") not in ("note", "syllabus", "exercise"):
+            # a research task: long, and $2 of the day's money as its target; it starts only on the mathematician's tap
+            # (R-65, decision 19), which writes the request as theirs. The question is the row's words unless one is given.
+            q = " ".join(str(a.get("question") or "").split())
+            if q and not fits("propose a research task's question", q, RESEARCH_QUESTION_MAX):
+                continue
+            from agents.research import budget_of
+            usd, minutes = budget_of()
+            props.append({"kind": "research", "row": row(a["row"])["ref"], "usd": usd, "minutes": minutes, **({"question": q} if q else {})})
         elif a.get("propose") == "tutor" and isinstance(a.get("subject"), str) and a["subject"].strip():
             if not fits("offer a tutor page", " ".join(a["subject"].split()), tutor_page.SUBJECT_MAX):
                 continue
@@ -160,7 +170,7 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
         else:                                   # said so in the reply, in plain words, never a silent "On it"
             what = a.get("do") or a.get("propose") or ("write" if "write" in a else "ask" if "ask" in a else "")
             target = a.get("row") or a.get("beside") or a.get("replaces")
-            phrase = {"row": "propose that row", "forget": "propose forgetting it", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "propose that text", "order": "propose that order",
+            phrase = {"row": "propose that row", "forget": "propose forgetting it", "research": "propose that research task", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "propose that text", "order": "propose that order",
                       "task": "offer that",
                       "write": "write that on the page", "ask": "put that question on the page", "sign": "sign it"}.get(what, f"{what}" if what else "do that")
             why = (f"{target} is not on the page" if target and not row(target) else "it does not say which row it goes with" if what in ("row", "ink")
@@ -405,6 +415,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
     async def do(args: dict) -> str:
         verb, ref = args.get("verb"), str(args.get("row") or "").strip().lower()
         verbs = DO_VERBS + (("verify",) if fixing else ())
+        if verb == "research":          # R-65: long and costly, so the mathematician's own tap starts it
+            return ("refused: a research task starts only on the mathematician's tap. Propose it in your reply's actions: "
+                    '{"propose": "research", "row": "<ref>", "question": "<what to find, optional>"}')
         if verb not in verbs:
             return f"refused: verb must be one of {', '.join(verbs)}"
         if verb == "report":
