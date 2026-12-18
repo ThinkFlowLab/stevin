@@ -95,7 +95,10 @@ class Repl:
     meta: Path | None = None            # the supervisor's report, written when the process has ended
     cgroup: Path | None = None
     ready: bool = False                 # it can take a file; until then it is being made or checked
-    busy: bool = False                  # it is elaborating one
+    taken: int = 0                      # its job's files given to it and not yet answered
+    pending: dict = field(default_factory=dict)     # the files in flight, by nonce: the futures their answers resolve
+    reader: asyncio.Task | None = None
+    retiring: str | None = None         # why it is stopped once its files in flight are answered; it takes no more
     stage: int = 0                      # how many of STEPS it has done
     job: str | None = None
     last_job: str | None = None
@@ -111,6 +114,15 @@ class Waiter:
     owner: str
     since: float = field(default_factory=time.monotonic)
     seen: float = field(default_factory=time.monotonic)
+
+
+def _used(r: "Repl") -> int:
+    """How many of a REPL's threads its files hold: those its job waits for, and those a stopped step left running."""
+    return r.taken + sum(f.cancelled() for f in r.pending.values())
+
+
+def _busy(r: "Repl") -> bool:
+    return r.taken > 0 or bool(r.pending)
 
 
 def _errors(out: str) -> bool:
@@ -131,7 +143,7 @@ class ReplPool:
     file and never while a job waits for a REPL."""
 
     def __init__(self, native, spec_for, *, size: int = 1, grown_mb: int = 6144, gate=contextlib.nullcontext, log=print,
-                 argv_for=None, own_memory=None, tag: str = ""):
+                 argv_for=None, own_memory=None, tag: str = "", files_at_once: int = 4):
         # its units are named after this kernel and its process, so that the next one finds what a killed one left
         self.tag = f"stevin-r-{tag}-" if tag else "stevin-r-"
         self.native, self.spec_for, self.size, self.grown, self.gate, self.log = native, spec_for, size, grown_mb * 2**20, gate, log
@@ -139,6 +151,7 @@ class ReplPool:
         self.argv_for = argv_for or (lambda spec: unit_argv(spec, landrun=native.landrun, python=native.python,
                                                             supervise=Path(__file__).resolve().parent.parent / "sandbox" / "supervise.py"))
         self.own_memory = own_memory or self._anon
+        self.files_at_once = files_at_once
         self.repls: list[Repl] = []
         self.waiting: dict[str, Waiter] = {}        # by job, in the order they came
         self.drivers: dict[str, float] = {}
@@ -189,9 +202,12 @@ class ReplPool:
                 self.files += 1
                 r.files += 1
         finally:
-            r.busy, r.used = False, time.monotonic()
-            if r in self.repls and (own := self.own_memory(r) or 0) > self.grown:       # so a file always has room under the cap
-                await self.stop(r, "grown")
+            r.taken -= 1
+            r.used = time.monotonic()
+            if r in self.repls and (self.own_memory(r) or 0) > self.grown:      # so a file always has room under the cap
+                r.retiring = "grown"
+            if r in self.repls and r.retiring and not _busy(r):
+                await self.stop(r, r.retiring)
             self._tend()
         return rc, out, secs, how
 
@@ -200,7 +216,7 @@ class ReplPool:
         self.waiting.pop(job, None)
         self.yielding.pop(job, None)
         for r in self._of(job):
-            if r.busy:                              # the job was cut off in a file: not worth waiting for
+            if _busy(r):                            # the job was cut off in a file: not worth waiting for
                 await self.stop(r, "its job ended in a file")
             else:
                 self._give_back(r)
@@ -261,9 +277,10 @@ class ReplPool:
 
     def _pick(self, job: str, owner: str) -> Repl | None:
         """The job's own REPL when it is free; else an idle one, when the job is the next in the queue, or has one
-        already and nobody waits. Marked busy before anything else can run."""
+        already and nobody waits. A job's files go side by side to its REPL, up to `files` at once. Taken before anything
+        else can run."""
         mine = self._of(job)
-        r = next((r for r in mine if r.ready and not r.busy), None)
+        r = next((r for r in mine if r.ready and not r.retiring and _used(r) < self.files_at_once), None)
         if r is None:
             if self.checks or (self.waiting if mine else next(iter(self.waiting), job) != job):
                 return None
@@ -275,7 +292,7 @@ class ReplPool:
             r.job = r.last_job = job
             r.owner = owner
             self.waiting.pop(job, None)
-        r.busy = True
+        r.taken += 1
         return r
 
     def _why(self) -> str:
@@ -313,7 +330,10 @@ class ReplPool:
         for job in [j for j, w in self.waiting.items() if now - w.seen > ASKED_S]:
             del self.waiting[job]
         for r in list(self.repls):
-            if r.busy or not r.ready:
+            if r.retiring and not _busy(r):
+                self._stop_soon(r, r.retiring)
+                continue
+            if _busy(r) or not r.ready:
                 continue
             if r.proc.returncode is not None:
                 self._stop_soon(r, "its process ended")
@@ -363,6 +383,7 @@ class ReplPool:
             r.meta = spec.meta
             r.proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                                                           stderr=asyncio.subprocess.DEVNULL, limit=64 * 2**20)
+            r.reader = asyncio.create_task(self._read(r))
             self.native.active.add(r.unit)          # held and thawed with the other runs (R-112)
             self.started += 1
             self.log(f"repl: {r.unit} started")
@@ -431,8 +452,13 @@ class ReplPool:
         self.own_peak = max(self.own_peak, r.own_peak)
         self.stopped[why] += 1
         self.native.active.discard(r.unit)
-        if r.task and r.task is not asyncio.current_task():
-            r.task.cancel()
+        for t in (r.task, r.reader):
+            if t and t is not asyncio.current_task():
+                t.cancel()
+        for fut in r.pending.values():              # the files still in flight are compiled cold
+            if not fut.done():
+                fut.set_result(("other",))
+        r.pending.clear()
         if r.proc is not None:
             with contextlib.suppress(OSError, RuntimeError):
                 r.proc.stdin.close()
@@ -442,69 +468,45 @@ class ReplPool:
         self.log(f"repl: {r.unit} stopped: {why}; {r.files} file(s), at most {r.own_peak / GIB:.2f} GiB of its own")
         self._say()
 
-    # ---- one file ----
-    async def _line(self, r: Repl, left: float) -> tuple[bytes, float]:
-        """The next line and the seconds it took, those of a hold not counted. The memory is read every second."""
-        read, took = asyncio.ensure_future(r.proc.stdout.readline()), 0.0
-        try:
-            while True:
-                held, t0 = self.native.held, time.monotonic()
-                done, _ = await asyncio.wait({read}, timeout=min(1.0, max(0.01, left - took)))
-                took += 0.0 if held or self.native.held else time.monotonic() - t0
-                if done:
-                    return read.result(), took
-                self.own_memory(r)
-                if took >= left:
-                    raise asyncio.TimeoutError
-        finally:
-            read.cancel()
-
-    async def _ask(self, r: Repl, text: str, timeout: float) -> tuple[int, str, float, str]:
-        """One file's answer (`elaborate`); a REPL that broke the protocol, ended or ran out of time is stopped."""
-        t0 = time.monotonic()
-        nonce = secrets.token_hex(16)
-        if r.proc.stdout._buffer:                   # noqa: SLF001  (output outside a request: something of a file still runs)
-            await self.stop(r, "it printed outside a request")
-            return 1, "the REPL printed outside a request; stopped", 0.0, "repl"
+    # ---- the files in flight ----
+    async def _read(self, r: Repl) -> None:
+        """Every answer to the file whose nonce its `done` line names: a REPL prints each answer whole, its messages and
+        then that line, in the order its files end. Anything else ends it."""
         lines: list[str] = []
-        took = 0.0
         try:
-            r.proc.stdin.write((json.dumps({"nonce": nonce, "text": text}) + "\n").encode())
-            await r.proc.stdin.drain()
             while True:
-                raw, secs = await self._line(r, timeout - took)
-                took += secs
-                if not raw:                         # the process ended: a file's `IO.Process.exit`, a panic, the memory cap
-                    return await self._ended(r, lines, t0)
+                raw = await r.proc.stdout.readline()
+                if not raw:                     # the process ended: a file's `IO.Process.exit`, a panic, the memory cap
+                    await self._died(r)
+                    return
                 line = raw.decode("utf-8", "replace")
                 try:
                     d = json.loads(line)
                 except ValueError:
                     d = None
-                if isinstance(d, dict) and set(d) == {"done", "header"}:
-                    if d["done"] != nonce:          # an end that is not this request's: what follows can no longer be read
+                if isinstance(d, dict) and set(d) >= {"done", "header"} and set(d) <= {"done", "header", "error"}:
+                    fut = r.pending.pop(d["done"], None)
+                    if fut is None:             # an end no file in flight has: what follows can no longer be read
                         await self.stop(r, "an answer out of turn")
-                        return 1, "".join(lines), time.monotonic() - t0, "repl"
-                    break
-                lines.append(line)
-        except asyncio.TimeoutError:
-            await self.stop(r, "past its clock")
-            return 124, f"timeout after {timeout:.0f} s", time.monotonic() - t0, "repl"
-        except (BrokenPipeError, ConnectionResetError):
-            return await self._ended(r, lines, t0)
-        except BaseException:
-            # a request left half read would be read as the next one's answer: the REPL goes with it
-            await self.stop(r, "a request was not read to its end")
+                        return
+                    if not fut.done():          # a step stopped meanwhile leaves its answer to be dropped here
+                        fut.set_result(("answer", "".join(lines), d["header"]))
+                    lines = []
+                    self._say()
+                elif not r.pending:             # output outside a request: something of a file still runs
+                    await self.stop(r, "it printed outside a request")
+                    return
+                else:
+                    lines.append(line)
+        except asyncio.CancelledError:
             raise
-        self.own_memory(r)
-        if d["header"] == "other":
-            return 0, "", time.monotonic() - t0, "other"
-        # the exit code a cold Lean gives: 1 when it reported an error, which the kernel reads (kernel/service.py)
-        out = "".join(lines)
-        return int(_errors(out)), out, time.monotonic() - t0, "repl"
+        except Exception as e:  # noqa: BLE001  (a reader that fails ends its REPL, never the kernel)
+            await self.stop(r, f"its answers could not be read: {type(e).__name__}")
 
-    async def _ended(self, r: Repl, lines: list[str], t0: float) -> tuple[int, str, float, str]:
-        """The answer of a REPL whose process ended in a file, and why, from its supervisor's report."""
+    async def _died(self, r: Repl) -> None:
+        """A REPL whose process ended with files in flight, and why, from its supervisor's report. With one file it is
+        that file's doing; with several it is not known whose, so each of them is compiled cold, where a file that
+        grows without end is caught under a cold run's cap of its own."""
         killed = None
         for _ in range(20):
             try:
@@ -514,12 +516,52 @@ class ReplPool:
                 if r.proc.returncode is not None:
                     break
                 await asyncio.sleep(0.1)
+        live = [f for f in r.pending.values() if not f.done()]
+        if len(live) == 1:
+            r.pending.clear()
+            live[0].set_result(("rc", 137, "\nkilled: over the memory cap of a REPL") if killed == "oom" else ("rc", 1, ""))
+        await self.stop(r, "over its memory cap" if killed == "oom" else "its process ended")
+
+    async def _ask(self, r: Repl, text: str, timeout: float) -> tuple[int, str, float, str]:
+        """One file's answer (`elaborate`), beside the others in flight; a REPL that broke the protocol, ended or ran
+        out of time is stopped. "other": the REPL could not answer this file, which is then compiled cold."""
+        t0 = time.monotonic()
+        if r not in self.repls or r.proc is None:
+            return 0, "", 0.0, "other"
+        nonce = secrets.token_hex(16)
+        fut = asyncio.get_running_loop().create_future()
+        r.pending[nonce] = fut
+        took = 0.0
+        try:
+            r.proc.stdin.write((json.dumps({"nonce": nonce, "text": text}) + "\n").encode())
+            await r.proc.stdin.drain()
+            while not fut.done():               # its clock, the seconds of a hold not counted; the memory every second
+                held, t1 = self.native.held, time.monotonic()
+                await asyncio.wait({fut}, timeout=min(1.0, max(0.01, timeout - took)))
+                took += 0.0 if held or self.native.held else time.monotonic() - t1
+                self.own_memory(r)
+                if not fut.done() and took >= timeout:
+                    r.pending.pop(nonce, None)
+                    fut.cancel()
+                    await self.stop(r, "past its clock")
+                    return 124, f"timeout after {timeout:.0f} s", time.monotonic() - t0, "repl"
+        except (BrokenPipeError, ConnectionResetError):
+            await self._died(r)
+        except BaseException:
+            fut.cancel()                        # the step was stopped: its answer is dropped when it comes
+            raise
         secs = time.monotonic() - t0
-        if killed == "oom":
-            await self.stop(r, "over its memory cap")
-            return 137, "".join(lines) + "\nkilled: over the memory cap of a REPL", secs, "repl"
-        await self.stop(r, "its process ended")
-        return 1, "".join(lines), secs, "repl"
+        got = fut.result() if fut.done() and not fut.cancelled() else ("other",)
+        if got[0] == "other":
+            return 0, "", secs, "other"
+        if got[0] == "rc":
+            return got[1], got[2], secs, "repl"
+        _, out, header = got
+        self.own_memory(r)
+        if header == "other":
+            return 0, "", secs, "other"
+        # the exit code a cold Lean gives: 1 when it reported an error, which the kernel reads (kernel/service.py)
+        return int(_errors(out)), out, secs, "repl"
 
     # ---- its memory ----
     def _stat(self, r: Repl, name: str) -> dict:
