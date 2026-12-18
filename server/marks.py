@@ -520,6 +520,8 @@ def research_print(search: dict) -> str:
     how many queries it sent (R-65, §5.4 of the plan); its report and its queries are behind a tap on the row."""
     when = time.strftime("%-d %b", time.localtime(int(search.get("t0") or 0) / 1000)) if search.get("t0") else ""
     n = int((search.get("counts") or {}).get("queries") or 0)
+    if str(search.get("note") or "").startswith("not started"):        # the gate (agents/research.gate): nothing was searched
+        return f"research {search['note']}"
     parts = [f"literature searched {when}".strip(), RESEARCH_SAID.get(search.get("verdict") or "", "no report") if not search.get("note")
              or search.get("report") else str(search["note"]), f"{n} quer{'y' if n == 1 else 'ies'}"]
     return " · ".join(parts)
