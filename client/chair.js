@@ -6,10 +6,13 @@
 // What is said and answered is the page's record (`say` and `chair` events, server/store.py), folded into `state.thread`.
 
 import { newId } from './ink.js';
+import { asidesOf } from './tutor-lesson.js';
 import { mathEl } from './math.js';
 import { proseEl, inlineEl } from './prose.js';
 
 export const LEARN = '(learn from this)';
+const ASK = 'Ask the Chair (Enter sends, Shift+Enter a new line; \\forall gives ∀)';
+const MIN_WIDTH = 260;                 // CSS px: the narrowest the panel is dragged to; the style sheet bounds it above
 const LEARN_TITLE = 'learn from this: the Chair looks back at what it had to do and proposes lessons; tap Keep on those you want';
 const STUCK = 'Where am I on this page, what keeps failing, and what would get me unstuck?';   // agents/prompts.CHAIR_STUCK
 const REF = /(?<![A-Za-z0-9_/])((?:p[A-Za-z0-9._-]+\/)?[acdqenfoyw][1-9][0-9]*)(?![A-Za-z0-9_])/g;
@@ -81,9 +84,12 @@ export function checkedBlock(c, known, onRef) {
 
 export class ChairPanel {
   /** `send(ev)` resolves on the server's ack; `known(ref)` and `onRef(ref)` link the rows; `attachInput(textarea)` puts
-   *  Lean's input method on the box; `hand()` is the writing hand (the panel stands on the other side from the margin). */
-  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear }) {
-    Object.assign(this, { panel, grip, send, board, page, author, known, onRef, act });
+   *  Lean's input method on the box; `hand()` is the writing hand (the panel stands on the other side from the margin).
+   *  `onThread()` is told when the page's conversation changes, which on a tutor page the margin's lesson shows. */
+  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear, onThread }) {
+    Object.assign(this, { panel, grip, send, board, page, author, known, onRef, act, sheet });
+    this.onThread = onThread || (() => {});
+    this.aside = false;                  // on a tutor page the panel holds the conversation beside the lesson (R-284)
     const palm = () => !!(penNear && penNear());
     this.thread = [];
     this.sent = new Map();               // say id -> performance.now() it went, for the seconds shown while the Chair reads
@@ -104,13 +110,15 @@ export class ChairPanel {
     const foot = el('div', 'chair-foot');
     this.input = el('textarea', 'chair-input');
     this.input.rows = 2;
-    this.input.placeholder = 'Ask the Chair (Enter sends, Shift+Enter a new line; \\forall gives ∀)';
+    this.input.placeholder = ASK;
     this.input.spellcheck = false;
     this.talk = el('button', 'chair-talk', '🎙');
     this.talk.title = 'tap to talk to the Chair, tap again to send (or hold the pen’s barrel button anywhere)';
     this.talk.disabled = true;           // enabled by client/voice.js where the page may use the microphone
     foot.append(this.input, this.talk);
-    panel.append(head, this.list, this.status, foot);
+    this.resizer = el('div', 'panel-resize');
+    this.resizer.title = 'drag with the pen or the mouse to make the panel wider or narrower';
+    panel.append(head, this.list, this.status, foot, this.resizer);
     this.ime = attachInput ? attachInput(this.input) : null;
 
     // A finger scrolls the thread and taps as the pen does; a touch while the pen is near (on or above the glass within the
@@ -152,6 +160,7 @@ export class ChairPanel {
       } else if (e.key === 'Escape') { e.preventDefault(); this.input.blur(); }
     });
     this.grabGrip(grip, sheet);
+    this.grabResize();
     setInterval(() => this.renderStatus(), 1000);
     this.setOpen(false);
   }
@@ -205,13 +214,55 @@ export class ChairPanel {
     grip.addEventListener('pointerup', (e) => { if (drag && drag.moved < 4) this.setOpen(true); drag = null; e.stopPropagation(); });
   }
 
-  /** The thread as the fold has it (on load). */
-  setThread(thread) { this.thread = (thread || []).slice(); this.render(); }
+  /** The panel's inner edge: a pen or mouse drag sets its width, kept per browser; touch does not (R-85, R-102). */
+  grabResize() {
+    const key = 'stevin.panel.chair.width';
+    let saved = 0;
+    try { saved = Number(localStorage.getItem(key)) || 0; } catch { saved = 0; }
+    if (saved >= MIN_WIDTH) this.panel.style.width = `${saved}px`;
+    let drag = null;
+    this.resizer.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.pointerType === 'touch') { e.preventDefault(); return; }
+      drag = { id: e.pointerId, x: e.clientX, w: this.panel.getBoundingClientRect().width };
+      this.resizer.setPointerCapture(e.pointerId);
+    });
+    this.resizer.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const inward = this.sheet && this.sheet.classList.contains('chair-left') ? e.clientX - drag.x : drag.x - e.clientX;
+      this.panel.style.width = `${Math.max(MIN_WIDTH, Math.round(drag.w + inward))}px`;
+    });
+    for (const t of ['pointerup', 'pointercancel']) {
+      this.resizer.addEventListener(t, () => {
+        if (!drag) return;
+        drag = null;
+        try { localStorage.setItem(key, String(Math.round(this.panel.getBoundingClientRect().width))); } catch { /* a browser without storage keeps the width for the visit */ }
+      });
+    }
+  }
 
-  /** One event from the server: another tab's `say`, or a reply. */
+  /** The items of the page's thread that are this panel's: on a tutor page those beside the lesson, whose own items
+   *  stand in the margin's sections; on any other page all of them. */
+  own() { return this.aside ? asidesOf(this.thread) : this.thread; }
+
+  /** On a tutor page the panel is the conversation beside the lesson: its messages say so, and it shows only those. */
+  setBeside(on) {
+    if (this.aside === !!on) return;
+    this.aside = !!on;
+    this.learnBtn.hidden = this.aside;        // what the tutor had to do is looked back at in the lesson
+    this.input.placeholder = this.aside ? 'Ask the Chair about the lesson or the page; the tutor is not interrupted (Enter sends)' : ASK;
+    this.render();
+  }
+
+  /** The thread as the fold has it (on load). */
+  setThread(thread) { this.thread = (thread || []).slice(); this.render(); this.onThread(); }
+
+  /** One event from the server: another tab's `say`, or a reply. The lesson's are kept and shown in the margin. */
   add(ev) {
     if (this.thread.some(e => e.id === ev.id)) return;
     this.thread.push(ev);
+    this.onThread();
+    if (!this.own().some(e => e.id === ev.id)) return;
     if (ev.type === 'chair') this.lastTicker = null;
     this.render();
     // the Chair's own turn on a choice the mathematician must make (two offers replacing one definition)
@@ -225,10 +276,21 @@ export class ChairPanel {
   async say(text, source, critic = null, extra = {}) {
     if (!this.open) this.setOpen(true);
     const ev = { type: 'say', id: newId('sy'), board: this.board, page: this.page, author: this.author, t0: Date.now(), text, source,
-      ...(critic ? { critic } : {}), ...extra };
+      ...(critic ? { critic } : {}), ...(this.aside ? { aside: true } : {}), ...extra };
+    await this.post(ev);
+  }
+
+  /** A message of a tutor page's lesson, from the margin's line or a syllabus tap (R-283): kept in the thread, shown
+   *  there and not here. */
+  async sayLesson(text, source, extra = {}) {
+    await this.post({ type: 'say', id: newId('sy'), board: this.board, page: this.page, author: this.author, t0: Date.now(), text, source, ...extra });
+  }
+
+  async post(ev) {
     this.sent.set(ev.id, performance.now());
-    this.thread.push({ ...ev, pending: true });
+    this.thread.push({ ...ev, pending: true, ts: Date.now() });
     this.render();
+    this.onThread();
     try {
       const ack = await this.send(ev);
       const mine = this.thread.find(e => e.id === ev.id);
@@ -238,14 +300,16 @@ export class ChairPanel {
       if (mine) mine.error = err.message;
     }
     this.render();
+    this.onThread();
   }
 
   /** What is waiting: a message with no reply after it is being read; the seconds since it was sent. */
   waiting() {
+    const own = this.own();
     let last = -1;
-    this.thread.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
-    const open = this.thread.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
-    const critics = this.thread.filter(e => e.type === 'say' && e.critic && !this.thread.some(c => c.role === 'critic' && (c.sayIds || []).includes(e.id)));
+    own.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
+    const open = own.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
+    const critics = own.filter(e => e.type === 'say' && e.critic && !own.some(c => c.role === 'critic' && (c.sayIds || []).includes(e.id)));
     return { open, critics };
   }
 
@@ -270,11 +334,14 @@ export class ChairPanel {
   }
 
   /** The Stop button: the turn ends at once, then a question why; the reason goes to the next turn. */
-  async stop() {
-    const open = this.waiting().open;
+  async stop(lesson = null) {
+    const open = lesson || this.waiting().open;
     if (!open.length) return;
-    const ev = { type: 'stop', id: newId('stop'), board: this.board, page: this.page, author: this.author, t0: Date.now(), sayIds: open.map(e => e.id) };
+    const ev = { type: 'stop', id: newId('stop'), board: this.board, page: this.page, author: this.author, t0: Date.now(), sayIds: open.map(e => e.id),
+      ...(this.aside && !lesson ? { aside: true } : {}) };
     this.thread.push(ev);
+    this.onThread();
+    if (lesson) { try { await this.send(ev); } catch (err) { console.warn('stop refused', err.message); } return; }
     this.lastTicker = null;
     this.askWhy = ev.id;
     this.render();
@@ -403,10 +470,11 @@ export class ChairPanel {
   render() {
     this.list.replaceChildren();
     // a reading cancelled at a hold checked nothing: the reply offers the Critic again
-    const checked = new Set(this.thread.filter(e => e.role === 'critic' && !e.cancelled).map(e => e.replyTo));
-    const cancelledAsks = new Set(this.thread.filter(e => e.role === 'critic' && e.cancelled).flatMap(e => e.sayIds || []));
-    const asked = new Set(this.thread.filter(e => e.type === 'say' && e.critic && !cancelledAsks.has(e.id)).map(e => e.critic));
-    for (const e of this.thread) {
+    const own = this.own();
+    const checked = new Set(own.filter(e => e.role === 'critic' && !e.cancelled).map(e => e.replyTo));
+    const cancelledAsks = new Set(own.filter(e => e.role === 'critic' && e.cancelled).flatMap(e => e.sayIds || []));
+    const asked = new Set(own.filter(e => e.type === 'say' && e.critic && !cancelledAsks.has(e.id)).map(e => e.critic));
+    for (const e of own) {
       if (e.type === 'say' && e.critic) continue;          // the Critic's ask shows as the Critic's reading below the reply
       if (e.type === 'stop') { this.list.append(el('div', 'turn stopped', 'Stopped.')); continue; }
       const item = el('div', e.type === 'say' ? 'turn say' : e.role === 'critic' ? 'turn critic' : 'turn chair');

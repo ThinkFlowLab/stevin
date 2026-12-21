@@ -28,6 +28,8 @@ export function helperText(c, claims) {
   return d;
 }
 import { fetchedPre, folds } from './fold.js';
+import { lessonOf, lessonPlan, lessonText } from './tutor-lesson.js';
+import { checkedBlock } from './chair.js';
 import { draftBlock, evidenceBlock, lookupsBlock, outdatedFold, outdatedWords, replyBlock, senseNote, shelfNote } from './reply.js';
 
 /** A row's money in its small print: "$0.84 · 14 calls · 2 stopped · 1 failed" from the fold's `spent`, every
@@ -543,7 +545,8 @@ export class Margin {
    * send(ev) sends an event and resolves on the ack; strokes() is the live stroke map (id -> {bbox});
    * onReveal(strokeIds) lights the ink and brings it into view.
    */
-  constructor(list, questions, { send, author, board, page, strokes, onReveal, onExpand, pendingRegions, onForget, onWithdraw, onOrder, onAdopt, onSay, onCopy, onSection }) {
+  constructor(list, questions, { send, author, board, page, strokes, onReveal, onExpand, pendingRegions, onForget, onWithdraw, onOrder, onAdopt, onSay, onCopy, onSection,
+    thread, onProposal, onStop }) {
     this.onCopy = onCopy || null;
     this.list = list; this.questions = questions;
     this.start = document.getElementById('start');     // how to start, while there is no row
@@ -555,7 +558,23 @@ export class Margin {
     this.onWithdraw = onWithdraw || (() => {});   // a row's unsigned versions withdrawn: recorded for undo
     this.onOrder = onOrder || (() => {});   // rows dragged: the order before and after, for undo
     this.onAdopt = onAdopt || (() => {});   // a step adopted: the rows the server wrote for it, for undo
-    this.onSay = onSay || (() => {});       // a syllabus section tapped: a message to the Chair
+    this.onSay = onSay || (() => {});       // a syllabus section tapped, or the learner's line: a message of the lesson
+    this.thread = thread || (() => []);     // the page's conversation, on a tutor page the lesson's sections' text (R-283)
+    this.onProposal = onProposal || (() => {});   // the tutor's next step, tapped
+    this.onStop = onStop || (() => {});     // the tutor's turn stopped from the section being taught
+    this.lessonInput = el('textarea', 'lesson-input');
+    this.lessonInput.rows = 2;
+    this.lessonInput.placeholder = 'Answer the tutor, or tell it: go on, slower, an example (Enter sends, Shift+Enter a new line)';
+    this.lessonInput.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+      e.preventDefault();
+      const text = this.lessonInput.value.trim();
+      if (!text) return;
+      this.lessonInput.value = '';
+      Promise.resolve(this.onSay(text)).catch(() => { this.lessonInput.value = text; });
+    });
+    for (const t of ['pointerdown', 'pointerup', 'click']) this.lessonInput.addEventListener(t, (e) => e.stopPropagation());
+    setInterval(() => this.lessonSeconds(), 1000);
     this.onSection = onSection || (() => {});   // a section removed by its button (its id, or the editing notes forgotten): recorded for undo
     this.sections = [];
     this.fold = { claims: [], recognitions: [], regions: [], order: [] };   // the last fold as sent, refiltered when ink changes
@@ -901,22 +920,166 @@ export class Margin {
       block.addEventListener('click', (e) => { if (!e.target.closest('button') && !onLink(e)) this.onReveal({ recognition: r }); });
       this.questions.append(block);
     }
+    const typing = document.activeElement === this.lessonInput;
     this.list.replaceChildren();
-    const placed = this.placed();
-    // the sections first, each where its first row stands in the page's order; then the rows no section holds
-    const at = new Map(this.rows.map((r, i) => [r.key, i]));
-    const first = (s) => Math.min(...s.rows.map(k => at.has(k) ? at.get(k) : Infinity));
-    for (const s of [...this.sections].filter(s => s.rows.some(k => at.has(k))).sort((a, b) => first(a) - first(b))) this.list.append(this.sectionEl(s));
+    let placed = this.placed();
+    if (this.tutoring) {                       // a tutor page: the lesson's sections (R-283)
+      const lesson = this.lessonEls();
+      this.list.append(...lesson.els);
+      placed = lesson.placed;
+    } else {
+      // the sections first, each where its first row stands in the page's order; then the rows no section holds
+      const at = new Map(this.rows.map((r, i) => [r.key, i]));
+      const first = (s) => Math.min(...s.rows.map(k => at.has(k) ? at.get(k) : Infinity));
+      for (const s of [...this.sections].filter(s => s.rows.some(k => at.has(k))).sort((a, b) => first(a) - first(b))) this.list.append(this.sectionEl(s));
+    }
     const free = this.rows.filter(r => !r.after && !placed.has(r.key));
     if (placed.size && free.length) {
       const head = el('li', 'unplaced-head');
       head.append(el('b', null, 'Not placed in a section'), el('span', 'state', `${free.length} row${free.length === 1 ? '' : 's'}`));
-      head.title = 'a new row stands here until a section takes it; a drag orders the rows here, and only here';
+      head.title = this.tutoring ? 'your own rows stand here until a section takes them'
+        : 'a new row stands here until a section takes it; a drag orders the rows here, and only here';
       this.list.append(head);
     }
     for (const row of free) this.list.append(...this.withNotes(row));
     if (this.start) this.start.hidden = this.rows.length > 0 || this.questions.children.length > 0;
+    if (typing && this.lessonInput.isConnected) this.lessonInput.focus();      // an event while the learner types keeps their place
   }
+
+  /** A tutor page's lesson (R-283): the intake, folded once the syllabus is written; then the syllabus's sections, a
+   *  taught one the tutor's text with its rows set in by code where the text names them and the rest of its rows at
+   *  its end, the conversation on it folded at its foot; the section being taught ends in the tutor's next step and
+   *  the learner's line. Laid out from the record alone (client/tutor-lesson.js). Returns {els, placed}. */
+  lessonEls() {
+    const thread = lessonOf(this.thread());
+    const plan = lessonPlan(thread, this.claims);
+    const byRef = new Map(this.rows.filter(r => r.claim && r.claim.ref).map(r => [r.claim.ref, r]));
+    const byId = new Map(this.rows.map(r => [r.key, r]));
+    const syllabus = this.claims.find(c => c.kind === 'syllabus' && !c.forgotten);
+    const items = new Map();
+    for (const g of plan.groups) { if (!items.has(g.section)) items.set(g.section, []); items.get(g.section).push(...g.items); }
+    const reply = (e) => e.type === 'chair' && (e.role || 'reply') === 'reply';
+    // the section being taught: the newest reply's, else the newest message's, else the intake
+    const lastOf = [...plan.groups].reverse().find(g => g.items.some(e => reply(e) || e.type === 'say'));
+    const current = plan.titles.length ? (lastOf ? lastOf.section : 0) : 0;
+    const placed = new Set(), els = [];
+    const put = (ul, r) => { if (!r || placed.has(r.key)) return; placed.add(r.key); ul.append(...this.withNotes(r, true)); };
+    const intake = items.get(0) || [];
+    if (intake.length || !plan.titles.length) {
+      const li = el('li', 'section lesson-intake');
+      li.append(this.folds('lesson#intake', [el('b', 'sec-title', 'Intake: what you want to reach, and from where'),
+        el('span', 'state', `${intake.length} message${intake.length === 1 ? '' : 's'}`)], (b) => {
+        b.append(...intake.map(e => this.lessonTurn(e)).filter(Boolean));
+        if (current === 0) b.append(this.lessonFoot(thread, plan));
+      }, { open: !plan.titles.length, cls: 'sec' }));
+      els.push(li);
+    }
+    plan.titles.forEach((title, k) => {
+      const i = k + 1, mine = items.get(i) || [], rows = plan.rows.get(i) || [];
+      const li = el('li', 'section lesson-section');
+      li.dataset.lesson = String(i);
+      const replies = mine.filter(e => reply(e) && !e.cancelled && !e.error);
+      const taught = replies.length || rows.length;
+      li.append(this.folds(`lesson#${i}`, [el('span', 'ref', `§${i}`), ' ', inlineEl('b', 'sec-title', title),
+        el('span', 'state', taught ? `${rows.length} row${rows.length === 1 ? '' : 's'}` : 'not taught yet')], (b) => {
+        const ul = el('ul', 'sec-items');
+        const talk = [];
+        for (const e of mine) {
+          if (!reply(e)) { if (e.type === 'say' && !e.critic) talk.push(e); continue; }
+          const refs = new Set(rows.filter(c => plan.at.get(c.id) === e.id && !placed.has(c.id)).map(c => c.ref));
+          const t = lessonText(e.text, refs);
+          for (const part of t.parts) {
+            if (part.text) ul.append(proseEl('li', 'sec-text', part.text));
+            else for (const ref of part.rows) put(ul, byRef.get(ref));
+          }
+          if (e.checked && (e.checked.objections || []).length) {
+            const li2 = el('li', 'sec-text');
+            li2.append(checkedBlock(e.checked));
+            ul.append(li2);
+          }
+          talk.push(...t.talk.map(text => ({ type: 'chair', id: `${e.id}#talk`, text })));
+        }
+        for (const c of rows) put(ul, byId.get(c.id));           // the rows its text did not name, at its end
+        b.append(ul);
+        const foot = el('div', 'sec-foot');
+        if (!taught) {
+          foot.append(el('div', 'small', 'not taught yet'));
+          if (syllabus) foot.append(this.syllabusButtons(syllabus, k, title));
+        }
+        if (talk.length) {
+          foot.append(this.folds(`lesson#${i}#talk`, [el('span', 'small', `the conversation with the tutor on this section · ${talk.length}`)],
+            (b2) => b2.append(...talk.map(e => this.lessonTurn(e)).filter(Boolean)), { cls: 'list' }));
+        }
+        if (i === current) foot.append(this.lessonFoot(thread, plan));
+        if (replies.length) {
+          foot.append(this.folds(`lesson#${i}#record`, [el('span', 'small', 'this section’s text · written by the tutor, read by the Critic before it was shown · the rows’ statements and marks are set in by code')], (b2) => {
+            for (const e of replies) {
+              b2.append(el('div', 'small', ['the tutor’s reply', e.model, e.seconds != null ? `${e.seconds} s` : null, e.cost ? `$${Number(e.cost).toFixed(3)}` : null].filter(Boolean).join(' · ')));
+              if (e.checked) b2.append(checkedBlock(e.checked));
+            }
+          }, { cls: 'list' }));
+        }
+        b.append(foot);
+      }, { open: !!taught || i === current, cls: 'sec' }));
+      els.push(li);
+    });
+    return { els, placed };
+  }
+
+  /** One message or reply of the lesson as a turn: the learner's words as written, the tutor's as Markdown (R-43). */
+  lessonTurn(e) {
+    if (e.type === 'stop') return el('div', 'turn stopped small', 'Stopped.');
+    if (e.type === 'say') return mathEl('div', 'turn say', e.source === 'voice' && e.transcript ? e.transcript : e.text || '');
+    if (e.type !== 'chair' || e.role === 'critic') return null;
+    return proseEl('div', `turn tutor${e.cancelled ? ' cancelled' : ''}`, e.text || '');
+  }
+
+  /** The end of the section being taught: the tutor's next step and its alternatives to tap, the tutor's wait with its
+   *  Stop while it writes, and the learner's line. */
+  lessonFoot(thread, plan) {
+    const d = el('div', 'lesson-foot');
+    let last = -1;
+    thread.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
+    const open = thread.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
+    const newest = thread.find(e => e.id === plan.newest);
+    if (!open.length && newest) {
+      const taken = new Set(newest.taken || []);
+      const choices = (newest.proposals || []).filter(p => p.kind === 'task');
+      if (choices.length) {
+        const row = el('div', 'choices');
+        choices.forEach((p, j) => {
+          const b = inlineEl('button', `chair-proposal${j === 0 ? ' next' : ''}`, p.text);
+          if (taken.has(p.id)) { b.disabled = true; b.classList.add('done'); }
+          b.addEventListener('click', (ev) => { ev.stopPropagation(); b.disabled = true; Promise.resolve(this.onProposal(newest, p)).catch(() => { b.disabled = false; }); });
+          row.append(b);
+        });
+        d.append(row);
+      }
+    }
+    if (open.length) {
+      const w = el('div', 'lesson-wait small');
+      w.dataset.since = String(open[0].ts || Date.now());
+      w.append(el('span', null, 'The tutor is writing'), ' · ', el('span', 'secs', ''), el('span', 'count', ''));
+      const stop = el('button', 'chair-stop', 'Stop');
+      stop.title = 'stop this step of the lesson';
+      stop.addEventListener('click', (ev) => { ev.stopPropagation(); stop.disabled = true; this.onStop(open); });
+      w.append(' ', stop);
+      d.append(w);
+    }
+    d.append(this.lessonInput);
+    return d;
+  }
+
+  /** The tutor's wait: its seconds, and the live count of its turn (a `ticker`, never logged). */
+  lessonSeconds() {
+    const w = this.list.querySelector('.lesson-wait');
+    if (!w) return;
+    w.querySelector('.secs').textContent = `${Math.max(0, Math.round((Date.now() - Number(w.dataset.since)) / 1000))} s`;
+    const t = this.lessonTicker;
+    if (t) w.querySelector('.count').textContent = ` · ↑ ${t.in || 0} · ↓ ${t.thinking || 0} thinking${t.usd ? ` · $${t.usd.toFixed(3)}` : ''}`;
+  }
+
+  lessonTick(t) { this.lessonTicker = t; this.lessonSeconds(); }
 
   /** The rows the standing sections hold, by key. */
   placed() { return new Set(this.sections.flatMap(s => [...s.rows, ...(s.notes || [])])); }   // its editing notes stand at its foot
@@ -1035,12 +1198,30 @@ export class Margin {
   noteGroup(row, notes) {
     const li = el('li', 'note-group after');
     li.dataset.after = row.key;
-    li.append(this.folds(`notes#${row.key}`, [el('b', 'lh', `notes on ${row.claim.ref || 'this row'}`), ` · ${notes.length} notes`], (b) => {
+    // under an exercise, the learner's notes are their answer, read from their ink
+    const words = row.claim.kind === 'exercise' ? [el('b', 'lh', 'your answer'), ` · ${notes.length} notes, read from your ink`]
+      : [el('b', 'lh', `notes on ${row.claim.ref || 'this row'}`), ` · ${notes.length} notes`];
+    li.append(this.folds(`notes#${row.key}`, words, (b) => {
       const ul = el('ul', 'notes');
       for (const n of notes) ul.append(this.row(n));
       b.append(ul);
     }, { cls: 'list' }));
     return li;
+  }
+
+  /** A syllabus section's two taps, a message of the lesson that names the section (R-146). */
+  syllabusButtons(c, i, s) {
+    const span = el('span', 'syllabus-asks');
+    for (const [ask, label] of [['teach', 'Teach me this'], ['exercise', 'An exercise on this']]) {
+      const b = el('button', null, label);
+      b.addEventListener('click', (e) => {
+        e.stopPropagation(); b.disabled = true;
+        const text = ask === 'teach' ? `Teach me section ${i + 1}: ${s}` : `Give me an exercise on section ${i + 1}: ${s}`;
+        Promise.resolve(this.onSay(text, { syllabus: { claimId: c.id, section: i, ask } })).catch(() => { b.disabled = false; });
+      });
+      span.append(' ', b);
+    }
+    return span;
   }
 
   /** A tutor page's syllabus (R-146): its sections, each with Teach me this and An exercise on this, a message
@@ -1063,16 +1244,7 @@ export class Margin {
     (c.sections || []).forEach((s, i) => {
       const refresher = /^Refresher:/i.test(s);
       const row = el('div', `section${done.has(i) ? ' taught' : ''}${refresher ? ' refresher' : ''}`);
-      row.append(inlineEl('span', null, `${done.has(i) ? '✓ ' : ''}${i + 1}. ${s}`));
-      for (const [ask, label] of [['teach', 'Teach me this'], ['exercise', 'An exercise on this']]) {
-        const b = el('button', null, label);
-        b.addEventListener('click', (e) => {
-          e.stopPropagation(); b.disabled = true;
-          const text = ask === 'teach' ? `Teach me section ${i + 1}: ${s}` : `Give me an exercise on section ${i + 1}: ${s}`;
-          Promise.resolve(this.onSay(text, { syllabus: { claimId: c.id, section: i, ask } })).catch(() => { b.disabled = false; });
-        });
-        row.append(' ', b);
-      }
+      row.append(inlineEl('span', null, `${done.has(i) ? '✓ ' : ''}${i + 1}. ${s}`), ' ', this.syllabusButtons(c, i, s));
       d.append(row);
     });
     d.append(el('div', 'small', 'the tutor\'s outline of the subject · no other agent is told it'));
