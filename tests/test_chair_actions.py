@@ -52,10 +52,11 @@ def test_the_actions_are_checked_against_the_page():
     text, jobs, props, dropped = chair.actions(REPLY, st["claims"])
     assert text == "d1 is the fault."
     assert dropped == ["attack d1 (only a claim or an example can be)", "start ideas on q1 (at most 2 jobs at a time)",
-                       "propose forgetting it (z9 is not on the page)", "sign it for c1 (that is yours to do)"]       # said, in plain words
+                       "propose forgetting it (z9 is not on the page)", "put text on the sheet for d1 (it is not something I may do)",
+                       "sign it for c1 (that is yours to do)"]       # said, in plain words; the Chair puts no text on the sheet
     assert [(j["verb"], j["row"]) for j in jobs] == [("ideas", "c1"), ("literature", "c1")]      # attack only on a claim; two at most
-    assert [p["kind"] for p in props] == ["forget", "row", "row", "ink", "order"]                  # z9 and "sign" dropped
-    assert props[1]["replaces"] == "d1" and props[2]["about"] == ["c1"] and [p["id"] for p in props] == ["p1", "p2", "p3", "p4", "p5"]
+    assert [p["kind"] for p in props] == ["forget", "row", "row", "order"]                  # z9, ink and "sign" dropped
+    assert props[1]["replaces"] == "d1" and props[2]["about"] == ["c1"] and [p["id"] for p in props] == ["p1", "p2", "p3", "p4"]
 
 
 def test_a_turn_starts_jobs_as_the_chairs_taps_and_proposes_the_rest():
@@ -81,7 +82,7 @@ def test_a_turn_starts_jobs_as_the_chairs_taps_and_proposes_the_rest():
     reqs = [e for e in bus.log if e["type"] == "request"]
     assert [(r["verb"], r["claimId"], r["by"]) for r in reqs] == [("ideas", "c-c", "chair"), ("literature", "c-c", "chair")]
     reply = next(e for e in bus.log if e["type"] == "chair")
-    assert reply["text"].startswith("d1 is the fault.\n\nI could not attack d1 (only a claim or an example can be); nor start ideas") and len(reply["proposals"]) == 5
+    assert reply["text"].startswith("d1 is the fault.\n\nI could not attack d1 (only a claim or an example can be); nor start ideas") and len(reply["proposals"]) == 4
     assert reply["started"][0]["row"] == "c1"
     rec = next(c for c in fold(bus.log)["claims"] if c["id"] == "c-c")["record"]
     assert {r.get("by") for r in rec["requests"]} == {"chair"}            # the driver reads who tapped from here
@@ -94,7 +95,10 @@ def app(tmp_path):
     return make_app(pages_root=tmp_path, recogniser={})
 
 
-async def page_with_reply(client):
+OLD_INK = [{"id": "p1", "kind": "ink", "text": "∀ k, two entries > 1 → both chosen", "beside": "d1"}]
+
+
+async def page_with_reply(client, props=None):
     agent = await client.ws_connect("/ws?board=t&page=1&author=agents", headers=as_driver(client))
     page = await client.ws_connect("/ws?board=t&page=1")
     await agent.receive_json(); await page.receive_json()
@@ -106,7 +110,8 @@ async def page_with_reply(client):
         return m
     for e in PAGE:
         assert (await send(page if e["type"] == "stroke" else agent, e))["type"] == "ack"
-    _, _, props, _ = chair.actions(REPLY, (await (await client.get("/api/pages/t/1")).json())["claims"])
+    if props is None:
+        _, _, props, _ = chair.actions(REPLY, (await (await client.get("/api/pages/t/1")).json())["claims"])
     assert (await send(agent, {"type": "chair", "id": "ch-1", "author": "chair", "role": "reply", "sayIds": [], "text": "x", "proposals": props}))["type"] == "ack"
     return page, send
 
@@ -131,15 +136,15 @@ async def test_a_proposed_row_is_written_by_the_server_with_the_ink_it_goes_with
     await page.close()
 
 
-async def test_proposed_ink_is_placed_by_the_server_under_the_row(aiohttp_client, app):
+async def test_a_tap_on_an_older_replys_ink_proposal_is_refused(aiohttp_client, app):
+    """A reply logged before the Chair stopped putting text on the sheet may carry a proposal to put typed ink under a
+    row: the page does not offer it, and a tap on it is refused, with nothing written (R-104)."""
     client = await aiohttp_client(app)
-    page, send = await page_with_reply(client)
-    m = await send(page, {"type": "text", "id": "t-1", "author": "author1", "via": "chair", "chairId": "ch-1", "proposal": "p4", "size": 20, "colour": "blue"})
-    assert m["type"] == "ack", m
-    ev = m["event"]
-    assert ev["source"] == "∀ k, two entries > 1 → both chosen" and ev["x"] == 10 and ev["y"] > 20 and ev["strokes"]
-    bad = await send(page, {"type": "text", "id": "t-2", "author": "author1", "via": "chair", "chairId": "ch-1", "proposal": "p1"})
-    assert bad["type"] == "error"                                    # p1 is a forget, not ink
+    page, send = await page_with_reply(client, OLD_INK)
+    m = await send(page, {"type": "text", "id": "t-1", "author": "author1", "via": "chair", "chairId": "ch-1", "proposal": "p1", "size": 20, "colour": "blue"})
+    assert m["type"] == "error" and "no text on the sheet" in m["reason"]
+    st = await (await client.get("/api/pages/t/1")).json()
+    assert not [s for s in st["strokes"] if s.get("typed")]
     await page.close()
 
 
@@ -199,7 +204,7 @@ def test_an_ask_and_formalise_are_jobs_and_formalise_only_on_claims():
     assert jobs == [{"verb": "ask", "text": "Draw the parabola $y = x^2$", "kind": "question"}, {"verb": "formalise", "row": "c1", "claimId": "c-c"}]
 
 
-async def test_an_ask_is_typed_ink_in_the_view_and_a_question_row(aiohttp_client, app):
+async def test_an_ask_is_a_question_row_with_nothing_on_the_sheet(aiohttp_client, app):
     client = await aiohttp_client(app)
     page = await client.ws_connect("/ws?board=t&page=1")
     agent = await client.ws_connect("/ws?board=t&page=1&author=agents", headers=as_driver(client))
@@ -216,8 +221,8 @@ async def test_an_ask_is_typed_ink_in_the_view_and_a_question_row(aiohttp_client
     st = await (await client.get("/api/pages/t/1")).json()
     row = next(c for c in st["claims"] if c["id"] == "c-t-ask")
     assert row["kind"] == "question" and row["prose"] == "Draw the parabola $y = x^2$" and row["proposedBy"] == "chair" and row["ref"] == "q1"
-    pts = [q for s in st["strokes"] if s.get("typed") == "t-ask" for q in s["points"]]
-    assert pts and all(1000 <= q[0] <= 1800 and 2000 <= q[1] <= 2600 for q in pts)          # where the mathematician looks
+    # a row only: nothing on the sheet, no ink to link it to (R-104, R-9), and no region of its own
+    assert row["strokeIds"] == [] and not st["strokes"] and not st["regions"]
     assert not row["record"]["requests"], "written for nobody: answered unasked, as any question"
     # one written for the mathematician has its request, logged right after the row and before the ack
     m = await send(agent, {"type": "text", "id": "t-you", "via": "chair-ask", "chairId": "ch-1", "author": "chair", "source": "Is $2$ prime?", "asked": True})
@@ -375,3 +380,23 @@ async def test_a_chair_note_on_rows_is_on_their_cards_without_ink(aiohttp_client
     assert note["onCards"] and note["kind"] == "note" and note["strokeIds"] == c1["strokeIds"]
     assert not [s for s in st["strokes"] if s.get("typed") == "t-n"]
     await agent.close()
+
+
+# ---- a row with no ink (R-9, R-104) ----
+
+def test_a_row_without_ink_stands_until_forgotten_after_the_inked_rows():
+    """A row the Chair or a program writes has no ink: it is valid, it stands whatever is erased, it comes after the rows
+    with ink in the order it was written, and it goes only when it is forgotten. A row whose ink is all erased still goes."""
+    from server.store import reading_order
+    bare = lambda cid, prose: {"type": "claim", "id": cid, "author": "server", "strokeIds": [], "short": cid, "prose": prose,
+                               "kind": "claim", "proposedBy": "chair"}
+    assert validate(dict(bare("c-w1", "x"), board="t", page="1", t0=1)) is None
+    evs = logged(PAGE + [bare("c-w1", "First written."), bare("c-w2", "Second written."),
+                         {"type": "erase", "id": "e-1", "author": "author1", "strokeIds": ["s-1", "s-2", "s-3", "s-4"]}])
+    st = fold(evs)
+    assert [c["id"] for c in st["claims"]] == ["c-w1", "c-w2"]        # the inked rows went with their ink; these stand
+    both = fold(logged(PAGE + [bare("c-w1", "First written."), bare("c-w2", "Second written.")]))
+    strokes = {s["id"]: s for s in both["strokes"]}
+    assert [c["id"] for c in reading_order(both["claims"], strokes, [])][-2:] == ["c-w1", "c-w2"]
+    gone = fold(evs + [dict({"type": "forget", "id": "f-w", "claimId": "c-w1"}, seq=900, ts=9000, board="t", page="1")])
+    assert [c["id"] for c in gone["claims"]] == ["c-w2"]

@@ -132,9 +132,6 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
             if a["kind"] == "note":
                 p["about"] = [row(x)["ref"] for x in (a.get("about") or []) if row(x)] or [p["beside"]]
             props.append(p)
-        elif a.get("propose") == "ink" and isinstance(a.get("text"), str) and a["text"].strip() and row(a.get("beside")):
-            if fits("propose ink", a["text"].strip(), SOURCE_MAX):
-                props.append({"kind": "ink", "text": a["text"].strip(), "beside": row(a["beside"])["ref"]})
         elif a.get("propose") == "task" and isinstance(a.get("text"), str) and a["text"].strip():
             # an offer is a button, never an action: a tap starts a task with this text as the request
             # an offer's words become the mathematician's message when tapped: whole, never cut
@@ -160,10 +157,10 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
         else:                                   # said so in the reply, in plain words, never a silent "On it"
             what = a.get("do") or a.get("propose") or ("write" if "write" in a else "ask" if "ask" in a else "")
             target = a.get("row") or a.get("beside") or a.get("replaces")
-            phrase = {"row": "propose that row", "forget": "propose forgetting it", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "propose that text", "order": "propose that order",
+            phrase = {"row": "propose that row", "forget": "propose forgetting it", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "put text on the sheet", "order": "propose that order",
                       "task": "offer that",
                       "write": "write that on the page", "ask": "put that question on the page", "sign": "sign it"}.get(what, f"{what}" if what else "do that")
-            why = (f"{target} is not on the page" if target and not row(target) else "it does not say which row it goes with" if what in ("row", "ink")
+            why = (f"{target} is not on the page" if target and not row(target) else "it does not say which row it goes with" if what == "row"
                    else "that is yours to do" if what == "sign" else "it is not something I may do" if what and what not in ("write", "ask", "lesson")
                    else "it was incomplete")
             dropped.append(f"{phrase}{f' for {target}' if target and row(target) else ''} ({why})")
@@ -253,7 +250,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                corrected_results: int = STEP_LIMITS["claim"], by_message: bool = False) -> list[Tool]:
     """The Chair's actions as tools, each answering at once in the model's terms: a refusal
     says what would do instead, so the model can repair it; the mathematician never reads one. The rows and the jobs go on
-    the page as now (typed ink and a server-written row; a request marked as the Chair's). `step_limits`: on a tutor
+    the page as now (a row the server writes, with no ink; a request marked as the Chair's). `step_limits`: on a tutor
     page at pace "step", the rows of each kind one reply may write (R-145). `corrected_results`: where
     `step_limits` hold, the result rows a reply written again on the Critic's objection (`task.correcting`) may write
     corrected, whatever the first attempt used; where they do not (pace "section", a Fix, a reviewed change), such a
@@ -284,7 +281,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         return st, {c.get("ref"): c for c in st.get("claims") or [] if c.get("ref")}
 
     async def written(kind: str, text: str, about: list[str] | None, extra: dict | None, count: list[str]) -> str:
-        # a row's whole text, up to what typed ink holds (server/typed.py SOURCE_MAX); longer is refused, never cut: a row
+        # a row's whole text, up to what a typed text holds (server/typed.py SOURCE_MAX); longer is refused, never cut: a row
         # cut mid-formula would be formalised as cut
         if len(text) > SOURCE_MAX:
             return (f"refused: the row is {len(text)} characters, more than the {SOURCE_MAX} a row holds; write a shorter row, "
@@ -583,7 +580,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                    Tool("page.plan", set_plan, description="Change the learning plan on the syllabus row, when the learner asks: "
                         "the fields given replace the plan's, the rest stay.",
                         parameters=params(("plan",), plan=plan_doc))] if tutoring else []
-    return tutor_tools + [Tool("page.write", write, description="Write a row on the page at once, in typed ink where the mathematician looks; "
+    return tutor_tools + [Tool("page.write", write, description="Write a row on the page at once, in the margin; "
                  "answers with its identifier.",
                  parameters=params(("kind", "text"), kind="definition, assumption, claim, example, note or question" + (", or exercise" if tutoring else ""),
                                    text=f"The row, {latex}.",
@@ -1205,7 +1202,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
         text = (text + "\n\n" if text else "") + "I could not " + "; nor ".join(dropped) + "."
     started = list(task.started)
     for j in jobs:                          # the older form, an ```actions block: still taken, after the reply
-        if j["verb"] == "ask":              # the request as a question on the page, where the mathematician looks; the Genius answers it
+        if j["verb"] == "ask":              # the request as a question row in the margin; the Genius answers it
             tid = new_id("t")
             tap = j.get("kind", "question") == "question" and (by_message or bool(task.read))
             try:
@@ -1356,8 +1353,6 @@ def proposal_label(p: dict) -> str:
         return f"Forget {p.get('row')}"
     if k == "order":
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
-    if k == "ink":
-        return f"Put on the page under {p.get('beside')}: {p.get('text')}"
     if k == "row":
         return (f"Replace {p['replaces']} by a {p.get('rowKind')}: {p.get('text')}" if p.get("replaces")
                 else f"Write a {p.get('rowKind')} with {p.get('beside')}: {p.get('text')}")

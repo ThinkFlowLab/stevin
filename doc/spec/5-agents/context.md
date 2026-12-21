@@ -120,7 +120,7 @@ by the driver before it is sent, so that its job fails alone: a message the sock
 every job of the page.
 
 What a model writes MUST be stored whole: no field of an event a model's reply fills is cut, and a text longer than
-what it becomes may hold (a row of typed ink, a lesson, a message) is refused and the model told, never cut. A cut of
+what it becomes may hold (a row, a lesson, a message) is refused and the model told, never cut. A cut of
 what a model reads is allowed only in a call that has `more` and `grep`, and only with a marker that names the handle
 they read; a call without them MUST be given the text whole, with one exception by method: Sage's Corrector is given
 the first three compiler errors and the count of the rest, as the Sage paper does (App. B.2), since the later errors

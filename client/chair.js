@@ -301,7 +301,6 @@ export class ChairPanel {
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
       : p.kind === 'forget' ? `Forget ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
-      : p.kind === 'ink' ? `Put on the page under ${p.beside}: ${p.text}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');
     b.append(mathEl('span', null, label));
@@ -421,7 +420,8 @@ export class ChairPanel {
           item.append(s);
         }
         const taken = new Set(e.taken || []);
-        for (const p of e.proposals || []) item.append(this.proposal(e, p, taken.has(p.id)));
+        // a proposal to put typed ink under a row, in an older reply, is not offered: the Chair puts no text on the sheet
+        for (const p of e.proposals || []) if (p.kind !== 'ink') item.append(this.proposal(e, p, taken.has(p.id)));
         if ((e.role || 'reply') === 'reply' && !e.error && !e.cancelled && !checked.has(e.id) && !asked.has(e.id)) {
           const b = el('button', 'chair-critic', 'Critic');
           b.title = 'ask the Critic to read this reply, on its own model';
