@@ -149,14 +149,14 @@ def test_the_text_tool(server):
     r = drive(server, "text", "2")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 15, r
+    assert len(r) == 15, r
 
 
 def test_typeset_objects_erased_read_and_edited(server):
     r = drive(server, "edit", "3")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 11, r
+    assert len(r) == 14, r
 
 
 def test_a_formula_copied_from_the_margin_and_the_chair(server):

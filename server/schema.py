@@ -56,7 +56,7 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
        A + S, "strokeIds:list kind:str", (29, 101)),
     _e("move", "Ink moved, with the regions that lie wholly in it.", B, "lassoId:str strokeIds:list dx:num dy:num", (34,)),
     _e("recolour", "Lassoed ink given another of the palette's colours.", B, "strokeIds:list colour:str", (34,)),
-    _e("text", "Typed text, laid out by the server as ink in the page's hand; an agent's only as the Chair's ask, a program's only as its row's ink.",
+    _e("text", "Typed text, laid out by the server as ink in the page's hand; an agent's (the Chair's ask) and a program's are a row with no ink.",
        B + A + S + X, "", (83, 101, 259)),
     _e("typeset", "Typed text or a copied formula on the sheet, laid out by the page as outlines and logged with its source; the mathematician's only.",
        B, "source:str x:num y:num size:num outline:dict engine:str", (99, 101)),

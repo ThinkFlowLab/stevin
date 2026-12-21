@@ -2448,13 +2448,16 @@ def chair_row(store: PageStore, ev: dict) -> dict | str:
 
 
 def on_rows_ink(state: dict, about) -> list[str]:
-    """The ink of the rows a note is about, in their order: a note in rows' detail carries it, so that it goes when their
-    ink is erased (R-9); none when those rows have no ink either."""
+    """The ink of the rows a note is about, in their order: a note in rows' detail carries it, so that it goes when all
+    their ink is erased (R-9). A note stands while any row it is about stands, so when one of them has no ink (a row the
+    Chair or a program wrote, which stands until it is forgotten) the note has none either."""
     refs = [r for r in about or [] if isinstance(r, str)]
     out = []
     for c in state.get("claims") or []:
         if c.get("ref") in refs:
-            out += [s for s in c.get("strokeIds") or [] if s not in out]
+            if not c.get("strokeIds"):
+                return []
+            out += [s for s in c["strokeIds"] if s not in out]
     return out
 
 
@@ -3135,7 +3138,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             log.info("%s/%s seq %d %s %s%s", board, page, seq, ev["type"], ev["id"], detail)
             # the sender of typed text gets the laid-out event back, to draw it; every other socket gets it in the broadcast
             # an adopt's sender gets the row it wrote, so that ctrl+z can take that row back
-            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] in ("text", "typeset") else {}),
+            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] == "text" else {}),   # a typeset object's outline is the sender's already
                                 **({"claimIds": [m["id"] for m in own if m.get("type") == "claim"],
                                     "replaced": [m["claimId"] for m in own if m.get("type") == "forget"]} if ev["type"] == "adopt" else {})})
             if ev["type"] == "signature":

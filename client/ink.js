@@ -80,6 +80,12 @@ export function outlinePath(points, last, ev) {
   return path;
 }
 
+let hitCtx = null;
+function hitContext() {            // a context of its own, its transform the identity: paths are tested in page px
+  if (!hitCtx) hitCtx = document.createElement('canvas').getContext('2d');
+  return hitCtx;
+}
+
 /** A typeset object's record: its outline as one path, the eraser's masks as the outlines of even strokes of their
  *  width (client/typeset.js, server/typeset.py). */
 function typesetRec(ev) {
@@ -284,6 +290,20 @@ export class InkLayers {
     this.maskOwner.set(m.id, m.target);
     this.redrawAll();
     return out;
+  }
+
+  /** Whether a stroke of the eraser takes any of its object: a point along it, or on its edge, in the outline's fill
+   *  (server/typeset.mask_meets is the same rule). */
+  maskTakes(m) {
+    const rec = this.strokes.get(m.target);
+    if (!rec || !rec.ev.typeset) return false;
+    const ctx = hitContext(), r = m.width / 2, pts = m.points, along = [...pts];
+    for (let i = 1; i < pts.length; i++) {
+      const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.floor(Math.hypot(x1 - x0, y1 - y0) / Math.max(r, 0.5)));
+      for (let k = 1; k < n; k++) along.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+    }
+    const ring = [[0, 0], ...[0, 1, 2, 3, 4, 5, 6, 7].map(a => [Math.cos(a * Math.PI / 4) * r, Math.sin(a * Math.PI / 4) * r])];
+    return along.some(([x, y]) => ring.some(([dx, dy]) => ctx.isPointInPath(rec.path, x + dx, y + dy, 'evenodd')));
   }
 
   /** A mask as an event, to bring it back after it is taken away (undo); null for any other id. */

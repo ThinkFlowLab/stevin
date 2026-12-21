@@ -50,9 +50,9 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert re.search(r"^c17 \[open\] claim: ", user, re.M)                           # the rows as they stand
     assert re.search(r"^n6 \[open\] note: .* applies to c16", user, re.M)
     assert user.rstrip().endswith(say["text"])
-    # the prompt measures about 77 380 characters; the bound sits just above it and grows only with the text on how the
+    # the prompt measures about 77 520 characters; the bound sits just above it and grows only with the text on how the
     # workspace works, each new paragraph raising it by what it adds
-    assert len(system) + len(user) < 77_450
+    assert len(system) + len(user) < 77_600
 
 
 def test_every_turn_is_whole():

@@ -340,7 +340,12 @@ async function sendTypeset({ source, size, colour, replaces, oldIds = [], at }) 
   if (oldIds.length) record({ type: 'retype', ids: [ev.id], oldIds });
   else record({ type: 'stroke', ids: [ev.id] });
   margin.refresh();
-  return link.send(ev).catch((err) => console.warn(`typeset ${ev.id} refused:`, err.message));
+  return link.send(ev).catch((err) => {            // refused: it goes from the page again, and the strip says why
+    layers.remove([ev.id]);
+    if (oldIds.length) restoreIds(oldIds);
+    margin.refresh();
+    refusedOnSheet('the text', err.message);
+  });
 }
 
 /** The typed text or typeset object under a page point: the newest whose box (padded a little) holds it. */
@@ -914,9 +919,16 @@ function finish(e) {
     if (e.type === 'pointerup' && a.shape && Math.hypot(e.clientX - a.x, e.clientY - a.y) >= MIN_LASSO) commitStroke(a);
     else layers.cancelLive();
   } else if (a.kind === 'eraser') {
-    const ids = [...a.ids], masks = [...a.masks.values()];
+    const ids = [...a.ids], all = [...a.masks.values()];
+    const masks = all.filter(m => layers.maskTakes(m));          // a pass beside an object, taking none of it, is no mask
+    layers.remove(all.filter(m => !masks.includes(m)).map(m => m.id));
     if (ids.length) send({ type: 'erase', id: newId('e'), ...a.base, strokeIds: ids });
-    for (const m of masks) send({ ...m, ...a.base, id: m.id, type: 'mask' });
+    for (const m of masks) {
+      link.send({ ...m, ...a.base, id: m.id, type: 'mask' }).catch((err) => {    // refused: the object is drawn whole again
+        layers.remove([m.id]);
+        refusedOnSheet('the eraser', err.message);
+      });
+    }
     if (ids.length && !masks.length) record({ type: 'erase', ids });
     else if (masks.length) record({ type: 'eraser', ids, masks: masks.map(m => m.id) });      // one undo for the gesture
     if (ids.length || masks.length) margin.refresh();
@@ -1102,6 +1114,16 @@ function erasePoints(e) {
 
 function send(ev) {
   link.send(ev).catch((err) => console.warn(`${ev.type} ${ev.id} refused:`, err.message));
+}
+
+/** What the server refused on the sheet, said on the status strip for a while, so that the page does not show what the
+ *  record does not hold without a word. */
+let refusedTimer = null;
+function refusedOnSheet(what, why) {
+  console.warn(`${what} refused:`, why);
+  setOwnWork({ warn: true, text: `${what} was not kept: ${why}` });
+  clearTimeout(refusedTimer);
+  refusedTimer = setTimeout(() => setOwnWork(null), 10000);
 }
 
 // ---- the page's history: commits, tags, branches; a commit opened read-only ----
