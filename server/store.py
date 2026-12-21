@@ -174,7 +174,7 @@ def setting_ok(key, value) -> bool:
         return True
     return bool(allowed.match(value)) and len(value) <= 100 if isinstance(allowed, re.Pattern) else value in allowed
 CONSENT_COMPONENTS = ("models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel", "updates",
-                      "telemetry", "mcp")   # server/consent.COMPONENTS; a value added accepts every recorded log still
+                      "telemetry", "mcp", "web_research")   # server/consent.COMPONENTS, and "web", which recorded logs name
 SEARCH_STATUS = ("ready", "running", "stopped", "skipped", "conditional", "closed")   # closed: a tree node's (agents/tree.py)
 SHAPE_KINDS = ("line", "arrow", "polyline", "polygon", "circle", "ellipse", "arc")      # client/shapes.js
 # Where a Literature tap looked (the summary event `literature`): the index of named theorems, the papers on the
@@ -426,8 +426,10 @@ def validate(ev: object) -> str | None:
     if t == "chair":
         if not isinstance(ev.get("text"), str):
             return "chair needs a text"
-        if ev.get("role", "reply") not in ("reply", "critic"):
-            return "chair role is reply or critic"
+        if ev.get("role", "reply") not in ("reply", "critic", "notice"):
+            return "chair role is reply, critic or notice"
+        if ev.get("role") == "notice" and not (ev.get("component") in CONSENT_COMPONENTS and ev.get("locked") in (None, True)):
+            return "a notice names the component that is off, and locked is true or absent"      # R-107, server/consent.notice
         if not isinstance(ev.get("sayIds", []), list) or not all(isinstance(i, str) for i in ev.get("sayIds", [])):
             return "chair sayIds must list say ids"
         if ev.get("cancelled") is not None and ev["cancelled"] is not True:
@@ -1852,6 +1854,7 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     thread = [{**_pick(e, ("type", "id", "text", "source", "critic", "transcript", "condensed", "audio", "role", "replyTo", "verdict", "sayIds", "stopReason",
                            "model", "seconds", "cost", "error", "seq", "ts", "author", "proposals", "started", "steps", "followUp", "cancelled", "reportId",
                            "syllabus", "checked", "opens")),
+               **({"component": e.get("component"), "locked": e.get("locked") is True} if e.get("role") == "notice" else {}),
                **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
     for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)

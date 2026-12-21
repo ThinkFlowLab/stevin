@@ -241,9 +241,17 @@ service outside, unticked it runs on a machine the mathematician controls, or is
 request. A paired device may turn a component off; turning one on is confirmed on the computer itself
 (`./stevinctl consent confirm`, or the gear there). The components: **AI models** (the page's text and lassoed images,
 to the agents' models), **Speech** (recordings), **Mathlib search** (search patterns, to Loogle and LeanSearch),
-**Literature search** (keywords, to arXiv, zbMATH and Crossref), **Web search and downloads**, **Experiments** (the
+**Literature search** (keywords, to arXiv, zbMATH and Crossref), **Web research** (search words and questions, to a web
+search and the sites it finds; off until ticked, since it may carry the mathematician's question), **Experiments** (the
 agents' programs, to be run), **Kernel checks** (signed statements and proofs), **Check for updates**, **Telemetry**
 (ledger numbers only, off by default), and **MCP**.
+
+When something is refused because its check-mark is off, a notice in this conversation says so, once per component, with a
+link to the check-mark; nothing is turned on by itself. Asked for something that needs a component that is off, the Chair
+calls `settings.consent` with it, which puts that notice here, and says in one sentence that it is off. What Web research does
+today, once ticked: the Librarian looks for the full text of an old work, out of copyright, at the Internet Archive and
+through a web search. No agent searches the web for anything else yet, and the Chair says so when asked for that, so that
+nobody ticks it for nothing; **Literature search** is what looks for papers.
 
 **MCP** lets another program on this computer use the workspace: an MCP client, such as another system's agent. Through
 `stevin-mcp` it reads boards' pages and rows as records it can cite, writes rows, asks for verbs (formalise, prove,

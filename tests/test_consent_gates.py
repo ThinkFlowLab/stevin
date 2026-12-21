@@ -91,17 +91,19 @@ def test_the_proxy_forwards_only_what_is_consented_and_a_withdrawal_holds_at_onc
     assert Upstream.hits == ["/api/v1/chat/completions", "/api/v1/audio/transcriptions"]
 
 
-def test_web_search_needs_its_own_check_mark_which_is_on_unless_the_file_says_otherwise(proxy):
+def test_web_search_needs_the_check_mark_of_web_research(proxy):
     call, consent = proxy
     web = b'{"model": "m", "messages": [], "plugins": [{"id": "web", "max_results": 5}]}'
     online = b'{"model": "m:online", "messages": []}'
-    set_consent(consent, models=True)                                   # the file does not name web: on
+    set_consent(consent, models=True, web_research=True)
     assert call("v1/chat/completions", web)[0] == 200
-    set_consent(consent, models=True, web=False)                        # opted out: refused before anything leaves
+    set_consent(consent, models=True, web=True)                         # not named, whatever its older name says: off
     n = len(Upstream.hits)
     for body in (web, online):
         code, text = call("v1/chat/completions", body)
-        assert code == 403 and "consent: web search" in text
+        error = json.loads(text)["error"]
+        assert code == 403 and "consent: web search" in error["message"]
+        assert (error["type"], error["component"], error["reason"]) == ("consent", "web_research", "consent")      # typed (R-107)
     assert len(Upstream.hits) == n and call("v1/chat/completions")[0] == 200     # a plain call still goes
 
 

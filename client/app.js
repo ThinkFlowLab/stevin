@@ -418,6 +418,7 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   onRef: (ref) => { const c = margin.claims.find(k => k.ref === ref); if (c) { layout.setCollapsed(false); margin.select(c.id); } },
   act: actOnProposal,
   penNear: () => penNear(),             // a touch while the pen is near is the palm (the paper's rule)
+  openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
 async function actOnProposal(reply, p) {
@@ -1357,6 +1358,7 @@ const pollStatus = startStatus({ services: $('services'), servicesDot: $('servic
   modelChoice.setChoice(d && d.choice);
   if (d && d.off) showOff(d.off, d.verbsOff || {});
   if (d) showHold(d.hold, d.storage);
+  if (d && d.consent) chairPanel.setMarks(d.consent.marks);
   consent.follow(d && d.consent);       // a consent changed or asked for elsewhere (R-231)
 }, `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(PAGE)}`);
 
@@ -1538,6 +1540,12 @@ function showTab(name) {
 }
 for (const t of document.querySelectorAll('#settings .tabs [data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab));
 try { showTab(localStorage.getItem(TAB_KEY) || 'services'); } catch (_) { showTab('services'); }
+/** The gear at one check-mark of Services, from a notice in the Chair's conversation (R-107). */
+function openConsent(component) {
+  if ($('settings').hidden) openSettings('services');
+  else showTab('services');
+  consent.point(component).catch(() => {});
+}
 function openSettings(tab) {
   if (tab) showTab(tab);
   pollStatus(); consent.load().catch(() => {}); spendingPanel.load().catch(() => {}); storagePanel.load().catch(() => {}); providersPanel.load().catch(() => {});

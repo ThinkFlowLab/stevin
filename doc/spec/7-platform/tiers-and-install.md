@@ -181,7 +181,6 @@ Telemetry MUST be off until the mathematician turns it on, and turning it off MU
 
 ## Not built
 
-- **Web research off in every tier** (R-166 in `7-platform/consent.md`): the setup of Tiers 1 and 2 still turns the component on, under its present name, web search and downloads.
 - **The basic install's door** (`7-platform/machines-and-processes.md`): a tablet reaches the computer only as before.
 - **macOS and native Windows.** Setup refuses them in one sentence, before it writes or downloads anything (a Python
   included): the kernel and the sandbox are confined by Linux's own means. Windows has the WSL distribution (*The virtual machine*, above); macOS's VM (Lima) is not built.
