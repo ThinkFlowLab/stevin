@@ -85,6 +85,10 @@ async def write_section(ctx: dict, note: dict) -> str:
                 made = next((s for s in (await bus.state()).get("sections") or [] if s["id"] == ev.get("id")), None)
                 log(f"{note.get('ref')}: section {made['ref'] if made else '?'} written, {sum('row' in p for p in body)} rows")
                 return f"section {made['ref'] if made else 'written'}"
-    await bus.append({**base, "id": new_id("sec"), "refused": why})
+    try:
+        await bus.append({**base, "id": new_id("sec"), "refused": why})
+    except RuntimeError as e:                    # the note forgotten while the Chair wrote: nothing to flag; brought back,
+        log(f"{note.get('ref')}: {e}")           # it waits again and the next scan takes it up
+        return f"not written: {str(e).split(': ', 1)[-1]}"
     log(f"{note.get('ref')}: not applied: {why}")
     return f"not applied: {why}"

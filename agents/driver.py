@@ -4197,7 +4197,10 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             elif key[1] == "critic":
                 status = await work_attack(ctx_job, claim, request_id=request_id)
             elif key[1] == "section":           # an editing note's section (R-282): no tap starts it
-                status = await editing.write_section(ctx_job, claim)
+                try:
+                    status = await editing.write_section(ctx_job, claim)
+                finally:                        # judged or not, the fold says whether it still waits: a note forgotten
+                    asked.discard(claim["id"])  # meanwhile and brought back is taken up again
             elif key[1] == "review":            # a reviewed change (agents/review.py): no tap starts it
                 status = await review_job.work(ctx_job, claim, request_id=request_id)
             else:

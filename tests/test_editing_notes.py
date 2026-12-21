@@ -128,3 +128,53 @@ def test_a_note_the_chair_cannot_write_or_a_reply_out_of_shape_is_flagged():
     assert status.startswith("not applied: the Chair wrote no section")
     status, _ = run(Bus(), json.dumps({"title": "X", "parts": [{"row": "c9"}]}))
     assert status == "not applied: it names c9, which is not a row of this page"
+
+
+def test_a_section_written_again_in_the_conversation_still_stands_on_its_editing_note():
+    from agents import chair
+    from tests.test_chair_task import call, say
+    from tests.test_sections import SectionBus
+    llm = FakeLLM([call("page.section", title="The radius, again", parts=[{"row": "c1"}, {"row": "d1"}], replaces="section s1"),
+                   {"tag": "chair", "match": "", "reply": "s1 is written again.", "once": True}], Ledger())
+
+    async def go():
+        bus = SectionBus()
+        bus.log = page(*EDIT, sec("sec-1", "Radius", "k-d", "k-c", notes=["k-e1"]))
+        bus.log.append(dict(say("Put c1 first in s1"), seq=len(bus.log) + 1, ts=9000, board="t", page="1"))
+        await chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None)
+        return bus
+    st = fold(asyncio.run(go()).log)
+    assert [(s["ref"], s["rows"], s.get("notes")) for s in st["sections"]] == [("s1", ["k-c", "k-d"], ["k-e1"])]
+    assert note_of(st, "k-e1")["editing"] == {"section": "s1"}       # not waiting again, so no driver writes it once more
+
+
+def test_on_a_tutor_page_a_note_is_never_an_editing_note():
+    log = page(*EDIT)
+    log.insert(0, {"type": "page", "id": "pg-1", "seq": 0, "kind": "tutor", "subject": "groups", "author": "server", "board": "t", "page": "1"})
+    st = fold(log)
+    assert "editing" not in note_of(st, "k-e1") and "editing" not in note_of(st, "k-e2")
+
+
+def test_a_note_forgotten_while_the_chair_writes_ends_the_job_without_a_fault():
+    bus = Bus()
+    note = note_of(fold(bus.log), "k-e1")
+
+    class Forgets(FakeLLM):
+        async def chat(self, messages, **kw):              # the mathematician forgets the note while the Chair writes
+            bus.log.append(dict({"type": "forget", "id": "f-9", "author": "author1", "claimId": "k-e1"}, seq=len(bus.log) + 1, ts=3000,
+                                board="t", page="1"))
+            return await super().chat(messages, **kw)
+    llm = Forgets([{"tag": "chair.section", "match": "", "reply": json.dumps({"title": "R", "parts": [{"row": "d1"}]})}], Ledger())
+    status = asyncio.run(editing.write_section({"bus": bus, "llm_for": lambda role: llm, "log": lambda *a: None}, note))
+    assert status.startswith("not written: ") and "is not an editing note" in status
+    assert [e for e in bus.log if e["type"] == "section"] == []
+    log = bus.log + [dict({"type": "unforget", "id": "u-9", "author": "author1", "claimId": "k-e1"}, seq=len(bus.log) + 1, ts=3001, board="t", page="1")]
+    assert note_of(fold(log), "k-e1")["editing"] == {"writing": True}            # brought back, it waits again
+
+
+def test_the_chair_reads_an_editing_note_not_applied():
+    from server.timeline import lines_of
+    log = page(*EDIT, {"type": "section", "id": "sec-9", "author": "chair", "notes": ["k-e1"], "refused": "it names no row"},
+               sec("sec-1", "Radius", "k-d", "k-c", notes=["k-e2"]))
+    said = [line.split(" ", 3)[3] for _, _, line in lines_of(log)][-2:]
+    assert said == ["editing note n2 not applied: it names no row", "section s1 written by chair: Radius; rows d1, c1"]

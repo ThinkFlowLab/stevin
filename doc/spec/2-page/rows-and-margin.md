@@ -204,11 +204,13 @@ A note that says how the rows are to be arranged (grouped into a section with a 
 editing note: a note with that property, read as such by the Conjecturer, keeping the note's ink, identifier and the
 rows it names. It MUST be acted on at once, as a question is answered at once, without a tap and without the Chair
 deciding whether to: the Chair writes the section it asks for in one call, and the wait shows on the note. The section
-MUST stand on the note: it keeps the rows and the order it was written with until the note is forgotten or its ink
-changed, which removes it and leaves its rows unplaced; a row written later is not placed by an older note. A note
+MUST stand on the note: it keeps the rows and the order it was written with until the note is forgotten or all its
+ink erased, which removes it and leaves its rows unplaced; a row written later is not placed by an older note. A note
 whose section would take a row another section holds, or that asks for nothing the Chair can write as a section, MUST
 NOT be applied, and MUST say why on its row with the warning sign, judged once, when it is read; it stands among the
-unplaced rows until it is changed or forgotten. An applied editing note MUST stand, folded, at the foot of the section
+unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
+never an editing note. A section written again in the conversation still stands on the notes it was written from. An
+applied editing note MUST stand, folded, at the foot of the section
 it wrote, and the section's button MUST forget it, which ctrl+z undoes. Where an undo brings a note back after its rows
 were placed in a section written since, the later section MUST keep them and the note MUST say so.
 

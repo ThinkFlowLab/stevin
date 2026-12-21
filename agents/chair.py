@@ -410,7 +410,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         title = args.get("title")
         st, by_ref = await rows()
         held = {s["ref"]: s for s in st.get("sections") or []}
-        again = str(args.get("replaces") or "").strip().lower()
+        again = str(args.get("replaces") or "").strip().lower().removeprefix("section").strip()
         if again and again not in held:
             return f"refused: no section {again} on this page"
         body = []
@@ -431,7 +431,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             return "refused: a section needs a title and parts naming at least one row ({\"row\": \"d6\"}), with your text between them"
         try:
             ev = await bus.append({"type": "section", "id": new_id("sec"), "author": "chair", "chairId": reply_id, "title": title.strip(),
-                                   "body": body, **({"replaces": held[again]["id"]} if again else {})})
+                                   "body": body, **({"replaces": held[again]["id"]} if again else {}),
+                                   # written again in the conversation, a section still stands on its editing notes (R-282)
+                                   **({"notes": held[again]["notes"]} if again and held[again].get("notes") else {})})
         except RuntimeError as e:               # a row another section holds: the model writes it again or leaves it out
             return f"refused by the page: {str(e).split(': ', 1)[-1]}"
         after = await bus.state()
@@ -708,7 +710,8 @@ def rows_block(state: dict) -> str:
     if secs:                            # the margin's sections as they stand, so that a new one does not take their rows
         by_id = {c["id"]: c.get("ref") for c in state.get("claims") or []}
         out.append("Sections of the margin (page.section writes one; a row stands in one section):")
-        out += [f"{s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
+        # named "section s1" here and in the timeline: a timeline line (s<seq>) and a plan's step (s2) share the letter
+        out += [f"section {s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
     return "\n".join(out) or "(no rows)"
 
 

@@ -1829,8 +1829,11 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     # The margin's sections, and what became of each editing note (R-282): applied in a section, not applied and why,
     # or its section given way to one written later; a note not yet read by the Chair is being written
     secs, edited = page_sections.fold_all(events, out_claims, refs)
+    on_tutor = (tutor.fold(events) or {}).get("kind") == "tutor"
     for c in out_claims:
-        if c.get("kind") == "note" and c.get("editing"):
+        if c.get("kind") == "note" and c.get("editing") and on_tutor:
+            del c["editing"]            # a tutor page's sections are its syllabus's: there an editing note is a note
+        elif c.get("kind") == "note" and c.get("editing"):
             c["editing"] = edited.get(c["id"]) or {"writing": True}
             c["smallPrint"] = "editing note · " + (f"applied in {c['editing']['section']}" if "section" in c["editing"]
                                                    else f"not applied: {c['editing']['refused']}" if "refused" in c["editing"]

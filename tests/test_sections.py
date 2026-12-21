@@ -114,7 +114,7 @@ def test_a_tutor_page_takes_its_sections_from_its_syllabus():
 def test_the_chair_is_told_the_sections_as_they_stand():
     st = fold(page(sec("sec-1", "The surface", "k-d", "k-c")))
     block = chair.rows_block(st)
-    assert 's1 "The surface": d1, c1' in block and "a row stands in one section" in block
+    assert 'section s1 "The surface": d1, c1' in block and "a row stands in one section" in block   # never a bare s1, which a timeline line or a step could be
 
 
 class SectionBus(Bus):
@@ -186,3 +186,14 @@ async def test_through_the_socket_a_section_is_the_chairs_and_a_second_on_its_ro
     assert [s["ref"] for s in (await (await client.get("/api/pages/t/1")).json())["sections"]] == ["s1"]
     await page.close()
     await agent.close()
+
+
+def test_the_chair_reads_a_section_written_removed_and_brought_back_by_its_identifier():
+    from server.timeline import lines_of
+    log = page(sec("sec-1", "The surface", "k-d", "k-c"), sec("sec-2", "The surface", "k-d", "k-c", "k-e", replaces="sec-1"),
+               {"type": "forget", "id": "f-1", "author": "author1", "sectionId": "sec-2"},
+               {"type": "unforget", "id": "u-1", "author": "author1", "sectionId": "sec-2"})
+    said = [line.split(" ", 3)[3] for _, _, line in lines_of(log)][-4:]
+    assert said == ["section s1 written by chair: The surface; rows d1, c1",
+                    "section s1 written again by chair: The surface; rows d1, c1, c2",
+                    "section s1 removed, its rows kept", "section s1 brought back"]
