@@ -1922,11 +1922,15 @@ def step(t, name="p_s1"):
     return t.new_node(level=1, theorem=name, lean=f"theorem {name} : True := by\n  sorry", title="s", origin="answer", item="s1")
 
 
-def test_a1_the_cheap_prover_searches_alone_then_with_what_its_failure_earned_then_the_plan():
-    """cheap-prover-rollout A1: the bench's policy, 18/18 where a sheet up front closed 11 to 13 of 18."""
+def test_a1_the_cheap_prover_searches_alone_then_with_what_each_failure_earned_then_the_plan():
+    """cheap-prover-rollout A1: the bench's policy, 18/18 where a sheet up front closed 11 to 13 of 18; then a third
+    and a fourth round (agents/contexts.py, a row's rule too), a fresh context after a fresh sheet closing more than more
+    turns in one context."""
     T, t, calls = cheap_tree({"p_s1": {"plan": ["p_s1_a"]}}, True)
     run_nodes(t, [step(t)])
-    assert [c for c in calls if c[1] == "p_s1" and c[0] != "attack"] == [("search", "p_s1"), ("second", "p_s1"), ("search", "p_s1"), ("plan", "p_s1")]
+    assert [c for c in calls if c[1] == "p_s1" and c[0] != "attack"] == [("search", "p_s1"), ("second", "p_s1"), ("search", "p_s1"),
+                                                                       ("second", "p_s1"), ("search", "p_s1"),
+                                                                       ("second", "p_s1"), ("search", "p_s1"), ("plan", "p_s1")]
 
 
 def test_a1_a_node_closed_alone_costs_no_sheet():
@@ -1945,7 +1949,7 @@ def test_a1_a_resumed_node_with_its_own_attempt_starts_from_the_sheet():
     n = t.resumed_node({"node": "n1", "level": 1, "item": "s1", "origin": "answer", "theorem": "p_s1", "state": "searching", "turn": 7,
                         "lean": "theorem p_s1 : True := by\n  sorry", "readback": "True."})
     run_nodes(t, [n])
-    assert [c[0] for c in calls if c[1] == "p_s1"] == ["second", "search", "plan"]
+    assert [c[0] for c in calls if c[1] == "p_s1"] == ["second", "search", "second", "search", "second", "search", "plan"]
 
 
 def test_a_toolkit_past_the_old_bounds_is_a_valid_event():
@@ -2457,15 +2461,52 @@ def test_a_decline_the_attack_cannot_refute_goes_to_the_second_round_whose_sheet
     assert "with a reply in words, with no Lean file" in told[0] and WORDS in told[0] and "```lean\n" + WORDS not in told[0]
 
 
-def test_no_decline_no_second_attack_and_a_decline_in_the_second_round_goes_to_the_plan():
-    # (c) a search that does not decline is attacked once; a decline in the second round is not attacked again
+def test_no_decline_no_second_attack_and_a_decline_in_a_later_round_goes_on_to_the_plan():
+    # (c) a search that does not decline is attacked once; a decline in a later round is not attacked again
     t, bus, calls, _ = decline_tree({}, {})
     a = t.new_node(level=1, theorem="p_s1", lean="theorem p_s1 : True := by\n  sorry", title="a", origin="answer", item="s1")
     assert asyncio.run(t.run(a)) == "closed" and [c[0] for c in calls] == ["attack", "search"]
 
     async def second(t, node):
         return True
-    t, bus, calls, _ = decline_tree({}, {"p_s1": 2}, second=second)
+    t, bus, calls, _ = decline_tree({}, {"p_s1": 4}, second=second)
     a = t.new_node(level=1, theorem="p_s1", lean="theorem p_s1 : True := by\n  sorry", title="a", origin="answer", item="s1")
     asyncio.run(t.run(a))
-    assert [c[0] for c in calls] == ["attack", "search", "attack", "search", "plan"], calls
+    assert [c[0] for c in calls] == ["attack", "search", "attack", "search", "search", "search", "plan"], calls
+
+
+def test_a_tree_the_row_s_search_outran_ends_superseded_without_a_residue(monkeypatch):
+    """`driver.plan_beside`: the row's next contexts proved it while its plan's steps were searched; the tree is cancelled
+    as the row was proved without it, not as a Stop: its live nodes superseded, no residue made."""
+    driver, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page(adopted=False))
+    base = driver.tree_callbacks
+
+    def hanging(ctx_, parent, statement, reply):
+        cbs = base(ctx_, parent, statement, reply)
+
+        async def forever(t, node):
+            await asyncio.sleep(60)
+        return {**cbs, "search": forever}
+    monkeypatch.setattr(driver, "tree_callbacks", hanging)
+    made = []
+    monkeypatch.setattr(driver, "make_residue", lambda *a, **kw: made.append(1) or asyncio.sleep(0))
+    page = fold(bus.evs)
+    parent = next(c for c in page["claims"] if c["id"] == "cp")
+    statement = next(e for e in bus.evs if e["id"] == "stp")
+
+    async def go():
+        task = asyncio.create_task(driver.work_tree(ctx, parent, statement, parent, page["claims"], cands=[], stubs=[],
+                                                    run_parent=None, beside=True))
+        for _ in range(200):
+            await asyncio.sleep(0.01)
+            if any(n.get("state") == "searching" for n in (fold(bus.evs)["claims"][0]["record"].get("tree") or {}).get("nodes") or []):
+                break
+        ctx.setdefault("outrun", set()).add("cp")
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    asyncio.run(go())
+    nodes = fold(bus.evs)["claims"][0]["record"]["tree"]["nodes"]
+    states = [(n["state"], n.get("why")) for n in nodes]
+    assert ("superseded", "the row was proved without it") in states and not any(st in ("open", "searching") for st, _ in states), states
+    assert made == []

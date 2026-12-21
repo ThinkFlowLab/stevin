@@ -127,6 +127,18 @@ def test_a_restart_that_does_not_change_the_error_stops_the_search(tmp_path, mon
     assert last["turn"] == 2 * IDLE_RESTART + 1 <= 20, "Calculus page 1 ran to 40 (turn 1 sets the best count, then two idle runs)"
 
 
+def test_one_context_stops_where_it_would_restart(tmp_path, monkeypatch):
+    """`restart` off (a row's or a step's context, agents/contexts.py): no restart; the next context is the caller's."""
+    monkeypatch.setattr(mi, "DB", tmp_path / "none.sqlite")
+    ledger = Ledger(max_turns_per_claim=40)
+    llm = FakeLLM([{"tag": "prover", "match": "", "reply": file("exact hf.prod hg")}], ledger)
+    bus = Bus()
+    assert asyncio.run(search(bus, llm, NameKernel(), ledger, {"id": "c-1", "short": "arc"}, STATEMENT, max_turns=40,
+                              log=lambda *a: None, restart=False)) is None
+    last = bus.events[-1]
+    assert last["status"] == "stopped" and last["note"].startswith(f"no progress in {IDLE_RESTART} turns") and last["turn"] == IDLE_RESTART + 1
+
+
 class MovingKernel(NameKernel):
     """The same message every turn, at a line that moves with each restart: "omega could not prove the goal:", as
     in a search restarted twice on that text, at lines 63-69 and 78, then proved."""

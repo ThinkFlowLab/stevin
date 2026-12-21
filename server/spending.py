@@ -31,7 +31,7 @@ SPENDING = ROOT / "config" / "spending.toml"
 LOG = ROOT / "logs" / "spending.jsonl"
 DEFAULT_PERCENT = 10.0
 DAY_MARKER, SPLIT_MARKER = 5, 12
-KEYS = ("daily_usd", "hold", "hold_percent", "day_marker_utc", "split_marker_utc")
+KEYS = ("daily_usd", "hold", "hold_percent", "day_marker_utc", "split_marker_utc", "plan_early")
 
 
 def _hour(x: object) -> bool:
@@ -52,7 +52,8 @@ def default_daily(root: Path = ROOT) -> float:
 
 
 def load(path: Path | None = None) -> dict:
-    """{daily_usd, hold, hold_percent}: the file's, else the defaults, each checked."""
+    """{daily_usd, hold, hold_percent, the markers, plan_early}: the file's, else the defaults, each checked. `plan_early`
+    (on unless set false): a row's plan starts beside its search once the first context fails (R-115), sooner and dearer."""
     path = path or spending_path()
     try:
         raw = tomllib.loads(path.read_text()).get("spending") or {}
@@ -66,14 +67,14 @@ def load(path: Path | None = None) -> dict:
     return {"daily_usd": float(daily) if isinstance(daily, (int, float)) and not isinstance(daily, bool) and daily > 0 else default_daily(),
             "hold": raw.get("hold", True) is not False,
             "hold_percent": float(pct) if isinstance(pct, (int, float)) and not isinstance(pct, bool) and 0 < pct <= 100 else DEFAULT_PERCENT,
-            "day_marker_utc": dm, "split_marker_utc": sm}
+            "day_marker_utc": dm, "split_marker_utc": sm, "plan_early": raw.get("plan_early", True) is not False}
 
 
 def valid_change(change: object, path: Path | None = None) -> str | None:
     """Why a change from the panel is refused, or None. The markers are checked together with the one in force."""
     if not isinstance(change, dict) or not change or any(k not in KEYS for k in change):
         return ("need some of daily_usd (dollars), hold (true or false), hold_percent (1 to 100), day_marker_utc and "
-                "split_marker_utc (whole UTC hours, the day's start before its split)")
+                "split_marker_utc (whole UTC hours, the day's start before its split), plan_early (true or false)")
     if "day_marker_utc" in change or "split_marker_utc" in change:
         now = load(path)
         dm, sm = change.get("day_marker_utc", now["day_marker_utc"]), change.get("split_marker_utc", now["split_marker_utc"])
@@ -86,6 +87,8 @@ def valid_change(change: object, path: Path | None = None) -> str | None:
         return "daily_usd must be dollars, more than 0"
     if "hold" in change and not isinstance(h, bool):
         return "hold must be true or false"
+    if "plan_early" in change and not isinstance(change["plan_early"], bool):
+        return "plan_early must be true or false"
     if "hold_percent" in change and not (isinstance(p, (int, float)) and not isinstance(p, bool) and 0 < p <= 100):
         return "hold_percent must be between 1 and 100"
     return None
@@ -96,7 +99,7 @@ def save(change: dict, *, path: Path | None = None, log: Path | None = None, who
     path = path or spending_path()
     log = log or (LOG if path == SPENDING else path.with_suffix(".jsonl"))
     before = load(path)
-    now = {**before, **{k: (bool(v) if k == "hold" else int(v) if k.endswith("_utc") else float(v)) for k, v in change.items()}}
+    now = {**before, **{k: (bool(v) if k in ("hold", "plan_early") else int(v) if k.endswith("_utc") else float(v)) for k, v in change.items()}}
     body = ["# What the agents may spend (R-50, R-108), written by the workspace (server/spending.py).",
             "# daily_usd: the limit over all agents for one day; hold_percent: the share of it the agents may spend between",
             "# two actions of yours before all their work is held until you say continue or cancel; hold = false: never.",
@@ -104,7 +107,10 @@ def save(change: dict, *, path: Path | None = None, log: Path | None = None, who
             f"hold_percent = {now['hold_percent']:g}",
             "# The weekly key budget (a key with a weekly limit at OpenRouter): the UTC hour a working day starts (Monday:",
             "# 00:00) and the UTC hour that splits a day in two parts.",
-            f"day_marker_utc = {now['day_marker_utc']}", f"split_marker_utc = {now['split_marker_utc']}"]
+            f"day_marker_utc = {now['day_marker_utc']}", f"split_marker_utc = {now['split_marker_utc']}",
+            "# plan_early: a row's plan starts beside its search once the search's first context fails, instead of after its",
+            "# last: a split proof comes sooner, and a row its later contexts prove pays for the plan too (R-115).",
+            f"plan_early = {'true' if now['plan_early'] else 'false'}"]
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text("\n".join(body) + "\n")
@@ -285,6 +291,8 @@ def main(argv: list[str] | None = None) -> int:
         a = ["show"]
     if len(a) == 2 and a[0] == "daily":
         change = {"daily_usd": float(a[1])} if a[1].replace(".", "", 1).isdigit() else {}
+    elif len(a) == 2 and a[0] == "plan-early":
+        change = {"plan_early": True} if a[1] == "on" else {"plan_early": False} if a[1] == "off" else {}
     elif len(a) == 2 and a[0] == "hold":
         change = {"hold": False} if a[1] == "off" else {"hold": True} if a[1] == "on" else \
             ({"hold": True, "hold_percent": float(a[1])} if a[1].replace(".", "", 1).isdigit() else {})
@@ -295,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     if change is not None:
         why = valid_change(change)
         if why:
-            print(f"usage: ./stevinctl spending [show] | daily <dollars> | hold <percent>|on|off | markers <day> <split> | continue  ({why})")
+            print(f"usage: ./stevinctl spending [show] | daily <dollars> | hold <percent>|on|off | markers <day> <split> | plan-early on|off | continue  ({why})")
             return 2
         save(change, who="./stevinctl spending " + " ".join(a))
         print("written; the proxy reads it at its next call (./stevinctl proxy start sends the limit at once)")
@@ -311,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"spending ({spending_path()}): ${s['daily_usd']:.2f} a day over all agents; "
               + (f"all agent work held at {s['hold_percent']:g}% of it spent since your last action" if s["hold"] else "no hold at a share")
               + ("" if rep else " (the proxy is not answering)") + (f"; the key could not be read: {rep['key_error']}" if rep and rep.get("key_error") else ""))
+    print("  a row's plan " + ("starts beside its search once the first context fails (plan_early)" if s["plan_early"]
+                               else "starts after its search has failed (plan_early = false)"))
     held = held_line(rep)
     if held:
         print("  " + held)
