@@ -46,7 +46,7 @@ await check('a_section_reads_as_text_with_its_rows_set_in_whole_and_the_unplaced
     eq([c1.classList.contains('in-section'), c1.querySelector('.text').textContent.startsWith('Claim c1.'), c1.querySelector('.text').scrollWidth <= c1.querySelector('.text').clientWidth + 1],
        [true, true, true], 'a row in a section is its whole statement, headed as in a paper');
     eq([!!c1.querySelector('.handle'), !!list.querySelector('li[data-key="k3"] .handle')], [false, true], 'no drag in a section; the unplaced rows keep theirs');
-    ok(/taken out: c9/.test(sec.textContent) && /written as asked/.test(sec.textContent), 'the foot says what was taken out and whose the text is');
+    ok(/taken out: c9/.test(sec.querySelector('.sec-foot').textContent), 'the foot says what was taken out');
     ok(/Not placed in a section\s*2 rows/.test(list.querySelector('.unplaced-head').textContent), list.querySelector('.unplaced-head').textContent);
   } finally { host.remove(); }
 });
@@ -63,8 +63,14 @@ await check('remove_the_section_sends_its_forget_and_is_recorded_for_undo', asyn
   const { host, list, mg } = page();
   try {
     mg.update({ claims, recognitions: [], regions: [], order: [], sections: [section] });
-    list.querySelector('button.unsection').click();
+    const head = list.querySelector('li.section > .fold.sec > .fold-head');
+    const bin = head.querySelector('button[title="Remove the section, keep its rows"]');
+    eq([!!bin, bin && bin.getAttribute('aria-label'), bin && !!bin.querySelector('svg'), list.querySelectorAll('li.section .sec-foot button').length],
+      [true, 'Remove the section, keep its rows', true, 0], 'the bin stands on the heading line, the foot has no button');
+    eq(/set in by code|the text is the Chair/.test(list.textContent), false, 'no line says who wrote the text');
+    bin.click();
     await new Promise(r => setTimeout(r, 0));
+    eq(list.querySelector('li.section > .fold.sec').classList.contains('open'), true, 'a tap on the bin does not fold the section');
     const f = sent.filter(e => e.type === 'forget');
     eq([f.length, f[0].sectionId, f[0].claimId, removed], [1, 'sec-1', undefined, ['sec-1']], 'the forget names the section, no row');
     mg.restoreSection('sec-1');
@@ -92,7 +98,8 @@ await check('a_section_written_from_an_editing_note_keeps_the_note_at_its_foot_a
     const e1 = enote('k6', 'n2', 's6', { section: 's1' });
     mg.update({ claims: [...claims, e1], recognitions: [], regions: [], order: [], sections: [{ ...section, notes: ['k6'] }] });
     const sec = list.querySelector('li.section');
-    ok(/written from n2/.test(sec.querySelector('.sec-foot').textContent), sec.querySelector('.sec-foot').textContent);
+    ok(/the editing note/.test(sec.querySelector('.sec-foot').textContent) && !/set in by code/.test(sec.textContent), sec.querySelector('.sec-foot').textContent);
+    ok(/forgets n2/.test(sec.querySelector('.fold-head button.unsection').title), 'the bin says it forgets the note');
     const top = [...list.children].map(li => li.dataset.key || li.dataset.section || li.className);
     ok(!top.includes('k6'), 'an applied editing note is not among the unplaced rows');
     ok(!list.querySelector('li[data-key="d1"] + li[data-key="k6"]') && !list.querySelector('ul.sec-items > li[data-key="k6"]'), 'nor after the row it names');
@@ -101,7 +108,7 @@ await check('a_section_written_from_an_editing_note_keeps_the_note_at_its_foot_a
     foot.querySelector('.fold-head').click();
     eq(foot.querySelector('li[data-key="k6"] .state').textContent, 'wrote s1', 'its phrase');
     sent.length = 0; removed.length = 0;
-    list.querySelector('button.unsection').click();
+    sec.querySelector('.fold-head button.unsection').click();
     await new Promise(r => setTimeout(r, 0));
     eq(sent.filter(e => e.type === 'forget').map(e => [e.claimId, e.sectionId]), [['k6', undefined]], 'the note is forgotten, not the section');
   } finally { host.remove(); }
