@@ -447,6 +447,9 @@ export function evidenceBlock(runs, fetchEvent, earlier = 0, ctx0 = null, cache 
   // the program's own words and numbers: plain text, not typeset
   p.append(el('b', 'rh', 'Evidence.'), ' ', document.createTextNode(last.text || last.status || ''), el('span', 'by', 'Experimenter · not a proof'));
   d.append(p);
+  // what makes the latest run stale is said on the line that shows it, not only in the folded runs
+  if (last.outdated) d.append(el('div', 'small stale-def head-stale', `⟳ ${outdatedWords(last.outdated)}`));
+  else if (last.earlier) d.append(el('div', 'small stale-def head-stale', '⟳ about an earlier statement of this row'));
   // the record holds the latest results; how many came before is said, never left silent
   const more = earlier > 0 ? ` · the latest ${runs.length}; and ${earlier} earlier result${earlier === 1 ? '' : 's'}` : '';
   d.append(ctx.fold(`${ctx.key}#runs`, [el('b', 'lh', 'The runs'), ` · ${runs.length}${more}`], (b) => {
