@@ -266,7 +266,7 @@ function undo() {
   else if (a.type === 'retype') { eraseIds(a.ids); restoreIds(a.oldIds); }
   else if (a.type === 'forget') margin.unforget(a.claimId).catch((err) => console.warn('unforget refused', err.message));
   else if (a.type === 'section') (a.notes ? Promise.all(a.notes.map(id => margin.unforget(id))) : margin.restoreSection(a.sectionId))
-    .catch((err) => console.warn('the section could not come back', err.message));
+    .catch((err) => margin.refuse(`The section could not come back: ${err.message}`));   // R-281
   else if (a.type === 'withdraw') margin.withdraw(a.claimId, a.id).catch((err) => console.warn('undo of withdraw refused', err.message));
   else if (a.type === 'order') margin.sendOrder(a.before).catch((err) => console.warn('order refused', err.message));
   else if (a.type === 'adopt') margin.forgetIds(a.ids).then(() => Promise.all((a.replaced || []).map(id => margin.unforget(id))))

@@ -82,6 +82,17 @@ const KIND_NAME = { claim: 'Claim', definition: 'Definition', assumption: 'Assum
 
 /** One short phrase on where a row stands, at the right of its folded line: its mark, else how far its work has come
  *  ("awaits signature", "signed", "ideas", "quick answer"). A mark is the fold's (R-28); the phrase only says it. */
+/** A row the Librarian's find became (R-66): its folded phrase says its words are from the literature, and from what
+ *  kind of source, so that the passage, first in its sources once unfolded, is not taken for the row's own. */
+export function literatureWords(c) {
+  if (c.proposedBy !== 'librarian') return null;
+  const src = ((c.record || {}).citations || []).find(x => x.fromCitationId);
+  if (!src) return null;
+  const from = src.sourceKind === 'reference' ? 'a reference entry' : src.sourceKind === 'public-domain' ? 'an old work'
+    : src.paperRef ? 'a paper on this page' : 'arXiv';
+  return `known · ${src.typeset ? 'typeset from' : 'from'} ${from}`;
+}
+
 export function stateWords(c, tutoring = false) {
   const r = c.record || {};
   const marks = c.marks || [];
@@ -90,7 +101,7 @@ export function stateWords(c, tutoring = false) {
   if (c.outdated) return `${c.outdated.mark}, out of date`;
   if (marks.includes('proved') && marks.includes('known')) return 'known · proved';
   for (const m of ['proved', 'refuted', 'answered']) if (marks.includes(m)) return m;
-  if (marks.includes('known')) return c.knownPreprint ? 'known · preprint' : 'known';
+  if (marks.includes('known')) return c.knownPreprint ? 'known · preprint' : literatureWords(c) || 'known';
   if (kind === 'note' && c.editing) return editingWords(c.editing);
   if (kind === 'note') return 'note';
   if (kind === 'diagram') return c.figureId ? 'figure' : 'drawing';
@@ -112,7 +123,8 @@ export function stateWords(c, tutoring = false) {
   const a = answers.find(x => x.id === r.selected) || answers[answers.length - 1] || (r.replies || {}).answer || (r.replies || {}).ideas;
   if (a) {
     if (a.mode === 'ideas') return 'ideas';
-    return { answered: a.stage === 'quick' ? 'quick answer' : 'answered', unanswered: 'not answered', 'ill-posed': 'ill-posed' }[a.outcome] || 'answered';
+    // never `answered`, which is a mark's word (invariant 2)
+    return { answered: a.stage === 'quick' ? 'quick answer' : 'answer', unanswered: 'not answered', 'ill-posed': 'ill-posed' }[a.outcome] || 'answer';
   }
   if (tutoring && c.proposedBy === 'chair') return 'the tutor’s';
   return provable(c) ? 'open' : '';
@@ -510,9 +522,6 @@ export function verbButtons(claim, request) {
   return row;
 }
 
-/** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
- *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
- *  not in the margin, stays where its ink puts it. */
 /** The margin's order after a drag (R-280): the rows no section holds in their new order (`moved`), each in a place one
  *  of them held before, and the rows a section holds where they stood, so that a section removed later gives its rows
  *  back to the places they had. */
@@ -521,6 +530,9 @@ export function orderAfterDrag(before, placed, moved) {
   return before.map(k => placed.has(k) ? k : moved[i++]);
 }
 
+/** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
+ *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
+ *  not in the margin, stays where its ink puts it. */
 export function notesAfter(rows) {
   const byRef = new Map(rows.filter(r => r.claim && r.claim.ref && r.claim.kind !== 'note').map(r => [r.claim.ref, r]));
   const target = (r) => {
@@ -834,7 +846,7 @@ export class Margin {
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
   update({ claims, recognitions, regions, order, page, sections }) {
     if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
-    if (sections !== undefined) this.sections = sections || [];
+    this.sections = sections || [];      // a whole state: the record leaves the key out when there is none (R-244)
     this.fold = { claims: claims || [], recognitions: recognitions || [], regions: regions || [], order: order || [] };
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
@@ -890,8 +902,20 @@ export class Margin {
     }
   }
 
+  /** A refusal the mathematician must see (an undo the server refused, R-281): one line over the margin with its
+   *  reason, until it is closed or another takes its place. `refused` is the Stops the server refused, by row. */
+  refuse(text) { this.notice = text; this.render(); }
+
   render() {
     this.questions.replaceChildren();
+    if (this.notice) {
+      const n = el('div', 'margin-notice', this.notice);
+      const x = el('button', 'close', '×');
+      x.title = 'close';
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.notice = null; this.render(); });
+      n.append(x);
+      this.questions.append(n);
+    }
     for (const r of this.recognitions) {
       if (!r.openQuestion) continue;
       const block = questionBlock(r.openQuestion, (qid, i) => this.answer(qid, i));
@@ -1307,8 +1331,11 @@ export class Margin {
    *  7. the record, folded last. */
   detail(c) {
     const d = el('div', 'detail');
-    if (c.kind === 'syllabus') return this.syllabusDetail(d, c);
-    if (c.kind === 'exercise') return this.exerciseDetail(d, c);
+    if (c.kind === 'syllabus' || c.kind === 'exercise') {      // their own detail; the Chair's notes on them first (R-185)
+      const notes = this.notesOn(c);
+      if (notes.length) d.append(this.notesInDetail(notes));
+      return c.kind === 'syllabus' ? this.syllabusDetail(d, c) : this.exerciseDetail(d, c);
+    }
     for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : null,
       this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
       if (p && p.childNodes.length) d.append(p);
@@ -1370,6 +1397,7 @@ export class Margin {
         });
         verbs.append(b);
       }
+      this.copyButton(c, verbs);
       p.append(verbs);
       if (offeredVerbs(c).length) {
         p.append(this.folds(`${c.id}#research-verbs`, [el('span', 'small', 'Research tools')],
@@ -1380,16 +1408,23 @@ export class Margin {
         const own = verbButtons(c, (id, v, extra) => this.request(id, v, extra));
         verbs.append(...own.childNodes);
       }
-      if (this.onCopy && c.kind !== 'note' && c.kind !== 'syllabus') {      // to another page or branch (server/copy.py)
-        const cp = el('button', 'copy', 'Copy to…');
-        cp.title = 'copy this row, with the definitions it uses, to another page of the board or a branch';
-        cp.addEventListener('click', () => this.onCopy(c));
-        verbs.append(cp);
-      }
+      this.copyButton(c, verbs);
       if (verbs.childNodes.length) p.append(verbs);
     }
     return p;
   }
+
+  /** Copy to…: to another page or branch (server/copy.py), on every row but a note and the syllabus. */
+  copyButton(c, verbs) {
+    if (!this.onCopy || c.kind === 'note' || c.kind === 'syllabus') return;
+    const cp = el('button', 'copy', 'Copy to…');
+    cp.title = 'copy this row, with the definitions it uses, to another page of the board or a branch';
+    cp.addEventListener('click', () => this.onCopy(c));
+    verbs.append(cp);
+  }
+
+  /** The Chair's notes on a row (R-185). */
+  notesOn(c) { return (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref)); }
 
   /** 2. The statement: where the row came from, in one line; the Chair's notes on it; then what the Formaliser wrote,
    *  open while it waits for a signature (Sign is an action), folded once it is signed. */
@@ -1397,7 +1432,7 @@ export class Margin {
     const p = this.partEl('statement');
     const r = c.record || {};
     p.append(el('div', 'small origin', originWords(c, this.claims, this.tutoring)));
-    const notes = (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref));
+    const notes = this.notesOn(c);
     if (notes.length) p.append(this.notesInDetail(notes));
     if (c.outdated) p.append(this.outdatedBlock(c));
     if (c.kind === 'note' && c.editing) {        // an editing note (R-282): what became of it
