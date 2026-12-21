@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a tutor page's lesson in the margin (client/tutor-lesson.js lessonText, client/margin.js lessonEls; R-283):
+     a reply's text cut from its conversation, its rows set in, the headings and proofs it holds kept, what a step
+     offers to forget, and a reply stopped or failed kept out of the lesson. Run in headless Chrome by
+     tests/test_lesson_browser.py. The result is the page's title. -->
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../style.css">
+<body>
+<script type="module">
+import { Margin } from '../margin.js';
+import { lessonText } from '../tutor-lesson.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const L = (text, refs = []) => lessonText(text, new Set(refs));
+
+await check('a_heading_drops_only_its_line_and_only_the_first_is_the_title', () => {
+  eq(L('## 1.2 Measures\nA measure is a map.\n\n### Examples\n\nOne.').parts,
+    [{ text: 'A measure is a map.' }, { text: '### Examples' }, { text: 'One.' }], 'the sentence and the sub-heading kept');
+});
+
+await check('a_row_heading_is_the_row_and_the_lines_after_it_stay', () => {
+  eq(L('**Proposition 1.3** (c1). Statement.\n*Proof.* By induction.', ['c1']).parts,
+    [{ rows: ['c1'] }, { text: '*Proof.* By induction.' }], 'the proof kept');
+});
+
+await check('the_conversation_is_what_follows_the_last_line_of_dashes_alone', () => {
+  eq(L('Text\n---\nIs it?'), { parts: [{ text: 'Text' }], talk: ['Is it?'] }, 'a line without blank lines around it cuts');
+  eq(L('A.\n\n***\n\nB.').talk, [], 'stars are no cut');
+  eq(L('A.\n\n___\n\nB.').talk, [], 'nor underscores');
+  eq(L('A.\n\n---\n\nB.\n\n---\n\nIs it?').talk, ['Is it?'], 'the last line only');
+  eq(L('A.\n\n---\n\n**Theorem 2** (c2).\n\nProof.', ['c2']), { parts: [{ text: 'A.' }, { rows: ['c2'] }, { text: 'Proof.' }], talk: [] },
+    'an older reply\'s separator before a row heading cuts nothing');
+  eq(L('$$\n---\n$$\n\nA.').talk, [], 'never inside a displayed formula');
+});
+
+function page() {
+  const host = document.createElement('div'); host.id = 'margin'; host.style.width = '420px';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div');
+  host.append(questions, list); document.body.append(host);
+  const acted = [];
+  const thread = [];
+  const mg = new Margin(list, questions, { send: async () => ({}), strokes: () => new Map([['s1', { bbox: { y0: 10 } }], ['s2', { bbox: { y0: 20 } }]]),
+    thread: () => thread, onProposal: (r, p) => { acted.push(p.id); } });
+  return { host, list, mg, thread, acted };
+}
+
+await check('a_stopped_or_failed_reply_is_no_lesson_text_and_a_forget_offer_shows', () => {
+  const { host, list, mg, thread, acted } = page();
+  try {
+    const syl = { id: 'y', ref: 'y1', kind: 'syllabus', sections: ['Groups'], marks: [], buttons: [], strokeIds: ['s1'], prose: 'Syllabus', proposedBy: 'chair', chairId: 'ch-1', record: {} };
+    const c1 = { id: 'k1', ref: 'c1', kind: 'claim', section: 1, marks: ['open'], buttons: [], strokeIds: ['s2'], prose: 'A group has one identity.', proposedBy: 'chair', chairId: 'ch-2', record: {} };
+    thread.push({ type: 'say', id: 'sy-1', text: 'Teach me groups' },
+      { type: 'chair', id: 'ch-1', role: 'reply', sayIds: ['sy-1'], text: 'Here is the syllabus.' },
+      { type: 'chair', id: 'ch-2', role: 'reply', sayIds: [], text: '**Proposition 1.1** (c1).\n\nProof by uniqueness.',
+        proposals: [{ id: 'p1', kind: 'forget', row: 'c9' }, { id: 'p2', kind: 'task', text: 'Go on' }] },
+      { type: 'say', id: 'sy-2', text: 'Go on' },
+      { type: 'chair', id: 'ch-3', role: 'reply', sayIds: ['sy-2'], text: 'I could not answer: the model failed.', error: 'the model failed' });
+    mg.update({ claims: [syl, c1], recognitions: [], regions: [], order: [], page: { kind: 'tutor' } });
+    const sec = list.querySelector('li.lesson-section[data-lesson="1"]');
+    ok(!/could not answer/.test(sec.querySelector('.sec-items').textContent), 'the failed reply is not lesson text');
+    const offer = [...sec.querySelectorAll('.sec-items .chair-proposal')].find(b => b.textContent === 'Forget c9');
+    ok(offer, 'the forget offer shows');
+    offer.click();
+    eq(acted, ['p1'], 'and is taken by a tap');
+  } finally { host.remove(); }
+});
+
+document.title = JSON.stringify(out);
+</script>

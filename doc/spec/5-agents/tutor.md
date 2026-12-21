@@ -237,10 +237,15 @@ as an exchange of messages:
   rows the reply wrote (`**Proposition 1.3** (c1)`, `**Definition 1.1** (d1)`), the rows themselves stand in its
   place, each with its own statement, mark and parts, set in by code and never by the tutor's words (invariant 1); the
   rows of the section its text does not name stand at its end. The tutor is told to name its rows and not to state
-  them again; where an older reply did, the row's statement takes the place of the tutor's.
+  them again; where an older reply did, on the heading's line, the row's statement takes the place of that line, and
+  the lines after it (a proof) stay. The reply's first `#` heading is the section's title and is left out; any other
+  heading stays.
 - What the tutor says to the learner (the check question, what comes next) is not lesson text: it is what follows the
-  reply's last line of three dashes alone, and it folds at the section's foot with the learner's messages, "the
-  conversation with the tutor on this section". A reply without such a line is lesson text whole.
+  reply's last line of three dashes or more alone, outside a displayed formula or a fenced block, and it folds at the
+  section's foot with the learner's messages, "the conversation with the tutor on this section". A reply without such
+  a line is lesson text whole; so is one whose last such line is followed by a heading that names rows, as an older
+  reply that used the line as a separator. A reply stopped or failed is said in that conversation, never as lesson
+  text, and a reply's offer to forget a result it no longer states (R-151) stands in the section after its text.
 - A section not taught yet is its title, "not taught yet" and its two taps, Teach me this and An exercise on this. What
   came before the first section, the intake, is one fold over the sections, open until the syllabus is written.
 - The section being taught, the one of the newest reply or message, ends in the tutor's next step and its alternatives

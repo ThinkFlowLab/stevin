@@ -74,39 +74,66 @@ export function lessonPlan(thread, claims) {
 const REF = '[a-z]{1,2}\\d+';
 // a result's or a definition's heading, as the tutor's skill has it: **Proposition 1.3** (c1), **Theorem 2** (c4, c5)
 const HEADING = new RegExp(`^[ \\t>]*\\*\\*[^*\\n]+\\*\\*\\s*\\((${REF}(?:\\s*,\\s*${REF})*)\\)`);
-const BREAK = /^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/;
+const BREAK = /^[ \t]*-{3,}[ \t]*$/;          // a line of three dashes or more alone: what follows is the conversation
+const HEAD_LINE = /^[ \t]*#{1,6}[ \t]/;
+
+/** A text's lines with whether each is inside a fenced block or a displayed formula, where nothing is read. */
+function lines(text) {
+  const out = [];
+  let fence = false, display = false;
+  for (const line of String(text || '').split('\n')) {
+    const inside = fence || display;
+    if (/^\s*```/.test(line)) fence = !fence;
+    else if (!fence) display = ((line.match(/\$\$/g) || []).length % 2 === 1) !== display;
+    out.push({ line, inside: inside || /^\s*```/.test(line) });
+  }
+  return out;
+}
 
 /** A text's blocks as Markdown has them: split at blank lines, never inside a fenced block or a displayed formula. */
 export function blocks(text) {
   const out = [];
-  let cur = [], fence = false, display = false;
-  for (const line of String(text || '').split('\n')) {
-    if (/^\s*```/.test(line)) fence = !fence;
-    else if (!fence) display = ((line.match(/\$\$/g) || []).length % 2 === 1) !== display;
-    if (!fence && !display && !line.trim()) { if (cur.length) out.push(cur.join('\n')); cur = []; continue; }
+  let cur = [];
+  for (const { line, inside } of lines(text)) {
+    if (!inside && !line.trim()) { if (cur.length) out.push(cur.join('\n')); cur = []; continue; }
     cur.push(line);
   }
   if (cur.length) out.push(cur.join('\n'));
   return out;
 }
 
-/** A tutor reply's text as a section shows it (R-283). What stands above its last thematic break (a line of three
- *  dashes alone) is the lesson's text; what stands below is the conversation, which folds at the section's foot. A
- *  block whose first line is a heading naming rows `refs` holds (the rows this reply wrote, not set in yet) is those
- *  rows, set in by code: the tutor names a row and does not state it again, and where an older reply did, the row's
- *  own statement takes the place of its words. Returns {parts: [{text} | {rows: [ref]}], talk: [text]}. */
+/** A tutor reply's text as a section shows it (R-283). What stands below its last line of three dashes alone is the
+ *  conversation, which folds at the section's foot; above it, the lesson's text. A reply written before the tutor was
+ *  told so may use such a line as a separator: a line followed by a heading that names rows is not the cut. The
+ *  reply's first `#` heading line is the section's title and is left out; any other heading stays. A block whose first
+ *  line is a heading naming rows `refs` holds (the rows this reply wrote, not set in yet) is those rows, set in by
+ *  code, then the rest of the block as text: the tutor names a row and does not state it again, and where an older
+ *  reply did, on the heading's line, the row's own statement takes its place.
+ *  Returns {parts: [{text} | {rows: [ref]}], talk: [text]}. */
 export function lessonText(text, refs) {
-  const bs = blocks(text);
-  const cut = bs.map(b => BREAK.test(b)).lastIndexOf(true);
-  const lesson = cut < 0 ? bs : bs.slice(0, cut), talk = cut < 0 ? [] : bs.slice(cut + 1);
+  const ls = lines(text);
+  const named = (line) => { const m = line.match(HEADING); return m ? m[1].split(/\s*,\s*/) : []; };
+  let cut = -1;
+  for (let k = ls.length - 1; k >= 0; k--) {
+    if (ls[k].inside || !BREAK.test(ls[k].line)) continue;
+    if (!ls.slice(k + 1).some(x => !x.inside && named(x.line).length)) cut = k;
+    break;                                        // the last such line only
+  }
+  const join = (xs) => xs.map(x => x.line).join('\n');
+  const lesson = cut < 0 ? join(ls) : join(ls.slice(0, cut)), talk = cut < 0 ? [] : blocks(join(ls.slice(cut + 1)));
   const parts = [];
-  for (const b of lesson) {
-    const m = b.match(HEADING);
-    const named = m ? m[1].split(/\s*,\s*/) : [];
-    if (named.length && named.every(r => refs.has(r))) {
-      for (const r of named) refs.delete(r);
-      parts.push({ rows: named });
-    } else if (!BREAK.test(b) && !/^\s*#+\s/.test(b)) parts.push({ text: b });       // the section's own heading is its title
+  let titled = false;
+  for (const b of blocks(lesson)) {
+    let rest = b.split('\n');
+    if (!titled && HEAD_LINE.test(rest[0])) { titled = true; rest = rest.slice(1); }       // the section's own heading is its title
+    const rows = named(rest[0] || '');
+    if (rows.length && rows.every(r => refs.has(r))) {
+      for (const r of rows) refs.delete(r);
+      parts.push({ rows });
+      rest = rest.slice(1);
+    }
+    const t = rest.join('\n');
+    if (t.trim() && !BREAK.test(t)) parts.push({ text: t });
   }
   return { parts, talk };
 }

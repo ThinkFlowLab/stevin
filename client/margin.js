@@ -1010,6 +1010,7 @@ export class Margin {
         const talk = [];
         for (const e of mine) {
           if (!reply(e)) { if (e.type === 'say' && !e.critic) talk.push(e); continue; }
+          if (e.cancelled || e.error) { talk.push(e); continue; }       // a reply stopped or failed is said, not taught
           const refs = new Set(rows.filter(c => plan.at.get(c.id) === e.id && !placed.has(c.id)).map(c => c.ref));
           const t = lessonText(e.text, refs);
           for (const part of t.parts) {
@@ -1020,6 +1021,20 @@ export class Margin {
             const li2 = el('li', 'sec-text');
             li2.append(checkedBlock(e.checked));
             ul.append(li2);
+          }
+          // what a reply offers besides its next step: a result row it no longer states, to forget (R-151)
+          const taken = new Set(e.taken || []);
+          const offers = (e.proposals || []).filter(p => p.kind === 'forget');
+          if (offers.length) {
+            const li3 = el('li', 'sec-text offers');
+            for (const p of offers) {
+              const b3 = el('button', 'chair-proposal', `Forget ${p.row}`);
+              b3.title = 'a result this step no longer states';
+              if (taken.has(p.id)) { b3.disabled = true; b3.classList.add('done'); }
+              b3.addEventListener('click', (ev) => { ev.stopPropagation(); b3.disabled = true; Promise.resolve(this.onProposal(e, p)).catch(() => { b3.disabled = false; }); });
+              li3.append(b3);
+            }
+            ul.append(li3);
           }
           talk.push(...t.talk.map(text => ({ type: 'chair', id: `${e.id}#talk`, text })));
         }
@@ -1040,6 +1055,8 @@ export class Margin {
             for (const e of replies) {
               b2.append(el('div', 'small', ['the tutor’s reply', e.model, e.seconds != null ? `${e.seconds} s` : null, e.cost ? `$${Number(e.cost).toFixed(3)}` : null].filter(Boolean).join(' · ')));
               if (e.checked) b2.append(checkedBlock(e.checked));
+              // a reading the learner asked for afterwards, on an older page
+              for (const k2 of mine.filter(x => x.role === 'critic' && x.replyTo === e.id && !x.cancelled)) b2.append(proseEl('div', 'small critic-reading', `The Critic · ${k2.verdict || ''}: ${k2.text || ''}`));
             }
           }, { cls: 'list' }));
         }
@@ -1055,7 +1072,8 @@ export class Margin {
     if (e.type === 'stop') return el('div', 'turn stopped small', 'Stopped.');
     if (e.type === 'say') return mathEl('div', 'turn say', e.source === 'voice' && e.transcript ? e.transcript : e.text || '');
     if (e.type !== 'chair' || e.role === 'critic') return null;
-    return proseEl('div', `turn tutor${e.cancelled ? ' cancelled' : ''}`, e.text || '');
+    if (e.cancelled || e.error) return el('div', 'turn tutor cancelled small', e.cancelled ? 'The tutor was stopped.' : `The tutor could not answer: ${e.error}`);
+    return proseEl('div', 'turn tutor', e.text || '');
   }
 
   /** The end of the section being taught: the tutor's next step and its alternatives to tap, the tutor's wait with its
@@ -1066,6 +1084,7 @@ export class Margin {
     thread.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
     const open = thread.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
     const newest = thread.find(e => e.id === plan.newest);
+    if (!open.length) this.lessonTicker = null;        // the wait is over: its count goes with it
     if (!open.length && newest) {
       const taken = new Set(newest.taken || []);
       const choices = (newest.proposals || []).filter(p => p.kind === 'task');

@@ -174,12 +174,19 @@ ASIDE = {"type": "say", "id": "sy-a", "author": "w", "text": "What is a sheaf?",
 
 
 async def test_a_question_to_the_chair_neither_stops_the_lesson_s_step_nor_waits_for_it():
+    held = asyncio.Event()                  # the lesson's step goes on only once the Chair has answered beside it
+
     async def then(bus, llm):
         await until(lambda: len(llm.calls) >= 1, "the lesson's turn at work")
         bus._put(ASIDE)
+        await until(lambda: any(e["type"] == "chair" and e.get("aside") for e in bus.log), "the Chair's reply while the step is held")
+        held.set()
         await until(lambda: sum(1 for e in bus.log if e["type"] == "chair") == 2, "both replies")
-    replies, llm = await beside(scripted(0.6, 0.0), then)
-    first, second = replies
+    script = scripted(0, 0.0)
+    script[1]["wait"] = held
+    replies, llm = await beside(script, then)
+    first = next(e for e in replies if e.get("aside"))           # compared by conversation, never by the order they ended in
+    second = next(e for e in replies if not e.get("aside"))
     assert first.get("aside") is True and first["sayIds"] == ["sy-a"] and first["text"] == "A presheaf that glues."
     assert "aside" not in second and second["sayIds"] == ["say-2-0"]
     assert len(llm.calls) == 2                                            # the lesson's turn was not begun again
