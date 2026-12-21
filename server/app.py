@@ -61,7 +61,7 @@ from stevin_ink.group import group
 from stevin_ink.prompts import PROMPTS
 from stevin_ink.render import render
 from server import plans as page_plans
-from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, updates
+from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, typeset, updates
 from server import releases, update as release_update
 from server import papers as page_papers
 from server import tutor
@@ -97,7 +97,7 @@ MEASUREMENTS = ROOT / "doc" / "measurements"
 log = logging.getLogger("stevin.server")
 MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "move", "setting", "figure", "report", "page",
                                        "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair"}
-INK_EVENTS = ("stroke", "erase", "restore", "text")   # push the margin only when they change the regions or the claims
+INK_EVENTS = ("stroke", "erase", "restore", "text", "typeset", "mask")   # push the margin only when they change the regions or the claims
 
 
 def regions_view(state: dict) -> tuple:
@@ -286,6 +286,8 @@ async def copy_rows(request: web.Request) -> web.Response:
     for ev in got["events"]:
         ev = {"board": board, "page": page, "author": body.get("author") or "copy", "t0": int(time.time() * 1000), **ev,
               **({"branch": tb} if here else {})}
+        if ev["type"] == "typeset":
+            ev = typeset.materialise(ev)
         why = validate(ev)
         if why:
             log.warning("copy %s/%s: %s refused: %s", board, page, ev.get("id"), why)
@@ -856,7 +858,7 @@ async def recognise_selection(app: web.Application, store: PageStore, ids: list[
         while True:
             async with app["recog_lock"]:
                 t_lock = time.monotonic()         # one recognition at a time: the wait is part of what the mathematician waited
-                png, tf = render([present[i] for i in g.ids], g.row_height)
+                png, tf = render(typeset.render_strokes([present[i] for i in g.ids]), g.row_height)
                 t_render = time.monotonic()
                 r = await recognise(prompt_kind, png, cfg)
             if not r.get("unreachable") or time.monotonic() >= deadline:
@@ -1325,7 +1327,7 @@ async def render_route(request: web.Request) -> web.Response:
     if not strokes:
         return _bad("none of those strokes exist", 404)
     g = group(strokes, [s["id"] for s in strokes])
-    png, _ = render([present[i] for i in g.ids], g.row_height)
+    png, _ = render(typeset.render_strokes([present[i] for i in g.ids]), g.row_height)
     return web.Response(body=png, content_type="image/png")
 
 
@@ -2468,7 +2470,7 @@ def chair_ask(store: PageStore, ev: dict) -> dict | str:
 
 # what the mathematician cannot do on the page while a review is open: every edit of the ink and the rows; a
 # signature, a Re-formalize of a row of the change, the conversation with the Chair and the review's own taps go on
-REVIEW_LOCKED = ("stroke", "erase", "restore", "lasso", "move", "recolour", "text", "forget", "unforget", "order", "adopt", "lesson")
+REVIEW_LOCKED = ("stroke", "erase", "restore", "lasso", "move", "recolour", "text", "typeset", "mask", "forget", "unforget", "order", "adopt", "lesson")
 
 
 def review_refusal(pending: dict | None, ev: dict, is_agent: bool, definitions: list[dict] | None = None) -> str | None:
@@ -2936,6 +2938,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 reason = "typed text is the author's ink; an agent's ink is a figure the server places (R-83)"
             if reason is None:
                 reason = socket_refusal(ev["type"], is_agent)       # who may write what (server/schema.py, R-239)
+            if reason is None and ev["type"] == "mask" and not any(s["id"] == ev["target"] and s.get("typeset") for s in store.state(branch)["strokes"]):
+                reason = "a mask erases from a typeset object on the page"
             if reason is None and ev["type"] in ("commit", "tag", "branch", "reset", "review") and is_agent and ev.get("via") != "chair":
                 reason = "the page's history is the mathematician's taps, or the Chair's on their word (page.history)"
             if reason is None and ev["type"] in ("commit", "tag", "reset", "branch"):
@@ -3103,6 +3107,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 if ev.get("via") == "chair-ask":    # and the question row on it, written by the server
                     row = asked_row(ev, store.state())
                     own = [row, *asked_tap(ev, row)]
+            if ev["type"] == "typeset":          # a typeset object: logged with the box its outline fills, never laid out again
+                ev = typeset.materialise(ev)
             for mine in first + own:             # the server's own events of this tap, on the tap's branch
                 if branch != history.MAIN and mine.get("type") not in history.PAGE_LEVEL:
                     mine["branch"] = branch
@@ -3129,7 +3135,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             log.info("%s/%s seq %d %s %s%s", board, page, seq, ev["type"], ev["id"], detail)
             # the sender of typed text gets the laid-out event back, to draw it; every other socket gets it in the broadcast
             # an adopt's sender gets the row it wrote, so that ctrl+z can take that row back
-            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] == "text" else {}),
+            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] in ("text", "typeset") else {}),
                                 **({"claimIds": [m["id"] for m in own if m.get("type") == "claim"],
                                     "replaced": [m["claimId"] for m in own if m.get("type") == "forget"]} if ev["type"] == "adopt" else {})})
             if ev["type"] == "signature":
@@ -3141,9 +3147,12 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             if accepted is not None:
                 await accept_sent(request.app, store, accepted, branch)
             out = dict(ev, seq=seq)
-            if ev["type"] == "restore":     # other clients need the strokes themselves to redraw them
+            if ev["type"] == "restore":     # other clients need the strokes themselves to redraw them, and a mask its object
                 present = {s["id"]: s for s in store.state()["strokes"]}
                 out["strokes"] = [present[i] for i in ev["strokeIds"] if i in present]
+                masks = {m["id"]: {"type": "mask", **m, "target": s["id"]} for s in present.values() for m in s.get("masks") or []}
+                if any(i in masks for i in ev["strokeIds"]):
+                    out["masks"] = [masks[i] for i in ev["strokeIds"] if i in masks]
             await broadcast(pages, board, page, out, exclude=ws, branch=here)
             for mine, own_seq in zip(own, own_seqs):     # the server's own events go to every socket, the agents' driver included
                 await broadcast(pages, board, page, dict(mine, seq=own_seq), branch=here)

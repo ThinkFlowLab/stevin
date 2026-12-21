@@ -4,6 +4,7 @@
 
 import { getStroke } from './vendor/perfect-freehand.mjs';
 import { shiftStroke } from './shapes.js';
+import { outlinePath2D } from './typeset.js';
 
 export const INK_COLOUR = '#2b2e33';
 // The palette of a stroke's `colour` (server/figures.PALETTE, sandbox/stevindraw PALETTE): the mathematician's pen is
@@ -79,6 +80,42 @@ export function outlinePath(points, last, ev) {
   return path;
 }
 
+/** A typeset object's record: its outline as one path, the eraser's masks as the outlines of even strokes of their
+ *  width (client/typeset.js, server/typeset.py). */
+function typesetRec(ev) {
+  const masks = (ev.masks || []).map(m => outlinePath(m.points.map(q => [q[0], q[1], 0.5]), true, { width: 'fine', weight: m.width / FIGURE_SIZE }));
+  return { ev, path: outlinePath2D(ev), masks, bbox: bbox(ev.points, 1) };
+}
+
+/** A typeset object moved: its place and its masks with it. */
+function shiftTypeset(ev, dx, dy) {
+  return { ...shiftStroke(ev, dx, dy), x: ev.x + dx, y: ev.y + dy,
+    masks: (ev.masks || []).map(m => ({ ...m, points: m.points.map(q => [q[0] + dx, q[1] + dy]) })) };
+}
+
+/** Fill a stroke's record: a typeset object with masks is drawn on a canvas of its own at the device's resolution, the
+ *  masks taken out of it there, so that they take only the object and the ink under or over it stays. */
+function paint(ctx, rec) {
+  if (!rec.masks || !rec.masks.length) { ctx.fill(rec.path); return; }
+  const m = ctx.getTransform(), b = rec.bbox;
+  const xs = [b.x0 * m.a + m.e, b.x1 * m.a + m.e], ys = [b.y0 * m.d + m.f, b.y1 * m.d + m.f];
+  const dx0 = Math.floor(Math.min(...xs)), dy0 = Math.floor(Math.min(...ys));
+  const w = Math.ceil(Math.max(...xs)) - dx0 + 1, h = Math.ceil(Math.max(...ys)) - dy0 + 1;
+  if (w <= 0 || h <= 0 || w * h > 4e7) { ctx.fill(rec.path); return; }
+  const off = document.createElement('canvas');
+  off.width = w; off.height = h;
+  const oc = off.getContext('2d');
+  oc.setTransform(m.a, m.b, m.c, m.d, m.e - dx0, m.f - dy0);
+  oc.fillStyle = ctx.fillStyle;
+  oc.fill(rec.path);
+  oc.globalCompositeOperation = 'destination-out';
+  for (const p of rec.masks) oc.fill(p);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(off, dx0, dy0);
+  ctx.restore();
+}
+
 function bbox(points, pad) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const p of points) {
@@ -116,7 +153,8 @@ export class InkLayers {
   constructor(inkCanvas, liveCanvas) {
     this.inkCanvas = inkCanvas;
     this.liveCanvas = liveCanvas;
-    this.strokes = new Map();   // id -> { ev, path, bbox }
+    this.strokes = new Map();   // id -> { ev, path, bbox }; a typeset object's also its masks' paths
+    this.maskOwner = new Map(); // a mask's id -> the typeset object it was drawn over
     this.width = 0; this.height = 0; this.dpr = 1;   // viewport size in CSS px
     this.view = { zoom: 1, x: 0, y: 0 };             // page-space point at the viewport's top-left, and the zoom
     this.live = null;           // { ev, dirty }
@@ -204,7 +242,7 @@ export class InkLayers {
       if (b.x1 < x0 || b.x0 > x1 || b.y1 < y0 || b.y0 > y1) continue;
       if (this.offset && this.offset.ids.has(rec.ev.id)) continue;     // drawn moved on the live layer
       this.ink.fillStyle = colourOf(rec.ev);
-      this.ink.fill(rec.path);
+      paint(this.ink, rec);
     }
   }
 
@@ -226,18 +264,57 @@ export class InkLayers {
 
   // ---- committed strokes ----
   add(ev, draw = true) {
-    const path = outlinePath(ev.points, true, ev);
-    const rec = { ev, path, bbox: bbox(ev.points, optsOf(ev).size) };
+    if (ev.type === 'mask') return this.addMask(ev);
+    const rec = ev.typeset ? typesetRec(ev) : { ev, path: outlinePath(ev.points, true, ev), bbox: bbox(ev.points, optsOf(ev).size) };
     this.strokes.set(ev.id, rec);
-    if (draw && this.ink) { this._applyView(this.ink, this.drawn || this.view); this.ink.fillStyle = colourOf(ev); this.ink.fill(path); }
+    for (const m of ev.masks || []) this.maskOwner.set(m.id, ev.id);
+    if (draw && this.ink) { this._applyView(this.ink, this.drawn || this.view); this.ink.fillStyle = colourOf(ev); paint(this.ink, rec); }
     return rec;
+  }
+
+  /** A stroke of the eraser over a typeset object ({id, target, points, width}): added, or its points replaced while
+   *  the eraser still moves. */
+  addMask(m) {
+    const rec = this.strokes.get(m.target);
+    if (!rec || !rec.ev.typeset) return null;
+    const mask = { id: m.id, points: m.points, width: m.width };
+    const masks = rec.ev.masks.some(x => x.id === m.id) ? rec.ev.masks.map(x => (x.id === m.id ? mask : x)) : [...rec.ev.masks, mask];
+    const out = typesetRec({ ...rec.ev, masks });
+    this.strokes.set(m.target, out);
+    this.maskOwner.set(m.id, m.target);
+    this.redrawAll();
+    return out;
+  }
+
+  /** A mask as an event, to bring it back after it is taken away (undo); null for any other id. */
+  maskOf(id) {
+    const tid = this.maskOwner.get(id), rec = tid && this.strokes.get(tid);
+    const m = rec && rec.ev.masks.find(x => x.id === id);
+    return m ? { type: 'mask', ...m, target: tid } : null;
   }
 
   remove(ids) {
     let changed = false;
-    for (const id of ids) changed = this.strokes.delete(id) || changed;
+    for (const id of ids) {
+      const tid = this.maskOwner.get(id), rec = tid && this.strokes.get(tid);
+      if (rec) {                                   // a mask: taken off its object, which is drawn whole again there
+        this.strokes.set(tid, typesetRec({ ...rec.ev, masks: rec.ev.masks.filter(x => x.id !== id) }));
+        this.maskOwner.delete(id);
+        changed = true;
+      } else changed = this.strokes.delete(id) || changed;
+    }
     if (changed) this.redrawAll();
     return changed;
+  }
+
+  /** The typeset objects whose box is within `radius` of (x, y): what the eraser masks there. */
+  typesetAt(x, y, radius) {
+    const out = [];
+    for (const rec of this.strokes.values()) {
+      const b = rec.bbox;
+      if (rec.ev.typeset && x >= b.x0 - radius && x <= b.x1 + radius && y >= b.y0 - radius && y <= b.y1 + radius) out.push(rec.ev.id);
+    }
+    return out;
   }
 
   redrawAll() {
@@ -264,6 +341,7 @@ export class InkLayers {
     for (const id of ids) {
       const rec = this.strokes.get(id);
       if (!rec) continue;
+      if (rec.ev.typeset) { this.strokes.set(id, typesetRec(shiftTypeset(rec.ev, dx, dy))); continue; }
       const ev = shiftStroke(rec.ev, dx, dy);
       this.strokes.set(id, { ev, path: outlinePath(ev.points, true, ev), bbox: bbox(ev.points, optsOf(ev).size) });
     }
@@ -282,6 +360,7 @@ export class InkLayers {
   hitTest(x, y, radius) {
     const hits = [];
     for (const rec of this.strokes.values()) {
+      if (rec.ev.typeset) continue;                // the eraser masks a typeset object (typesetAt), never takes it whole
       const r = radius + optsOf(rec.ev).size / 2, r2 = r * r;
       const b = rec.bbox;
       if (x < b.x0 - radius || x > b.x1 + radius || y < b.y0 - radius || y > b.y1 + radius) continue;
@@ -363,7 +442,7 @@ export class InkLayers {
     if (this.offset) {
       ctx.save();
       ctx.translate(this.offset.dx, this.offset.dy);
-      for (const id of this.offset.ids) { const rec = this.strokes.get(id); if (rec) { ctx.fillStyle = colourOf(rec.ev); ctx.fill(rec.path); } }
+      for (const id of this.offset.ids) { const rec = this.strokes.get(id); if (rec) { ctx.fillStyle = colourOf(rec.ev); paint(ctx, rec); } }
       ctx.restore();
     }
     if (this.live && this.live.ev.points.length) {

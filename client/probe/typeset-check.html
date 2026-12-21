@@ -1,0 +1,55 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of client/typeset.js, run in headless Chrome by tests/test_typeset_browser.py: how a source is set as an
+     outline. The result is the page's title. -->
+<body>
+<script type="module">
+import { pieces, texOf, layout, outlinePath2D, typesetStroke, sets } from '../typeset.js';
+
+const out = {};
+const checks = [];
+function check(name, f) { checks.push([name, f]); }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const finite = (o) => o.paths.every(p => typeof p[0] === 'string' && p.slice(1).every(Number.isFinite)) && Number.isFinite(o.w) && Number.isFinite(o.h);
+
+check('a_line_is_prose_and_formulas_between_dollars', async () => {
+  eq(pieces('Let $k \\in \\mathbb{Z}$ with $k > 0$.'), [{ prose: 'Let ' }, { math: 'k \\in \\mathbb{Z}' }, { prose: ' with ' }, { math: 'k > 0' }, { prose: '.' }], 'pieces');
+  eq(pieces('costs \\$5 and $x$'), [{ prose: 'costs $5 and ' }, { math: 'x' }], 'an escaped dollar is prose');
+  eq(pieces('a lone $ stays'), [{ prose: 'a lone $ stays' }], 'a dollar without its pair is prose');
+  eq(texOf('50% of {a}_1 ^ ~ \\'), '\\text{50\\% of \\{a\\}\\_1 \\^{} \\~{} $\\backslash$}', 'prose is escaped');
+});
+check('a_formula_is_set_as_paths_in_page_px', async () => {
+  const o = await layout('$x^3+y^3+z^3=33$', 22);
+  if (!(o.paths.length >= 10 && finite(o))) throw new Error(`paths ${o.paths.length}`);
+  if (!(o.w > 150 && o.w < 320 && o.h > 22 && o.h < 50)) throw new Error(`box ${o.w} × ${o.h}`);
+  const big = await layout('$x^3+y^3+z^3=33$', 44);
+  if (Math.abs(big.w / o.w - 2) > 0.02) throw new Error(`twice the size is twice as wide: ${big.w} against ${o.w}`);
+});
+check('lines_stack_and_unicode_prose_sets', async () => {
+  const one = await layout('∀ n ∈ ℕ, n² ≥ 0', 22), two = await layout('∀ n ∈ ℕ, n² ≥ 0\nLet $k \\in \\mathbb{Z}$.', 22);
+  if (!(one.paths.length === 9 && finite(one)))       // nine glyphs, a path each throw new Error(`unicode prose: ${one.paths.length} paths`);
+  if (!(two.h > one.h * 1.8)) throw new Error(`two lines ${two.h} against one ${one.h}`);
+});
+check('a_formula_that_does_not_parse_is_set_as_written', async () => {
+  const o = await layout('$\\frac{a$ and more', 22);
+  if (!(o.paths.length >= 8 && finite(o))) throw new Error(`${o.paths.length} paths`);
+  if (await sets('\\frac{a')) throw new Error('a broken formula sets');
+  if (!(await sets('\\frac{a}{b}'))) throw new Error('a formula does not set');
+});
+check('a_character_the_font_lacks_is_a_box', async () => {
+  const o = await layout('Привет, $x$', 22);           // Cyrillic is not among the vendored font files
+  if (!(o.paths.length === 8 && finite(o))) throw new Error(`${o.paths.length} paths`);
+});
+check('a_stroke_draws_its_outline_at_its_place', async () => {
+  const o = await layout('$\\sqrt{2}$', 22);
+  const st = typesetStroke({ id: 'ty-1', x: 100, y: 50, size: 22, colour: 'blue', source: '$\\sqrt{2}$', outline: o });
+  eq(st.points.map(p => p.slice(0, 2)), [[100, 50], [100 + o.w, 50], [100 + o.w, 50 + o.h], [100, 50 + o.h]], 'its box');
+  const c = document.createElement('canvas'); c.width = 400; c.height = 200;
+  const ctx = c.getContext('2d'); ctx.fill(outlinePath2D(st));
+  const px = ctx.getImageData(100, 50, Math.ceil(o.w), Math.ceil(o.h)).data;
+  let n = 0; for (let i = 3; i < px.length; i += 4) n += px[i] > 0;
+  if (n < 30) throw new Error(`${n} pixels drawn`);
+});
+
+for (const [name, f] of checks) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+document.title = JSON.stringify(out);
+</script>

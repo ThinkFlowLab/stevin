@@ -32,6 +32,7 @@ from stevin_ink.shapes import joined
 from server.figures import FIGURE_AUTHORS, FIGURE_KINDS, PALETTE, WEIGHT_MAX, WEIGHT_MIN, stroke_events
 from server.figures import loop as figure_loop
 from server import typed
+from server import typeset
 from corpus import reference
 from server.marks import (ANSWER_VERBS, lane_of, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
@@ -456,6 +457,14 @@ def validate(ev: object) -> str | None:
             return "chair steps: lines of text"
     if t == "text":
         why = typed.invalid(ev, PALETTE)
+        if why:
+            return why
+    if t == "typeset":
+        why = typeset.invalid(ev, PALETTE)
+        if why:
+            return why
+    if t == "mask":
+        why = typeset.mask_invalid(ev)
         if why:
             return why
     if t == "timing":                    # the client's own clocks, logged for the record; not folded
@@ -1152,6 +1161,8 @@ def _shift(ev: dict, dx: float, dy: float) -> dict:
     """A stroke moved by (dx, dy) in page space; a copy, the logged event is never touched. A straightened stroke's
     shape and the points it was drawn with move with it."""
     out = {**ev, "points": [[p[0] + dx, p[1] + dy, *p[2:]] for p in ev["points"]]}
+    if ev.get("typeset"):                # a typeset object: its place and the eraser's masks on it
+        out = typeset.shifted(out, dx, dy)
     if isinstance(ev.get("shape"), dict):
         out["shape"] = shift_shape(ev["shape"], dx, dy)
     if isinstance(ev.get("drawn"), list):
@@ -1398,6 +1409,19 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     forgotten_lassos = {e["lassoId"] for e in events if e.get("type") == "forget" and e.get("lassoId")}
     strokes: dict[str, dict] = {}
     seen: dict[str, dict] = {}          # every stroke ever logged, so a restore can bring one back
+    mask_of: dict[str, str] = {}        # a mask's id: the typeset object it was drawn over (server/typeset.py)
+    masks_logged: dict[str, dict] = {}  # a mask's id: the mask as logged, for its restore
+
+    def set_masks(tid: str, ms: list[dict]) -> None:
+        """A typeset object's masks, in every copy the fold holds; a move moves them with it (typeset.shifted)."""
+        seen[tid] = {**seen[tid], "masks": ms}
+        if tid in strokes:
+            strokes[tid] = seen[tid]
+
+    def placed_mask(mid: str) -> dict:
+        """A mask where its object now lies: it was logged where the object lay then."""
+        m, o = masks_logged[mid], seen[mask_of[mid]]
+        return {"id": mid, "points": [[o["x"] + q[0], o["y"] + q[1]] for q in m["rel"]], "width": m["width"]}
     recognitions: list[dict] = []
     claims: list[dict] = []
     had_claims: set[str] = set()        # recognitions that ever had a claim, forgotten ones included
@@ -1435,7 +1459,21 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
             pen_log.append((n, ev))
         elif t == "erase":
             for sid in ev.get("strokeIds", []):
-                strokes.pop(sid, None)
+                if sid in mask_of:          # a stroke of the eraser over a typeset object, taken back
+                    set_masks(mask_of[sid], [m for m in seen[mask_of[sid]]["masks"] if m["id"] != sid])
+                else:
+                    strokes.pop(sid, None)
+        elif t == "typeset":                # a typeset object: one stroke of the sheet, its outline as the client laid it out
+            st = typeset.stroke_of(ev)
+            strokes[ev["id"]] = seen[ev["id"]] = st
+            pen_log.append((n, st))
+        elif t == "mask":                   # the eraser over a typeset object: what it touched is taken out of the drawing
+            tid = ev.get("target")
+            if tid in seen and seen[tid].get("typeset") and ev["id"] not in mask_of:
+                mask_of[ev["id"]] = tid
+                ox, oy = seen[tid]["x"], seen[tid]["y"]
+                masks_logged[ev["id"]] = {"id": ev["id"], "rel": [[q[0] - ox, q[1] - oy] for q in ev["points"]], "width": ev["width"]}
+                set_masks(tid, seen[tid]["masks"] + [placed_mask(ev["id"])])
         elif t == "figure" and ev.get("strokes") and ev.get("at"):      # an agent's plot or diagram, placed by the server
             ids = []
             for st in stroke_events(ev):
@@ -1466,7 +1504,11 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                                     "author": ev.get("author"), "declared": True, "typedRow": f"c-{ev['id']}"}
         elif t == "restore":                # undo of an erase (or redo of a stroke)
             for sid in ev.get("strokeIds", []):
-                if sid in seen and sid not in strokes:
+                if sid in mask_of:          # a mask brought back where its object now lies
+                    tid = mask_of[sid]
+                    if not any(m["id"] == sid for m in seen[tid]["masks"]):
+                        set_masks(tid, seen[tid]["masks"] + [placed_mask(sid)])
+                elif sid in seen and sid not in strokes:
                     strokes[sid] = seen[sid]
         elif t == "lasso":
             ids, poly = ev.get("strokeIds") or [], ev.get("polygon") or []

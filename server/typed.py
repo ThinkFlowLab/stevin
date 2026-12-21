@@ -146,9 +146,10 @@ def status(ev: dict, present: dict) -> dict | None:
 
 def lasso_reading(state: dict, ids: list[str]) -> dict:
     """What a lasso over these strokes reads without a model, by the author's rule (R-101): when every stroke in
-    it belongs to a text that is intact and wholly inside the lasso, {"text": the current sources in reading order,
-    "typed": their ids}. Otherwise {"known": [{"textId", "source"}]} for the texts that are intact and wholly inside
-    (the reader is told they are exact); a text cut by the lasso, or damaged, is only ink."""
+    it belongs to a text that is intact and wholly inside the lasso, or is a typeset object no eraser has touched
+    (server/typeset.py), {"text": the current sources in reading order, "typed": their ids}. Otherwise {"known":
+    [{"textId", "source"}]} for the texts and objects that are intact and wholly inside (the reader is told they are
+    exact); a text cut by the lasso, or damaged, is only ink."""
     texts = {t["id"]: t for t in state.get("texts") or []}
     by_text: dict[str, set[str]] = {}
     ink_of: dict[str, set[str]] = {}
@@ -157,16 +158,21 @@ def lasso_reading(state: dict, ids: list[str]) -> dict:
             ink_of.setdefault(s["typed"], set()).add(s["id"])
     present = {s["id"]: s for s in state.get("strokes") or []}
     others = False
+    objects: list[dict] = []             # typeset objects: one stroke each, so in the lasso means wholly inside
     for i in ids:
         s = present.get(i)
         if s is None:
             continue
         if s.get("typed"):
             by_text.setdefault(s["typed"], set()).add(i)
+        elif s.get("typeset"):
+            objects.append(s)
         else:
             others = True
-    exact = [t for t, got in by_text.items() if got == ink_of.get(t) and texts.get(t, {}).get("intact")]
-    exact.sort(key=lambda t: (texts[t]["y"] + texts[t]["dy"], texts[t]["x"] + texts[t]["dx"]))
-    if by_text and not others and len(exact) == len(by_text):
-        return {"text": "\n".join(texts[t]["current"] for t in exact), "typed": exact}
-    return {"known": [{"textId": t, "source": texts[t]["current"]} for t in exact]}
+    exact = [(texts[t]["y"] + texts[t]["dy"], texts[t]["x"] + texts[t]["dx"], t, texts[t]["current"])
+             for t, got in by_text.items() if got == ink_of.get(t) and texts.get(t, {}).get("intact")]
+    exact += [(o["y"], o["x"], o["id"], o["source"]) for o in objects if not o.get("masks")]
+    exact.sort()
+    if (by_text or objects) and not others and len(exact) == len(by_text) + len(objects):
+        return {"text": "\n".join(e[3] for e in exact), "typed": [e[2] for e in exact]}
+    return {"known": [{"textId": e[2], "source": e[3]} for e in exact]}

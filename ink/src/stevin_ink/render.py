@@ -2,7 +2,9 @@
 constants of Stevin's page (size 6, thinning 0.6); the browser's perfect-freehand outline is approximated by
 round-capped segments, a sub-pixel difference at the render scale. A stroke drawn by a program rather than a pen
 (`width: "fine"`) has the even width the page gives it, FIGURE_SIZE times its `weight`, so the image has the
-thicknesses the writer sees.
+thicknesses the writer sees. A stroke with `fill` (closed polygons in page coordinates) is a shape filled by the
+even-odd rule instead of a line through its points, such as a typeset formula's outline; its `clear` (polylines with a
+`width`) are taken out of that fill only, as an eraser takes part of it, and ink drawn after it stays.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ from __future__ import annotations
 import io
 from statistics import median
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 SIZE = 6.0
 THINNING = 0.6
@@ -57,6 +59,9 @@ def render(strokes: list[dict], row_height: float | None = None, *, pad: float =
     draw = ImageDraw.Draw(img)
     k = scale * ss
     for s in strokes:
+        if s.get("fill") is not None:
+            _fill(img, s, x0, y0, k)
+            continue
         pts = s["points"]
         prev = None
         even = FIGURE_SIZE * float(s.get("weight") or 1) if s.get("width") == "fine" else None
@@ -72,6 +77,33 @@ def render(strokes: list[dict], row_height: float | None = None, *, pad: float =
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
     return buf.getvalue(), {"x0": round(x0, 1), "y0": round(y0, 1), "scale": round(scale, 4), "width": W, "height": H}
+
+
+def _fill(img: Image.Image, s: dict, x0: float, y0: float, k: float) -> None:
+    """A filled stroke: its polygons by the even-odd rule, each drawn in its own box and joined by exclusive or, then its
+    `clear` lines taken out, then the ink laid through that mask."""
+    mask = Image.new("1", img.size, 0)
+    for poly in s["fill"]:
+        pts = [((p[0] - x0) * k, (p[1] - y0) * k) for p in poly]
+        if len(pts) < 3:
+            continue
+        bx0, by0 = max(int(min(p[0] for p in pts)) - 1, 0), max(int(min(p[1] for p in pts)) - 1, 0)
+        bx1, by1 = min(int(max(p[0] for p in pts)) + 2, img.width), min(int(max(p[1] for p in pts)) + 2, img.height)
+        if bx1 <= bx0 or by1 <= by0:
+            continue
+        layer = Image.new("1", (bx1 - bx0, by1 - by0), 0)
+        ImageDraw.Draw(layer).polygon([(p[0] - bx0, p[1] - by0) for p in pts], fill=1)
+        box = (bx0, by0, bx1, by1)
+        mask.paste(ImageChops.logical_xor(mask.crop(box), layer), box)
+    draw = ImageDraw.Draw(mask)
+    for c in s.get("clear") or []:
+        r = float(c["width"]) * k / 2
+        line = [((p[0] - x0) * k, (p[1] - y0) * k) for p in c["points"]]
+        for x, y in line:
+            draw.ellipse([x - r, y - r, x + r, y + r], fill=0)
+        if len(line) > 1:
+            draw.line(line, fill=0, width=max(int(round(2 * r)), 1))
+    img.paste(INK, mask=mask)
 
 
 def point_in_polygon(x: float, y: float, polygon: list) -> bool:

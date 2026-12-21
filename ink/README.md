@@ -245,6 +245,10 @@ filled in (an id per stroke, pressure 0.5, tilt 0, `dt` 0, `t0` 0). What improve
 and `pointerId` with `author` (two pens' strokes are never rejoined). A stroke that is not of this shape makes a
 Reading that says so. Nothing raises.
 
+A stroke with `fill`, closed polygons `[[x, y], ...]` in page pixels, is a shape: `render` fills it by the even-odd rule
+(the holes of letters stay open) instead of drawing a line through its points, and takes its `clear`, polylines
+`{"points", "width"}`, out of the fill; the points still give its box. Typeset text is drawn this way.
+
 ## Images
 
 PNG or JPEG, told apart by their bytes, at most `max_bytes` (5 MB by default), sent without re-encoding.
