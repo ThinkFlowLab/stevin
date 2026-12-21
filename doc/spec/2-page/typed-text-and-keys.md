@@ -71,7 +71,9 @@ a double tap on it MUST reopen its source as it stands, and the commit replaces 
 A formula the agents wrote, as it is set in a row, a reply or the Chair's conversation, MUST open a small menu on a tap,
 "Put on the sheet" and "Copy LaTeX", in place of what a tap on the row does. Only a formula that set MUST be offered:
 one shown as its source because it did not set, prose, and a formula inside a button or a link are not. "Copy LaTeX"
-puts its source on the clipboard between dollars; "Put on the sheet" MUST wait for the next tap on the sheet, saying
+puts its source on the clipboard between dollars. "Put on the sheet" MUST be offered only for a formula the sheet's
+engine sets too, a displayed formula or environment written over several lines being set as one displayed formula; it
+MUST wait for the next tap on the sheet, saying
 so, and put there a typeset object of it in the text tool's size and the pen's colour, its source the formula's, the
 margin's macros known; Escape cancels the wait, and one undo takes the object away.
 

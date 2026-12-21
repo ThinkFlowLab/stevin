@@ -1,9 +1,17 @@
 // A formula copied from where the agents write it (doc/spec/2-page/typed-text-and-keys.md, R-99): a tap on a formula
 // KaTeX set in a row, a reply or the Chair's conversation opens a small menu, "Put on the sheet" and "Copy LaTeX".
 // Only a formula that set is offered (client/math.js keeps its source in `data-tex`); one that did not is shown as its
-// source and is not a formula here, and prose is not copied. A formula inside a button or a link belongs to it.
+// source and is not a formula here, and prose is not copied. A formula inside a button or a link belongs to it. "Put on
+// the sheet" is offered only once MathJax, which sets the sheet, has set the formula as well (client/typeset.js `sets`).
+
+import { sets } from './typeset.js';
 
 const MENU_GAP = 6;            // CSS px between the formula and the menu
+// A displayed environment of its own (as a paper writes align*) set inside a formula: MathJax takes these only at the
+// top of a displayed formula, and their inner forms anywhere.
+const INNER = { align: 'aligned', 'align*': 'aligned', flalign: 'aligned', 'flalign*': 'aligned', alignat: 'alignedat', 'alignat*': 'alignedat',
+  gather: 'gathered', 'gather*': 'gathered', multline: 'gathered', 'multline*': 'gathered', eqnarray: 'aligned', 'eqnarray*': 'aligned',
+  equation: null, 'equation*': null };
 
 /** The LaTeX of a formula as text that sets the same wherever it is pasted: between dollars, displayed or not. */
 export function latexOf(span) {
@@ -11,9 +19,18 @@ export function latexOf(span) {
   return span.classList.contains('display') ? `$$${tex}$$` : `$${tex}$`;
 }
 
-/** What goes on the sheet for a formula: the text tool's source, a displayed one set as displayed. */
+/** The formula's TeX as one line that sets inside a formula: a newline is a space in TeX, and a displayed environment
+ *  becomes its inner form (an equation, its body). */
+export function sheetTexOf(tex) {
+  let t = tex.replace(/\s*\n\s*/g, ' ').trim();
+  const m = t.match(/^\\begin\{([a-z]+\*?)\}([\s\S]*)\\end\{\1\}$/);
+  if (m && m[1] in INNER) t = INNER[m[1]] ? `\\begin{${INNER[m[1]]}}${m[2]}\\end{${INNER[m[1]]}}` : m[2].trim();
+  return t;
+}
+
+/** What goes on the sheet for a formula: the text tool's source, one line, a displayed one set as displayed. */
 export function sheetSourceOf(span) {
-  const tex = span.dataset.tex;
+  const tex = sheetTexOf(span.dataset.tex);
   return span.classList.contains('display') ? `$\\displaystyle ${tex}$` : `$${tex}$`;
 }
 
@@ -64,12 +81,19 @@ export class FormulaCopy {
   open(span) {
     this.span = span;
     this.note.textContent = '';
+    const place = this.menu.querySelector('[data-act="place"]');
+    place.hidden = true;                     // until MathJax has set it: what does not set is not put on the sheet
+    this.checking = sets(sheetSourceOf(span).slice(1, -1)).catch(() => false).then((ok) => {
+      if (this.span !== span) return;
+      place.hidden = !ok;
+      if (!ok) this.note.textContent = 'the sheet cannot set this formula';
+    });
     this.menu.hidden = false;
     const r = span.getBoundingClientRect(), m = this.menu.getBoundingClientRect();
     const below = r.bottom + MENU_GAP + m.height <= window.innerHeight;
     const left = Math.max(4, Math.min(r.left, window.innerWidth - m.width - 4));
     Object.assign(this.menu.style, { left: `${left}px`, top: `${below ? r.bottom + MENU_GAP : Math.max(4, r.top - MENU_GAP - m.height)}px` });
-    this.menu.querySelector('button').focus({ preventScroll: true });
+    this.menu.querySelector('[data-act="copy"]').focus({ preventScroll: true });
   }
 
   close() { this.menu.hidden = true; this.span = null; }

@@ -9,6 +9,7 @@ export default async function (stevin) {
   const menu = () => document.querySelector('.formula-menu');
   const objects = () => [...stevin.layers.strokes.values()].filter(r => r.ev.typeset).map(r => r.ev);
   const click = (x, y) => drag([[x, y], [x, y]]);
+  const placeOffered = () => waitFor(() => !menu().querySelector('[data-act="place"]').hidden, '"Put on the sheet" offered', 15000);
   const inMargin = (tex) => [...document.querySelectorAll('#margin .math[data-tex]')].find(s => s.dataset.tex === tex);
   let agent = null, acked = null;
   const asAgents = async (ev) => {
@@ -45,6 +46,7 @@ export default async function (stevin) {
     }],
     ['put_on_the_sheet_waits_for_the_next_tap_and_lands_there', async () => {
       inMargin('f(x) = \\frac{x^2}{2}').click();
+      await placeOffered();
       menu().querySelector('[data-act="place"]').click();
       if (!menu().hidden) throw new Error('the menu stays open');
       eq(stevin.placing, '$f(x) = \\frac{x^2}{2}$', 'waiting');
@@ -67,6 +69,7 @@ export default async function (stevin) {
     }],
     ['a_macro_of_the_margin_sets_on_the_sheet_too', async () => {
       inMargin('\\R').click();
+      await placeOffered();
       menu().querySelector('[data-act="place"]').click();
       await click(500, 600);
       await waitFor(() => objects().length === 2, 'the object', 15000);
@@ -75,12 +78,42 @@ export default async function (stevin) {
     }],
     ['escape_cancels_a_waiting_formula', async () => {
       inMargin('\\R').click();
+      await placeOffered();
       menu().querySelector('[data-act="place"]').click();
       key('Escape', {}, document.body);
       eq(stevin.placing, null, 'cancelled');
       await click(500, 800);
       await settled();
       eq(objects().length, 2, 'nothing placed');
+    }],
+    ['an_environment_and_a_display_written_over_lines_go_on_the_sheet_set', async () => {
+      eq((await asAgents({ type: 'text', id: 't-e', board: B, page: P, author: 'chair', via: 'chair-ask', chairId: 'ch-0', rowKind: 'note',
+        source: 'Then\n\\begin{align*}\na &= b + c \\\\\nd &= e\n\\end{align*}\nand\n\\[ x^2\n + 1 \\]\nand $\\Reals$ too.' })).type, 'ack', 'the write');
+      await waitFor(() => inMargin('\\Reals'), 'the row in the margin');
+      const env = [...document.querySelectorAll('#margin .math[data-tex]')].find(s => s.dataset.tex.startsWith('\\begin{align*}'));
+      if (!env) throw new Error('the environment was not set in the margin');
+      env.click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      await click(900, 300);
+      await waitFor(() => objects().length === 3, 'the environment on the sheet', 15000);
+      const o = objects()[2];
+      if (o.source.includes('\n') || !o.source.startsWith('$\\displaystyle \\begin{aligned}')) throw new Error(`source ${JSON.stringify(o.source)}`);
+      if (o.outline.h < 2 * o.size) throw new Error(`two lines are ${o.outline.h} px high at size ${o.size}`);
+      if (o.outline.w > 12 * o.size) throw new Error(`set as typed: ${o.outline.w} px wide`);
+      inMargin('x^2\n + 1').click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      await click(900, 600);
+      await waitFor(() => objects().length === 4, 'the display on the sheet', 15000);
+      eq(objects()[3].source, '$\\displaystyle x^2 + 1$', 'one line');
+    }],
+    ['a_formula_only_the_margin_sets_is_copied_and_not_put_on_the_sheet', async () => {
+      inMargin('\\Reals').click();
+      await waitFor(() => menu().querySelector('.formula-menu-note').textContent === 'the sheet cannot set this formula', 'the note');
+      if (!menu().querySelector('[data-act="place"]').hidden) throw new Error('"Put on the sheet" offered');
+      if (menu().querySelector('[data-act="copy"]').hidden) throw new Error('"Copy LaTeX" not offered');
+      key('Escape', {}, document.body);
     }],
     ['prose_and_a_formula_that_did_not_set_are_not_offered', async () => {
       eq((await asAgents({ type: 'chair', id: 'ch-1', board: B, page: P, author: 'chair', role: 'reply', sayIds: [],

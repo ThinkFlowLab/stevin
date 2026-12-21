@@ -28,7 +28,8 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
   is pressed on an empty line, on Escape, on a tap elsewhere or on another tool. Typing follows Lean's input method:
   `\forall` becomes ∀, `\N` ℕ, `\in` ∈. A lasso of typeset text that no eraser has taken from and no ink lies on is read
   exactly, without a model, as its source; once erased in part or written over, it is read as handwriting. A double
-  tap on it with the text tool reopens it for editing. An older page's typed text is ink in single-stroke glyphs, read
+  tap on it with the text tool reopens it for editing. A tap on a formula in a row or in the conversation offers to copy
+  its LaTeX or put it on the sheet. An older page's typed text is ink in single-stroke glyphs, read
   exactly while intact.
 - **space** (insert space): drag down from a line to push everything below it down, up to close a gap.
 - Not tools: undo and redo (each person undoes only their own actions), the page bar (pages, export), the zoom.
