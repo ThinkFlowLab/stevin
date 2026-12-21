@@ -98,3 +98,42 @@ async def test_a_jobs_files_side_by_side_in_its_repl_say_what_a_cold_lean_says(a
         assert w == k, what
     pool = (await (await c.get("/info")).json())["repls"]
     assert pool["started"] == 1 and pool["stopped"] == {}, pool
+
+
+async def test_a_jobs_freeze_is_checked_in_its_repl_and_its_challenge_is_certified_cold(aiohttp_client):
+    """R-14: a statement frozen in the job's REPL is checked as a build would check it, refused unwritten when it does not
+    elaborate, and a proof of it is certified in a project of its own, though the kernel's project never built it."""
+    import time
+    import uuid
+    app = make_app({**load_config(), "repls": 1, "slots": 4})
+    c = await aiohttp_client(app, headers=bearer.headers(load_config()))
+    k = app["kernel"]
+    tag = uuid.uuid4().hex[:8]
+    good, bad = "CReplFreeze" + tag, "CReplRefused" + tag
+    proof = H + "theorem repl_freeze (x : ℝ) (h : 0 < x) : 0 < x ^ 2 := by positivity\n\nend Page\n"
+    try:
+        assert (await (await c.post("/compile", json={"source": proof, "names": ["repl_freeze"], "session": "one"})).json())["ok"]
+        t0 = time.monotonic()
+        r = await c.post("/challenges", json={"name": good, "source": proof.replace("by positivity", "by\n  sorry"), "session": "one"})
+        d = await r.json()
+        assert r.status == 200 and d["built"] and d["repl"], d
+        assert time.monotonic() - t0 < 5, "a freeze in the job's REPL takes no build"
+        assert not (k.lean / ".lake" / "build" / "lib" / "lean" / "Challenges" / f"{good}.olean").exists()
+        r = await c.post("/challenges", json={"name": bad, "source": H + "theorem t : nonexistent_thing = 1 := by\n  sorry\n\nend Page\n",
+                                              "session": "one"})
+        d = await r.json()
+        assert r.status == 200 and not d["built"] and d["repl"] and "nonexistent_thing" in d["log"], d
+        assert not (k.lean / "Challenges" / f"{bad}.lean").exists()
+        r = await asyncio.wait_for(c.post("/certify", json={"name": good, "solution_source": proof, "theorem_names": ["repl_freeze"],
+                                                            "session": "one"}), 600)
+        assert (await r.json())["accepted"], await r.text()
+        r = await c.post("/challenges", json={"name": "CReplBadSession" + tag, "source": "import Mathlib\n\ntheorem t : True := by\n  sorry\n",
+                                              "session": "no good"})
+        assert r.status == 400
+    finally:
+        for name in (good, bad):
+            for d in ("Challenges", "Solutions"):
+                f = k.lean / d / f"{name}.lean"
+                if f.exists():
+                    f.chmod(0o644)
+                    f.unlink()
