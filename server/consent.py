@@ -58,8 +58,8 @@ COMPONENTS: dict[str, dict] = {
                    "none": "No locally hosted literature search is available and no consent for an external literature "
                            "search was given."},
     "web_research": {"label": "Web research",
-                     "sends": "search words and questions, to OpenRouter's web search; requests for works out of copyright and for "
-                              "pages, to archive.org and the sites a search finds. It may carry your question",
+                     "sends": "search words and questions, to OpenRouter's web search and to TheoremSearch, which keeps them; requests for "
+                              "works out of copyright and for pages, to archive.org and the sites a search finds. It may carry your question",
                      "warning": "A bug in any agent can send your whole question to a search engine and to the sites it lists. "
                                 "What has been sent cannot be taken back.",
                      "none": "No locally hosted web research is available and no consent for web research outside this computer was given."},

@@ -15,6 +15,11 @@ ROOT = Path(__file__).resolve().parent.parent
 TYPED = ("ask", "reason", "component", "limit", "length", "use", "redirectedTo", "retryAfter")
 
 
+def limits() -> dict:
+    """What a query may be, from the gateway's own configuration."""
+    return {"max_query_chars": int(tomllib.loads((ROOT / "config" / "egress.toml").read_text())["gateway"].get("max_query_chars", 160))}
+
+
 class Egress:
     def __init__(self, url: str | None = None, token: str | None = None):
         from server.config import egress_port
@@ -58,8 +63,8 @@ class Egress:
     def search(self, service: str, q: str, n: int = 5) -> dict:
         return self.get("/search", {"service": service, "q": q, "max": n})
 
-    def paper(self, service: str, ident: str, what: str = "pdf") -> dict:
-        return self.get("/paper", {"service": service, "id": ident, "what": what})
+    def paper(self, service: str, ident: str, what: str = "pdf", n: int | None = None) -> dict:
+        return self.get("/paper", {"service": service, "id": ident, "what": what, **({"max": n} if n else {})})
 
     def file(self, service: str, name: str, timeout: float = 1800) -> dict:
         """A dataset file of a fixed record (config/egress.toml names the record; the caller names the file only)."""
