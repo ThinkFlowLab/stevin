@@ -1,4 +1,4 @@
-"""A page's sections (R-279 to R-282, `doc/spec/2-page/rows-and-margin.md`): a title, the rows it holds in their order and
+"""A page's sections (R-279 to R-281, `doc/spec/2-page/rows-and-margin.md`): a title, the rows it holds in their order and
 the connecting prose between them, written by the Chair when the mathematician asks for it, never on its own.
 
 A `section` event carries `title` and `body`, a list of parts in order, each `{"text": str}` (the Chair's prose) or
