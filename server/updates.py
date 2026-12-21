@@ -20,7 +20,7 @@ HEX = re.compile(r"[0-9a-f]{7,40}")
 
 def chair_pending(st: dict) -> bool:
     """The mathematician spoke to the Chair and its answer has not come: the thread ends on a `say`."""
-    thread = st.get("thread") or []
+    thread = [e for e in st.get("thread") or [] if e.get("role") != "notice"]      # a notice answers nobody
     return bool(thread) and thread[-1].get("type") == "say"
 
 

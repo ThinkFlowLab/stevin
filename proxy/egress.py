@@ -8,11 +8,13 @@
   GET /paper?service=releases&id=<owner/name>&what=releases     Stevin's published releases, for the check for updates
   GET /fetch?service=papers&url=<https URL>                    a page's paper by its URL: the server's token only, and
                                                                only a host the author allowed
-  GET /stats                                   requests today, per service
+  GET /fetch?service=web&url=<https URL>       a work out of copyright at a page a web search found
+  GET /fetch?service=research&url=<URL>        a page of the web, for web research: proxy/research.py, its callers and bounds
+  GET /stats                                   requests today, per service, and of the research route per host
 
-The caller never supplies a URL, with one exception: /fetch, which only the workspace server may ask (a token no driver
-holds), for a paper the mathematician named by its URL, from a host the mathematician allowed by name
-(config/consent.toml [papers] domains); its redirects stay among those hosts. It names a service and gives a short query or an identifier; the upstream URL is
+The caller supplies a URL to /fetch alone (R-64), whose routes are the three above. A page's paper is fetched for the
+workspace server only (a token no driver holds), when the mathematician named it by its URL, from a host the mathematician
+allowed by name (config/consent.toml [papers] domains); its redirects stay among those hosts. Everywhere else the caller names a service and gives a short query or an identifier; the upstream URL is
 built here from config/egress.toml. That is what keeps a page's content from being posted somewhere: what can leave is
 at most `max_query_chars` characters of keywords from a restricted alphabet (no `$`, no backslash, no braces: not a
 formula, not a paragraph), to one of a few scholarly hosts, by GET, without a body or a cookie, and every request is
@@ -180,7 +182,7 @@ class Gateway:
     by the tests."""
 
     def __init__(self, cfg: dict, token: str, *, clock=time.time, sleep=time.sleep, rng=random.random, opener=None, consent=None,
-                 server_token: str | None = None):
+                 server_token: str | None = None, research_token: str | None = None):
         from server.consent import Watched
         self.cfg, self.token = cfg, token
         # invariant 6: a service outside is asked only while its component is consented; read again when the
@@ -199,10 +201,14 @@ class Gateway:
         self.paused_until: dict[str, float] = {}
         self.paused_why: dict[str, str] = {}        # what the service answered last before its pause, said beside it
         self.day, self.counts, self.cached = time.strftime("%Y-%m-%d"), {}, 0
-        f = cfg["gateway"].get("server_token_file")
-        self.server_token = server_token if server_token is not None else (
-            (ROOT / f).read_text().strip() if f and (ROOT / f).exists() else None)
+        def kept(key: str) -> str | None:
+            f = cfg["gateway"].get(key)
+            return (ROOT / f).read_text().strip() if f and (ROOT / f).exists() else None
+        self.server_token = server_token if server_token is not None else kept("server_token_file")
+        self.research_token = research_token if research_token is not None else kept("research_token_file")
         self._domains = (None, [])
+        from proxy.research import Research
+        self.research = Research(self)
 
     def paper_domains(self) -> list[str]:
         """The author's paper domains, read again when the consent file changes (as the consent itself)."""
@@ -230,10 +236,11 @@ class Gateway:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def stats(self) -> dict:
+        hosts = self.research.stats()
         with self.lock:
             self._today()
             now = self.clock()
-            return {"day": self.day, "requests": dict(self.counts), "total": sum(self.counts.values()), "cached": self.cached,
+            return {"hosts": hosts, "day": self.day, "requests": dict(self.counts), "total": sum(self.counts.values()), "cached": self.cached,
                     "paused": {s: round(t - now) for s, t in self.paused_until.items() if t > now},
                     "pausedWhy": {s: self.paused_why[s] for s, t in self.paused_until.items() if t > now and s in self.paused_why}}
 
@@ -282,9 +289,9 @@ class Gateway:
         t0 = self.clock()
         entry = {"ts": round(t0, 3), "service": service, "kind": kind, "asked": shown, "url": url}
 
-        def local(status: int, reason: str, **flag) -> tuple[int, str, bytes]:
-            self.record({**entry, "status": status, "bytes": 0, "seconds": 0.0, "sent": False, "error": reason, **flag})
-            return status, "application/json", json.dumps({"error": reason, **flag}).encode()
+        def local(status: int, words: str, **flag) -> tuple[int, str, bytes]:
+            self.record({**entry, "status": status, "bytes": 0, "seconds": 0.0, "sent": False, "error": words, **flag})
+            return status, "application/json", json.dumps({"error": words, **flag}).encode()
         with lock:
             hit = self._cached(service, kind, url, svc)
             if hit is not None:
@@ -294,10 +301,9 @@ class Gateway:
                 return hit[0], hit[1] + CACHED_MARK, hit[2]
             comp = svc.get("component", "literature")
             if comp != "setup" and svc.get("controlled") is not True and not self.consent.allows(comp):
-                from server.consent import COMPONENTS
-                what = COMPONENTS.get(comp, {}).get("label", comp)
-                return local(403, f"consent: {what} may not leave this computer; turn it on in the gear's panel; nothing was sent",
-                             refused=True)
+                from server.consent import refusal
+                typed = refusal(comp)
+                return local(403, typed.pop("error"), **typed)
             until = self.paused_until.get(service, 0.0)
             if until > self.clock():
                 return local(503, f"{service} is paused until {time.strftime('%H:%M:%S', time.localtime(until))} after {self.failures.get(service, 0)} "
@@ -395,8 +401,17 @@ def handler_for(gw: Gateway):
         def fetch_url(self, p: dict) -> None:
             """A page's paper by its URL: the server's own token, a service whose hosts are the author's paper domains. Or
             a work out of copyright that a web search found: a service of `hosts_from = "any"`, asked by the
-            Librarian with the agents' token, under its own consent (web search and downloads)."""
+            Librarian with the agents' token, under the consent to web research. Or a page for web research
+            (proxy/research.py), for the research task or the workspace server, each by its token."""
             svc = (gw.cfg.get("services") or {}).get(p.get("service", ""))
+            if svc and svc.get("hosts_from") == "research":
+                mine = {"research": (gw.research_token, "X-Research-Token"), "page": (gw.server_token, "X-Server-Token")}
+                caller = next((who for who, (token, header) in mine.items() if token and self.headers.get(header) == token), None)
+                if caller is None:
+                    return self.refuse(401, "a page is read for the research task or the workspace server only (proxy/.egress-research-token)")
+                status, ctype, answer, final = gw.research.fetch(p.get("url", ""), caller, self.headers.get("X-Job") or "")
+                return self.reply(status if status in (200, 400, 403, 404, 429, 503) else 502, answer, ctype or "application/json",
+                                  {"X-Upstream-Url": final} if status == 200 else {})
             if svc and svc.get("hosts_from") == "any":
                 url = p.get("url", "")
                 why = url_problem(url)
