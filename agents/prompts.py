@@ -848,11 +848,19 @@ PAPER_CALLS = 8                 # [tools] paper_calls; the default run_with_tool
 # without tool calling; between ⟦native⟧ … ⟦/native⟧ the same in a line, for a model that is given the tools themselves
 # (each with its description and arguments, agents/tools.specs). The model client keeps the one that fits the call it
 # makes (agents/llm.LLM.chat), so the descriptions are not said twice and the model is not taught to type its calls.
-_TEXT_FORM = re.compile(r"⟦text⟧(.*?)⟦/text⟧", re.S)
-_NATIVE_FORM = re.compile(r"⟦native⟧(.*?)⟦/native⟧", re.S)
+# The spans are found with str.find, not a regular expression: `⟦text⟧(.*?)⟦/text⟧` takes time quadratic in a text
+# with many openings and no closing, and a prompt can carry what a model or a fetched page wrote.
 
 
-_EDIT_FORM = re.compile(r"⟦edit⟧(.*?)⟦/edit⟧", re.S)
+def _form(text: str, tag: str, keep: bool) -> str:
+    """The text with each `⟦tag⟧ … ⟦/tag⟧` replaced by what is between (keep) or by nothing; an opening without its
+    closing is left as it is. Linear in the text."""
+    o, c = f"⟦{tag}⟧", f"⟦/{tag}⟧"
+    out, i = [], 0
+    while (a := text.find(o, i)) >= 0 and (b := text.find(c, a + len(o))) >= 0:
+        out += [text[i:a], text[a + len(o):b] if keep else ""]
+        i = b + len(c)
+    return "".join(out) + text[i:]
 
 
 def tool_form(text: str, native: bool, edit: bool = True) -> str:
@@ -860,9 +868,9 @@ def tool_form(text: str, native: bool, edit: bool = True) -> str:
     (`⟦edit⟧…⟦/edit⟧`) only where they are offered (`edit`: `llm.may_edit`, as `tools.run_with_tools` offers them)."""
     if not isinstance(text, str) or "⟦" not in text:
         return text
-    text = _EDIT_FORM.sub(lambda m: m.group(1) if edit else "", text)
-    keep, drop = (_NATIVE_FORM, _TEXT_FORM) if native else (_TEXT_FORM, _NATIVE_FORM)
-    return keep.sub(lambda m: m.group(1), drop.sub("", text))
+    text = _form(text, "edit", edit)
+    keep, drop = ("native", "text") if native else ("text", "native")
+    return _form(_form(text, drop, False), keep, True)
 
 # ---- the Chair (doc/spec/5-agents/chair.md) ----
 
