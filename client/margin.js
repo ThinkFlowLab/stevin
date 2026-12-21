@@ -1142,8 +1142,20 @@ export class Margin {
     const li = el('li', 'section');
     li.dataset.section = s.id;
     const byKey = new Map(this.rows.map(r => [r.key, r]));
+    const from = (s.notes || []).map(id => this.rows.find(r => r.key === id)).filter(Boolean);
+    // the section's bin, on its heading line, the rows' own bin: a tap removes it and keeps its rows, and never folds it;
+    // a section written from editing notes is removed by forgetting them (R-282)
+    const rm = el('button', 'bin unsection');
+    rm.innerHTML = BIN_ICON;
+    rm.title = from.length ? `Remove the section, keep its rows (forgets ${from.map(r => r.claim.ref).join(', ')}, the editing note it was written from)`
+      : 'Remove the section, keep its rows';
+    rm.setAttribute('aria-label', 'Remove the section, keep its rows');
+    rm.addEventListener('click', (e) => {
+      e.stopPropagation(); rm.disabled = true;
+      (from.length ? this.forgetNotes(from.map(r => r.key)) : this.removeSection(s.id)).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); });
+    });
     li.append(this.folds(`section#${s.id}`, [el('span', 'ref', s.ref), ' ', inlineEl('b', 'sec-title', s.title),
-      el('span', 'state', `${s.rows.length} row${s.rows.length === 1 ? '' : 's'}`)], (b) => {
+      el('span', 'state', `${s.rows.length} row${s.rows.length === 1 ? '' : 's'}`), rm], (b) => {
       const ul = el('ul', 'sec-items');
       for (const part of s.body) {
         if (part.text) ul.append(proseEl('li', 'sec-text', part.text));
@@ -1152,8 +1164,6 @@ export class Margin {
       b.append(ul);
       const foot = el('div', 'sec-foot');
       if ((s.takenOut || []).length) foot.append(el('div', 'small', `taken out: ${s.takenOut.join(', ')}, forgotten since the section was written`));
-      const from = (s.notes || []).map(id => this.rows.find(r => r.key === id)).filter(Boolean);
-      foot.append(el('div', 'small', `the text is the Chair’s, written ${from.length ? `from ${from.map(r => r.claim.ref).join(', ')}` : 'as asked'}; each row’s statement and mark are set in by code`));
       if (from.length) {                         // the editing notes it was written from, folded at its foot
         foot.append(this.folds(`section#${s.id}#notes`, [el('span', 'small', `the editing note${from.length > 1 ? 's' : ''}`)], (b2) => {
           const ul2 = el('ul', 'notes');
@@ -1161,15 +1171,7 @@ export class Margin {
           b2.append(ul2);
         }));
       }
-      const rm = el('button', 'unsection', 'Remove the section, keep its rows');
-      rm.title = from.length ? `forgets ${from.map(r => r.claim.ref).join(', ')}, the editing note it was written from; its rows stand unplaced again; ctrl+z brings it back`
-        : 'its rows stand unplaced again; ctrl+z brings the section back';
-      rm.addEventListener('click', (e) => {
-        e.stopPropagation(); rm.disabled = true;
-        (from.length ? this.forgetNotes(from.map(r => r.key)) : this.removeSection(s.id)).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); });
-      });
-      foot.append(rm);
-      b.append(foot);
+      if (foot.childNodes.length) b.append(foot);
     }, { open: true, cls: 'sec' }));
     return li;
   }

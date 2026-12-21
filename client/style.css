@@ -855,7 +855,13 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 #claims li.section ul.sec-items { margin: 0; padding: 0 0 0 10px; list-style: none; }
 #claims li.section li.sec-text { display: block; padding: 6px 8px; font-family: KaTeX_Main, 'Times New Roman', serif; font-size: 15px; line-height: 1.45; border: 0; }
 #claims li.section .sec-foot { padding: 4px 8px 8px 18px; }
-#claims li.section .sec-foot button.unsection { font-size: 11px; margin-top: 4px; }
+#claims li.section > .fold.sec > .fold-head button.unsection { display: inline-flex; align-self: center; padding: 2px 3px; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+#claims li.section > .fold.sec > .fold-head button.unsection:hover { color: var(--refuted); border-color: var(--rule); background: #fff; }
+/* an unfolded section reads as a page of a paper: white, the whole of it, its rows and their folds included */
+#claims li.section:has(> .fold.sec.open), #claims li.section > .fold.sec.open, #claims li.section > .fold.sec.open .fold-head,
+#claims li.section > .fold.sec.open li, #claims li.section > .fold.sec.open .fold, #claims li.section > .fold.sec.open .detail { background: #fff; }
+#claims li.section > .fold.sec.open li.selected { background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
 #claims li.unplaced-head { display: flex; justify-content: space-between; padding: 8px 6px 4px; font-size: 13px; border-bottom: 1px solid var(--rule); }
 #claims li.unplaced-head .state { color: var(--muted); font-size: 11px; }
 
