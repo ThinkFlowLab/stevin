@@ -941,8 +941,14 @@ export class Margin {
     const li = el('li', 'section');
     li.dataset.section = s.id;
     const byKey = new Map(this.rows.map(r => [r.key, r]));
+    // the section's bin, on its heading line, the rows' own bin: a tap removes it and keeps its rows, and never folds it
+    const rm = el('button', 'bin unsection');
+    rm.innerHTML = BIN_ICON;
+    rm.title = 'Remove the section, keep its rows';
+    rm.setAttribute('aria-label', 'Remove the section, keep its rows');
+    rm.addEventListener('click', (e) => { e.stopPropagation(); rm.disabled = true; this.removeSection(s.id).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); }); });
     li.append(this.folds(`section#${s.id}`, [el('span', 'ref', s.ref), ' ', inlineEl('b', 'sec-title', s.title),
-      el('span', 'state', `${s.rows.length} row${s.rows.length === 1 ? '' : 's'}`)], (b) => {
+      el('span', 'state', `${s.rows.length} row${s.rows.length === 1 ? '' : 's'}`), rm], (b) => {
       const ul = el('ul', 'sec-items');
       for (const part of s.body) {
         if (part.text) ul.append(proseEl('li', 'sec-text', part.text));
@@ -951,12 +957,7 @@ export class Margin {
       b.append(ul);
       const foot = el('div', 'sec-foot');
       if ((s.takenOut || []).length) foot.append(el('div', 'small', `taken out: ${s.takenOut.join(', ')}, forgotten since the section was written`));
-      foot.append(el('div', 'small', 'the text is the Chair’s, written as asked; each row’s statement and mark are set in by code'));
-      const rm = el('button', 'unsection', 'Remove the section, keep its rows');
-      rm.title = 'its rows stand unplaced again; ctrl+z brings the section back';
-      rm.addEventListener('click', (e) => { e.stopPropagation(); rm.disabled = true; this.removeSection(s.id).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); }); });
-      foot.append(rm);
-      b.append(foot);
+      if (foot.childNodes.length) b.append(foot);
     }, { open: true, cls: 'sec' }));
     return li;
   }

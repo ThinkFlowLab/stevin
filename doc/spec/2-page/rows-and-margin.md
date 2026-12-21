@@ -191,7 +191,8 @@ order. A tutor page's sections are its syllabus's (`5-agents/tutor.md`).
 
 ### R-281 · A section is removed with its rows kept, and undone like ink
 
-A section MUST carry one button that removes it and keeps its rows, which then stand unplaced; ctrl+z MUST bring it
+A section MUST carry one button that removes it and keeps its rows, which then stand unplaced: a bin on its heading
+line, as a row's bin, whose words are "Remove the section, keep its rows"; ctrl+z MUST bring it
 back, unless one of its rows has been placed in another section since, which refuses the return with the reason. A
 row of a section that is forgotten MUST be taken out of it by code, and the section MUST say so; no model writes the
 section again for it, and a section whose rows are all forgotten no longer stands.
