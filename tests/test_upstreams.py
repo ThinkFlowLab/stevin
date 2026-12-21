@@ -215,7 +215,7 @@ def proxy(monkeypatch, tmp_path):
         "local": {"url": f"http://127.0.0.1:{b.server_port}/v1", "kind": "vllm", "controlled": True, "key_file": ""}}}
     (tmp_path / "ups.json").write_text(json.dumps(spec))
     consent = tmp_path / "consent.toml"
-    consent.write_text("[consent]\nmodels = true\n")
+    consent.write_text("[consent]\nmodels = true\nweb_research = true\n")
     monkeypatch.setenv("UPSTREAMS_FILE", str(tmp_path / "ups.json"))
     monkeypatch.delenv("UPSTREAM", raising=False)
     monkeypatch.setenv("STATE_PATH", str(tmp_path / "state.json"))

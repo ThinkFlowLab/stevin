@@ -82,8 +82,9 @@ export function checkedBlock(c, known, onRef) {
 export class ChairPanel {
   /** `send(ev)` resolves on the server's ack; `known(ref)` and `onRef(ref)` link the rows; `attachInput(textarea)` puts
    *  Lean's input method on the box; `hand()` is the writing hand (the panel stands on the other side from the margin). */
-  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear }) {
-    Object.assign(this, { panel, grip, send, board, page, author, known, onRef, act });
+  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear, openConsent }) {
+    Object.assign(this, { panel, grip, button, send, board, page, author, known, onRef, act, openConsent });
+    this.marks = {};                     // the consent's check-marks, component -> on (client/consent.js)
     const palm = () => !!(penNear && penNear());
     this.thread = [];
     this.sent = new Map();               // say id -> performance.now() it went, for the seconds shown while the Chair reads
@@ -162,6 +163,7 @@ export class ChairPanel {
     this.panel.hidden = !on;
     this.grip.hidden = on;
     if (!on) return;
+    this.read();
     this.render(); this.list.scrollTop = this.list.scrollHeight;
     // The text box takes the keys at once only after a mouse: after a pen or a finger the tablet's on-screen keyboard would
     // cover half the screen; a tap on the box brings it when it is wanted.
@@ -206,14 +208,62 @@ export class ChairPanel {
   }
 
   /** The thread as the fold has it (on load). */
-  setThread(thread) { this.thread = (thread || []).slice(); this.render(); }
+  setThread(thread) { this.thread = (thread || []).slice(); this.showUnread(); this.render(); }
+
+  /** The notices of the workspace (R-107) this browser has shown, by id, per page: the mark on the Chair's button stays until
+   *  the conversation is opened, a reload included. */
+  notices() { return this.thread.filter((e) => e.role === 'notice').map((e) => e.id); }
+
+  readKey() { return `stevin.noticesRead.${this.board}/${this.page}`; }
+
+  readIds() { try { return JSON.parse(localStorage.getItem(this.readKey()) || '[]'); } catch (_) { return []; } }
+
+  showUnread() {
+    if (this.open) { this.read(); return; }
+    const had = this.readIds();
+    this.mark(this.notices().some((id) => !had.includes(id)));
+  }
+
+  mark(on) {
+    if (this.button) this.button.classList.toggle('unread', on);
+    if (on) this.grip.classList.add('unread');
+  }
+
+  read() {
+    this.mark(false);
+    this.grip.classList.remove('unread');
+    const ids = this.notices();
+    if (ids.length) try { localStorage.setItem(this.readKey(), JSON.stringify(ids)); } catch (_) { /* private mode: marked again at the next load */ }
+  }
+
+  /** The check-marks changed: a notice's link says when its component is on now. */
+  setMarks(marks) {
+    if (JSON.stringify(marks) === JSON.stringify(this.marks)) return;
+    this.marks = marks || {};
+    if (this.notices().length && this.open) this.render();
+  }
+
+  /** A notice: the workspace's words, and the way to the check-mark, unless a network zone's lock forbids it. */
+  noticeTurn(e) {
+    const item = el('div', 'turn notice');
+    item.append(el('div', 'who', 'A notice from the workspace'), el('div', 'body', e.text || ''));
+    if (e.locked || !e.component) return item;
+    const on = this.marks[e.component] === true;
+    const b = el('button', 'chair-proposal', on ? '✓ It is on now' : 'Show it in the settings');
+    b.title = 'the settings, at its check-mark; nothing is turned on until you tick it';
+    b.dataset.component = e.component;
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); if (this.openConsent) this.openConsent(e.component); });
+    item.append(b);
+    return item;
+  }
 
   /** One event from the server: another tab's `say`, or a reply. */
   add(ev) {
     if (this.thread.some(e => e.id === ev.id)) return;
     this.thread.push(ev);
-    if (ev.type === 'chair') this.lastTicker = null;
+    if (ev.type === 'chair' && ev.role !== 'notice') this.lastTicker = null;
     this.render();
+    if (ev.role === 'notice') { this.showUnread(); return; }
     // the Chair's own turn on a choice the mathematician must make (two offers replacing one definition)
     // opens the conversation; any other reply only marks it unread
     if (ev.type === 'chair' && ev.opens && !this.open) this.setOpen(true);
@@ -409,6 +459,7 @@ export class ChairPanel {
     for (const e of this.thread) {
       if (e.type === 'say' && e.critic) continue;          // the Critic's ask shows as the Critic's reading below the reply
       if (e.type === 'stop') { this.list.append(el('div', 'turn stopped', 'Stopped.')); continue; }
+      if (e.role === 'notice') { this.list.append(this.noticeTurn(e)); continue; }
       const item = el('div', e.type === 'say' ? 'turn say' : e.role === 'critic' ? 'turn critic' : 'turn chair');
       if (e.type === 'say') {
         // a spoken message is the transcript, as the Chair reads it (no condensed sentence any more; an older

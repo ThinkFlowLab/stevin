@@ -231,6 +231,34 @@ export default async function (stevin) {
       };
       eq([openWith('pen'), openWith('touch'), openWith('mouse')], [false, false, true], 'focused after pen, touch, mouse');
     }],
+    ['a_notice_marks_the_button_until_it_is_read_and_leads_to_its_check_mark', async () => {
+      const button = document.getElementById('chair-open'), marked = () => button.classList.contains('unread');
+      await fetch('/api/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"web_research": false}' });
+      stevin.chairPanel.setOpen(false);
+      await asAgents({ type: 'chair', id: 'notice-web_research', board: B, page: P, author: 'chair', t0: Date.now(), role: 'notice',
+        component: 'web_research', text: 'Web research is off. You can allow it in the settings.' });
+      eq(acked.type, 'ack', 'the server keeps it');
+      await waitFor(marked, 'the mark on the Chair’s button');
+      if (!panel.hidden) throw new Error('a notice opened the panel');
+      if (getComputedStyle(button, '::after').width !== '9px') throw new Error('the mark is not drawn');
+      stevin.chairPanel.setThread((await thread()));                // as a reload does
+      if (!marked()) throw new Error('a reload took the mark away unread');
+      button.click();
+      if (marked()) throw new Error('read, and still marked');
+      stevin.chairPanel.setOpen(false);
+      stevin.chairPanel.setThread((await thread()));
+      if (marked()) throw new Error('marked again after it was read');
+      button.click();
+      const link = panel.querySelector('.turn.notice button');
+      link.click();
+      const box = () => document.querySelector('#consent-rows input[data-component="web_research"]');
+      await waitFor(() => box() && box().closest('label').classList.contains('pointed'), 'its check-mark pointed at');
+      if (document.getElementById('settings').hidden || document.querySelector('#settings section[data-tab="services"]').hidden) throw new Error('the gear is not open at Services');
+      if (box().checked) throw new Error('the link ticked it');
+      box().click();
+      await waitFor(() => /is on now/.test(panel.querySelector('.turn.notice button').textContent), 'the notice to say it is on');
+      document.getElementById('settings').hidden = true;
+    }],
   ]);
   if (agent) agent.close();
 }

@@ -5,7 +5,7 @@
 #   sudo bash hosted/add-user.sh <account> <offset> <OpenRouter key file> [author's name] [daily limit in dollars]
 #
 # In a restricted zone (hosted/provision-zone.sh) the key file is the zone's model's, it goes to
-# ~/.apikeys/zone, and the consent is Tier 3 with literature and web search and downloads on (the rest is locked off).
+# ~/.apikeys/zone, and the consent is Tier 3 with literature search on (web research is the person's to tick; the rest is locked off).
 #
 # e.g. sudo bash hosted/add-user.sh alice 1000 /root/keys/alice.key "Alice Example" 20
 #
@@ -82,11 +82,11 @@ if [ -n "$ZONE" ]; then
   rm -f "$H/.apikeys/openrouter_ai"                 # no key for a model outside the zone
   # the consent only for a new account: a rerun keeps what the user set since
   "$AS" "$U" bash -c 'mkdir -p logs .run && chmod 0700 logs .run proxy config && { [ -f config/consent.toml ] ||
-    { uv run -q python -m server.consent tier 3 >/dev/null && uv run -q python -m server.consent literature on >/dev/null &&
-      uv run -q python -m server.consent web on; }; }'
+    { uv run -q python -m server.consent tier 3 >/dev/null && uv run -q python -m server.consent literature on; }; }'
 else
   install -o "$U" -g "$U" -m 0600 "$KEY" "$H/.apikeys/openrouter_ai"
-  "$AS" "$U" bash -c 'mkdir -p logs .run && chmod 0700 logs .run proxy config && uv run -q python -m server.consent tier 1'
+  "$AS" "$U" bash -c 'mkdir -p logs .run && chmod 0700 logs .run proxy config && { [ -f config/consent.toml ] ||
+    uv run -q python -m server.consent tier 1; }'
 fi
 [ -z "$DAILY" ] || "$AS" "$U" ./stevinctl spending daily "$DAILY"
 

@@ -50,9 +50,9 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert re.search(r"^c17 \[open\] claim: ", user, re.M)                           # the rows as they stand
     assert re.search(r"^n6 \[open\] note: .* applies to c16", user, re.M)
     assert user.rstrip().endswith(say["text"])
-    # the prompt measures about 77 600 characters; the bound sits just above it and grows only with what the Chair is
+    # the prompt measures about 78 420 characters; the bound sits just above it and grows only with what the Chair is
     # told (its prompt, the text on how the workspace works), each new sentence raising it by what it adds
-    assert len(system) + len(user) < 77_650
+    assert len(system) + len(user) < 78_480
 
 
 def test_free_prose_is_asked_for_as_markdown_with_latex_between_dollars():

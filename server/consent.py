@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -56,10 +57,12 @@ COMPONENTS: dict[str, dict] = {
                    "sends": "keywords and identifiers, to arXiv, zbMATH and Crossref; papers are fetched",
                    "none": "No locally hosted literature search is available and no consent for an external literature "
                            "search was given."},
-    "web": {"label": "Web search and downloads", "plural": True,
-            "sends": "search words, to OpenRouter's web search; works out of copyright downloaded from archive.org and "
-                     "the sites it finds",
-            "none": "No locally hosted web search is available and no consent for an external web search was given."},
+    "web_research": {"label": "Web research",
+                     "sends": "search words and questions, to OpenRouter's web search and to TheoremSearch, which keeps them; requests for "
+                              "works out of copyright and for pages, to archive.org and the sites a search finds. It may carry your question",
+                     "warning": "A bug in any agent can send your whole question to a search engine and to the sites it lists. "
+                                "What has been sent cannot be taken back.",
+                     "none": "No locally hosted web research is available and no consent for web research outside this computer was given."},
     "experiments": {"label": "Experiments", "plural": True, "sends": "the agents' programs and their inputs, to be run",
                     "none": "No locally hosted sandbox for experiments is available and no consent for running "
                             "experiments outside this computer was given."},
@@ -71,6 +74,11 @@ COMPONENTS: dict[str, dict] = {
     "mcp": {"label": "MCP", "sends": "the rows and records of the boards chosen below, to a program on this computer that holds the token "
                                      "(an MCP client, another system's agent), which may pass them on to a model service of its own"},
 }
+
+
+# A component's name in a file written before it had its present one. A zone's lock on the old name holds for the new one;
+# a consent to it does not, since the component sends more than what was consented to (R-166).
+RENAMED = {"web": "web_research"}
 
 
 # A zone's lock: an installation in a network zone that nothing may leave has a file its accounts cannot write,
@@ -122,22 +130,17 @@ def _zone(path: Path) -> dict:
         # anything but a [zone] with a non-empty list of known components locks them all (a string, a missing table or
         # an empty list must not lock nothing)
         if not isinstance(z, dict) or not isinstance(z.get("locked_off"), list) or not z["locked_off"] \
-                or any(c not in COMPONENTS for c in z["locked_off"]):
+                or any(not isinstance(c, str) or RENAMED.get(c, c) not in COMPONENTS for c in z["locked_off"]):
             return every
         name = str(z.get("name") or "this network zone")
     except (OSError, ValueError, TypeError, AttributeError):
         return every
-    return {"name": name, "locked": {c: f"nothing may leave {name}" for c in z["locked_off"]}}
-
-
-# On where the file does not say (a written case of invariant 6): web search and downloads of works out of
-# copyright are opt-out for now, by the maintainers' decision; every other check-mark is off unless the file says `true`.
-DEFAULT_ON = frozenset({"web"})
+    return {"name": name, "locked": {RENAMED.get(c, c): f"nothing may leave {name}" for c in z["locked_off"]}}
 
 
 def load(path: Path | None = None) -> dict[str, bool]:
-    """The consent in force: True only where the file says `true`, or for a component of DEFAULT_ON that the file does not
-    name; a missing or unreadable file consents to nothing."""
+    """The consent in force: True only where the file says `true`; a component it does not name is off, and a missing or
+    unreadable file consents to nothing."""
     import tomllib
     path = path or consent_path()
     try:
@@ -146,7 +149,7 @@ def load(path: Path | None = None) -> dict[str, bool]:
     except (OSError, ValueError):
         return {c: False for c in COMPONENTS}
     locked = zone().get("locked") or {}
-    return {c: raw.get(c, c in DEFAULT_ON) is True and c not in locked for c in COMPONENTS}
+    return {c: raw.get(c) is True and c not in locked for c in COMPONENTS}
 
 
 def unnamed(path: Path | None = None) -> list[str]:
@@ -177,6 +180,9 @@ def ask_new(tier: int = 2, ask: Callable[[str], str] = input, interactive: bool 
         return [f"consent: new in this version, not chosen yet (./stevinctl consent, or the gear): "
                 f"{', '.join(COMPONENTS[c]['label'] for c in new)}"]
     said, choice = [], {}
+    if "web_research" in new and not TIERS[tier].get("web_research"):
+        said.append("consent: Web research is off until you tick it (the gear, Services, Outside this computer). It takes the "
+                    "place of web search and downloads and may carry your question, so an earlier yes does not count for it")
     for c in new:
         meta = COMPONENTS[c]
         if not TIERS[tier].get(c):
@@ -343,9 +349,44 @@ class Off:
     def __str__(self) -> str:
         c = COMPONENTS[self.component]
         if self.reason is None:
-            return (f"{c['none']} Change this in the Settings menu: "
+            return (f"{c.get('none') or 'No consent for this was given.'} Change this in the Settings menu: "
                     f"Settings (the gear) → Services → Outside this computer → {c['label']}.")
         return f"{c['label']} {'are' if c.get('plural') else 'is'} off: {self.reason}"
+
+
+def off(component: str) -> Off:
+    """Why a component without consent is off now: the zone's lock, which no check-mark lifts, else the check-mark."""
+    locked = (zone().get("locked") or {}).get(component)
+    return Off(component, f"{locked}, and no check-mark here turns it on.") if locked else Off(component)
+
+
+def refusal(component: str) -> dict:
+    """A request refused for want of consent, typed (R-107): what the gateway answers, and what the agent that asked is
+    told. `reason` is "consent", or "zone" where a zone's lock forbids the component."""
+    why = off(component)
+    return {"refused": True, "reason": "zone" if why.reason else "consent", "component": component,
+            "error": f"{why} Nothing was sent, and asking again changes nothing until it is allowed."}
+
+
+# What is called when a request is refused for want of consent: the page's driver puts a function here that writes the
+# notice into the Chair's conversation (agents/notices.py). Unset, as in the server and the tests, nothing is written.
+REFUSED: ContextVar[Callable[[str, str], None] | None] = ContextVar("stevin_consent_refused", default=None)
+
+
+def refused(component: str, what: str = "") -> None:
+    """Said wherever a request is refused for want of consent; `what` is one sentence on what was not done."""
+    if (hook := REFUSED.get()) is not None and component in COMPONENTS:
+        hook(component, what)
+
+
+def notice(component: str, what: str = "") -> dict:
+    """The notice of a refusal as the Chair's conversation holds it (R-107): written by code from the component alone."""
+    c, locked = COMPONENTS[component], component in (zone().get("locked") or {})
+    is_, name = "are" if c.get("plural") else "is", (zone().get("name") if locked else "")
+    text = (f"{what} " if what else "") + (
+        f"{c['label']} {is_} off in {name}, and no check-mark here turns {'them' if c.get('plural') else 'it'} on." if locked else
+        f"{c['label']} {is_} off. You can allow {'them' if c.get('plural') else 'it'} in the settings. What it sends: {c['sends']}.")
+    return {"type": "chair", "author": "chair", "role": "notice", "component": component, "text": text, **({"locked": True} if locked else {})}
 
 
 def allowed(endpoint: dict, component: str, consent: dict[str, bool]) -> bool:
@@ -410,12 +451,13 @@ def candidates(cfg: dict, component: str, *, role: str | None = None, egress: di
         for name, svc in ((egress or {}).get("services") or {}).items():
             if (service is None or name == service) and svc.get("component", "literature") == "literature":
                 out.append(_with(svc, f"egress.{name}", url=f"egress:{name}", machine=svc.get("machine") or name))
-    elif component == "web":
+    elif component == "web_research":
         # OpenRouter's web search, asked through the metering proxy (agents/llm.py `plugins`; proxy/broker.py refuses it
-        # without this consent), and the gateway's services for it: archive.org, and a page the search found
+        # without this consent), and the gateway's services for it: archive.org, an old work at a page the search found, and
+        # the research fetch route (proxy/research.py)
         out.append({"name": "proxy.web", "url": "proxy:web", "controlled": False, "machine": "OpenRouter web search"})
         for name, svc in ((egress or {}).get("services") or {}).items():
-            if (service is None or name == service) and svc.get("component") == "web":
+            if (service is None or name == service) and svc.get("component") == "web_research":
                 out.append(_with(svc, f"egress.{name}", url=f"egress:{name}", machine=svc.get("machine") or name))
     elif component == "experiments":
         add(cfg.get("sandbox"), "sandbox")
@@ -611,11 +653,11 @@ def panel(cfg: dict, consent: dict[str, bool] | None = None, egress: dict | None
 # mathematician's machines, Tier 2 sends the models, speech and the searches outside, checks for updates, and keeps the
 # kernel and the sandbox on the mathematician's computer, Tier 1 (hosted) has all of them on but the check for updates,
 # since a hosted account's person does not update the installation (hosted/update.sh is its operator's). Telemetry is
-# never on by default (R-97). No tier names MCP: it is turned on by starting stevin-mcp or by its check-mark, and a tier
+# never on by default (R-97), and no tier turns web research on, since it may carry the mathematician's question (R-166). No tier names MCP: it is turned on by starting stevin-mcp or by its check-mark, and a tier
 # leaves it as it is.
 TIERS = {
-    1: {c: c not in ("telemetry", "updates") for c in COMPONENTS if c != "mcp"},
-    2: {c: c in ("models", "speech", "mathlib_search", "literature", "web", "updates") for c in COMPONENTS if c != "mcp"},
+    1: {c: c not in ("telemetry", "updates", "web_research") for c in COMPONENTS if c != "mcp"},
+    2: {c: c in ("models", "speech", "mathlib_search", "literature", "updates") for c in COMPONENTS if c != "mcp"},
     3: {c: False for c in COMPONENTS if c != "mcp"},
 }
 

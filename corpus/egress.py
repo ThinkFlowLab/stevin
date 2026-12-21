@@ -11,6 +11,13 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# What a typed refusal of the gateway says beside its words: the reason's name, and what to do better (proxy/research.py).
+TYPED = ("ask", "reason", "component", "limit", "length", "use", "redirectedTo", "retryAfter")
+
+
+def limits() -> dict:
+    """What a query may be, from the gateway's own configuration."""
+    return {"max_query_chars": int(tomllib.loads((ROOT / "config" / "egress.toml").read_text())["gateway"].get("max_query_chars", 160))}
 
 
 class Egress:
@@ -43,18 +50,21 @@ class Egress:
                 reason = said.get("error")
             except (ValueError, AttributeError):
                 said, reason = {}, body[:200].decode("utf-8", "replace")
+            if said.get("reason") in ("consent", "zone"):       # the Chair's notice (R-107), where a page's driver is listening
+                from server import consent
+                consent.refused(str(said.get("component")))
             # "paused" and "capped": the gateway answered by itself and sent nothing (its traffic control); the page says so
             return {"status": e.code, "body": b"", "error": reason or str(e.reason), "url": e.headers.get("X-Upstream-Url"),
                     "paused": bool(said.get("paused")), "capped": bool(said.get("capped")), "refused": bool(said.get("refused")),
-                    **({"ask": said["ask"]} if isinstance(said, dict) and said.get("ask") else {})}
+                    **({k: said[k] for k in TYPED if said.get(k) is not None})}
         except (urllib.error.URLError, TimeoutError, OSError) as e:
             return {"status": None, "body": b"", "error": f"egress gateway unreachable: {type(e).__name__}: {e}"}
 
     def search(self, service: str, q: str, n: int = 5) -> dict:
         return self.get("/search", {"service": service, "q": q, "max": n})
 
-    def paper(self, service: str, ident: str, what: str = "pdf") -> dict:
-        return self.get("/paper", {"service": service, "id": ident, "what": what})
+    def paper(self, service: str, ident: str, what: str = "pdf", n: int | None = None) -> dict:
+        return self.get("/paper", {"service": service, "id": ident, "what": what, **({"max": n} if n else {})})
 
     def file(self, service: str, name: str, timeout: float = 1800) -> dict:
         """A dataset file of a fixed record (config/egress.toml names the record; the caller names the file only)."""
@@ -69,8 +79,15 @@ class Egress:
 
     def fetch_web(self, url: str, timeout: float = 300) -> dict:
         """A work out of copyright at a URL a web search found: the agents' own token, the `web` service, under
-        the consent to web search and downloads; the gateway checks the URL, follows redirects over https only."""
+        the consent to web research; the gateway checks the URL, follows redirects over https only."""
         return self.get("/fetch", {"service": "web", "url": url}, timeout=timeout)
+
+    def read_page(self, url: str, job: str = "", timeout: float = 400) -> dict:
+        """A page of the web for the research task (R-275), with the task's own token. A refusal comes back with its `reason`
+        and what to do better, never as an empty page: the task tells its model."""
+        f = ROOT / tomllib.loads((ROOT / "config" / "egress.toml").read_text())["gateway"].get("research_token_file", "proxy/.egress-research-token")
+        token = f.read_text().strip() if f.exists() else ""
+        return self.get("/fetch", {"service": "research", "url": url}, timeout=timeout, headers={"X-Research-Token": token, "X-Job": job})
 
     def stats(self) -> dict:
         r = self.get("/stats", {}, timeout=3)
