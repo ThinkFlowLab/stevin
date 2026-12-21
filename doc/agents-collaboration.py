@@ -312,7 +312,7 @@ cols = [("read", "Reading", ["C1  a lasso: the server cuts the ink out as an ima
                                                  "H0  a say or ? → one turn: the timeline, the rows, the thread, how the workspace works",
                                                  "H1  page tools as it needs; page.costs: a row's jobs, money and errors; page.python: a program over a read-only copy of the records, in the sandbox on the workspace's machine; lean.try and mathlib.* on the kernel and the index",
                                                  "H2  writes the rows asked for (rows only, nothing on the sheet); starts jobs as a tap of its own: ideas, literature, test examples, attack, formalise",
-                                                 "H3  proposes the rest as taps: forget, a row, ink under a row, an order",
+                                                 "H3  proposes the rest as taps: forget, a row, an order",
                                                  "H4  the Critic button → the Critic reads the reply, another family, fresh context",
                                                  "it follows up when the work it started has ended; no mark",
                                                  "⚡ learn from this → lessons proposed; kept on a tap, searched, given to the agent at fault",
