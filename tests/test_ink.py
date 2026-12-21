@@ -65,8 +65,9 @@ def test_the_pyproject_names_two_dependencies():
 
 def test_the_mathematics_profile_s_texts_are_byte_identical_to_stevins():
     """The hashes were taken from the texts the Conjecturer and the recogniser sent before they moved here: the
-    system prompt, the reading prompt, and the four user messages for the same inputs."""
-    assert sha(mathematics.CONJECTURER) == "cbf20b7246a3eeb08140dcc0757ea729a30779240c9b2c9a2960289edc16d253"
+    system prompt, the reading prompt, and the four user messages for the same inputs. The system prompt's is the one
+    of 1.3.0, which adds the editing note (its CHANGELOG); a change to a text changes its hash here in the same commit."""
+    assert sha(mathematics.CONJECTURER) == "c71a0e81a762d64a3663a58c23bed130d54fdcc6e797640eef3232ffb6436fe1"
     assert sha(mathematics.READ_INK) == "f01f2a4f26299d12a7808d1d5a5530b829d76de435d52319bfdc7f3ba7f295df"
     assert sha(UNIFIED) == "fb7e34dc4c7cf2e060af58faca33e1ef1f49a2ebc17d00605306aa52af5c0427"
     assert MATHEMATICS.items is mathematics.CONJECTURER and MATHEMATICS.reading is UNIFIED

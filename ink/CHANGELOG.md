@@ -5,6 +5,12 @@ the version before raises MAJOR, and its entry says so first and what to change;
 raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
 repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
+## 1.3.0
+
+- The mathematics profile reads an *editing note*: a note that says how the rows are to be arranged, grouped into a
+  section with a title or put in an order. Its item carries `fields["editing"] = True`, beside the rows it names in
+  `about`. The prompt gains three lines on it and the field `"editing"` in the reply's shape; nothing else changes.
+
 ## 1.2.0
 
 - `read_items`, `read` and `items` take `language`, a language's name such as `"Simplified Chinese"`: the model

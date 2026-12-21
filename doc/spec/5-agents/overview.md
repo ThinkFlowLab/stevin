@@ -75,6 +75,7 @@ job per row and lane at a time, rows concurrently, a second tap on a running ver
 | experimenter | Test examples, Check my example, More examples, on any row. | Experimenter. |
 | critic | Only a tap: Attack, on a claim or an example; a lane of its own, so that an attack never waits behind Ideas. | Critic, with the Experimenter's re-check. |
 | chair | A message in the Chair's panel, typed or spoken, or its fixed question; a follow-up when work the Chair started has ended; competing offers to replace a signed definition. One turn at a time. | Chair; the Critic on request. |
+| section | Every editing note, at once and unasked (R-282 in `2-page/rows-and-margin.md`). | Chair, one call. |
 | papers | A paper attached to the page. | The model in the role `reader` reads each page (R-122); code outlines and identifies it (`5-agents/papers.md`). |
 | report | The Report button, or the Chair when asked for a report. | Chair, then the Critic. |
 | exercise | On a tutor page: Check answer on an exercise; and, started by code, the verification of each derived result a tutor reply states. | The Formaliser's statement stage, the Formaliser's prover, the Critic. |

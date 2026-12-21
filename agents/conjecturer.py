@@ -147,6 +147,7 @@ async def _write_rows(bus: PageBus, recognition: dict, parsed: dict, page_claims
               "dependsOn": c["dependsOn"], "kind": c["kind"], "buttons": c["buttons"], "reading": parsed["reading"],
               **({"defines": c["defines"]} if c.get("defines") else {}),
               **({"about": c["about"]} if c.get("kind") == "note" else {}),
+              **({"editing": True} if c.get("kind") == "note" and c.get("editing") and not answering else {}),   # R-282
               **({"kind": "note", "buttons": [], "about": answering, "answers": answering} if answering and c["kind"] != "question" else {}),
               "model": model, "seconds": seconds}
         out.append(await bus.append(ev))

@@ -301,6 +301,8 @@ def lane_of(verb: str) -> str:
         return "genius"
     if verb in CRITIC_VERBS:            # its own lane: an attack does not wait behind "ideas", nor is a tap on one an undo of the other
         return "critic"
+    if verb == "section":               # an editing note's section, the Chair's, started by the driver (R-282)
+        return "section"
     if verb == "review":                # the work of a reviewed change (agents/review.py), started by the driver
         return "review"
     # a Redraw is on the genius lane whoever draws it: the lane of the row's pictures and answers

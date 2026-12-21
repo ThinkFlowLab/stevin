@@ -91,6 +91,7 @@ export function stateWords(c, tutoring = false) {
   if (marks.includes('proved') && marks.includes('known')) return 'known · proved';
   for (const m of ['proved', 'refuted', 'answered']) if (marks.includes(m)) return m;
   if (marks.includes('known')) return c.knownPreprint ? 'known · preprint' : 'known';
+  if (kind === 'note' && c.editing) return editingWords(c.editing);
   if (kind === 'note') return 'note';
   if (kind === 'diagram') return c.figureId ? 'figure' : 'drawing';
   if (kind === 'syllabus') return `${(c.sections || []).length} sections`;
@@ -255,7 +256,20 @@ export function outdatedSwatch(was) {
   return i;
 }
 
+/** Where an editing note stands (R-282), in a phrase: applied in its section, being written, or not applied. */
+export function editingWords(e) {
+  if (e.section) return `wrote ${e.section}`;
+  if (e.refused) return 'not applied';
+  if (e.shadowed) return `rows in ${e.shadowed}`;
+  return 'being written';
+}
+
 export function marker(claim) {
+  if (claim.kind === 'note' && claim.editing && (claim.editing.refused || claim.editing.shadowed) && !(claim.record && claim.record.fault)) {
+    const frag = document.createDocumentFragment();          // an editing note not applied: the warning sign, then the note's icon
+    frag.append(warnIcon(claim.editing.refused || `its rows are in ${claim.editing.shadowed} now`), KIND_ICON.note);
+    return frag;
+  }
   if (claim.outdated && !(claim.record && claim.record.fault)) {
     const frag = document.createDocumentFragment();
     frag.append(outdatedSwatch(claim.outdated));
@@ -510,7 +524,8 @@ export function orderAfterDrag(before, placed, moved) {
 export function notesAfter(rows) {
   const byRef = new Map(rows.filter(r => r.claim && r.claim.ref && r.claim.kind !== 'note').map(r => [r.claim.ref, r]));
   const target = (r) => {
-    const to = r.claim && r.claim.kind === 'note' && Array.isArray(r.claim.appliesTo) ? r.claim.appliesTo[0] : null;
+    // an editing note names the rows it arranges: it stands in its section's foot, or among the unplaced rows (R-282)
+    const to = r.claim && r.claim.kind === 'note' && !r.claim.editing && Array.isArray(r.claim.appliesTo) ? r.claim.appliesTo[0] : null;
     return to && byRef.has(to) ? byRef.get(to).key : null;
   };
   const notes = new Map();
@@ -541,7 +556,7 @@ export class Margin {
     this.onOrder = onOrder || (() => {});   // rows dragged: the order before and after, for undo
     this.onAdopt = onAdopt || (() => {});   // a step adopted: the rows the server wrote for it, for undo
     this.onSay = onSay || (() => {});       // a syllabus section tapped: a message to the Chair
-    this.onSection = onSection || (() => {});   // a section removed by its button: recorded for undo
+    this.onSection = onSection || (() => {});   // a section removed by its button (its id, or the editing notes forgotten): recorded for undo
     this.sections = [];
     this.fold = { claims: [], recognitions: [], regions: [], order: [] };   // the last fold as sent, refiltered when ink changes
     this.selected = null;
@@ -794,6 +809,10 @@ export class Margin {
     return this.send({ type: 'forget', id: newId('f'), ...this.base(), sectionId }).then((ack) => { this.onSection(sectionId); return ack; });
   }
   restoreSection(sectionId) { return this.send({ type: 'unforget', id: newId('uf'), ...this.base(), sectionId }); }
+  /** A section written from editing notes is removed by forgetting them (R-282); ctrl+z brings them, and it, back. */
+  forgetNotes(ids) {
+    return this.forgetIds(ids).then((ack) => { this.onSection(null, ids); return ack; });
+  }
   adopt(claimId, replyId, item) {
     return this.send({ type: 'adopt', id: newId('ad'), ...this.base(), claimId, replyId, item })
       .then((ack) => { if (ack && (ack.claimIds || []).length) this.onAdopt(ack.claimIds); return ack; });
@@ -900,7 +919,7 @@ export class Margin {
   }
 
   /** The rows the standing sections hold, by key. */
-  placed() { return new Set(this.sections.flatMap(s => s.rows)); }
+  placed() { return new Set(this.sections.flatMap(s => [...s.rows, ...(s.notes || [])])); }   // its editing notes stand at its foot
 
   /** A row with the notes that stand right after it: three or more fold into one line. */
   withNotes(row, inSection = false) {
@@ -927,10 +946,22 @@ export class Margin {
       b.append(ul);
       const foot = el('div', 'sec-foot');
       if ((s.takenOut || []).length) foot.append(el('div', 'small', `taken out: ${s.takenOut.join(', ')}, forgotten since the section was written`));
-      foot.append(el('div', 'small', 'the text is the Chair’s, written as asked; each row’s statement and mark are set in by code'));
+      const from = (s.notes || []).map(id => this.rows.find(r => r.key === id)).filter(Boolean);
+      foot.append(el('div', 'small', `the text is the Chair’s, written ${from.length ? `from ${from.map(r => r.claim.ref).join(', ')}` : 'as asked'}; each row’s statement and mark are set in by code`));
+      if (from.length) {                         // the editing notes it was written from, folded at its foot
+        foot.append(this.folds(`section#${s.id}#notes`, [el('span', 'small', `the editing note${from.length > 1 ? 's' : ''}`)], (b2) => {
+          const ul2 = el('ul', 'notes');
+          for (const n of from) ul2.append(this.row({ ...n, after: s.id }));
+          b2.append(ul2);
+        }));
+      }
       const rm = el('button', 'unsection', 'Remove the section, keep its rows');
-      rm.title = 'its rows stand unplaced again; ctrl+z brings the section back';
-      rm.addEventListener('click', (e) => { e.stopPropagation(); rm.disabled = true; this.removeSection(s.id).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); }); });
+      rm.title = from.length ? `forgets ${from.map(r => r.claim.ref).join(', ')}, the editing note it was written from; its rows stand unplaced again; ctrl+z brings it back`
+        : 'its rows stand unplaced again; ctrl+z brings the section back';
+      rm.addEventListener('click', (e) => {
+        e.stopPropagation(); rm.disabled = true;
+        (from.length ? this.forgetNotes(from.map(r => r.key)) : this.removeSection(s.id)).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); });
+      });
       foot.append(rm);
       b.append(foot);
     }, { open: true, cls: 'sec' }));
@@ -1369,6 +1400,14 @@ export class Margin {
     const notes = (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref));
     if (notes.length) p.append(this.notesInDetail(notes));
     if (c.outdated) p.append(this.outdatedBlock(c));
+    if (c.kind === 'note' && c.editing) {        // an editing note (R-282): what became of it
+      const e = c.editing;
+      p.append(e.section ? el('p', 'small', `an editing note · the Chair wrote ${e.section} from it; forgetting it removes ${e.section}, and its rows stand unplaced`)
+        : e.refused ? inlineEl('div', 'objection', `Not applied. ${e.refused}`)
+          : e.shadowed ? el('div', 'objection', `Not applied now: its rows are in ${e.shadowed}, written after it.`)
+            : el('p', 'small', 'an editing note · the Chair is writing the section it asks for'));
+      return p;
+    }
     if (c.kind === 'note') {                     // a note to the agents: where it applies, each row a tap away; no mark, no verb
       const to = c.appliesTo === 'page' || !c.appliesTo ? [] : c.appliesTo;
       const line = el('p', 'small', to.length ? 'a note to the agents · applies to ' : 'a note to the agents · applies to the whole page');
