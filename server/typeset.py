@@ -26,8 +26,15 @@ SOURCE_MAX = typed.SOURCE_MAX
 SIZE_MIN, SIZE_MAX = typed.SIZE_MIN, typed.SIZE_MAX
 EXTENT_MAX = 20000.0                      # page px, an outline's width or height
 PATHS_MAX = 20000                         # paths in one outline (a full source of glyphs and rules)
-D_MAX = 200_000                           # characters of path data in one path
-OUTLINE_MAX = 2_000_000                   # characters of path data in one outline
+D_MAX = 20_000                            # characters of path data in one path: a glyph of NewCM takes at most about 1 500
+# Characters of path data per character of the source, and for the first: MathJax's outline of 21 sample lines took at
+# most 660 per character (a line of m, the widest letter) and 600 for a single letter, so twice that refuses no real
+# source and keeps a forged outline in proportion to what was typed; with the cap, one event holds at most 400 kB.
+OUTLINE_PER_CHAR = 1_400
+OUTLINE_MAX = 400_000                     # 20 lines of the 20 kB a line of prose measured
+OUTLINE_KEYS = ("w", "h", "base", "paths")   # what an outline is; anything else a client sends is dropped
+MARGIN_EM = 1.0                           # how far a point of the outline may lie outside its box, in ems (it measured 0.12)
+CAP = 0.683                               # the font's capital height in ems: `size` is a capital's height (client/typeset.js)
 MASK_POINTS_MAX = 4000
 MASK_WIDTH_MIN, MASK_WIDTH_MAX = 0.5, 400.0
 PATH_DATA = re.compile(r"^[MmLlHhVvCcSsQqTtZz0-9eE.,+\- \n]*$")      # SVG's path syntax without arcs
@@ -57,16 +64,27 @@ def invalid(ev: dict, palette) -> str | None:
     if not (isinstance(o, dict) and _num(o.get("w")) and _num(o.get("h")) and 0 <= o["w"] <= EXTENT_MAX and 0 <= o["h"] <= EXTENT_MAX):
         return f"a typeset object's outline needs w and h, from 0 to {EXTENT_MAX:g} page px"
     paths = o.get("paths")
-    if not (isinstance(paths, list) and len(paths) <= PATHS_MAX):
-        return f"a typeset object's outline has at most {PATHS_MAX} paths"
+    if not (isinstance(paths, list) and 0 < len(paths) <= PATHS_MAX):
+        return f"a typeset object's outline has 1 to {PATHS_MAX} paths"
     total = 0
     for p in paths:
         if not (isinstance(p, list) and len(p) == 7 and isinstance(p[0], str) and len(p[0]) <= D_MAX and PATH_DATA.match(p[0])
                 and all(_num(v) for v in p[1:])):
             return "each path of an outline is [d, a, b, c, d, e, f]: SVG path data without arcs, and a matrix"
         total += len(p[0])
-    if total > OUTLINE_MAX:
-        return f"a typeset object's outline has at most {OUTLINE_MAX} characters of path data"
+    if total > min(OUTLINE_MAX, OUTLINE_PER_CHAR * len(src)):
+        return (f"a typeset object's outline has at most {OUTLINE_PER_CHAR} characters of path data per character of its source "
+                f"and {OUTLINE_MAX} in all: split the text into shorter pieces")
+    # every point the outline draws lies in its box, give or take an em, so that no renderer meets a point it cannot draw
+    slack = MARGIN_EM * float(ev["size"]) / CAP
+    try:
+        rings = polygons({"x": 0.0, "y": 0.0, "outline": o})
+    except (ValueError, OverflowError):
+        return "a typeset object's outline has a number that is not finite"
+    for ring in rings:
+        for x, y in ring:
+            if not (math.isfinite(x) and math.isfinite(y) and -slack <= x <= o["w"] + slack and -slack <= y <= o["h"] + slack):
+                return "a typeset object's outline draws outside its box"
     return None
 
 
@@ -86,7 +104,8 @@ def materialise(ev: dict) -> dict:
     """The event as the log holds it: the client's fields and the box the outline fills; a box or masks a client sent
     are ignored."""
     out = {k: v for k, v in ev.items() if k not in ("box", "masks", "strokes")}
-    x, y, o = float(ev["x"]), float(ev["y"]), ev["outline"]
+    out["outline"] = o = {k: ev["outline"][k] for k in OUTLINE_KEYS if k in ev["outline"]}
+    x, y = float(ev["x"]), float(ev["y"])
     out["box"] = {"x0": x, "y0": y, "x1": round(x + float(o["w"]), 2), "y1": round(y + float(o["h"]), 2)}
     return out
 
@@ -127,6 +146,8 @@ def contours(d: str) -> list[list[tuple[float, float]]]:
     def take(n):
         nonlocal i
         vals = [float(v) for v in toks[i:i + n]]
+        if not all(math.isfinite(v) for v in vals):
+            raise ValueError("a number of the path data is not finite")
         i += n
         return vals
 
@@ -216,14 +237,72 @@ def polygons(stroke: dict) -> list[list[list[float]]]:
     return out
 
 
+def drawable(stroke: dict) -> list[list[list[float]]] | None:
+    """A typeset stroke's polygons, or None when its outline cannot be drawn (a number out of range): the event checks
+    refuse such an outline, and a renderer skips one that a log holds anyway rather than fail the whole page."""
+    try:
+        polys = polygons(stroke)
+    except (ValueError, TypeError, KeyError, IndexError, OverflowError):
+        return None
+    ok = all(math.isfinite(v) and abs(v) < 1e7 for ring in polys for q in ring for v in q)
+    return polys if ok else None
+
+
 def render_strokes(strokes: list[dict]) -> list[dict]:
     """Strokes as stevin_ink.render draws them: a typeset object as its filled outline with its masks cleared, drawn
-    first, so that ink written over it stays on top; every other stroke as it is."""
-    objs = [{**s, "fill": polygons(s), "clear": [{"points": m["points"], "width": m["width"]} for m in s.get("masks") or []]}
-            for s in strokes if s.get("typeset")]
+    first, so that ink written over it stays on top; every other stroke as it is. An object that cannot be drawn is left
+    out."""
+    objs = []
+    for s in strokes:
+        if s.get("typeset") and (polys := drawable(s)) is not None:
+            objs.append({**s, "fill": polys, "clear": [{"points": m["points"], "width": m["width"]} for m in s.get("masks") or []]})
     return objs + [s for s in strokes if not s.get("typeset")]
 
 
-def intact(stroke: dict) -> bool:
-    """No stroke of the eraser has touched it: a lasso may read its source as it is (R-101)."""
-    return not stroke.get("masks")
+def _inside(polys: list[list[list[float]]], x: float, y: float) -> bool:
+    """Whether a point is in the outline's fill, by the even-odd rule over all its rings."""
+    n = 0
+    for ring in polys:
+        j = len(ring) - 1
+        for i in range(len(ring)):
+            (xi, yi), (xj, yj) = ring[i], ring[j]
+            if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+                n += 1
+            j = i
+    return n % 2 == 1
+
+
+def mask_meets(polys: list[list[list[float]]], mask: dict) -> bool:
+    """Whether a stroke of the eraser takes any of the outline: a point along it, or on its edge, in the fill."""
+    r = float(mask["width"]) / 2
+    pts = [tuple(q) for q in mask["points"]]
+    along = list(pts)
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        steps = max(1, int(math.hypot(x1 - x0, y1 - y0) / max(r, 0.5)))
+        along += [(x0 + (x1 - x0) * k / steps, y0 + (y1 - y0) * k / steps) for k in range(1, steps)]
+    ring = [(math.cos(a * math.pi / 4) * r, math.sin(a * math.pi / 4) * r) for a in range(8)] + [(0.0, 0.0)]
+    return any(_inside(polys, x + dx, y + dy) for x, y in along for dx, dy in ring)
+
+
+def _box(points) -> tuple[float, float, float, float]:
+    xs, ys = [q[0] for q in points], [q[1] for q in points]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def intact(stroke: dict, strokes: list[dict] = ()) -> bool:
+    """No stroke of the eraser has taken any of it and no other ink lies on its box: a lasso may read its source as what
+    the page shows (R-101). A mask that takes nothing does not count; `strokes` is the page's ink, to find what was
+    written over it."""
+    masks = stroke.get("masks") or []
+    if masks:
+        polys = drawable(stroke)
+        if polys is None or any(mask_meets(polys, m) for m in masks):
+            return False
+    x0, y0, x1, y1 = _box(stroke["points"])
+    for s in strokes:
+        if s.get("id") == stroke.get("id") or not s.get("points"):
+            continue
+        a0, b0, a1, b1 = _box(s["points"])
+        if a0 <= x1 and a1 >= x0 and b0 <= y1 and b1 >= y0:
+            return False
+    return True

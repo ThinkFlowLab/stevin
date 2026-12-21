@@ -46,6 +46,31 @@ export default async function (stevin) {
       if (!rec) throw new Error('no reading');
       eq([rec.model, rec.text, rec.typed], ['typed', 'x + 1 = 2', [first]], 'the reading');
     }],
+    ['an_eraser_pass_beside_it_takes_nothing_and_leaves_no_mask', async () => {
+      const b = screenOf(objects());
+      key('e', {}, document.body);
+      await drag(line([b.x1 + 5.5, b.y0], [b.x1 + 5.5, b.y1], 6));     // the eraser's radius is 6 px: half a pixel into the box
+      eq(objects()[0].masks.length, 0, 'no mask');
+      await settled();
+      eq((await serverObjects())[0].masks.length, 0, 'none in the record');
+      const o = objects()[0];
+      eq(stevin.layers.maskTakes({ target: o.id, width: 4, points: [[o.x + o.outline.w + 3, o.y], [o.x + o.outline.w + 3, o.y + o.outline.h]] }), false, 'beside');
+      eq(stevin.layers.maskTakes({ target: o.id, width: 4, points: [[o.x, o.y + o.outline.h / 2], [o.x + o.outline.w, o.y + o.outline.h / 2]] }), true, 'across');
+    }],
+    ['a_mask_the_server_refuses_is_taken_off_and_said', async () => {
+      const b = screenOf(objects()), y = (b.y0 + b.y1) / 2;
+      const real = stevin.link.send;
+      stevin.link.send = (ev) => (ev.type === 'mask' ? Promise.reject(new Error('refused for the check')) : real.call(stevin.link, ev));
+      try {
+        key('e', {}, document.body);
+        await drag(line([b.x0 + 2, y], [b.x0 + (b.x1 - b.x0) * 0.3, y], 6));
+        await waitFor(() => objects()[0].masks.length === 0, 'the mask taken off');
+        await waitFor(() => document.body.textContent.includes('was not kept: refused for the check'), 'the reason on the strip');
+        eq(inked(objects()[0]), whole, 'drawn whole again');
+      } finally { stevin.link.send = real; }
+      key('z', { ctrlKey: true }, document.body);           // its undo finds nothing to take off
+      await settled();
+    }],
     ['the_eraser_takes_what_it_touches_and_leaves_the_rest', async () => {
       const b = screenOf(objects());
       const y = (b.y0 + b.y1) / 2;

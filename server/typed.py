@@ -146,10 +146,11 @@ def status(ev: dict, present: dict) -> dict | None:
 
 def lasso_reading(state: dict, ids: list[str]) -> dict:
     """What a lasso over these strokes reads without a model, by the author's rule (R-101): when every stroke in
-    it belongs to a text that is intact and wholly inside the lasso, or is a typeset object no eraser has touched
-    (server/typeset.py), {"text": the current sources in reading order, "typed": their ids}. Otherwise {"known":
+    it belongs to a text that is intact and wholly inside the lasso, or is a typeset object no eraser has taken from and
+    no ink lies on (server/typeset.intact), {"text": the current sources in reading order, "typed": their ids}. Otherwise {"known":
     [{"textId", "source"}]} for the texts and objects that are intact and wholly inside (the reader is told they are
     exact); a text cut by the lasso, or damaged, is only ink."""
+    from server import typeset            # here: typeset takes its limits from this module
     texts = {t["id"]: t for t in state.get("texts") or []}
     by_text: dict[str, set[str]] = {}
     ink_of: dict[str, set[str]] = {}
@@ -171,7 +172,7 @@ def lasso_reading(state: dict, ids: list[str]) -> dict:
             others = True
     exact = [(texts[t]["y"] + texts[t]["dy"], texts[t]["x"] + texts[t]["dx"], t, texts[t]["current"])
              for t, got in by_text.items() if got == ink_of.get(t) and texts.get(t, {}).get("intact")]
-    exact += [(o["y"], o["x"], o["id"], o["source"]) for o in objects if not o.get("masks")]
+    exact += [(o["y"], o["x"], o["id"], o["source"]) for o in objects if typeset.intact(o, state.get("strokes") or [])]
     exact.sort()
     if (by_text or objects) and not others and len(exact) == len(by_text) + len(objects):
         return {"text": "\n".join(e[3] for e in exact), "typed": [e[2] for e in exact]}

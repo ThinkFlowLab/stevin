@@ -47,7 +47,8 @@ def _bbox(points) -> list[float] | None:
 
 
 def reduce(ev: dict, shown: set[tuple[str, int]] | None = None) -> dict:
-    """An event as the copy keeps it: ink as its id and box; a comparison without the gaps' unrevealed steps."""
+    """An event as the copy keeps it: ink as its id and box, a typeset object without its outline; a comparison without
+    the gaps' unrevealed steps."""
     t = ev.get("type")
     if t == "check":
         return tutor.redacted(ev, shown or set())
@@ -55,6 +56,9 @@ def reduce(ev: dict, shown: set[tuple[str, int]] | None = None) -> dict:
         return {k: ev.get(k) for k in ("type", "id", "seq", "ts", "author", "tool", "colour")} | {"bbox": _bbox(ev.get("points") or [])}
     if t in ("text", "figure") and "strokes" in ev:
         return {k: v for k, v in ev.items() if k != "strokes"} | {"strokes": len(ev.get("strokes") or [])}
+    if t == "typeset":                   # its source is what it says; the outline is its ink
+        o = ev.get("outline") or {}
+        return {k: v for k, v in ev.items() if k != "outline"} | {"outline": {"w": o.get("w"), "h": o.get("h"), "paths": len(o.get("paths") or [])}}
     return ev
 
 

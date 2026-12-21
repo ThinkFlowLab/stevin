@@ -206,9 +206,9 @@ async def test_the_sender_gets_the_logged_event_and_others_the_broadcast(aiohttp
     await a.receive_json(); await b.receive_json()
     await a.send_json(obj())
     ack = await a.receive_json()
-    assert ack["type"] == "ack" and ack["event"]["box"]["x1"] == 140.0
+    assert ack["type"] == "ack" and "event" not in ack            # the outline is not sent back to the page that sent it
     got = await b.receive_json()
-    assert got["type"] == "typeset" and got["outline"] == obj()["outline"]
+    assert got["type"] == "typeset" and got["outline"] == obj()["outline"] and got["box"]["x1"] == 140.0
     await a.send_json(mask(1))
     assert (await a.receive_json())["type"] == "ack"
     while (got := await b.receive_json())["type"] != "mask":
@@ -257,3 +257,69 @@ async def test_a_lasso_over_an_object_is_read_by_the_server(aiohttp_client, app)
         pass
     assert (msg["model"], msg["text"], msg["typed"]) == ("typed", "$x^2$", ["ty-1"])
     await ws.close()
+
+
+# ---- an outline no renderer can draw is refused, and skipped if a log holds one ----
+
+def test_an_outline_with_a_number_out_of_range_or_outside_its_box_is_refused():
+    assert "not finite" in validate(obj(outline={"w": 40.0, "h": 20.0, "paths": [["M1e999 0L10 10L0 10Z", 1, 0, 0, 1, 0, 0]]}))
+    assert "outside its box" in validate(obj(outline={"w": 40.0, "h": 20.0, "paths": [[SQUARE, 1e300, 0, 0, 0.02, 0, 0]]}))
+    assert "outside its box" in validate(obj(outline={"w": 40.0, "h": 20.0, "paths": [[SQUARE, 0.02, 0, 0, 0.02, 500, 0]]}))
+    assert "1 to" in validate(obj(outline={"w": 40.0, "h": 20.0, "paths": []}))
+
+
+def test_an_outline_is_kept_in_proportion_to_its_source():
+    many = {"w": 40.0, "h": 20.0, "paths": [[SQUARE, 0.02, 0, 0, 0.02, 0, 0]] * 1000}
+    assert "per character" in validate(obj(outline=many))
+    assert validate(obj(outline=many, source="x" * 50)) is None
+
+
+def test_the_log_keeps_only_what_an_outline_is():
+    got = typeset.materialise(obj(outline={**obj()["outline"], "base": 15.0, "glyphs": "x" * 1000}))
+    assert sorted(got["outline"]) == ["base", "h", "paths", "w"]
+
+
+def test_a_page_with_an_undrawable_object_in_its_log_still_renders_the_rest():
+    bad = {**fold(logged(obj()))["strokes"][0], "id": "ty-bad", "outline": {"w": 40, "h": 20, "paths": [[SQUARE, 1e308, 0, 0, 1e308, 0, 0]]}}
+    good = fold(logged(obj(id="ty-2", x=300.0)))["strokes"][0]
+    assert [s["id"] for s in typeset.render_strokes([bad, good])] == ["ty-2"]
+    render(typeset.render_strokes([bad, good, stroke(1, 0, 0, 10, 10)]), 20)
+
+
+# ---- what the agents are given as exact is what the page shows ----
+
+def test_an_object_written_over_is_read_as_ink():
+    st = fold(logged(obj(), stroke(1, 105, 205, 135, 215)))
+    assert typed.lasso_reading(st, ["ty-1", "s-1"]) == {"known": []}
+    assert typed.lasso_reading(st, ["ty-1"]) == {"known": []}      # the ink on it is outside the lasso, but on it
+
+
+def test_a_mask_that_takes_nothing_leaves_the_object_exact():
+    near = mask(1, points=((100, 250), (140, 250)), width=6.0)    # under the box's lower edge, by the eraser's radius
+    st = fold(logged(obj(), near))
+    assert len(st["strokes"][0]["masks"]) == 1
+    assert typed.lasso_reading(st, ["ty-1"]) == {"text": "$x^2$", "typed": ["ty-1"]}
+
+
+# ---- readers of the record ----
+
+def test_the_timeline_says_what_was_typed_and_that_some_was_erased():
+    from server.timeline import timeline
+    text = timeline(logged(obj(), mask(1)))
+    assert "typed: $x^2$" in text and "erased part of typed text" in text and "M0 0H1000" not in text
+
+
+def test_the_chairs_copy_of_the_log_drops_the_outline():
+    from agents.records_copy import reduce
+    got = reduce(logged(obj())[0])
+    assert got["source"] == "$x^2$" and got["outline"] == {"w": 40.0, "h": 20.0, "paths": 2}
+
+
+def test_a_program_reading_the_changes_gets_the_source_and_not_the_masks(tmp_path):
+    from server.external import changes
+    from server.store import PageStore
+    store = PageStore(tmp_path, "t", "1")
+    for ev in [typeset.materialise(obj()), mask(1)]:
+        store.append(ev)
+    got = changes(store, 0)["events"]
+    assert [(e["type"], e.get("source")) for e in got] == [("typeset", "$x^2$")]

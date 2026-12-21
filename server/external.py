@@ -261,7 +261,7 @@ def summary(ev: dict, refs: dict[str, str]) -> dict:
             "reply": ("mode", "outcome", "short"), "evidence": ("purpose", "status", "text"), "gap": ("text",),
             "cancel": ("lane", "requestIds"), "claim": ("kind", "prose"), "told": ("lane", "verb", "status", "cost", "seconds"),
             "adopt": ("replyId", "item"), "citation": ("verified", "polarity"), "breakdown": ("certificateId",),
-            "offer": ("statementId", "sha")}
+            "offer": ("statementId", "sha"), "text": ("source",), "typeset": ("source",)}
     out = {"seq": ev.get("seq"), "ts": ev.get("ts"), "type": ev.get("type"), "id": ev.get("id"), "author": ev.get("author")}
     cid = ev["id"] if ev.get("type") == "claim" else ev.get("claimId")
     if cid in refs:
@@ -277,12 +277,12 @@ def summary(ev: dict, refs: dict[str, str]) -> dict:
 
 
 def changes(store: PageStore, since: int, address: str = "") -> dict:
-    """What the record holds after `since`: its events in a few words (ink, the page's clocks and the agents' kept
-    outputs left out), and the record of every row one of them touched. `seq` is where to ask from next."""
+    """What the record holds after `since`: its events in a few words (ink and the eraser's work, the page's clocks and the
+    agents' kept outputs left out; typed text, laid out as glyphs or typeset, as its source), and the record of every row one of them touched. `seq` is where to ask from next."""
     state = store.state()
     refs = {c["id"]: c["ref"] for c in state["claims"]}
     news = [e for e in history.visible(store.events, history.MAIN) if int(e.get("seq") or 0) > since
-            and e.get("type") not in ("stroke", "erase", "restore", "move", "recolour", "view", "timing", "output", "lasso", "order")]
+            and e.get("type") not in ("stroke", "erase", "restore", "move", "recolour", "mask", "view", "timing", "output", "lasso", "order")]
     more = len(news) > CHANGES_MAX
     news = news[:CHANGES_MAX]
     upto = int(news[-1]["seq"]) if more else store.seq

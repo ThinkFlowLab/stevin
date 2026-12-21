@@ -3138,7 +3138,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             log.info("%s/%s seq %d %s %s%s", board, page, seq, ev["type"], ev["id"], detail)
             # the sender of typed text gets the laid-out event back, to draw it; every other socket gets it in the broadcast
             # an adopt's sender gets the row it wrote, so that ctrl+z can take that row back
-            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] in ("text", "typeset") else {}),
+            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] == "text" else {}),   # a typeset object's outline is the sender's already
                                 **({"claimIds": [m["id"] for m in own if m.get("type") == "claim"],
                                     "replaced": [m["claimId"] for m in own if m.get("type") == "forget"]} if ev["type"] == "adopt" else {})})
             if ev["type"] == "signature":
