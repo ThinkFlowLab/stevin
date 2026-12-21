@@ -1,6 +1,6 @@
 """Old works: a remembered work of before 1950 looked for as a scan at the Internet Archive, else on
 the web through OpenRouter's search; downloaded only when code finds it out of copyright; its passage searched with words
-in its own language, verified verbatim, and read by the Critic. Under the consent to web search and downloads, in a
+in its own language, verified verbatim, and read by the Critic. Under the consent to web research, in a
 tapped job only (fast; nothing leaves: the gateway, the sandbox and the models are fakes)."""
 
 import json

@@ -150,6 +150,7 @@ export class Consent {
       this.box.append(p);
     }
     for (const row of d.rows || []) this.box.append(this.row(row, (d.rowOff || d.off || {})[row.component]));
+    this.light();
     if (this.mcpBox) this.showMcp(d.mcp || { boards: [], allBoards: false, newBoards: false }, (d.rows || []).find((r) => r.component === 'mcp'));
     this.changed(d);
   }
@@ -189,6 +190,23 @@ export class Consent {
     }
   }
 
+  /** The check-mark of `component` in view and lit for a moment: where a notice's link leads (R-107). Nothing is ticked.
+   *  The gear loads the rows again as it opens, so which one is lit is kept here and drawn with them (`show`). */
+  async point(component) {
+    this.pointed = component;
+    clearTimeout(this.pointedFor);
+    this.pointedFor = setTimeout(() => { this.pointed = null; this.light(); }, 4000);
+    await this.load();
+  }
+
+  light() {
+    for (const label of this.box.querySelectorAll('label.consent')) {
+      const on = !!this.pointed && label.querySelector('input').dataset.component === this.pointed;
+      label.classList.toggle('pointed', on);
+      if (on) label.scrollIntoView({ block: 'center' });
+    }
+  }
+
   row(r, off) {
     const label = el('label', 'row consent');
     const box = el('input');
@@ -206,6 +224,7 @@ export class Consent {
     const where = r.outside.length ? `${r.consented ? 'goes to' : 'would go to'} ${r.outside.join(', ')}` : 'nothing outside is configured';
     const without = r.own.length ? `without it: ${r.own.join(', ')}` : 'without it: off';
     words.append(el('span', 'small', ` · sends ${r.sends} · ${where} · ${without}`));
+    if (r.warning) words.append(el('span', 'small warn consent-warning', ` · ${r.warning}`));
     if (r.locked) words.append(el('span', 'small warn', ` · locked: ${r.locked}`));
     if (off) words.append(el('span', 'small warn', ` · ${off}`));
     label.append(box, words);

@@ -124,7 +124,7 @@ async def test_a_change_from_a_device_needs_origin_and_its_own_csrf_token(aiohtt
     client = await aiohttp_client(door_app)
     cookie, csrf, _ = await paired(client)
     other_cookie, other_csrf, _ = await paired(client, "phone")
-    body = json.dumps({"web": False})
+    body = json.dumps({"web_research": False})
     ok = await client.put("/api/consent", data=body, headers=remote(cookie=cookie, csrf=csrf))
     assert ok.status == 200, await ok.text()
     assert (await client.put("/api/consent", data=body, headers=remote(cookie=cookie))).status == 403                       # no token

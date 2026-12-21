@@ -668,6 +668,8 @@ def thread_block(thread: list[dict]) -> str:
             return "(The mathematician stopped your answer to this)"
         if e["type"] == "say" and e.get("stopReason"):
             return "Mathematician, on why they stopped you"
+        if e.get("role") == "notice":
+            return "(A notice of the workspace's, not yours)"
         return "Mathematician" if e["type"] == "say" else ("Critic" if e.get("role") == "critic" else "Chair")
     lines = []
     for e in thread:
@@ -713,10 +715,12 @@ def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: li
     from server.review import brief
     change = brief(state, events)
     running = "\n".join(at_work_lines(others_only=False)) or "(nothing)"
+    off = off_line()
     user = (f"The page's history:\n{timeline(events, cap_chars=limit('timeline'))}\n\nThe rows as they stand now:\n{rows_block(state)}\n\n"
             f"At work on this page right now:\n{running}\n\n"
             + (f"The change under review, as code reads it:\n{change}\n\n" if change else "")
             + (f"{papers}\n\n" if papers else "")
+            + (f"{off}\n\n" if off else "")
             + f"The conversation so far:\n{thread_block(earlier)}\n\n"
             + ("Now, not from the mathematician:\n" if any(s.get("followup") for s in says) else "The mathematician says now:\n") + now)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -942,6 +946,57 @@ def costs_tool(bus) -> Tool:
                 parameters=params((), ref="The row, such as c3; empty for the whole page."))
 
 
+def consent_tool(bus) -> Tool:
+    """`settings.consent {component}`: what the mathematician asked for needs a component that is off, so the notice with the
+    link to its check-mark goes into the conversation (agents/notices.py, R-107). It never turns anything on."""
+    from agents import notices
+    from server import consent
+    names = [c for c in consent.COMPONENTS if c not in ("telemetry", "updates", "mcp")]
+
+    async def run(args: dict) -> str:
+        c = str(args.get("component") or "").strip()
+        if c not in names:
+            raise ValueError(f"the call needs component, one of {', '.join(names)}")
+        label = consent.COMPONENTS[c]["label"]
+        if consent.load().get(c):
+            return f"{label}: the check-mark is on already. If something is not possible, it is for another reason."
+        new = await notices.write(bus, c)
+        return (f"{consent.off(c)}\n" + ("A notice that says so" if new else "An earlier notice in the conversation says so")
+                + ("" if consent.off(c).reason else ", with a link to the check-mark") + ". Say in one sentence that it is off; only the "
+                "mathematician can allow it, so do not try it another way.")
+    return Tool("settings.consent", run, counted=False, kind="other", description="When what the mathematician asks for needs a "
+                "component that is off (the check-marks that are off are listed with the page), such as a web search: puts a notice "
+                "with a link to its check-mark in the conversation. It does not turn it on.",
+                parameters=params(("component",), component=f"The component: {', '.join(names)}."))
+
+
+def off_line() -> str:
+    """The check-marks that are off, as the Chair is told them, so that it neither promises nor tries what would be refused."""
+    from server import consent
+    now = consent.load()
+    off = [f"{consent.COMPONENTS[c]['label']} ({c})" for c in consent.COMPONENTS
+           if not now.get(c) and c not in ("telemetry", "updates", "mcp")]
+    return ("Check-marks that are off, so what they name runs on the mathematician's own machines or not at all: " + ", ".join(off)
+            + ". If what you are asked needs one of them, call settings.consent with it before you answer: it gives the mathematician "
+            "the link to the check-mark, which words of yours do not.") if off else ""
+
+
+WEB = re.compile(r"\bweb[ -](?:research|search)", re.I)
+
+
+async def notice_of_reply(bus, text: str, log=print) -> None:
+    """The notice by code, whatever the model called: a reply that speaks of web research or a web search while it is off goes
+    with the link to its check-mark (R-107). Only this component: no request is refused that would say it, since the Chair
+    has no web search to try; the others' refusals are noticed where they happen (agents/notices.py)."""
+    from agents import notices
+    from server import consent
+    if WEB.search(text) and not consent.load().get("web_research"):
+        try:
+            await notices.write(bus, "web_research")
+        except Exception as e:  # noqa: BLE001  (the reply stands without it)
+            log(f"notice of web_research: not written: {type(e).__name__}: {e}")
+
+
 def found_line(found: tuple[dict | None, dict | None] | None) -> str:
     """What the Librarian found for a remembered result, as the Critic is told it (R-152)."""
     c, ref = found or (None, None)
@@ -1100,7 +1155,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     # Fix's round) is none
     by_message = not followup and any(not s.get("followup") for s in says)
     tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps)
-    tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus)]
+    tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus), consent_tool(bus)]
              + (lean_tools(kernel, search=search, log=log, keep=getattr(bus, "append", None)) if kernel is not None else [])      # agents/lean_tools.py
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
                           writes=writes, jobs=jobs, fixing=bool(fix),
@@ -1247,6 +1302,8 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
           **({"proposals": props} if props else {}), **({"started": started} if started else {}),
           **({"steps": task.steps} if task.steps else {}), **({"checked": checked} if checked else {})}
     out = await bus.append(ev)
+    if r:
+        await notice_of_reply(bus, text, log=log)
     if tutoring and r:
         # the tutor's derived results, proved by the workspace from the proof the reply gives (R-153): started by
         # code, not by the Chair (R-104 holds), after the reply is shown, each a job on the row's `exercise` lane
