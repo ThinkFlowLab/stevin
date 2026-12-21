@@ -430,7 +430,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             return "refused: a section needs a title and parts naming at least one row ({\"row\": \"d6\"}), with your text between them"
         try:
             ev = await bus.append({"type": "section", "id": new_id("sec"), "author": "chair", "chairId": reply_id, "title": title.strip(),
-                                   "body": body, **({"replaces": held[again]["id"]} if again else {})})
+                                   "body": body, **({"replaces": held[again]["id"]} if again else {}),
+                                   # written again in the conversation, a section still stands on its editing notes (R-282)
+                                   **({"notes": held[again]["notes"]} if again and held[again].get("notes") else {})})
         except RuntimeError as e:               # a row another section holds: the model writes it again or leaves it out
             return f"refused by the page: {str(e).split(': ', 1)[-1]}"
         after = await bus.state()

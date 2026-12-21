@@ -93,6 +93,22 @@ def fold(events: list[dict], claims: list[dict], refs: dict[str, str] | None = N
     return fold_all(events, claims, refs)[0]
 
 
+def _numbers(by_id: dict[str, dict], first: dict[str, str]) -> dict[str, int]:
+    """Each section's number by first writing (s1, s2 …); a refused one is no section and takes none."""
+    numbers: dict[str, int] = {}
+    for eid, root in first.items():
+        if not by_id[eid].get("refused"):
+            numbers.setdefault(root, len(numbers) + 1)
+    return numbers
+
+
+def identifiers(events: list[dict]) -> dict[str, str]:
+    """Each section event's identifier as the margin shows it, by the event's id."""
+    by_id, first = _chains(events)
+    numbers = _numbers(by_id, first)
+    return {eid: f"s{numbers[root]}" for eid, root in first.items() if root in numbers}
+
+
 def fold_all(events: list[dict], claims: list[dict], refs: dict[str, str] | None = None) -> tuple[list[dict], dict[str, dict]]:
     """The standing sections, and what became of each editing note a section event names: {"section": ref} when it
     stands on it, {"refused": reason} when it was not applied, {"shadowed": ref} when a section written later holds a
@@ -101,10 +117,7 @@ def fold_all(events: list[dict], claims: list[dict], refs: dict[str, str] | None
     by_id, first = _chains(events)
     replaced = {e["replaces"] for e in by_id.values() if e.get("replaces") in by_id}
     removed = _removed(events)
-    numbers: dict[str, int] = {}
-    for eid, root in first.items():
-        if not by_id[eid].get("refused"):
-            numbers.setdefault(root, len(numbers) + 1)
+    numbers = _numbers(by_id, first)
     live = {c["id"]: c for c in claims}
     notes: dict[str, dict] = {}
     out = []
