@@ -384,6 +384,14 @@ async def test_a_chair_note_on_rows_is_on_their_cards_without_ink(aiohttp_client
 
 # ---- a row with no ink (R-9, R-104) ----
 
+def test_a_note_about_an_inked_row_and_an_ink_less_row_stands_while_either_stands():
+    """A note stands while any row it is about stands: with an ink-less row among them it carries no ink, so erasing the
+    other row's ink does not take it away."""
+    from server.app import on_rows_ink
+    state = {"claims": [{"ref": "c1", "strokeIds": ["s-1", "s-2"]}, {"ref": "c2", "strokeIds": []}, {"ref": "c3", "strokeIds": ["s-3"]}]}
+    assert on_rows_ink(state, ["c1", "c2"]) == []
+    assert on_rows_ink(state, ["c1", "c3"]) == ["s-1", "s-2", "s-3"]
+
 def test_a_row_without_ink_stands_until_forgotten_after_the_inked_rows():
     """A row the Chair or a program writes has no ink: it is valid, it stands whatever is erased, it comes after the rows
     with ink in the order it was written, and it goes only when it is forgotten. A row whose ink is all erased still goes."""

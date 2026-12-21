@@ -147,7 +147,7 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 LANES = ("formal", "genius", "experimenter", "librarian", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
 PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
-# `ink`: typed ink under a row, in a reply already logged; the Chair no longer proposes it and a tap on it is refused (R-104)
+# `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)

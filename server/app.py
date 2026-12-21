@@ -2448,13 +2448,16 @@ def chair_row(store: PageStore, ev: dict) -> dict | str:
 
 
 def on_rows_ink(state: dict, about) -> list[str]:
-    """The ink of the rows a note is about, in their order: a note in rows' detail carries it, so that it goes when their
-    ink is erased (R-9); none when those rows have no ink either."""
+    """The ink of the rows a note is about, in their order: a note in rows' detail carries it, so that it goes when all
+    their ink is erased (R-9). A note stands while any row it is about stands, so when one of them has no ink (a row the
+    Chair or a program wrote, which stands until it is forgotten) the note has none either."""
     refs = [r for r in about or [] if isinstance(r, str)]
     out = []
     for c in state.get("claims") or []:
         if c.get("ref") in refs:
-            out += [s for s in c.get("strokeIds") or [] if s not in out]
+            if not c.get("strokeIds"):
+                return []
+            out += [s for s in c["strokeIds"] if s not in out]
     return out
 
 

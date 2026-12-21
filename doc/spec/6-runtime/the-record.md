@@ -101,7 +101,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `stroke` | A stroke of the pen as drawn, with its points, colour and look; a straightened one keeps what was drawn. | page | `points` | R-34 |
 | `subgoal` | A node of the tree of hidden steps under a row, at every change of its state. | agents | `claimId` | R-177, R-180 |
 | `tag` | A name for a commit. | page, agents | — | R-156 |
-| `text` | Typed text, laid out by the server as ink in the page's hand; an agent's only as the Chair's ask, a program's only as its row's ink. | page, agents, server, program | — | R-83, R-101, R-259 |
+| `text` | Typed text, laid out by the server as ink in the page's hand; an agent's (the Chair's ask) and a program's are a row with no ink. | page, agents, server, program | — | R-83, R-101, R-259 |
 | `timing` | The page's own clocks (the pen's latency, a lasso to its reading), kept for the record and not folded. | page | `kind` | R-21 |
 | `told` | What one job was told and pulled, what it cost, and where its calls went. | agents | `claimId`, `lane`, `agent`, `status`, `told`, `pulled`, `calls`, `cost`, `seconds`, `prompt` | R-80 |
 | `toolkit` | The planner's theorems and tactic macros for a plan's prover. | agents | `claimId`, `file`, `entries` | R-197 |
