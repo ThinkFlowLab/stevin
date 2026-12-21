@@ -358,10 +358,10 @@ main.collapsed #margin-strip button { margin: 0; }
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 /* unfolded, the row's statement heads its section, whole, in the formulas' serif face */
 /* folded, a displayed formula stands in the line, so that the row stays one line */
-#claims li:not(.selected) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
-#claims li:not(.selected) > div.text .katex-display { margin: 0; }
-#claims li.selected > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
-#claims li.selected > div.text .ref-name { font-weight: 700; }
+#claims li:not(.selected):not(.in-section) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
+#claims li:not(.selected):not(.in-section) > div.text .katex-display { margin: 0; }
+#claims li.selected > div.text, #claims li.in-section > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
+#claims li.selected > div.text .ref-name, #claims li.in-section > div.text .ref-name { font-weight: 700; }
 #claims li.selected > div.text .lab { margin: 0 2px 0 6px; }
 /* one short phrase on where the row stands, at the right of its line */
 #claims .state { grid-column: 3; grid-row: 1; align-self: start; padding-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
@@ -833,3 +833,15 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .answer-tab.on { background: #fff; color: var(--text); border-color: var(--accent); }
 .answer-tab.selected { font-weight: 600; }
 .detail .verbs button.learner { border-style: dashed; }
+
+/* A section of the margin (R-279): its heading a fold, its text between its rows read as a page of a paper */
+#claims li.section { padding: 0; border-bottom: 1px solid var(--rule); display: block; }
+#claims li.section > .fold.sec > .fold-head { padding: 7px 6px; font-size: 13px; display: flex; gap: .35em; align-items: baseline; }
+#claims li.section > .fold.sec > .fold-head .sec-title { flex: 1; }
+#claims li.section > .fold.sec > .fold-head .state { color: var(--muted); font-size: 11px; }
+#claims li.section ul.sec-items { margin: 0; padding: 0 0 0 10px; list-style: none; }
+#claims li.section li.sec-text { display: block; padding: 6px 8px; font-family: KaTeX_Main, 'Times New Roman', serif; font-size: 15px; line-height: 1.45; border: 0; }
+#claims li.section .sec-foot { padding: 4px 8px 8px 18px; }
+#claims li.section .sec-foot button.unsection { font-size: 11px; margin-top: 4px; }
+#claims li.unplaced-head { display: flex; justify-content: space-between; padding: 8px 6px 4px; font-size: 13px; border-bottom: 1px solid var(--rule); }
+#claims li.unplaced-head .state { color: var(--muted); font-size: 11px; }

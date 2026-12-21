@@ -60,7 +60,8 @@ A call to a model MUST NOT be given the page beyond its index: every definition,
 other row and one line per readable paper (R-125). The index MUST list the rows in the page's reading order, the
 margin's: the rows the mathematician ordered first, then by the top of their ink, never in the order in which they
 were read. It MUST NOT hold ink or an image, a proof, a program, a conversation, a row the mathematician has
-forgotten, or the syllabus row (R-146). Only the Chair is given the page's history (R-103).
+forgotten, the syllabus row (R-146), or the text of a section of the margin, which only the Chair writes and reads
+(R-279 in `2-page/rows-and-margin.md`). Only the Chair is given the page's history (R-103).
 
 A model that needs more MUST pull it itself, by tools that return one row's record, the rows of the board that mention
 some words, the proof the kernel accepted (`page.proof`), and what a cut left out (`more`, `grep`). The tools MUST be

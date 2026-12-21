@@ -132,6 +132,12 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   `camera_ready` runs each plot's program again in the sandbox for a PDF with real text, kept when its ink matches the
   record (`same_ink`); `report_figures.timeline_pdf` draws the page's history. Served at `GET …/report.zip`, the quick
   report (prose by code); `./stevinctl artifact --board B --page P` saves one; `./stevinctl setup tex` checks TeX Live.
+- `sections.py` (R-279 to R-281): the margin's sections. A `section` event (the Chair's, through `page.section`) is a
+  title and a body of parts, each the Chair's text or a row by id, set in by the page with its own statement and mark;
+  `replaces` writes one again under the same identifier (s1, s2, …). `fold` gives the standing sections
+  (`state.sections`), each row's forgotten rows taken out and named; a `forget` or `unforget` naming `sectionId` removes
+  or brings one back. `write_refusal` decides at the write (invariant 9): a row stands in one section, a note, a syllabus
+  or an exercise in none, a return refused when a row of it was placed since, none on a tutor page.
 - `reports.py` (R-139 to R-141): the written report's `report` events (requested, stop, go by the
   mathematician or the Chair's tap; running with its stage, asking with the Chair's questions, done, failed, stopped by
   the driver), their fold (`state.reports`) and where a finished one is kept, `<board>/<page>.reports/<id>/`. Routes:

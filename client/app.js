@@ -265,6 +265,7 @@ function undo() {
   else if (a.type === 'recolour') { const by = {}; for (const [id, c] of Object.entries(a.before)) (by[c] = by[c] || []).push(id); for (const [c, ids] of Object.entries(by)) recolourIds(ids, c); }
   else if (a.type === 'retype') { eraseIds(a.ids); restoreIds(a.oldIds); }
   else if (a.type === 'forget') margin.unforget(a.claimId).catch((err) => console.warn('unforget refused', err.message));
+  else if (a.type === 'section') margin.restoreSection(a.sectionId).catch((err) => console.warn('the section could not come back', err.message));
   else if (a.type === 'withdraw') margin.withdraw(a.claimId, a.id).catch((err) => console.warn('undo of withdraw refused', err.message));
   else if (a.type === 'order') margin.sendOrder(a.before).catch((err) => console.warn('order refused', err.message));
   else if (a.type === 'adopt') margin.forgetIds(a.ids).then(() => Promise.all((a.replaced || []).map(id => margin.unforget(id))))
@@ -281,6 +282,8 @@ function redo() {
   else if (a.type === 'recolour') recolourIds(a.ids, a.colour);
   else if (a.type === 'retype') { eraseIds(a.oldIds); restoreIds(a.ids); }
   else if (a.type === 'forget') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId });
+  else if (a.type === 'section') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), sectionId: a.sectionId })
+    .catch((err) => console.warn('remove refused', err.message));
   else if (a.type === 'withdraw') {                     // withdrawn again: a fresh withdraw, which the next ctrl+z takes back
     const id = newId('wd');
     margin.send({ type: 'withdraw', id, board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId }).then(() => { a.id = id; })
@@ -375,6 +378,7 @@ const margin = new Margin($('claims'), $('questions'), {
   onWithdraw: (claimId, id) => record({ type: 'withdraw', claimId, id }),   // ctrl+z brings the withdrawn versions back
   onOrder: (before, after) => record({ type: 'order', before, after }),   // ctrl+z puts the rows back as they stood
   onAdopt: (ids) => record({ type: 'adopt', ids }),                        // ctrl+z takes an adopted row back
+  onSection: (sectionId) => record({ type: 'section', sectionId }),        // ctrl+z brings a removed section back
   onCopy: (c) => copyDialog(c, { board: BOARD, page: PAGE, branch: BRANCH, commit: COMMIT, author: AUTHOR,     // server/copy.py
     open: (page, branch) => { leaving = true; location.search = `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(page)}${branch && branch !== 'main' ? `&branch=${encodeURIComponent(branch)}` : ''}`; } }),
   onSay: (text, extra) => chairPanel.say(text, 'keyboard', null, extra),   // a syllabus section tapped

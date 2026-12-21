@@ -64,7 +64,17 @@ set in the formulas' serif face, its parts in a fixed order, each saying whose i
 
 A button puts something in action; what only shows (a prompt, a program and its output, a Lean file, a certificate)
 is a fold that opens in place. Every row has a bin and a drag handle (R-39, R-40, R-106); a note of the
-mathematician's stands right after the row it is about (R-78). A changed signed definition or assumption has rules of
+mathematician's stands right after the row it is about (R-78).
+
+A page starts flat: its rows in the page's order. Rows are grouped into **sections** only when the mathematician asks
+for it, in the Chair's conversation; there is no button for it (R-279). The Chair writes a section: a title, the rows it
+holds in their order, and its own text between them. The text names its rows, and code sets in each row's own
+statement and mark, so no model's paraphrase stands beside a mark and the text stays right when a row's record
+changes. Folded, a section is its heading; unfolded, it reads as a page of a paper, each row in it whole and still
+unfolding to its parts. A row stands in one section at most (R-280); the rows no section holds stand after the
+sections, under "Not placed in a section", and only they are ordered by a drag. A section is removed by its button
+with its rows kept, which ctrl+z undoes (R-281). The section's text is told to no other agent
+(`5-agents/context.md`). A changed signed definition or assumption has rules of
 its own (`3-statements/page-history-and-review.md`).
 
 ## Requirements
@@ -89,7 +99,9 @@ The rows of the margin MUST be reorderable by the mathematician, by a drag handl
 along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
 undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
 on the right for a left hand. A note that stands right after its row (R-78) MUST move with that row and MUST NOT
-carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes.
+carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes. On a page with sections,
+only the rows no section holds MUST carry a handle; a drag orders them among themselves, and the rows a section holds
+keep their places in the page's order (R-280).
 
 ### R-45 · Which rows are formalised, and the kinds settled by rules in code
 
@@ -158,6 +170,31 @@ statement. A request MUST count as done once its job has left its told record, w
 
 A note the Chair writes about rows MUST be shown in their detail, with the statement (R-278), where it can be
 forgotten, and has no ink on the sheet; a note the mathematician writes in ink stays a row.
+
+### R-279 · A section is written by the Chair when the mathematician asks, its rows set in by code
+
+A section MUST be written only when the mathematician asks for it, never on the Chair's own initiative. It MUST be a
+title, the rows it holds in their order, and the Chair's text between them, which names rows and does not restate
+them; the page MUST show each row of a section with its own statement and mark, set in by code from the fold, so that
+no model's words stand in a row's place or beside its mark. A section written again in the place of another MUST keep
+its identifier (s1, s2, …). Unfolded, a section MUST read as text, each of its rows whole and still unfolding to its
+parts (R-278); folded, it MUST be its heading.
+
+### R-280 · A row stands in one section; the unplaced rows stand after the sections
+
+A row MUST stand in one section at most. A section that would take a row another section holds MUST be refused when
+it is written, with the reason, unless it is written in that section's place: the page as it stands at the write
+decides (invariant 9). A note, a syllabus and an exercise MUST NOT be held by a section: a note stands after the row it
+is about (R-78). A new row, and every row no section holds, MUST stand unplaced, after the sections, one line each; only
+the unplaced rows MUST be ordered by a drag, which MUST leave the rows a section holds where they stood in the page's
+order. A tutor page's sections are its syllabus's (`5-agents/tutor.md`).
+
+### R-281 · A section is removed with its rows kept, and undone like ink
+
+A section MUST carry one button that removes it and keeps its rows, which then stand unplaced; ctrl+z MUST bring it
+back, unless one of its rows has been placed in another section since, which refuses the return with the reason. A
+row of a section that is forgotten MUST be taken out of it by code, and the section MUST say so; no model writes the
+section again for it, and a section whose rows are all forgotten no longer stands.
 
 ### R-278 · A row folds to one line and unfolds to its parts in a fixed order
 

@@ -1,0 +1,82 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the margin's sections (client/margin.js: sectionEl, orderAfterDrag; R-279 to R-281): a section reads as
+     text with its rows set in whole, the rows no section holds stand after the sections with the only handles, a
+     section's button removes it with its rows kept, and a drag keeps the placed rows where they stood. Run in headless
+     Chrome by tests/test_sections_browser.py. The result is the page's title. -->
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../style.css">
+<body>
+<script type="module">
+import { Margin, orderAfterDrag } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+
+const sent = [], removed = [];
+function page() {
+  const host = document.createElement('div'); host.id = 'margin'; host.style.width = '420px';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div');
+  host.append(questions, list); document.body.append(host);
+  const strokes = new Map(['s1', 's2', 's3', 's4', 's5'].map((k, i) => [k, { bbox: { y0: 10 * (i + 1) } }]));
+  const mg = new Margin(list, questions, { send: async (ev) => { sent.push(ev); return {}; }, strokes: () => strokes, onSection: (id) => removed.push(id) });
+  return { host, list, mg };
+}
+const row = (id, ref, kind, s, prose) => ({ id, ref, kind, marks: kind === 'claim' ? ['open'] : [], buttons: [], strokeIds: [s], prose, record: { requests: [] } });
+const claims = [row('k1', 'd1', 'definition', 's1', 'Let $r$ be a radius function.'), row('k2', 'c1', 'claim', 's2', 'The mean curvature is an average, and a long statement that runs well past one line of the margin.'),
+  row('k3', 'c2', 'claim', 's3', 'A catenoid is minimal.'), row('k4', 'n1', 'note', 's4', 'Note to c1: use the parametrisation.'), row('k5', 'c3', 'claim', 's5', 'Something new.')];
+claims[3].appliesTo = ['c1'];
+const section = { id: 'sec-1', ref: 's1', title: 'The surface', rows: ['k1', 'k2'], takenOut: ['c9'],
+  body: [{ text: 'The setting **first**.' }, { row: 'k1' }, { text: 'Then its curvature.' }, { row: 'k2' }] };
+
+await check('a_section_reads_as_text_with_its_rows_set_in_whole_and_the_unplaced_rows_after_it', () => {
+  const { host, list, mg } = page();
+  try {
+    mg.update({ claims, recognitions: [], regions: [], order: [], sections: [section] });
+    const top = [...list.children].map(li => li.dataset.section || li.dataset.key || li.className);
+    eq(top, ['sec-1', 'unplaced-head', 'k3', 'k5'], 'the section, then the rows no section holds');
+    const sec = list.querySelector('li.section');
+    ok(/s1\s*The surface\s*2 rows/.test(sec.querySelector('.fold-head').textContent), sec.querySelector('.fold-head').textContent);
+    const items = [...sec.querySelectorAll('ul.sec-items > li')].map(li => li.dataset.key || (li.classList.contains('sec-text') ? 'sec-text' : li.className));
+    eq(items, ['sec-text', 'k1', 'sec-text', 'k2', 'k4'], 'the text between the rows, and a row\'s note after it');
+    ok(sec.querySelector('li.sec-text strong'), 'the Chair\'s text is prose');
+    const c1 = sec.querySelector('li[data-key="k2"]');
+    eq([c1.classList.contains('in-section'), c1.querySelector('.text').textContent.startsWith('Claim c1.'), c1.querySelector('.text').scrollWidth <= c1.querySelector('.text').clientWidth + 1],
+       [true, true, true], 'a row in a section is its whole statement, headed as in a paper');
+    eq([!!c1.querySelector('.handle'), !!list.querySelector('li[data-key="k3"] .handle')], [false, true], 'no drag in a section; the unplaced rows keep theirs');
+    ok(/taken out: c9/.test(sec.textContent) && /written as asked/.test(sec.textContent), 'the foot says what was taken out and whose the text is');
+    ok(/Not placed in a section\s*2 rows/.test(list.querySelector('.unplaced-head').textContent), list.querySelector('.unplaced-head').textContent);
+  } finally { host.remove(); }
+});
+
+await check('a_page_without_sections_is_flat', () => {
+  const { host, list, mg } = page();
+  try {
+    mg.update({ claims, recognitions: [], regions: [], order: [], sections: [] });
+    eq([list.querySelectorAll('li.section, li.unplaced-head').length, list.querySelectorAll('li.claim.in-section').length], [0, 0], 'no section and no heading');
+  } finally { host.remove(); }
+});
+
+await check('remove_the_section_sends_its_forget_and_is_recorded_for_undo', async () => {
+  const { host, list, mg } = page();
+  try {
+    mg.update({ claims, recognitions: [], regions: [], order: [], sections: [section] });
+    list.querySelector('button.unsection').click();
+    await new Promise(r => setTimeout(r, 0));
+    const f = sent.filter(e => e.type === 'forget');
+    eq([f.length, f[0].sectionId, f[0].claimId, removed], [1, 'sec-1', undefined, ['sec-1']], 'the forget names the section, no row');
+    mg.restoreSection('sec-1');
+    eq(sent.filter(e => e.type === 'unforget').map(e => e.sectionId), ['sec-1'], 'the undo brings it back');
+  } finally { host.remove(); }
+});
+
+await check('a_drag_orders_the_unplaced_rows_and_keeps_the_placed_rows_where_they_stood', () => {
+  const placed = new Set(['k1', 'k2']);
+  eq(orderAfterDrag(['k1', 'k3', 'k2', 'k5'], placed, ['k5', 'k3']), ['k1', 'k5', 'k2', 'k3'], 'placed rows keep their places');
+  eq(orderAfterDrag(['k3', 'k5'], new Set(), ['k5', 'k3']), ['k5', 'k3'], 'a flat page is ordered as dragged');
+});
+
+document.title = JSON.stringify(out);
+</script>

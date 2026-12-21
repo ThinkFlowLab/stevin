@@ -37,6 +37,7 @@ from server.marks import (ANSWER_VERBS, lane_of, REQUEST_VERBS_WORKED, FURTHER_K
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import reports as page_reports
+from server import sections as page_sections
 from server import tutor
 from server import defs as page_defs
 from server import assumptions as page_assumptions
@@ -317,8 +318,8 @@ def validate(ev: object) -> str | None:
         if ev.get("job") is not None and not isinstance(ev.get("job"), str):
             return "cancel job names the job whose work it takes back"
     if t == "forget":
-        if not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "lassoId", "paperId")):
-            return "forget needs claimId, lassoId or paperId"
+        if not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "lassoId", "paperId", "sectionId")):
+            return "forget needs claimId, lassoId, paperId or sectionId"
     if t == "paper":
         why = page_papers.validate_paper(ev)
         if why:
@@ -352,8 +353,12 @@ def validate(ev: object) -> str | None:
     if t == "withdraw" and not (isinstance(ev.get("claimId"), str) and (ev.get("undoes") is None or isinstance(ev["undoes"], str))
                                  and (ev.get("statementIds") is None or (isinstance(ev["statementIds"], list) and all(isinstance(x, str) for x in ev["statementIds"])))):
         return "a withdraw names its row (the server lists the statements it takes back), or the withdraw it undoes"
-    if t == "unforget" and not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "paperId")):
-        return "unforget needs the claimId of a forgotten row or the paperId of a forgotten paper"
+    if t == "unforget" and not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "paperId", "sectionId")):
+        return "unforget needs the claimId of a forgotten row, the paperId of a forgotten paper or the sectionId of a removed section"
+    if t == "section":
+        why = page_sections.validate(ev)
+        if why:
+            return why
     if t == "order":
         rows = ev.get("rows")
         if not isinstance(rows, list) or not all(isinstance(r, str) for r in rows):
@@ -1824,6 +1829,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
             text_rows.append({**{k: tev[k] for k in ("id", "source", "x", "y", "size", "colour", "box", "seq", "wrap") if k in tev}, **st})
     return {"seq": seq, "strokes": list(strokes.values()), "recognitions": recognitions, "claims": out_claims,
             "regions": regions, "order": order,
+            # the margin's sections (R-279); no key on a page that has none, which a recorded page's state keeps
+            **({"sections": secs} if (secs := page_sections.fold(events, out_claims, refs)) else {}),
             "texts": text_rows,
             "thread": thread,
             "papers": page_papers.fold(events, paper_refs(events)),
