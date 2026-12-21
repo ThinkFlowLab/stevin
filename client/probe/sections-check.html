@@ -78,5 +78,19 @@ await check('a_drag_orders_the_unplaced_rows_and_keeps_the_placed_rows_where_the
   eq(orderAfterDrag(['k3', 'k5'], new Set(), ['k5', 'k3']), ['k5', 'k3'], 'a flat page is ordered as dragged');
 });
 
+await check('a_state_without_sections_clears_the_ones_drawn_and_a_refusal_shows_with_its_reason', () => {
+  const { host, list, mg } = page();
+  try {
+    mg.update({ claims, recognitions: [], regions: [], order: [], sections: [section] });
+    mg.update({ claims, recognitions: [], regions: [], order: [] });      // the record leaves the key out when there is none
+    eq(list.querySelectorAll('li.section').length, 0, 'the last section removed is gone after a reload');
+    mg.refuse('The section could not come back: c1 is in s2 now');
+    const n = host.querySelector('.margin-notice');
+    ok(n && /c1 is in s2 now/.test(n.textContent), 'the reason shows over the margin');
+    n.querySelector('.close').click();
+    ok(!host.querySelector('.margin-notice'), 'and closes');
+  } finally { host.remove(); }
+});
+
 document.title = JSON.stringify(out);
 </script>

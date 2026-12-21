@@ -508,9 +508,6 @@ export function verbButtons(claim, request) {
   return row;
 }
 
-/** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
- *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
- *  not in the margin, stays where its ink puts it. */
 /** The margin's order after a drag (R-280): the rows no section holds in their new order (`moved`), each in a place one
  *  of them held before, and the rows a section holds where they stood, so that a section removed later gives its rows
  *  back to the places they had. */
@@ -519,6 +516,9 @@ export function orderAfterDrag(before, placed, moved) {
   return before.map(k => placed.has(k) ? k : moved[i++]);
 }
 
+/** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
+ *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
+ *  not in the margin, stays where its ink puts it. */
 export function notesAfter(rows) {
   const byRef = new Map(rows.filter(r => r.claim && r.claim.ref && r.claim.kind !== 'note').map(r => [r.claim.ref, r]));
   const target = (r) => {
@@ -827,7 +827,7 @@ export class Margin {
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
   update({ claims, recognitions, regions, order, page, sections }) {
     if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
-    if (sections !== undefined) this.sections = sections || [];
+    this.sections = sections || [];      // a whole state: the record leaves the key out when there is none (R-244)
     this.fold = { claims: claims || [], recognitions: recognitions || [], regions: regions || [], order: order || [] };
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
@@ -883,8 +883,20 @@ export class Margin {
     }
   }
 
+  /** A refusal the mathematician must see (an undo the server refused, R-281): one line over the margin with its
+   *  reason, until it is closed or another takes its place. `refused` is the Stops the server refused, by row. */
+  refuse(text) { this.notice = text; this.render(); }
+
   render() {
     this.questions.replaceChildren();
+    if (this.notice) {
+      const n = el('div', 'margin-notice', this.notice);
+      const x = el('button', 'close', '×');
+      x.title = 'close';
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.notice = null; this.render(); });
+      n.append(x);
+      this.questions.append(n);
+    }
     for (const r of this.recognitions) {
       if (!r.openQuestion) continue;
       const block = questionBlock(r.openQuestion, (qid, i) => this.answer(qid, i));

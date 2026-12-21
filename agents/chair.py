@@ -409,7 +409,7 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         title = args.get("title")
         st, by_ref = await rows()
         held = {s["ref"]: s for s in st.get("sections") or []}
-        again = str(args.get("replaces") or "").strip().lower()
+        again = str(args.get("replaces") or "").strip().lower().removeprefix("section").strip()
         if again and again not in held:
             return f"refused: no section {again} on this page"
         body = []
@@ -707,7 +707,8 @@ def rows_block(state: dict) -> str:
     if secs:                            # the margin's sections as they stand, so that a new one does not take their rows
         by_id = {c["id"]: c.get("ref") for c in state.get("claims") or []}
         out.append("Sections of the margin (page.section writes one; a row stands in one section):")
-        out += [f"{s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
+        # named "section s1" here and in the timeline: a timeline line (s<seq>) and a plan's step (s2) share the letter
+        out += [f"section {s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
     return "\n".join(out) or "(no rows)"
 
 
