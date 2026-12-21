@@ -116,7 +116,7 @@ await check('the_plan_has_no_tap_of_its_own_and_says_what_is_adopted_and_hidden'
   const d = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' });
   ok(![...d.querySelectorAll('button')].some(x => /plan/.test(x.textContent)), 'a plan tap is left');
   ok(/adopted c7 \(stated, not signed\) · hidden: c1.1, c1.3/.test(d.textContent) && /Prove waits for the signature of c7/.test(d.textContent), d.textContent);
-  ok([...d.querySelectorAll('.step > b')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
+  ok([...d.querySelectorAll('.step b.num')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
 });
 await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', () => {
   const parent = { id: 'c1', ref: 'c1', kind: 'claim', buttons: ['formalise', 'prove'], statementId: 'st1', signedStatementId: 'st1',

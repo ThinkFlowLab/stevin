@@ -27,6 +27,7 @@ export function helperText(c, claims) {
   else d.append(el('code', null, ((c.lean || '').split('\n').find(l => /^\s*theorem\s/.test(l)) || '').trim()));
   return d;
 }
+import { fetchedPre, folds } from './fold.js';
 import { draftBlock, evidenceBlock, lookupsBlock, outdatedFold, outdatedWords, replyBlock, senseNote, shelfNote } from './reply.js';
 
 /** A row's money in its small print: "$0.84 · 14 calls · 2 stopped · 1 failed" from the fold's `spent`, every
@@ -74,6 +75,77 @@ const PLAN_WORDS = {
   proofs: { full: 'full proofs', sketch: 'proof sketches', statement: 'statements only' },
   exercises: { each: 'an exercise after each definition', section: 'exercises after each section', asked: 'exercises when asked' },
 };
+
+// A row's kind as the head of its unfolded section names it: "Claim c2.", "Definition d1."
+const KIND_NAME = { claim: 'Claim', definition: 'Definition', assumption: 'Assumption', question: 'Question', example: 'Example',
+  note: 'Note', diagram: 'Figure', exercise: 'Exercise', syllabus: 'Syllabus', other: 'Ink', computation: 'Computation' };
+
+/** One short phrase on where a row stands, at the right of its folded line: its mark, else how far its work has come
+ *  ("awaits signature", "signed", "ideas", "quick answer"). A mark is the fold's (R-28); the phrase only says it. */
+export function stateWords(c, tutoring = false) {
+  const r = c.record || {};
+  const marks = c.marks || [];
+  const kind = c.kind || 'claim';
+  if (r.fault) return 'failed';
+  if (c.outdated) return `${c.outdated.mark}, out of date`;
+  if (marks.includes('proved') && marks.includes('known')) return 'known · proved';
+  for (const m of ['proved', 'refuted', 'answered']) if (marks.includes(m)) return m;
+  if (marks.includes('known')) return c.knownPreprint ? 'known · preprint' : 'known';
+  if (kind === 'note') return 'note';
+  if (kind === 'diagram') return c.figureId ? 'figure' : 'drawing';
+  if (kind === 'syllabus') return `${(c.sections || []).length} sections`;
+  if (kind === 'exercise') {
+    const n = (r.brief || []).length;
+    return n ? `your answer · ${n} note${n === 1 ? '' : 's'}` : 'not answered';
+  }
+  if ((r.stale || []).length) return 'statement out of date';
+  if (r.statement && c.signedStatementId !== c.statementId && !(c.residueOf && c.residueStatementId === c.statementId)) {
+    return tutorDerived(c) ? 'read by the Critic' : 'awaits signature';
+  }
+  if (c.signedStatementId) {
+    const s = r.search || {};
+    return s.status && provable(c) ? `signed · search ${s.status}` : 'signed';
+  }
+  if (r.gap && !r.statement) return 'not formalised';
+  const answers = r.answers || [];
+  const a = answers.find(x => x.id === r.selected) || answers[answers.length - 1] || (r.replies || {}).answer || (r.replies || {}).ideas;
+  if (a) {
+    if (a.mode === 'ideas') return 'ideas';
+    return { answered: a.stage === 'quick' ? 'quick answer' : 'answered', unanswered: 'not answered', 'ill-posed': 'ill-posed' }[a.outcome] || 'answered';
+  }
+  if (tutoring && c.proposedBy === 'chair') return 'the tutor’s';
+  return provable(c) ? 'open' : '';
+}
+
+/** Where a row came from, in one line: "a step of the Genius's answer to q1, remembered", "found for c6", "read from
+ *  your ink". `rows` are the page's rows, to name the row it came from. */
+export function originWords(c, rows, tutoring = false) {
+  const ref = (id) => { const x = (rows || []).find(y => y.id === id); return x ? x.ref : null; };
+  const answerOf = (replyId) => {
+    const x = (rows || []).find(y => y.id !== c.id && (((y.record || {}).answers || []).some(a => a.id === replyId)
+      || Object.values((y.record || {}).replies || {}).some(a => a && a.id === replyId)));
+    return x ? x.ref : null;
+  };
+  const by = c.adoptedBy ? `, adopted by ${c.adoptedBy}` : '';
+  if (c.helper) return `a helper of ${ref(c.helper) || 'a row'}, from its stuck search's plan`;
+  if (c.residueOf) return `the residue of ${ref(c.residueOf) || 'a row'}: what its tree left open, derived by code`;
+  if (c.answerOf) return `the answer to ${ref(c.answerOf) || 'a question'}, formalised`;
+  if (c.reformulates) return `formalised again from ${ref(c.reformulates) || 'a refuted row'}`;
+  if (c.figureId) return `drawn by the ${c.proposedBy === 'genius' ? 'Genius' : 'Experimenter'}${c.from && ref(c.from) ? ` for ${ref(c.from)}` : ''}, as ink on the sheet`;
+  if (c.replyId && (c.proposedBy === 'genius' || c.proposedBy === 'critic')) {
+    const of = answerOf(c.replyId);
+    const whose = c.proposedBy === 'critic' ? 'the Critic’s attack' : 'the Genius’s answer';
+    const further = /^f[a-z]$/.test(String(c.item || ''));      // a further idea is item 'fa', 'fb'; a step 's1'
+    return `${further ? 'an idea not asked, of' : 'a step of'} ${whose}${of ? ` to ${of}` : ''}${c.label ? `, ${c.label}` : ''}${by}`;
+  }
+  if (c.proposedBy === 'librarian') {
+    const of = (rows || []).find(y => ((y.record || {}).literature || []).some(l => (l.rows || []).some(x => x.claimId === c.id)));
+    return `from the literature, as its source states it${of ? `, found for ${of.ref}` : ''}`;
+  }
+  if (c.proposedBy === 'chair') return tutoring ? 'written by the tutor' : 'written by the Chair, as asked';
+  if (c.proposedWith) return `proposed with ${ref(c.proposedWith) || 'a statement'} by the statement stage`;
+  return 'read from your ink';
+}
 
 /** The verbs a claim offers, from its record, without the retired ones and, for a kind that is not formalised, the formal ones. */
 export function offeredVerbs(claim) {
@@ -424,6 +496,24 @@ export function verbButtons(claim, request) {
   return row;
 }
 
+/** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
+ *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
+ *  not in the margin, stays where its ink puts it. */
+export function notesAfter(rows) {
+  const byRef = new Map(rows.filter(r => r.claim && r.claim.ref && r.claim.kind !== 'note').map(r => [r.claim.ref, r]));
+  const target = (r) => {
+    const to = r.claim && r.claim.kind === 'note' && Array.isArray(r.claim.appliesTo) ? r.claim.appliesTo[0] : null;
+    return to && byRef.has(to) ? byRef.get(to).key : null;
+  };
+  const notes = new Map();
+  const main = [];
+  for (const r of rows) {
+    const t = target(r);
+    if (t) { if (!notes.has(t)) notes.set(t, []); notes.get(t).push({ ...r, after: t }); } else main.push(r);
+  }
+  return main.flatMap(r => [r, ...(notes.get(r.key) || [])]);
+}
+
 export class Margin {
   /**
    * list: the <ul> of claims; questions: the block above it for questions on lassoed ink.
@@ -445,9 +535,11 @@ export class Margin {
     this.onSay = onSay || (() => {});       // a syllabus section tapped: a message to the Chair
     this.fold = { claims: [], recognitions: [], regions: [], order: [] };   // the last fold as sent, refiltered when ink changes
     this.selected = null;
-    this.openTold = new Set();      // rows whose Told block is open; kept here because every select re-renders the list
     this.openNodes = new Set();     // tree nodes (and groups) open in a row's detail: every event re-renders it
     this.nodeFiles = new Map();     // a node's last prover file by event id, fetched once
+    this.folds = folds(this.openNodes);   // every fold of a row's section, kept open or shut across re-renders
+    this.fetched = new Map();       // prompts and programs fetched from the record when their fold opened
+    this.viewed = new Map();        // claimId -> the answer shown in its tabs, when not the selected one
     this.ticks = new Map();         // claimId -> the live count of its job's model call, kept across re-renders
     this.refused = new Map();       // claimId -> why the server refused its Stop, said on the button
     this.dragging = null;
@@ -474,9 +566,12 @@ export class Margin {
     if (ev.gone) calls.delete(key); else calls.set(key, { ...ev, at: Date.now() });
     if (calls.size) this.ticks.set(ev.claimId, calls); else this.ticks.delete(ev.claimId);
     const li = this.list.querySelector(`li[data-id="${CSS.escape(ev.claimId)}"]`);
-    let slot = li && li.querySelector('.live-slot');
-    const small = li && li.querySelector(':scope > .small');
-    if (!slot && small && calls.size) { slot = this.liveSlot(ev.claimId); small.after(slot); }   // a job the fold does not show yet
+    let slot = li && li.querySelector(':scope > .live-slot');
+    if (!slot && li && calls.size) {             // a job the fold does not show yet: its line under the row's
+      slot = this.liveSlot(ev.claimId);
+      const d = li.querySelector(':scope > .detail');
+      if (d) d.before(slot); else li.append(slot);
+    }
     const counts = slot && slot.querySelector('.live-counts');
     if (counts) counts.replaceChildren(...[this.liveEl(ev.claimId)].filter(Boolean));
     if (ev.final && !ev.gone) setTimeout(() => {
@@ -613,12 +708,8 @@ export class Margin {
       }
       if (n.told) b.append(el('div', 'small', `its own job: ${n.told.calls ?? '?'} calls · $${Number(n.told.cost || 0).toFixed(3)} · ${Math.round(n.told.seconds || 0)} s`));
       if (n.file) {
-        b.append(fold(`${c.id}#${n.node}#file`, [el('span', 'small', 'the prover\'s last file')], (fb) => {
-          if (this.nodeFiles.has(n.file)) { fb.append(el('pre', 'lean', this.nodeFiles.get(n.file))); return; }
-          fb.append(el('div', 'small', 'fetching…'));
-          this.fetchEvent(n.file).then((f) => { this.nodeFiles.set(n.file, f.text || ''); this.render(); })
-            .catch(() => { this.nodeFiles.set(n.file, '(the last file could not be fetched)'); this.render(); });
-        }));
+        b.append(fold(`${c.id}#${n.node}#file`, [el('span', 'small', 'the prover\'s last file')],
+          (fb) => fb.append(fetchedPre(this.nodeFiles, n.file, (id) => this.fetchEvent(id), (f) => f.text || ''))));
       }
     };
     const line = (n) => {
@@ -657,29 +748,6 @@ export class Margin {
   /** The answer the row's plan is: a `select` event; the newest is selected until another is. */
   selectAnswer(claimId, replyId) { return this.send({ type: 'select', id: newId('se'), ...this.base(), claimId, replyId }); }
 
-  /** The drop-down of a row's answers: mode, time and short answer, the selected one first in mind. */
-  answerChoice(c, answers, chosen) {
-    const box = el('div', 'answer-choice small');
-    box.append('Answer ');
-    const sel = el('select');
-    answers.forEach((a, i) => {
-      const when = a.t0 ? new Date(a.t0).toTimeString().slice(0, 5) : '';
-      const o = el('option', null, `${i + 1} · ${a.mode === 'ideas' ? 'Ideas' : a.stage === 'quick' ? 'Quick answer' : 'Answer'}${when ? ` · ${when}` : ''} · ${(a.short || '').replace(/\s+/g, ' ').slice(0, 70)}`);
-      o.value = a.id;
-      if (a.id === chosen.id) o.selected = true;
-      sel.append(o);
-    });
-    sel.addEventListener('change', () => { sel.disabled = true; this.selectAnswer(c.id, sel.value).catch(() => { sel.disabled = false; }); });
-    box.append(sel, ` of ${answers.length} · the selected one is the plan Prove uses`);
-    // a note on a step of another answer stays with that answer, and says so
-    answers.forEach((a, i) => {
-      if (a.id === chosen.id) return;
-      for (const [k, st] of (a.steps || []).entries()) for (const n of st.notes || []) {
-        box.append(el('div', 'small', `${n.ref} on ${c.ref}.${k + 1} of answer ${i + 1}, not followed under answer ${answers.indexOf(chosen) + 1}`));
-      }
-    });
-    return box;
-  }
   /** Why the workspace asked for this answer, not a tap: a tree too big for a residue, and its open steps. */
   askedBlock(c, asked) {
     const m = /^the residue would be too big \((\d+) open leaves/.exec(asked.why || '');
@@ -696,18 +764,8 @@ export class Margin {
     }));
     return box;
   }
-  /** A folded block whose open state is kept across re-renders, as the tree's nodes are. */
-  foldEl(key, head, body) {
-    const box = el('div', 'fold');
-    const open = this.openNodes.has(key);
-    const h = el('div', 'fold-head');
-    h.style.cursor = 'pointer';
-    h.append(el('span', 'tw', open ? '▾ ' : '▸ '), ...head);
-    h.addEventListener('click', (e) => { if (onLink(e)) return; if (open) this.openNodes.delete(key); else this.openNodes.add(key); this.render(); });
-    box.append(h);
-    if (open) { const b = el('div', 'fold-body'); b.style.marginLeft = '14px'; body(b); box.append(b); }
-    return box;
-  }
+  /** A folded block whose open state is kept across re-renders (client/fold.js), built when it first opens. */
+  foldEl(key, head, body) { return this.folds(key, head, body, { lazy: true }); }
   /** The rows of the plan an answer on `c` makes (agents/driver.plan_of): its claim steps in order, then `c` itself if a claim. */
   planRows(c, reply) {
     const num = (x) => { const m = /^s(\d+)$/.exec(x.item || ''); return m ? Number(m[1]) : 1e6; };
@@ -765,7 +823,7 @@ export class Margin {
       const ra = rank.has(a.key) ? rank.get(a.key) : Infinity, rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
       return ra !== rb ? ra - rb : a.y !== b.y ? a.y - b.y : first(a, b);
     });
-    this.rows = rows;
+    this.rows = notesAfter(rows);
     this.claims = rows.filter(r => r.claim).map(r => r.claim);
     this.recognitions = this.fold.recognitions;
     if (this.selected && !rows.some(r => r.key === this.selected)) this.selected = null;
@@ -786,7 +844,7 @@ export class Margin {
 
   /** A region tapped on the page: its first row at the top of the margin, and every row of the region flickering. */
   reveal(claimIds) {
-    const items = [...this.list.children].filter(li => (claimIds || []).includes(li.dataset.id));
+    const items = [...this.list.querySelectorAll('li[data-id]')].filter(li => (claimIds || []).includes(li.dataset.id));
     if (!items.length) return;
     if (this.onExpand) this.onExpand();
     items[0].scrollIntoView({ block: 'start', behavior: 'smooth' });   // the region's first row at the top
@@ -809,13 +867,19 @@ export class Margin {
       this.questions.append(block);
     }
     this.list.replaceChildren();
-    for (const row of this.rows) this.list.append(row.placeholder ? this.placeholderRow(row) : row.pending ? this.pendingRow(row) : this.row(row));
+    for (const row of this.rows) {
+      if (row.after) continue;                   // a note is drawn after the row it is about
+      this.list.append(row.placeholder ? this.placeholderRow(row) : row.pending ? this.pendingRow(row) : this.row(row));
+      const notes = this.rows.filter(r => r.after === row.key);
+      if (notes.length >= 3) this.list.append(this.noteGroup(row, notes));
+      else for (const n of notes) this.list.append(this.row(n));
+    }
     if (this.start) this.start.hidden = this.rows.length > 0 || this.questions.children.length > 0;
   }
 
   /** The bin and the drag handle every row carries: the handle along the row's start edge, the bin at its end, a row's
    *  width apart. Side by side, a drag begun a few pixels off lands on the bin and forgets the row. */
-  tools(row) {
+  tools(row, handled = true) {
     const box = el('span', 'row-tools bin-box');
     const bin = el('button', 'bin');
     bin.innerHTML = BIN_ICON;
@@ -830,95 +894,59 @@ export class Margin {
     handle.addEventListener('click', (e) => e.stopPropagation());
     handle.addEventListener('pointerdown', (e) => this.startDrag(e, row));
     box.append(bin);
-    return [handle, box];
+    return handled ? [handle, box] : [box];       // a note right after its row moves with it, by the row's handle
   }
 
+  /** A row. Folded, it is one line: its mark or kind, its identifier, its first words and, at the right, one short phrase
+   *  on where it stands (`stateWords`); only a row at work shows more, on a second line: its Stop, what runs, for how
+   *  long and what it has cost so far. Unfolded (selected), it is a section one reads, its parts in a fixed order
+   *  (`detail`). */
   row(row) {
     const c = row.claim;
     const li = el('li', busy(c) ? 'claim working' : 'claim');
     li.dataset.id = c.id;
     li.dataset.key = row.key;
+    if (row.after) li.classList.add('after');          // a note right after the row it is about
+    const open = row.key === this.selected;
     const marks = el('span', 'marks'); marks.append(marker(c));
     const text = c.helper && !c.prose ? helperText(c, this.claims) : inlineEl('div', 'text', c.prose);
-    // cut to two lines, a row is running text: its line breaks are spaces until it is selected
-    if (row.key !== this.selected) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
-    if (c.ref) text.prepend(el('span', 'ref', c.ref), ' ');          // c3, d1, q2: the fold's identifier, how rows are referred to
-    if (c.kind && c.kind !== 'claim') text.append(' ', el('span', 'kind', c.kind));
+    // folded, a row is one line of running text: its line breaks are spaces
+    if (!open) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
+    if (c.ref) {
+      if (open) text.prepend(el('b', 'ref-name', `${KIND_NAME[c.kind || 'claim'] || 'Row'} ${c.ref}`), c.label ? el('span', `lab ${c.label}`, c.label) : '', el('b', null, '.'), ' ');
+      else text.prepend(el('span', 'ref', c.ref), ' ');     // c3, d1, q2: the fold's identifier, how rows are referred to
+    }
     const fault = c.record && c.record.fault;
-    const small = el('div', 'small', `${(c.marks || []).join(' + ')} · ${c.smallPrint || ''}`);
-    if (c.suspect) small.append(' ', suspectEl());
-    if (onHold && busy(c)) small.append(el('span', 'held', ' · on hold'));
-    const cost = spentWords(c.record && c.record.spent);      // what the row has cost, stopped jobs included
-    if (cost) small.append(el('span', 'spent', ` · ${cost}`));
-    // while its Prove runs, the selected plan's forecast beside what it has cost (doc/spec/4-proof/forecast.md)
-    const rec = c.record || {};
-    const sel = (rec.answers || []).find((a) => a.id === rec.selected);
-    const fc = sel && sel.forecast;
-    if (fc && fc.line && busy(c) && fc.stage !== 'plan' && fc.stage !== 'end') {
-      const f = el('span', `forecast${fc.sign ? ` ${fc.sign}` : ''}`, ` · Prove: ${fc.line.split(' · ')[0].split(':')[0]}`);
-      f.title = fc.line;
-      small.append(f);
-    }
-    if (fault) {
-      li.classList.add('failed');
-      // the log opens where the failure was written, not where the job ended
-      small.prepend(faultPrint(fault, () => this.showLog(fault.errorTs || fault.ts, `${c.ref || 'row'} · ${fault.agent || 'agent'}`, fault.error)), el('br'));
-    }
+    if (fault) li.classList.add('failed');
+    const state = el('span', 'state', stateWords(c, this.tutoring));
+    state.title = c.smallPrint || '';
+    li.append(marks, text, state, ...this.tools(row, !row.after));
     // the live count on a line of its own, one line high, there for as long as the row is at work: what it says changes
     // several times a second, and nothing below it may move
     const live = this.liveEl(c.id);
-    const atWorkHere = rowAtWork(c) || !!live;
-    const slot = atWorkHere ? this.liveSlot(c.id) : null;
-    const kept = (c.evidence && c.evidence.outputs) || [];
-    if (kept.length) {                  // why the job ended, shown: each refused attempt with its Lean and errors
-      const a = el('a', 'log-link', kept.length === 1 ? 'the attempt' : `the ${kept.length} attempts`);
-      a.href = '#'; a.title = 'open what the job tried, and why each was refused';
-      a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.showOutputs(kept, `${c.ref || 'row'} · what the job tried`); });
-      small.append(' · ', a);
+    if (rowAtWork(c) || !!live) {
+      const slot = this.liveSlot(c.id);
+      const cost = spentWords(c.record && c.record.spent);     // what the row has cost so far, stopped jobs included
+      if (cost || onHold) slot.querySelector('.live-counts').before(el('span', 'spent', `${onHold ? 'on hold · ' : ''}${cost ? `${cost} so far · ` : ''}`));
+      li.append(slot);
     }
-    // a statement written with a definition since forgotten or replaced: not a mark; Re-formalize reads anew
-    // and what else an agent wrote with definitions changed since: one tap asks every such verb again
-    const stale = (c.record && c.record.stale) || [];
-    if (stale.length) {
-      const tried = c.record.staleTried ? ` · the last Re-formalize ended: ${c.record.staleTried}` : '';
-      small.prepend(el('span', 'stale-def', `⟳ statement ${outdatedWords(stale)} · Re-formalize reads the page as it is${tried}`), el('br'));
-    }
-    const redo = outdatedVerbs(c);
-    if (redo.length) {
-      const up = el('button', 'up-to-date', 'Bring up to date');
-      up.title = `ask again: ${redo.join(', ')}`;
-      up.addEventListener('click', async (e) => {
-        e.stopPropagation(); up.disabled = true;
-        for (const v of redo) await this.request(c.id, v).catch((err) => console.warn('request refused', err.message));
-      });
-      small.append(' ', up);
-    }
-    // an ill-posed answer finds this row at fault: not a mark; the repair is a step to adopt under that answer
-    for (const b of (c.record && c.record.blamed) || []) {
-      const flag = el('span', 'blamed', `⚑ ${b.ref}'s answer finds this row at fault${b.repairs.length ? ` · repair: step ${b.repairs.join(', ')} there` : ''} · tap to go`);
-      flag.title = b.short;
-      flag.addEventListener('click', (e) => { e.stopPropagation(); this.select(b.claimId); });
-      small.prepend(flag, el('br'));
-    }
-    li.append(marks, text, ...this.tools(row));
-    // A row from the literature: its prose is the Librarian's typeset restatement, so the source's own words stand directly
-    // beneath it, not behind a tap.
-    const source = c.proposedBy === 'librarian' && ((c.record && c.record.citations) || []).find(x => x.fromCitationId);
-    if (source && source.typeset) {
-      li.append(passageEl(source, 'passage source'));
-      li.append(el('div', 'small', `verbatim from ${source.label} · the statement above is typeset by the Librarian from it`));
-    } else if (source) {      // a reference entry: the row's words are the entry's own, copied by the server; say whose they are (CC BY-SA)
-      const credit = el('div', 'small', `as stated in ${source.label} · ${source.licence || ''} `);
-      { const a = el('a', null, 'source'); if (linkOut(a, source.url)) credit.append(a); }
-      li.append(credit);
-    }
-    li.append(small);
-    if (slot) li.append(slot);
-    if (row.key === this.selected) { li.classList.add('selected'); li.append(this.detail(c)); }
+    if (open) { li.classList.add('selected'); li.append(this.detail(c)); }
     li.addEventListener('click', (e) => {
       if (e.target.closest('.detail') || e.target.closest('.row-tools') || onLink(e)) return;
       if (this.selected === row.key) { this.selected = null; this.render(); } else this.select(row.key);
     });
+    return li;
+  }
+
+  /** Three or more notes of the mathematician's on one row: one line, unfolding to the notes, each a row. */
+  noteGroup(row, notes) {
+    const li = el('li', 'note-group after');
+    li.dataset.after = row.key;
+    li.append(this.folds(`notes#${row.key}`, [el('b', 'lh', `notes on ${row.claim.ref || 'this row'}`), ` · ${notes.length} notes`], (b) => {
+      const ul = el('ul', 'notes');
+      for (const n of notes) ul.append(this.row(n));
+      b.append(ul);
+    }, { cls: 'list' }));
     return li;
   }
 
@@ -1111,15 +1139,20 @@ export class Margin {
     e.preventDefault(); e.stopPropagation();
     const li = e.target.closest('li');
     if (!li) return;
+    // the notes right after the row move with it, and nothing is dropped between a row and its notes
+    const followers = [];
+    for (let x = li.nextElementSibling; x && x.classList.contains('after'); x = x.nextElementSibling) followers.push(x);
     li.classList.add('dragging');
     this.dragging = { li, pointerId: e.pointerId };
     const move = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
       ev.preventDefault();
-      const others = [...this.list.children].filter(x => x !== li);
+      const others = [...this.list.children].filter(x => x !== li && !followers.includes(x) && !x.classList.contains('after'));
       const after = others.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
       if (after) { if (li.nextSibling !== after) this.list.insertBefore(li, after); }
       else if (this.list.lastChild !== li) this.list.append(li);
+      let at = li;
+      for (const f of followers) { at.after(f); at = f; }
     };
     const up = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
@@ -1128,11 +1161,12 @@ export class Margin {
       window.removeEventListener('pointercancel', up, true);
       li.classList.remove('dragging');
       this.dragging = null;
-      const keys = [...this.list.children].map(x => x.dataset.key).filter(Boolean);
-      const before = this.rows.map(r => r.key);
+      const keys = [...this.list.children].filter(x => !x.classList.contains('after')).map(x => x.dataset.key).filter(Boolean);
+      const before = this.rows.filter(r => !r.after).map(r => r.key);
       if (ev.type === 'pointerup' && keys.join('\n') !== before.join('\n')) {
         const byKey = new Map(this.rows.map(r => [r.key, r]));
-        this.rows = keys.map(k => byKey.get(k)).filter(Boolean);     // stays put until the fold confirms it
+        // stays put until the fold confirms it
+        this.rows = keys.flatMap(k => [byKey.get(k), ...this.rows.filter(r => r.after === k)]).filter(Boolean);
         const was = [...this.fold.order];
         this.sendOrder(keys).then(() => this.onOrder(was, keys)).catch((err) => { console.warn('order refused', err.message); this.update(this.fold); });
         this.render();
@@ -1145,7 +1179,6 @@ export class Margin {
     window.addEventListener('pointercancel', up, true);
   }
 
-  /** What is behind the mark, in the order proved, known, open; then the read-back, a question, the verbs. */
   /** The Chair's notes on a row: "2 notes", opening to their text, each with a forget; every job on the row is given
    *  them. */
   notesInDetail(notes) {
@@ -1165,267 +1198,435 @@ export class Margin {
     return box;
   }
 
+  /** A part of a row's unfolded section, with the class of its place in the order; empty parts are left out. */
+  partEl(name) { return el('div', `part ${name}`); }
+
+  /** A row unfolded: a section one reads, its parts in a fixed order, each saying whose it is (doc/spec/2-page/rows-and-margin.md):
+   *  1. the verbs, the ones done ticked, and what stands in the way of them (a failure, an outdated statement);
+   *  2. the statement, with where the row came from in one line and, folded once signed, the read-back and the Lean;
+   *  3. the Genius's answer, its answers as tabs;
+   *  4. the proof, only on a claim or an example;
+   *  5. the evidence: the Experimenter's runs and the Critic's attack;
+   *  6. the sources;
+   *  7. the record, folded last. */
   detail(c) {
     const d = el('div', 'detail');
-    const r = c.record || {};
-    const marks = c.marks || [];
-    const notes = (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref));
-    if (notes.length) d.append(this.notesInDetail(notes));
     if (c.kind === 'syllabus') return this.syllabusDetail(d, c);
     if (c.kind === 'exercise') return this.exerciseDetail(d, c);
-    if (c.kind === 'note') {                     // a note to the agents: where it applies, each row a tap away; no mark, no verb
-      d.append(el('h4', null, 'Note to the agents'));
-      const to = c.appliesTo === 'page' || !c.appliesTo ? [] : c.appliesTo;
-      const p = el('p', null, to.length ? 'applies to ' : 'applies to the whole page');
-      to.forEach((ref, i) => {
-        const a = el('a', 'ref', ref); a.href = '#';
-        a.addEventListener('click', (e) => { e.preventDefault(); const k = this.claims.find(x => x.ref === ref); if (k) this.select(k.id); });
-        p.append(a, i < to.length - 1 ? ', ' : '');
-      });
-      d.append(p);
-      return d;
-    }
-    if ((marks.includes('proved') || marks.includes('refuted')) && r.certificate) {
-      const ce = r.certificate;
-      const secs = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
-      d.append(el('h4', null, marks.includes('refuted') ? 'Refuted by the kernel' : 'Proved by the kernel'));
-      d.append(el('div', 'small', [secs || 'kernel', ce.turns ? `${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : (ce.oracle ? 'oracle proof' : null),
-        // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
-        `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
-          : (ce.steps || []).some(s => s.name === 'axioms' && s.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`,
-        `steps: ${(ce.steps || []).map(s => s.name).join(', ')}`].filter(Boolean).join(' · ')));
-      // a proof taken from a closed hidden step that says the same (R-188): said, so that a Prove ending in
-      // seconds is not taken for a fault
-      if (ce.fromTree) d.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
-      d.append(el('h4', null, 'Breakdown, by the Critic'));
-      d.append(r.breakdown ? proseEl('div', 'breakdown', r.breakdown.text) : el('p', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
-      if (ce.solution) { d.append(el('h4', null, 'Lean, as the kernel accepted it')); d.append(el('pre', 'lean', ce.solution)); }
-    }
-    if (marks.includes('known')) {
-      // a step's passage is shown on its step; on the claim that step became when it was adopted, it is the claim's own
-      for (const ci of (r.citations || []).filter(x => (!x.replyId || x.ofStep) && !x.requestId && !(x.sense && x.sense.agreed === false))) {
-        d.append(el('h4', null, `Known · ${ci.label}${ci.polarity === 'negates' ? (c.kind === 'question' ? ' · the answer is no' : ' · states that the claim is false') : ''}`));
-        d.append(passageEl(ci));
-        const loc = ci.locator || {};
-        const where = ci.sourceKind === 'reference' ? ci.licence : ci.paperRef ? `${ci.paperRef}, a paper on this page` : `arXiv:${ci.paperId}`;
-        d.append(el('div', 'small', [ci.title, where, loc.page != null ? `p. ${loc.page}` : null, loc.paragraph != null ? `¶ ${loc.paragraph}` : null,
-          ci.matched === 'reading' ? 'verbatim from the page as read by a model, not from the document\'s own text' : 'verbatim from the local copy (R-6)'].filter(Boolean).join(' · ')));
-        const id = ci.identified || null;
-        if (id && id.status === 'published') d.append(el('div', 'small', `published${id.journalRef ? ` in ${id.journalRef}` : ''}${id.selfReported ? ' (as its authors say on arXiv)' : ''}${id.doi ? ` · doi:${id.doi}` : ''} · your copy`));
-        else if (id && id.status === 'preprint') d.append(el('div', 'small', `a preprint: arXiv:${id.arxiv}${id.version || ''} · no publication found · your copy`));
-        for (const note of [senseNote(ci), shelfNote(ci)]) if (note) d.append(note);
-      }
-    }
-    // a passage that is in the paper but that the second reader takes differently: shown as found, never as known
-    for (const ci of (r.citations || []).filter(x => !x.replyId && !x.requestId && x.sense && x.sense.agreed === false)) {
-      if (!marks.includes('known')) {
-        d.append(el('h4', null, `Found, not known · ${ci.label}`));
-        d.append(passageEl(ci));
-        d.append(senseNote(ci));
-      }
-    }
-    // what the Literature taps on this row searched and found; what was found is a row of its own, with its own mark
-    for (const lit of (r.literature || []).slice(-1)) {
-      d.append(el('h4', null, 'Literature'));
-      for (const row of lit.rows || []) {
-        const a = el('div', 'lit-row');
-        a.append(swatches(row.marks, true), el('span', 'small', ` ${row.ref || row.short} · ${row.smallPrint}`));
-        a.style.cursor = 'pointer';
-        a.addEventListener('click', () => this.select(row.claimId));
-        d.append(a);
-      }
-      const places = { names: 'named theorems', shelf: 'your papers', zbmath: 'zbMATH', crossref: 'Crossref', arxiv: 'arXiv' };
-      d.append(el('div', 'small', `searched ${(lit.searched || []).map(s => `${places[s.where] || s.where} (${s.hits})`).join(', ') || 'nothing'}${lit.note ? ` · ${lit.note}` : ''}`));
-    }
-    // figures an agent drew for this row (server/figures.py): each a row of its own, kind diagram; and a figure's own row
-    // says which row it was drawn for. Forgetting either leaves the other, and the ink stays until it is erased.
-    if ((r.figures || []).length) {
-      d.append(el('h4', null, 'Figures'));
-      for (const f of r.figures) {
-        const a = el('div', 'lit-row');
-        a.append(inlineEl('span', 'small', `📐 ${f.ref} · ${f.caption}`));
-        a.style.cursor = 'pointer';
-        a.addEventListener('click', (e) => { if (!onLink(e)) this.select(f.claimId); });
-        d.append(a);
-      }
-    }
-    if (c.figureId) {
-      const src = this.claims.find(x => x.id === c.from);
-      const p = el('p', 'small', `drawn by the ${c.proposedBy === 'genius' ? 'Genius' : 'Experimenter'} as ink: erase or add to it with the pen; `);
-      if (src) {
-        const a = el('a', 'ref', `drawn for ${src.ref || src.short}`); a.href = '#';
-        a.addEventListener('click', (e) => { e.preventDefault(); this.select(src.id); });
-        p.append(a);
-      } else p.append('the row it was drawn for is forgotten');
-      d.append(p);
-      // the program that drew it, on a tap, as the Experimenter's runs show theirs (reply.js evidenceBlock): the figure
-      // event is the region's own (figureId is its lassoId)
-      const run = el('div', 'run figure-program');
-      const show = el('button', 'show', 'program');
-      show.addEventListener('click', async () => {
-        show.disabled = true;
-        try {
-          const ev = await this.fetchEvent(c.figureId);
-          const sb = ev.sandbox || {};
-          run.insertBefore(el('div', 'small', `${ev.turns || '?'} turn${ev.turns === 1 ? '' : 's'} · ${ev.model || '?'} · sandbox ${sb.wallS != null ? `${sb.wallS} s` : '?'} · ${ev.strokes ? ev.strokes.length : '?'} strokes`), show);
-          show.replaceWith(el('pre', 'lean', ev.code || '(no program recorded)'));
-        } catch (err) { show.disabled = false; console.warn('figure event', err); }
-      });
-      run.append(show);
-      d.append(run);
-    }
-    if (marks.includes('open') && !r.replies && !c.outdated) {      // under a reply the same words stand as its provenance line; an outdated row says it above
-      d.append(el('h4', null, 'Open'));
-      const p = el('p', null, c.smallPrint || 'no evidence yet');
-      if (c.suspect) p.append(' ', suspectEl());
-      d.append(p);
-      // the search of the statement the row stands on now; an outdated row's old search is behind its old proof
-      if (r.search && (r.search.lastMessage || r.search.note) && !(c.outdated && r.search.statementId === c.outdated.statementId)) d.append(el('div', 'small', `search ${r.search.status}${r.search.turn ? ` · turn ${r.search.turn} of ${r.search.maxTurns}` : ''}${r.search.lastMessage ? ` · ${r.search.lastMessage}` : ''}${r.search.note ? ` · ${r.search.note}` : ''}`));
-    }
-    // what the Genius wrote under it, what the Experimenter found, what the Librarian asked outside: all open (R-55, R-7)
-    // every answer of the row is kept and one is selected, its plan: the selected one is shown, the
-    // others a tap away in the drop-down, each with its Critic's reading
-    const answers = r.answers || [];
-    const chosen = answers.find(a => a.id === r.selected) || null;
-    // the Genius's draft, written and still being checked: on the row at once, above the answers, marked unchecked (R-233)
-    for (const mode of ['answer', 'ideas']) {
-      const dr = (r.drafts || {})[mode];
-      if (dr) d.append(draftBlock(dr, ((r.notes) || []).filter(n => n.lane === 'genius').pop() || null));
-    }
-    for (const mode of ['plan', 'attack', 'answer', 'ideas']) {      // plan: a stuck search's skeleton
-      const rp = ['answer', 'ideas'].includes(mode) && answers.length ? (chosen && chosen.mode === mode ? chosen : null) : (r.replies || {})[mode];
-      const pending = (r.requests || []).some(q => q.verb === 'try harder' && !requestDone(q, r));
-      if (!rp) continue;
-      if (rp === chosen && answers.length > 1) d.append(this.answerChoice(c, answers, chosen));
-      if (rp.asked) d.append(this.askedBlock(c, rp.asked));
-      const blk = replyBlock(rp, (replyId, item) => this.adopt(c.id, replyId, item),
-        mode === 'answer' && rp === (r.replies || {}).answer ? { ask: () => this.request(c.id, 'try harder'), pending } : null,
-        mode === 'attack' ? null : { rows: this.planRows(c, rp), view: r.plan, ref: c.ref,
-          // a question's answer, formalised as a claim row on a tap; the question stays a question
-          answer: c.kind === 'question' && mode === 'answer' && rp.outcome === 'answered'
-            ? { done: this.claims.find(x => x.answerOf === c.id && x.replyId === rp.id) || null,
-                tap: () => this.adopt(c.id, rp.id, 'answer').then((ack) => {
-                  const id = ((ack || {}).claimIds || [])[0];
-                  return id ? this.request(id, 'formalise') : ack;
-                }) } : null });
-      // written with definitions changed since: folded away, so the old reading is not taken for the page's
-      d.append(rp.outdated ? outdatedFold(blk, rp.outdated, VERB_NAME[replyVerb(rp, r)] || 'tapping it again') : blk);
-    }
-    if (r.tree && (r.tree.nodes || []).length) d.append(this.treeBlock(c, r));
-    if ((r.evidence || []).length) d.append(evidenceBlock(r.evidence, (id) => this.fetchEvent(id), r.evidenceEarlier || 0));
-    if ((r.lookups || []).length) d.append(lookupsBlock(r.lookups));
-    if ((r.told || []).length) d.append(this.toldBlock(c, r.told));
-    if (r.gap && (!r.statement || (r.gap.t0 || 0) > (r.statement.t0 || 0))) d.append(this.gap(c, r));   // the newest word of the Formaliser
-    // a definition row's own Lean (R-155): read back, signed once, used by every statement of the page
-    if (c.kind === 'definition' && r.statement && r.statement.definition) d.append(this.definitionDetail(c, r));
-    // an assumption row's binders: read back, signed once, put before every claim that uses its variables
-    else if (c.kind === 'assumption' && r.statement && r.statement.assumption) d.append(this.assumptionDetail(c, r));
-    // a residue: derived by code from the open leaves of a tree, never signed
-    else if (r.statement && c.residueOf && c.residueStatementId === c.statementId) d.append(this.residueDetail(c, r.statement));
-    // a statement newer than the signed one (a re-formalization, R-44) is read back and signed afresh
-    else if (r.statement && c.signedStatementId !== c.statementId) d.append(this.readback(c, r.statement));
-    else if (r.statement) {
-      const redoing = (r.requests || []).some(q => q.verb === 'reformalise' && !requestDone(q, r));
-      // a Re-formalize takes the signature back from the row's point of view: the old statement is shown as replaced
-      d.append(el('h4', null, redoing ? 'Being formalised again · the signed statement below will be replaced'
-        : `Signed statement${r.signature ? ` · ${r.signature.signer}` : ''}`));
-      d.append(readbackEl(r.statement.readback));
-      d.append(this.assumptionsUsed(c, r.statement)[0]);     // what it is under, and its drift, kept after the signature
-      d.append(el('pre', 'lean', r.statement.lean || ''));
-      d.append(this.lemmas(c));
-      const marks = c.marks || [];
-      const after = this.claims.find(x => x.reformulates === c.id && !(x.marks || []).includes('refuted'));
-      if (marks.includes('refuted') && after) {
-        d.append(el('div', 'small', `formalised again as ${after.ref || after.short}`));     // one successor at a time
-      } else if (marks.includes('refuted')) {
-        // a refuted row stays the record of what was refuted; formalising it again writes a new row
-        const redo = el('button', null, 'Re-formalize');
-        redo.title = 'a new row with the same prose and ink, formalised with this row\'s notes and its counterexample; this row stays refuted';
-        redo.addEventListener('click', () => {
-          redo.disabled = true; redo.textContent = 'Re-formalizing…';
-          this.request(c.id, 'reformalise').catch((err) => { redo.disabled = false; redo.textContent = 'Re-formalize'; console.warn('request refused', err.message); });
-        });
-        const actions = el('div', 'actions');
-        actions.append(redo);
-        d.append(actions);
-      } else if (!marks.includes('proved')) {
-        // a signed statement can be wrong (a missing case, a false hypothesis): formalise it again, with the notes on the
-        // row; the new version is signed afresh and the old signature stays with the old one (R-44, version 7)
-        const again = (r.requests || []).some(q => q.verb === 'reformalise' && !requestDone(q, r));
-        const redo = el('button', null, again ? 'Re-formalizing…' : 'Re-formalize');
-        redo.title = 'formalise the claim again, with the notes on this row; the new statement replaces this one once you sign it';
-        if (again) redo.disabled = true;
-        redo.addEventListener('click', () => {
-          redo.disabled = true; redo.textContent = 'Re-formalizing…';
-          this.request(c.id, 'reformalise').catch((err) => { redo.disabled = false; redo.textContent = 'Re-formalize'; console.warn('request refused', err.message); });
-        });
-        const actions = el('div', 'actions');
-        actions.append(redo);
-        d.append(actions);
-      }
-    }
-    if (c.outdated) d.prepend(this.outdatedBlock(c));
-    if (c.openQuestion) d.append(questionBlock(c.openQuestion, (qid, i) => this.answer(qid, i)));
-    if (this.onCopy && c.kind !== 'note' && c.kind !== 'syllabus') {      // to another page or branch (server/copy.py)
-      const cp = el('button', 'small copy', 'Copy to…');
-      cp.title = 'copy this row, with the definitions it uses, to another page of the board or a branch';
-      cp.addEventListener('click', () => this.onCopy(c));
-      d.append(cp);
-    }
-    if (this.tutoring && c.proposedBy === 'chair' && LEARNER_KINDS.includes(c.kind || 'claim')) {
-      // a row the tutor wrote (R-145): the learner's verbs, messages to the tutor naming the row; the research verbs
-      // one tap further, folded
-      d.append(el('h4', null, 'Ask the tutor'));
-      const row = el('div', 'verbs');
-      for (const [label, text] of LEARNER_VERBS) {
-        const b = el('button', null, label);
-        b.addEventListener('click', (e) => {
-          e.stopPropagation(); b.disabled = true;
-          Promise.resolve(this.onSay(text(c.ref))).catch(() => { b.disabled = false; });
-        });
-        row.append(b);
-      }
-      d.append(row);
-      if (offeredVerbs(c).length) {
-        const more = el('details', 'research-verbs');
-        more.append(el('summary', 'small', 'Research tools'));
-        more.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra)));
-        d.append(more);
-      }
-    } else if (offeredVerbs(c).length) {          // a definition, say, offers no verb: no empty "Ask"
-      d.append(el('h4', null, 'Ask'));
-      d.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra)));
+    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : null,
+      this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
+      if (p && p.childNodes.length) d.append(p);
     }
     return d;
   }
 
-  /** What the last jobs on this row were told and pulled: the record of the one input that was not on the
-   *  record before. Collapsed until tapped; the whole prompt is fetched by a tap on "prompt", never pushed. */
-  toldBlock(c, told) {
-    const d = el('div', 'told');
-    const open = this.openTold.has(c.id);
-    const h = el('h4', 'toggle', `${open ? '▾' : '▸'} Told · ${told.length} job${told.length === 1 ? '' : 's'}`);
-    h.style.cursor = 'pointer';
-    h.addEventListener('click', () => { if (open) this.openTold.delete(c.id); else this.openTold.add(c.id); this.render(); });
-    d.append(h);
-    if (!open) return d;
-    for (const t of told) {
-      const row = el('div', 'job');
-      const words = [`${t.agent} · ${t.verb}`, `told ${(t.definitions || []).join(', ') || 'no definitions'}`, `index of ${t.index}`,
-        (t.notes || []).length ? `notes ${t.notes.join(', ')}` : null, (t.pulled || []).length ? `pulled ${t.pulled.join('; ')}` : null,
-        `${t.calls} call${t.calls === 1 ? '' : 's'}`, t.seconds != null ? `${t.seconds} s` : null, t.cost != null ? `$${Number(t.cost).toFixed(4)}` : null,
-        t.status, t.models ? `on ${t.models}` : null, (t.where || []).length ? `went to ${t.where.join(', ')}` : null].filter(Boolean);
-      row.append(el('div', 'small', words.join(' · ')));
-      const show = el('button', 'show', 'prompt');
-      show.addEventListener('click', async () => {
-        show.disabled = true;
-        try { const whole = await this.fetchEvent(t.id); show.replaceWith(el('pre', 'lean', whole.prompt || '(no prompt kept)')); } catch (err) { show.disabled = false; }
-      });
-      row.append(show);
-      d.append(row);
+  /** 1. The verbs, the ones done ticked; before them what stands in their way: a job that failed, a statement written
+   *  with a definition changed since, an answer that blames this row; and a question put to the mathematician. */
+  verbsPart(c) {
+    const p = this.partEl('verbs-part');
+    const r = c.record || {};
+    const fault = r.fault;
+    if (fault) {
+      // the log opens where the failure was written, not where the job ended
+      const f = el('div', 'small');
+      f.append(faultPrint(fault, () => this.showLog(fault.errorTs || fault.ts, `${c.ref || 'row'} · ${fault.agent || 'agent'}`, fault.error)));
+      p.append(f);
     }
-    return d;
+    // a statement written with a definition since forgotten or replaced: not a mark; Re-formalize reads anew
+    const stale = r.stale || [];
+    if (stale.length) {
+      const tried = r.staleTried ? ` · the last Re-formalize ended: ${r.staleTried}` : '';
+      p.append(el('div', 'small stale-def', `⟳ statement ${outdatedWords(stale)} · Re-formalize reads the page as it is${tried}`));
+    }
+    // an ill-posed answer finds this row at fault: not a mark; the repair is a step to adopt under that answer
+    for (const b of r.blamed || []) {
+      const flag = el('div', 'small blamed', `⚑ ${b.ref}'s answer finds this row at fault${b.repairs.length ? ` · repair: step ${b.repairs.join(', ')} there` : ''} · tap to go`);
+      flag.title = b.short;
+      flag.addEventListener('click', (e) => { e.stopPropagation(); this.select(b.claimId); });
+      p.append(flag);
+    }
+    if (c.suspect) {
+      const w = el('div', 'small');
+      w.append(suspectEl(), ' the Critic refused this statement, or its proof did not close');
+      p.append(w);
+    }
+    if (c.openQuestion) p.append(questionBlock(c.openQuestion, (qid, i) => this.answer(qid, i)));
+    const verbs = el('div', 'verbs');
+    const redo = outdatedVerbs(c);
+    if (redo.length) {
+      // what an agent wrote with definitions changed since: one tap asks every such verb again
+      const up = el('button', 'up-to-date', 'Bring up to date');
+      up.title = `ask again: ${redo.join(', ')}`;
+      up.addEventListener('click', async (e) => {
+        e.stopPropagation(); up.disabled = true;
+        for (const v of redo) await this.request(c.id, v).catch((err) => console.warn('request refused', err.message));
+      });
+      verbs.append(up);
+    }
+    if (this.tutoring && c.proposedBy === 'chair' && LEARNER_KINDS.includes(c.kind || 'claim')) {
+      // a row the tutor wrote (R-145): the learner's verbs, messages to the tutor naming the row; the research verbs
+      // one tap further, folded
+      for (const [label, text] of LEARNER_VERBS) {
+        const b = el('button', 'learner', label);
+        b.addEventListener('click', (e) => {
+          e.stopPropagation(); b.disabled = true;
+          Promise.resolve(this.onSay(text(c.ref))).catch(() => { b.disabled = false; });
+        });
+        verbs.append(b);
+      }
+      p.append(verbs);
+      if (offeredVerbs(c).length) {
+        p.append(this.folds(`${c.id}#research-verbs`, [el('span', 'small', 'Research tools')],
+          (b) => b.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra))), { cls: 'research-verbs' }));
+      }
+    } else {
+      if (offeredVerbs(c).length) {
+        const own = verbButtons(c, (id, v, extra) => this.request(id, v, extra));
+        verbs.append(...own.childNodes);
+      }
+      if (this.onCopy && c.kind !== 'note' && c.kind !== 'syllabus') {      // to another page or branch (server/copy.py)
+        const cp = el('button', 'copy', 'Copy to…');
+        cp.title = 'copy this row, with the definitions it uses, to another page of the board or a branch';
+        cp.addEventListener('click', () => this.onCopy(c));
+        verbs.append(cp);
+      }
+      if (verbs.childNodes.length) p.append(verbs);
+    }
+    return p;
   }
+
+  /** 2. The statement: where the row came from, in one line; the Chair's notes on it; then what the Formaliser wrote,
+   *  open while it waits for a signature (Sign is an action), folded once it is signed. */
+  statementPart(c) {
+    const p = this.partEl('statement');
+    const r = c.record || {};
+    p.append(el('div', 'small origin', originWords(c, this.claims, this.tutoring)));
+    const notes = (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref));
+    if (notes.length) p.append(this.notesInDetail(notes));
+    if (c.outdated) p.append(this.outdatedBlock(c));
+    if (c.kind === 'note') {                     // a note to the agents: where it applies, each row a tap away; no mark, no verb
+      const to = c.appliesTo === 'page' || !c.appliesTo ? [] : c.appliesTo;
+      const line = el('p', 'small', to.length ? 'a note to the agents · applies to ' : 'a note to the agents · applies to the whole page');
+      to.forEach((ref, i) => {
+        const a = el('a', 'ref', ref); a.href = '#';
+        a.addEventListener('click', (e) => { e.preventDefault(); const k = this.claims.find(x => x.ref === ref); if (k) this.select(k.id); });
+        line.append(a, i < to.length - 1 ? ', ' : '');
+      });
+      p.append(line);
+      return p;
+    }
+    if (c.figureId) {
+      // the program that drew it, folded, as the Experimenter's runs show theirs: the figure event is the region's own
+      p.append(this.folds(`${c.id}#figure-program`, [el('span', 'small', 'the program that drew it')], (b) => {
+        b.append(fetchedPre(this.fetched, `figure:${c.figureId}`, () => this.fetchEvent(c.figureId), (ev) => {
+          const sb = ev.sandbox || {};
+          return `# ${ev.turns || '?'} turn${ev.turns === 1 ? '' : 's'} · ${ev.model || '?'} · sandbox ${sb.wallS != null ? `${sb.wallS} s` : '?'} · ${ev.strokes ? ev.strokes.length : '?'} strokes\n${ev.code || '(no program recorded)'}`;
+        }));
+      }, { lazy: true, cls: 'figure-program' }));
+    }
+    if (r.gap && (!r.statement || (r.gap.t0 || 0) > (r.statement.t0 || 0))) p.append(this.gap(c, r));   // the newest word of the Formaliser
+    const st = r.statement;
+    if (!st) return p;
+    const signer = r.signature ? ` by ${r.signature.signer}` : '';
+    if (c.kind === 'definition' && st.definition) {
+      // a definition row's own Lean (R-155): read back, signed once, used by every statement of the page
+      const view = r.definition || {};
+      const signed = view.signed && view.signed.statementId === st.id;
+      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `the definition, signed${signer} · its read-back and Lean`)], (b) => b.append(this.definitionDetail(c, r)))
+        : this.definitionDetail(c, r));
+    } else if (c.kind === 'assumption' && st.assumption) {
+      // an assumption row's binders: read back, signed once, put before every claim that uses its variables
+      const view = r.assumption || {};
+      const signed = view.signed && view.signed.statementId === st.id;
+      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `the assumption, signed${signer} · its read-back and Lean`)], (b) => b.append(this.assumptionDetail(c, r)))
+        : this.assumptionDetail(c, r));
+    } else if (c.residueOf && c.residueStatementId === c.statementId) {
+      // a residue: derived by code from the open leaves of a tree, never signed
+      p.append(this.folds(`${c.id}#statement`, [el('span', 'small', 'the statement, derived by code · its read-back and Lean')], (b) => b.append(this.residueDetail(c, st))));
+    } else if (c.signedStatementId !== c.statementId) {
+      // a statement newer than the signed one (a re-formalization, R-44) is read back and signed afresh: open
+      p.append(this.readback(c, st));
+    } else {
+      const redoing = (r.requests || []).some(q => q.verb === 'reformalise' && !requestDone(q, r));
+      // a Re-formalize takes the signature back from the row's point of view: the old statement is shown as replaced
+      p.append(this.folds(`${c.id}#statement`, [el('span', 'small', redoing ? 'being formalised again · the signed statement, to be replaced'
+        : `the statement, signed${signer} · its read-back and Lean`)], (b) => {
+        b.append(readbackEl(st.readback));
+        b.append(this.assumptionsUsed(c, st)[0]);     // what it is under, and its drift, kept after the signature
+        b.append(el('pre', 'lean', st.lean || ''));
+      }));
+      const marks = c.marks || [];
+      const after = this.claims.find(x => x.reformulates === c.id && !(x.marks || []).includes('refuted'));
+      if (marks.includes('refuted') && after) {
+        p.append(el('div', 'small', `formalised again as ${after.ref || after.short}`));     // one successor at a time
+      } else if (!marks.includes('proved')) {
+        // a signed statement can be wrong (a missing case, a false hypothesis): formalise it again, with the notes on the
+        // row; the new version is signed afresh and the old signature stays with the old one (R-44, version 7). A
+        // refuted row stays the record of what was refuted; formalising it again writes a new row.
+        const refuted = marks.includes('refuted');
+        const redo = el('button', null, redoing ? 'Re-formalizing…' : 'Re-formalize');
+        redo.title = refuted ? 'a new row with the same prose and ink, formalised with this row\'s notes and its counterexample; this row stays refuted'
+          : 'formalise the claim again, with the notes on this row; the new statement replaces this one once you sign it';
+        if (redoing) redo.disabled = true;
+        redo.addEventListener('click', () => {
+          redo.disabled = true; redo.textContent = 'Re-formalizing…';
+          this.request(c.id, 'reformalise').catch((err) => { redo.disabled = false; redo.textContent = 'Re-formalize'; console.warn('request refused', err.message); });
+        });
+        const actions = el('div', 'actions');
+        actions.append(redo);
+        p.append(actions);
+      }
+    }
+    return p;
+  }
+
+  /** 3. The Genius's answer: a row's answers are tabs, one shown at a time, and the tabs only show; the selected
+   *  answer is ticked and is the row's plan, and another carries the button "Use as the plan" (R-175). Its unchecked
+   *  draft stands above while its checks run (R-233). */
+  geniusPart(c) {
+    const p = this.partEl('genius');
+    const r = c.record || {};
+    for (const mode of ['answer', 'ideas']) {
+      const dr = (r.drafts || {})[mode];
+      if (dr) p.append(draftBlock(dr, ((r.notes) || []).filter(n => n.lane === 'genius').pop() || null, this.ctx(c)));
+    }
+    let answers = r.answers || [];
+    if (!answers.length) answers = ['answer', 'ideas'].map(m => (r.replies || {})[m]).filter(Boolean);
+    if (!answers.length) return p;
+    const selected = answers.find(a => a.id === r.selected) || answers[answers.length - 1];
+    const shownId = this.viewed.get(c.id);
+    const shown = answers.find(a => a.id === shownId) || selected;
+    if (answers.length > 1) {
+      const tabs = el('div', 'answer-tabs');
+      tabs.setAttribute('role', 'tablist');
+      answers.forEach((a, i) => {
+        const when = a.t0 ? new Date(a.t0).toTimeString().slice(0, 5) : '';
+        const t = el('span', `answer-tab${a === shown ? ' on' : ''}${a === selected ? ' selected' : ''}`,
+          `${i + 1} · ${a.mode === 'ideas' ? 'Ideas' : a.stage === 'quick' ? 'Quick answer' : 'Answer'}${when ? ` · ${when}` : ''}${a === selected ? ' ✓' : ''}`);
+        t.setAttribute('role', 'tab');
+        t.title = a === selected ? 'the selected answer: the plan Prove uses' : 'show this answer';
+        t.addEventListener('click', (e) => { e.stopPropagation(); this.viewed.set(c.id, a.id); this.render(); });
+        tabs.append(t);
+      });
+      p.append(tabs);
+      if (shown === selected) p.append(el('div', 'small plan-of', 'the selected answer: the plan Prove uses'));
+      else {
+        const use = el('button', 'use-plan', 'Use as the plan');
+        use.title = 'select this answer: Prove follows its steps';
+        use.addEventListener('click', (e) => {
+          e.stopPropagation(); use.disabled = true;
+          this.selectAnswer(c.id, shown.id).then(() => this.viewed.delete(c.id)).catch(() => { use.disabled = false; });
+        });
+        const row = el('div', 'verbs');
+        row.append(use);
+        p.append(row);
+      }
+      // a note on a step of another answer stays with that answer, and says so
+      answers.forEach((a, i) => {
+        if (a === shown) return;
+        for (const [k, st] of (a.steps || []).entries()) for (const n of st.notes || []) {
+          p.append(el('div', 'small', `${n.ref} on ${c.ref}.${k + 1} of answer ${i + 1}, not followed under answer ${answers.indexOf(shown) + 1}`));
+        }
+      });
+    }
+    const rp = shown;
+    const pending = (r.requests || []).some(q => q.verb === 'try harder' && !requestDone(q, r));
+    if (rp.asked) p.append(this.askedBlock(c, rp.asked));
+    const blk = replyBlock(rp, (replyId, item) => this.adopt(c.id, replyId, item),
+      rp.mode === 'answer' && rp === (r.replies || {}).answer ? { ask: () => this.request(c.id, 'try harder'), pending } : null,
+      { rows: this.planRows(c, rp), view: r.plan, ref: c.ref,
+        // a question's answer, formalised as a claim row on a tap; the question stays a question
+        answer: c.kind === 'question' && rp.mode === 'answer' && rp.outcome === 'answered'
+          ? { done: this.claims.find(x => x.answerOf === c.id && x.replyId === rp.id) || null,
+              tap: () => this.adopt(c.id, rp.id, 'answer').then((ack) => {
+                const id = ((ack || {}).claimIds || [])[0];
+                return id ? this.request(id, 'formalise') : ack;
+              }) } : null },
+      this.ctx(c));
+    // written with definitions changed since: folded away, so the old reading is not taken for the page's
+    p.append(rp.outdated ? outdatedFold(blk, rp.outdated, VERB_NAME[replyVerb(rp, r)] || 'tapping it again') : blk);
+    return p;
+  }
+
+  /** 4. The proof, on a claim or an example: the Critic's breakdown as text; folded, the certificate with the Lean as
+   *  the kernel accepted it, the hidden steps as a tree of folds, the Mathlib lemmas offered; a stuck search's plan. */
+  proofPart(c) {
+    const p = this.partEl('proof');
+    const r = c.record || {};
+    const marks = c.marks || [];
+    if ((marks.includes('proved') || marks.includes('refuted')) && r.certificate) {
+      const ce = r.certificate;
+      const refuted = marks.includes('refuted');
+      const head = el('p', 'short');
+      head.append(el('span', 'by', 'the Critic’s breakdown of the checked proof'), el('b', 'rh', refuted ? 'Refutation.' : 'Proof.'), ' ');
+      if (!r.breakdown) head.append(el('span', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
+      p.append(head);
+      if (r.breakdown) p.append(proseEl('div', 'breakdown', r.breakdown.text));
+      // a proof taken from a closed hidden step that says the same (R-188): said, so that a Prove ending in
+      // seconds is not taken for a fault
+      if (ce.fromTree) p.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
+      const secs = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
+      const h = el('span', 'small', `${refuted ? 'refuted' : 'proved'} by Lean's kernel · the certificate${ce.solution ? ' · the proof in Lean' : ''}`);
+      h.prepend(swatches([refuted ? 'refuted' : 'proved']));
+      p.append(this.folds(`${c.id}#certificate`, [h], (b) => {
+        b.append(el('div', 'small', [secs || 'kernel', ce.turns ? `${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : (ce.oracle ? 'oracle proof' : null),
+          // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
+          `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
+            : (ce.steps || []).some(s => s.name === 'axioms' && s.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`,
+          `steps: ${(ce.steps || []).map(s => s.name).join(', ')}`].filter(Boolean).join(' · ')));
+        if (ce.solution) b.append(el('pre', 'lean', ce.solution));
+      }, { cls: 'certificate' }));
+    } else if (marks.includes('open') && r.search && c.signedStatementId && !(c.outdated && r.search.statementId === c.outdated.statementId)) {
+      // the search of the statement the row stands on now; an outdated row's old search is behind its old proof
+      const s = r.search;
+      p.append(el('p', 'small search', `Not proved. The search is ${s.status}${s.turn ? `, turn ${s.turn} of ${s.maxTurns}` : ''}${s.lastMessage ? `: ${s.lastMessage}` : ''}${s.note ? ` · ${s.note}` : ''}`));
+    }
+    const plan = (r.replies || {}).plan;      // a stuck search's skeleton (R-115)
+    if (plan) p.append(replyBlock(plan, (replyId, item) => this.adopt(c.id, replyId, item), null, { rows: this.planRows(c, plan), view: r.plan, ref: c.ref }, this.ctx(c)));
+    if (r.tree && (r.tree.nodes || []).length) {
+      // the tree of hidden steps, folded under its own head line
+      const tree = this.treeBlock(c, r);
+      const h = tree.querySelector('h4');
+      p.append(this.folds(`${c.id}#tree`, [el('b', 'lh', h.textContent)], (b) => { h.hidden = true; b.append(tree); }, { cls: 'list tree-fold' }));
+    }
+    const lm = (r.lemmas || {});
+    if ((lm.candidates || []).length) {
+      p.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `in Mathlib, by the Lemma retriever · ${lm.candidates.length} offered · attached, sets no mark`)],
+        (b) => b.append(this.lemmas(c))));
+    }
+    return p;
+  }
+
+  /** 5. The evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
+   *  Critic's attack; the figures drawn for the row. */
+  evidencePart(c) {
+    const p = this.partEl('evidence-part');
+    const r = c.record || {};
+    if ((r.evidence || []).length) p.append(evidenceBlock(r.evidence, (id) => this.fetchEvent(id), r.evidenceEarlier || 0, this.ctx(c), this.fetched));
+    const attack = (r.replies || {}).attack;
+    if (attack) {
+      const blk = replyBlock(attack, (replyId, item) => this.adopt(c.id, replyId, item), null, null, this.ctx(c));
+      p.append(attack.outdated ? outdatedFold(blk, attack.outdated, VERB_NAME[replyVerb(attack, r)] || 'tapping it again') : blk);
+    }
+    // figures an agent drew for this row (server/figures.py): each a row of its own, kind diagram; forgetting either
+    // leaves the other, and the ink stays until it is erased
+    for (const f of r.figures || []) {
+      const a = el('div', 'lit-row');
+      a.append(inlineEl('span', 'small', `📐 ${f.ref} · ${f.caption}`));      // a caption is one field of an agent's prose
+      a.style.cursor = 'pointer';
+      a.addEventListener('click', (e) => { if (!onLink(e)) this.select(f.claimId); });
+      p.append(a);
+    }
+    return p;
+  }
+
+  /** 6. The sources: the passage a `known` row rests on, verbatim; a row from the literature's own source; what
+   *  Literature found and searched; what was looked up outside. */
+  sourcesPart(c) {
+    const p = this.partEl('sources');
+    const r = c.record || {};
+    const marks = c.marks || [];
+    // A row from the literature: its prose is the Librarian's typeset restatement, so the source's own words stand here.
+    const source = c.proposedBy === 'librarian' && (r.citations || []).find(x => x.fromCitationId);
+    if (source && source.typeset) {
+      p.append(passageEl(source, 'passage source'));
+      p.append(el('div', 'small', `verbatim from ${source.label} · the statement above is typeset by the Librarian from it`));
+    } else if (source) {      // a reference entry: the row's words are the entry's own, copied by the server; say whose they are (CC BY-SA)
+      const credit = el('div', 'small', `as stated in ${source.label} · ${source.licence || ''} `);
+      { const a = el('a', null, 'source'); if (linkOut(a, source.url)) credit.append(a); }
+      p.append(credit);
+    }
+    if (marks.includes('known')) {
+      // a step's passage is shown on its step; on the claim that step became when it was adopted, it is the claim's own
+      for (const ci of (r.citations || []).filter(x => (!x.replyId || x.ofStep) && !x.requestId && !(x.sense && x.sense.agreed === false))) {
+        const head = el('p', 'short');
+        head.append(el('b', 'rh', 'Source.'), ` ${ci.label}${ci.polarity === 'negates' ? (c.kind === 'question' ? ' · the answer is no' : ' · states that the claim is false') : ''}`,
+          el('span', 'by', 'Librarian · verbatim'));
+        p.append(head, passageEl(ci));
+        const loc = ci.locator || {};
+        const where = ci.sourceKind === 'reference' ? ci.licence : ci.paperRef ? `${ci.paperRef}, a paper on this page` : `arXiv:${ci.paperId}`;
+        p.append(el('div', 'small', [ci.title, where, loc.page != null ? `p. ${loc.page}` : null, loc.paragraph != null ? `¶ ${loc.paragraph}` : null,
+          ci.matched === 'reading' ? 'verbatim from the page as read by a model, not from the document\'s own text' : 'verbatim from the local copy (R-6)'].filter(Boolean).join(' · ')));
+        const id = ci.identified || null;
+        if (id && id.status === 'published') p.append(el('div', 'small', `published${id.journalRef ? ` in ${id.journalRef}` : ''}${id.selfReported ? ' (as its authors say on arXiv)' : ''}${id.doi ? ` · doi:${id.doi}` : ''} · your copy`));
+        else if (id && id.status === 'preprint') p.append(el('div', 'small', `a preprint: arXiv:${id.arxiv}${id.version || ''} · no publication found · your copy`));
+        for (const note of [senseNote(ci), shelfNote(ci)]) if (note) p.append(note);
+      }
+    } else {
+      // a passage that is in the paper but that the second reader takes differently: shown as found, never as known
+      for (const ci of (r.citations || []).filter(x => !x.replyId && !x.requestId && x.sense && x.sense.agreed === false)) {
+        p.append(el('p', 'small', `Found, not known · ${ci.label}`), passageEl(ci), senseNote(ci));
+      }
+    }
+    // what the Literature taps on this row searched and found; what was found is a row of its own, with its own mark
+    const lit = (r.literature || []).slice(-1)[0];
+    if (lit) {
+      const line = el('p', 'short');
+      line.append(el('b', 'rh', 'Literature.'), ' ');
+      if ((lit.rows || []).length) {
+        line.append('found ');
+        lit.rows.forEach((row, i) => {
+          const a = el('a', 'ref-link lit-row', row.ref || row.short); a.href = '#';
+          a.title = row.smallPrint || '';
+          a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.select(row.claimId); });
+          line.append(swatches(row.marks, true), a, i < lit.rows.length - 1 ? ', ' : '');
+        });
+      } else line.append('nothing found that states it');
+      line.append(el('span', 'by', 'Librarian'));
+      p.append(line);
+      const places = { names: 'named theorems', shelf: 'your papers', zbmath: 'zbMATH', crossref: 'Crossref', arxiv: 'arXiv' };
+      p.append(this.folds(`${c.id}#searched`, [el('span', 'small', 'what was searched')],
+        (b) => b.append(el('div', 'small', `searched ${(lit.searched || []).map(s => `${places[s.where] || s.where} (${s.hits})`).join(', ') || 'nothing'}${lit.note ? ` · ${lit.note}` : ''}`))));
+    }
+    if ((r.lookups || []).length) {
+      p.append(this.folds(`${c.id}#lookups`, [el('span', 'small', `looked up outside, by the Librarian · ${r.lookups.length} quer${r.lookups.length === 1 ? 'y' : 'ies'}`)],
+        (b) => b.append(lookupsBlock(r.lookups))));
+    }
+    return p;
+  }
+
+  /** 7. The record, folded last: what the row stands on in small print, what it has cost, the taps, what each job was
+   *  told with its calls, seconds and money, each prompt in a fold fetched from the record when it opens, and what a
+   *  job tried before it ended. */
+  recordPart(c) {
+    const p = this.partEl('record');
+    const r = c.record || {};
+    const told = r.told || [];
+    const cost = spentWords(r.spent);
+    const kept = (c.evidence && c.evidence.outputs) || [];
+    const head = [`The record`, told.length ? ` · told ${told.length}` : '', cost ? ` · ${cost}` : ''].join('');
+    p.append(this.folds(`${c.id}#record`, [el('span', 'small', head)], (b) => {
+      b.append(el('div', 'small small-print', `${(c.marks || []).join(' + ')} · ${c.smallPrint || ''}`));
+      if (kept.length) {                  // why the job ended, shown: each refused attempt with its Lean and errors
+        const a = el('a', 'log-link small', kept.length === 1 ? 'the attempt' : `the ${kept.length} attempts`);
+        a.href = '#'; a.title = 'open what the job tried, and why each was refused';
+        a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.showOutputs(kept, `${c.ref || 'row'} · what the job tried`); });
+        b.append(a);
+      }
+      const taps = (r.requests || []).filter(q => !q.stop);
+      if (taps.length) b.append(el('div', 'small', `taps: ${taps.map(q => `${q.verb}${q.t0 ? ` (${new Date(q.t0).toTimeString().slice(0, 5)})` : ''}`).join(', ')}`));
+      for (const t of told) b.append(this.toldLine(c, t));
+    }, { cls: 'record' }));
+    return p;
+  }
+
+  /** One job's told record (the one input that was not on the record before): what it was told and pulled, its calls,
+   *  seconds and money; its whole prompt in a fold, fetched from the record when it opens, never pushed. */
+  toldLine(c, t) {
+    const row = el('div', 'job');
+    const words = [`${t.agent} · ${t.verb}`, `told ${(t.definitions || []).join(', ') || 'no definitions'}`, `index of ${t.index}`,
+      (t.notes || []).length ? `notes ${t.notes.join(', ')}` : null, (t.pulled || []).length ? `pulled ${t.pulled.join('; ')}` : null,
+      `${t.calls} call${t.calls === 1 ? '' : 's'}`, t.seconds != null ? `${t.seconds} s` : null, t.cost != null ? `$${Number(t.cost).toFixed(4)}` : null,
+      t.status, t.models ? `on ${t.models}` : null, (t.where || []).length ? `went to ${t.where.join(', ')}` : null].filter(Boolean);
+    row.append(el('div', 'small', words.join(' · ')));
+    row.append(this.folds(`${c.id}#prompt#${t.id}`, [el('span', 'small', 'the prompt')],
+      (b) => b.append(fetchedPre(this.fetched, `prompt:${t.id}`, () => this.fetchEvent(t.id), (whole) => whole.prompt || '(no prompt kept)')),
+      { lazy: true, cls: 'prompt' }));
+    return row;
+  }
+
+  /** The fold kit and the keys a row's parts are kept open by, for reply.js. */
+  ctx(c) { return { fold: this.folds, key: c.id, select: (id) => this.select(id) }; }
 
   /** What the Lemma retriever attached (a lemma name is attached and sets no mark): declarations that exist in the
    *  pinned Mathlib, with their statements, and what became of the attempt to close the signed statement with one of them. */

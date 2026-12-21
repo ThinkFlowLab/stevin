@@ -1,0 +1,182 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a margin row folded and unfolded (client/margin.js, client/reply.js, client/fold.js; R-278): one line
+     folded, the parts of its section in a fixed order, folds for what only shows, the Genius's answers as tabs with
+     "Use as the plan", and a note right after its row. Run in headless Chrome by tests/test_row_browser.py. The
+     result is the page's title. -->
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../style.css">
+<body>
+<script type="module">
+import { Margin, notesAfter, originWords, stateWords } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const sent = [];
+function page() {
+  const host = document.createElement('div'); host.id = 'margin'; host.style.width = '420px';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const mg = new Margin(list, questions, { send: async (ev) => { sent.push(ev); return {}; }, strokes: () => new Map([['s1', { bbox: { y0: 10 } }], ['s2', { bbox: { y0: 20 } }]]) });
+  return { host, list, mg };
+}
+const row = (id, ref, kind, more = {}) => ({ id, ref, kind, marks: kind === 'claim' ? ['open'] : [], buttons: [], strokeIds: ['s1'],
+  prose: `The statement of ${ref}, with words enough to run past the end of one line of the margin, and then some more words.`,
+  smallPrint: 'small print', record: { requests: [] }, ...more });
+
+const step = (i, more = {}) => ({ item: `s${i}`, kind: 'claim', label: i === 1 ? 'derived' : 'remembered', title: `Step ${i}`, text: `The text of step ${i}.`, ...more });
+const answer = (id, t0, more = {}) => ({ id, mode: 'answer', stage: 'full', outcome: 'answered', restated: 'Is it?', short: `Short answer ${id}.`, t0,
+  steps: [step(1), step(2)], further: [{ item: 'fa', kind: 'question', text: 'A further idea.' }], objections: [{ text: 'An objection.' }], ...more });
+
+await check('a_folded_row_is_one_line_with_where_it_stands', () => {
+  const { host, list, mg } = page();
+  try {
+    mg.update({ claims: [row('k1', 'c1', 'claim'), row('k2', 'd1', 'definition', { strokeIds: ['s2'] })], recognitions: [], regions: [], order: [] });
+    const li = list.querySelector('li[data-id="k1"]');
+    const text = li.querySelector(':scope > div.text');
+    eq([text.getBoundingClientRect().height < 30, text.scrollWidth > text.clientWidth, li.querySelector(':scope > .state').textContent, !!li.querySelector('.detail, .small')],
+       [true, true, 'open', false], 'one line, cut, with its phrase and no small print');
+    eq(text.querySelector('.ref').textContent, 'c1', 'headed by its identifier');
+  } finally { host.remove(); }
+});
+
+await check('a_row_at_work_shows_its_stop_and_what_it_has_cost_so_far', () => {
+  const { host, list, mg } = page();
+  try {
+    const busy = row('k1', 'c1', 'claim', { record: { requests: [], notes: [{ lane: 'formal', text: 'formalising' }], spent: { cost: 0.42, calls: 3 } } });
+    mg.update({ claims: [busy, row('k2', 'c2', 'claim', { strokeIds: ['s2'] })], recognitions: [], regions: [], order: [] });
+    const slot = list.querySelector('li[data-id="k1"] .live-slot');
+    ok(slot && slot.querySelector('button.row-stop') && /\$0\.42 · 3 calls so far/.test(slot.textContent), slot ? slot.textContent : 'no live line');
+    ok(!list.querySelector('li[data-id="k2"] .live-slot'), 'a row not at work has one line');
+  } finally { host.remove(); }
+});
+
+await check('where_a_row_stands_in_a_short_phrase', () => {
+  eq([
+    stateWords({ kind: 'claim', marks: ['proved'], record: {} }),
+    stateWords({ kind: 'claim', marks: ['known'], knownPreprint: true, record: {} }),
+    stateWords({ kind: 'claim', marks: ['open'], statementId: 'a', signedStatementId: null, record: { statement: { id: 'a' } } }),
+    stateWords({ kind: 'definition', marks: [], statementId: 'a', signedStatementId: 'a', record: { statement: { id: 'a' } } }),
+    stateWords({ kind: 'question', marks: [], record: { answers: [{ id: 'r', mode: 'answer', stage: 'quick', outcome: 'answered' }], selected: 'r' } }),
+    stateWords({ kind: 'claim', marks: ['open'], record: { replies: { ideas: { id: 'r', mode: 'ideas', outcome: 'answered' } } } }),
+    stateWords({ kind: 'claim', marks: ['open'], record: { fault: { agent: 'Formaliser' } } }),
+    stateWords({ kind: 'note', marks: [], record: {} }),
+  ], ['proved', 'known · preprint', 'awaits signature', 'signed', 'quick answer', 'ideas', 'failed', 'note'], 'the phrases');
+});
+
+await check('where_a_row_came_from_in_one_line', () => {
+  const q = { id: 'q', ref: 'q1', record: { answers: [{ id: 'rp1' }] } };
+  const c = { id: 'c', ref: 'c6', record: { literature: [{ rows: [{ claimId: 'lit' }] }] } };
+  eq([
+    originWords({ id: 'x', proposedBy: 'genius', replyId: 'rp1', item: 's2', label: 'remembered', adoptedBy: 'A. N. Other' }, [q]),
+    originWords({ id: 'y', proposedBy: 'genius', replyId: 'rp1', item: 'fa' }, [q]),
+    originWords({ id: 'lit', proposedBy: 'librarian' }, [c]),
+    originWords({ id: 'z', proposedBy: 'chair' }, [], true),
+    originWords({ id: 'w' }, []),
+  ], ['a step of the Genius’s answer to q1, remembered, adopted by A. N. Other', 'an idea not asked, of the Genius’s answer to q1',
+      'from the literature, as its source states it, found for c6', 'written by the tutor', 'read from your ink'], 'the lines');
+});
+
+await check('unfolded_its_parts_stand_in_a_fixed_order_and_the_record_is_folded_last', () => {
+  const { mg } = page();
+  const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], marks: ['proved'], statementId: 'st', signedStatementId: 'st',
+    record: { requests: [{ id: 'rq', verb: 'formalise', t0: 1 }], statement: { id: 'st', readback: 'It holds.', lean: 'theorem t : True' }, signature: { signer: 'me' },
+      certificate: { steps: [{ name: 'kernel' }], solution: 'theorem t : True := trivial' }, breakdown: { text: 'Trivially.' },
+      answers: [answer('r1', 1)], selected: 'r1', evidence: [{ id: 'ev1', text: 'checked 100 cases', status: 'ok' }],
+      literature: [{ rows: [], searched: [{ where: 'zbmath', hits: 0 }] }], told: [{ id: 't1', agent: 'Formaliser', verb: 'formalise', calls: 2, cost: 0.01 }] } });
+  mg.claims = [c];
+  const d = mg.detail(c);
+  eq([...d.children].map(p => p.className), ['part verbs-part', 'part statement', 'part genius', 'part proof', 'part evidence-part', 'part sources', 'part record'], 'the order');
+  eq([...d.querySelectorAll('.verbs button')].map(b => b.textContent).slice(0, 2), ['formalise ✓', 'prove'], 'the verbs, the one done ticked');
+  const folded = (sel) => { const f = d.querySelector(sel); return f && f.querySelector(':scope > .fold-body').hidden; };
+  eq([folded('.statement .fold'), folded('.fold.certificate'), folded('.fold.record')], [true, true, true], 'the signed statement, the certificate and the record are folds, shut');
+  eq(d.querySelector('.proof .breakdown').textContent.trim(), 'Trivially.', 'the proof is the breakdown as text');
+});
+
+await check('no_proof_part_on_a_row_that_is_never_proved', () => {
+  const { mg } = page();
+  for (const kind of ['definition', 'assumption', 'question', 'note', 'diagram']) {
+    const c = row('k', 'x1', kind, { record: { requests: [], answers: [answer('r1', 1)], selected: 'r1' } });
+    mg.claims = [c];
+    ok(!mg.detail(c).querySelector('.part.proof'), `${kind} has a proof part`);
+  }
+});
+
+await check('what_only_shows_is_a_fold_never_a_button', async () => {
+  const { mg } = page();
+  let fetched = 0;
+  mg.fetchEvent = async (id) => { fetched += 1; return id === 't1' ? { prompt: 'the whole prompt' } : { code: 'print(1)', stdout: '1' }; };
+  const c = row('k1', 'c1', 'claim', { record: { requests: [], evidence: [{ id: 'ev1', text: 'ok' }], told: [{ id: 't1', agent: 'Genius', verb: 'ideas', calls: 1 }] } });
+  mg.claims = [c];
+  let d = mg.detail(c);
+  ok(![...d.querySelectorAll('button')].some(b => /^(prompt|program)$/.test(b.textContent)), 'a button that only shows');
+  d.querySelector('.fold.record > .fold-head').click();
+  const prompt = d.querySelector('.fold.prompt');
+  ok(prompt && prompt.querySelector('.fold-body').childNodes.length === 0, 'the prompt is fetched only when its fold opens');
+  prompt.querySelector('.fold-head').click(); await tick(); await tick();
+  eq([prompt.querySelector('pre').textContent, fetched], ['the whole prompt', 1], 'fetched from the record on unfolding');
+  d = mg.detail(c);                      // the next render: still open, not fetched again
+  eq([d.querySelector('.fold.prompt pre') && d.querySelector('.fold.prompt pre').textContent, fetched], ['the whole prompt', 1], 'kept open and not fetched again');
+});
+
+await check('the_answers_are_tabs_the_selected_one_ticked_and_another_offers_use_as_the_plan', async () => {
+  const { host, list, mg } = page();
+  try {
+    const c = row('k1', 'c1', 'claim', { record: { requests: [], answers: [answer('r1', 1), answer('r2', 2)], selected: 'r1' } });
+    mg.update({ claims: [c], recognitions: [], regions: [], order: [] });
+    mg.select('k1');
+    let tabs = [...list.querySelectorAll('.answer-tab')];
+    eq(tabs.map(t => t.textContent.replace(/ · \d\d:\d\d/, '')), ['1 · Answer ✓', '2 · Answer'], 'one tab each, the selected one ticked');
+    ok(!list.querySelector('button.use-plan') && /Short answer r1/.test(list.querySelector('.genius p.short').textContent), 'the selected answer shown, nothing to use');
+    tabs[1].click();
+    tabs = [...list.querySelectorAll('.answer-tab')];
+    ok(tabs[1].classList.contains('on') && /Short answer r2/.test(list.querySelector('.genius p.short').textContent), 'a tab only shows');
+    eq(sent.filter(e => e.type === 'select').length, 0, 'showing selects nothing');
+    list.querySelector('button.use-plan').click(); await tick();
+    const sel = sent.filter(e => e.type === 'select');
+    eq([sel.length, sel[0].replyId, sel[0].claimId], [1, 'r2', 'k1'], 'Use as the plan selects it');
+  } finally { host.remove(); }
+});
+
+await check('under_an_answer_the_steps_asked_are_open_one_line_each_and_further_is_folded', () => {
+  const { mg } = page();
+  const adopted = { claimId: 'k7', ref: 'c7', marks: ['proved'], smallPrint: 'proved' };
+  const c = row('k1', 'c1', 'claim', { record: { requests: [], answers: [answer('r1', 1, { steps: [step(1, { adopted }), step(2)] })], selected: 'r1' } });
+  mg.claims = [c];
+  const d = mg.detail(c);
+  const steps = d.querySelector('.fold.steps'), further = d.querySelector('.fold.further');
+  eq([steps.querySelector(':scope > .fold-body').hidden, further.querySelector(':scope > .fold-body').hidden], [false, true], 'steps open, further folded');
+  ok(/Steps, as asked · 2 1 derived · 1 remembered/.test(steps.querySelector('.fold-head').textContent), steps.querySelector('.fold-head').textContent);
+  const lines = [...steps.querySelectorAll('.fold.step')];
+  eq(lines.map(l => l.querySelector('.fold-body').hidden), [true, true], 'each step one line');
+  const to = lines[0].querySelector('.fold-head a.ref-link');
+  eq(to && to.textContent, '→ c7', 'an adopted step names the row it became');
+  const chosen = []; mg.select = (id) => chosen.push(id);
+  const d2 = mg.detail(c); d2.querySelector('.fold.step .fold-head a.ref-link').click();
+  eq(chosen, ['k7'], 'and leads to it');
+  ok(lines[1].querySelector('.fold-body button.adopt'), 'a step not adopted unfolds to its adopt');
+  ok(d.querySelector('.genius .objection') && d.querySelector('.genius .objection').compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING, 'the objection before the steps');
+});
+
+await check('a_note_stands_right_after_its_row_and_three_fold_into_one_line', () => {
+  const note = (id, ref, to, y) => ({ ...row(id, ref, 'note', { appliesTo: [to], strokeIds: [y] }) });
+  const rows = [{ key: 'a', claim: { ref: 'c1', kind: 'claim' } }, { key: 'n', claim: { ref: 'n1', kind: 'note', appliesTo: ['c2'] } },
+    { key: 'b', claim: { ref: 'c2', kind: 'claim' } }, { key: 'p', claim: { ref: 'n2', kind: 'note', appliesTo: 'page' } }];
+  eq(notesAfter(rows).map(r => `${r.key}${r.after ? `>${r.after}` : ''}`), ['a', 'b', 'n>b', 'p'], 'after the row it names; a note on the page stays');
+  const { host, list, mg } = page();
+  try {
+    const c1 = row('k1', 'c1', 'claim'), c2 = row('k2', 'c2', 'claim', { strokeIds: ['s2'] });
+    mg.update({ claims: [note('n1', 'n1', 'c1', 's1'), c1, c2, note('n2', 'n2', 'c2', 's1'), note('n3', 'n3', 'c2', 's1'), note('n4', 'n4', 'c2', 's1')],
+      recognitions: [], regions: [], order: [] });
+    eq([...list.children].map(li => li.dataset.id || li.className), ['k1', 'n1', 'k2', 'note-group after'], 'one note after c1, three folded after c2');
+    ok(/notes on c2 · 3 notes/.test(list.lastChild.textContent) && list.lastChild.querySelector('.fold-body').hidden, list.lastChild.textContent.slice(0, 80));
+    ok(!list.querySelector('li[data-id="n1"] .handle'), 'a note after its row moves with it, by the row\'s handle');
+  } finally { host.remove(); }
+});
+
+document.title = JSON.stringify(out);
+</script>

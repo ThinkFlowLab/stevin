@@ -197,8 +197,13 @@ most about five words, bounded by code.
 
 ### R-175 · Every answer of a row kept, one selected
 
-Every answer and Ideas reply of a row MUST be kept and shown, one at a time, in a drop-down in its detail. One is
-selected: the newest until the mathematician selects another, and an answer that arrives later is selected. The
+Every answer and Ideas reply of a row MUST be kept and shown, one at a time, as tabs in the row's section
+(R-278 in `2-page/rows-and-margin.md`). A tab only shows; choosing the plan is an action, so the answer shown MUST
+carry the button "Use as the plan" unless it is the selected one, which its tab MUST tick. One is selected: the newest
+until the mathematician selects another, and an answer that arrives later is selected. Under an answer the short
+answer stands as text, the Critic's open objections and suggestions beside it, then *Steps, as asked*, open, each step
+one line with its label that unfolds to its text and its adopt or to the row it became, and *Further, not asked*,
+folded. The
 selected answer is the row's plan: its adopted claim steps are the row's conditions, its other claim and definition
 steps its hidden steps. A row adopted from Further, an example step, or a step of another answer is neither a condition nor a hidden step:
 Prove on the row does not wait for it.

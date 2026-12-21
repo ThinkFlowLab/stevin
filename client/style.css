@@ -315,8 +315,8 @@ main.collapsed #margin-strip button { margin: 0; }
 .preprint-tag { font-size: 10px; color: var(--known); margin-right: .3em; white-space: nowrap; }
 
 /* Claim rows: swatches | prose, small print under the prose; tap opens the detail and lights the ink (R-9). */
-#claims li.claim { position: relative; display: grid; grid-template-columns: auto 1fr auto; column-gap: 6px; padding: 7px 4px 7px 22px; border-bottom: 1px solid var(--rule); cursor: pointer; font-size: 13px; }
-#claims .bin-box { grid-column: 3; grid-row: 1; display: flex; align-items: flex-start; gap: 2px; }
+#claims li.claim { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 6px; padding: 7px 4px 7px 22px; border-bottom: 1px solid var(--rule); cursor: pointer; font-size: 13px; }
+#claims .bin-box { grid-column: 4; grid-row: 1; display: flex; align-items: flex-start; gap: 2px; }
 /* the handle: a strip the row's full height along its left edge, a row's width from the bin at its right, in either
    hand (not mirrored for a left hand) */
 #claims .handle { position: absolute; top: 0; bottom: 0; left: 0; width: 20px; display: flex; align-items: center; justify-content: center;
@@ -354,11 +354,25 @@ main.collapsed #margin-strip button { margin: 0; }
 #claims .marks { padding-top: 3px; white-space: nowrap; display: flex; align-items: center; align-self: start; }
 /* div.text, the row's own text: KaTeX writes \\text{…} as a span of class text, which this clamp and block would break
    into lines in every formula of the row and its answer */
-#claims div.text { color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-#claims li.selected div.text { display: block; }
+#claims div.text { color: var(--text); overflow: hidden; white-space: nowrap; min-width: 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+/* unfolded, the row's statement heads its section, whole, in the formulas' serif face */
+/* folded, a displayed formula stands in the line, so that the row stays one line */
+#claims li:not(.selected) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
+#claims li:not(.selected) > div.text .katex-display { margin: 0; }
+#claims li.selected > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
+#claims li.selected > div.text .ref-name { font-weight: 700; }
+#claims li.selected > div.text .lab { margin: 0 2px 0 6px; }
+/* one short phrase on where the row stands, at the right of its line */
+#claims .state { grid-column: 3; grid-row: 1; align-self: start; padding-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
+#claims li.failed > .state { color: var(--warn); }
+.live-slot .spent { color: var(--muted); }
+/* three or more notes on one row: one line */
+#claims li.note-group { padding: 4px 4px 4px 22px; border-bottom: 1px solid var(--rule); font-size: 12px; }
+#claims li.note-group ul.notes { margin: 0; }
 #claims .kind { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .ref { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); font-weight: 600; }
-#claims .small, .detail .small, #questions .small { grid-column: 2; color: var(--muted); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+#claims .small, .detail .small, #questions .small { grid-column: 2 / 4; color: var(--muted); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .detail { grid-column: 1 / -1; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); cursor: default; font-size: 12.5px; }
 .detail h4 { margin: 8px 0 3px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .detail p { margin: 2px 0 4px; }
@@ -485,12 +499,22 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .reply .witness.ok { color: #a0321a; }
 .reply .witness.no { color: #666; text-decoration: line-through; }
 /* the number as wide as it is: a plan's "q1.1" breaks into lines in a column 1.1em wide */
-.reply .step { display: grid; grid-template-columns: minmax(1.1em, max-content) auto minmax(0, 1fr) auto; gap: 2px 6px; align-items: baseline; margin: 4px 0; }
-.reply .step > * { min-width: 0; overflow-wrap: anywhere; }
-.reply .step > b { font-weight: 500; color: #666; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
-.reply .tag { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; border: 1px solid #bbb; border-radius: 2px; padding: 0 3px; text-align: center; color: #555; }
-.reply .tag.remembered { border-color: #b07d14; color: #8a6210; }
-.reply .tag.assumed { border-color: #a0321a; color: #a0321a; }
+.reply .fold.step { border-top: 1px solid #eeebe3; }
+.reply .fold.step > .fold-head { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+.reply .fold.step > .fold-head > b.num { flex: none; min-width: 2.6em; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
+.reply .fold.step > .fold-head > .step-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; font: 14px/1.45 KaTeX_Main, Georgia, serif;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.reply .fold.step.open > .fold-head > .step-title { white-space: normal; -webkit-mask-image: none; mask-image: none; font-weight: 600; }
+.reply .fold.step > .fold-body { margin: 0 0 8px 3.4em; font: 14px/1.5 KaTeX_Main, Georgia, serif; }
+.reply .fold.step > .fold-body > .step-title { display: none; }     /* the open line shows it whole */
+.reply .fold.step .adopted { color: var(--muted); font-size: 11.5px; }
+.reply .step-end .adopted .mk { font-size: 11px; }
+.reply .tag, #claims .lab { flex: none; font: 10.5px/1.5 system-ui, "Segoe UI", sans-serif; border: 1px solid var(--rule); border-radius: 8px; padding: 0 6px; text-align: center; color: var(--muted); }
+.reply .tag.derived, #claims .lab.derived { color: #157a52; border-color: #cfe3d9; }
+#claims .lab.remembered { color: #2e5c87; border-color: #c9d8e6; }
+#claims .lab.assumed { color: #b07d14; border-color: #ead9b0; }
+.reply .tag.remembered { color: #2e5c87; border-color: #c9d8e6; }
+.reply .tag.assumed { color: #b07d14; border-color: #ead9b0; }
 .reply .tag.idea { border-style: dashed; }
 /* the kind a step or an idea becomes when adopted, the margin's icon, inside its label */
 .reply .tag .kd { text-transform: none; letter-spacing: 0; min-width: 0; border: none; padding: 0; margin: 0 4px 0 0; font-size: 10px; }
@@ -780,3 +804,32 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .providers-why + .providers-why::before { content: '· '; }
 .providers-legend { color: var(--muted); margin-top: .6em; }
 .providers-out button { margin-left: auto; white-space: nowrap; }
+
+/* A row unfolded: a section one reads, its parts in a fixed order (doc/spec/2-page/rows-and-margin.md). The text of the
+   agents is set in the formulas' serif face; whose a part is stands at its right; what only shows is a fold. */
+.detail .part { margin-top: 10px; }
+.detail .part:first-child { margin-top: 2px; }
+.detail p.short, .detail .readback-text, .detail .breakdown, .detail .run-text { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
+.detail p.short { margin: 8px 0 3px; font-weight: 400; }
+.detail .rh { font-weight: 700; margin-right: 2px; }
+.detail .by { float: right; margin-left: 10px; font: 11px/2 system-ui, "Segoe UI", sans-serif; color: var(--muted); }
+.detail .origin { margin: 0 0 4px; }
+.detail .reply { border-left: 0; padding-left: 0; margin: 4px 0; }
+.detail .reply .objection { border-left: 3px solid #a0321a; background: #fbf4f2; padding: 4px 10px; font-size: 12.5px; }
+.detail .reply .objection.suggestion { border-left-color: var(--open); background: #fbf8ef; }
+.fold { margin: 3px 0; }
+.fold > .fold-head { cursor: pointer; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.fold > .fold-head .tw { display: inline-block; width: 1.1em; color: var(--muted); font-size: 10px; }
+.fold > .fold-head .small { font-size: inherit; }
+.fold.list > .fold-head { color: #44484e; font-size: 12px; margin-top: 5px; }
+.fold.list > .fold-head .lh { font-weight: 600; }
+.fold > .fold-body { margin-left: 1.1em; }
+.fold.record { margin-top: 12px; padding-top: 6px; border-top: 1px dashed var(--rule); }
+.fold.record .job { margin: 4px 0; }
+.fold.prompt pre, .fold.program pre { max-height: 320px; overflow: auto; }
+/* the answers of a row: tabs that only show; the selected one is ticked */
+.answer-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.answer-tab { font-size: 11.5px; padding: 2px 9px; border: 1px solid var(--rule); border-radius: 4px; background: #f7f5ef; color: var(--muted); cursor: pointer; user-select: none; }
+.answer-tab.on { background: #fff; color: var(--text); border-color: var(--accent); }
+.answer-tab.selected { font-weight: 600; }
+.detail .verbs button.learner { border-style: dashed; }

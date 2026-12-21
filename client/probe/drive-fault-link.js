@@ -31,14 +31,15 @@ export default async function (stevin) {
       await asAgents({ type: 'progress', id: 'pg-f', author: 'driver', claimId: 'c-f', lane: 'formal', agent: 'Formaliser', text: 'awaiting signature', done: true,
         error: 'Lemma retriever (search services on the box): LeanSearch on the internet: Internal Server Error' });
       await waitFor(() => li() && li().classList.contains('failed'), 'the warning sign');
-      const f = li().querySelector('.small .fault');
-      if (!/^⚠ Lemma retriever .*Internal Server Error · Formaliser: awaiting signature · the log$/.test(f.textContent)) throw new Error(f.textContent);
-      eq(f.querySelector('a.log-link')?.textContent, 'the log', 'the link');
+      eq([!!li().querySelector('.marks .mk-warn'), li().querySelector('.state').textContent], [true, 'failed'], 'folded: the sign and where it stands');
     }],
-    ['a_tap_on_the_row_selects_it_and_opens_no_log', async () => {
+    ['a_tap_on_the_row_unfolds_it_with_the_failure_and_opens_no_log', async () => {
       li().querySelector('.text').click();
       await waitFor(() => li().classList.contains('selected'), 'the row selected');
       eq(logOpen(), false, 'no log over the row');
+      const f = li().querySelector('.detail .fault');
+      if (!/^⚠ Lemma retriever .*Internal Server Error · Formaliser: awaiting signature · the log$/.test(f.textContent)) throw new Error(f.textContent);
+      eq(f.querySelector('a.log-link')?.textContent, 'the log', 'the link');
     }],
     ['a_tap_on_the_link_opens_the_log_and_leaves_the_row_as_it_was', async () => {
       li().querySelector('a.log-link').click();

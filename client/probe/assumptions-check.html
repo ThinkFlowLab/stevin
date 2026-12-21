@@ -55,7 +55,7 @@ await check('a_claim_under_an_unsigned_assumption_waits_and_one_under_a_signed_o
   let sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
   ok(sign && sign.disabled && /a1/.test(sign.title), `${sign && sign.disabled} ${sign && sign.title}`);
   ok(/Under the page's assumptions: a1 \(sign it first\)/.test(d.textContent), d.querySelector('.assumptions-used').textContent);
-  ok(/Waits for the signature of a1/.test(d.querySelector('.waits').textContent), d.textContent.slice(-400));
+  ok(/Waits for the signature of a1/.test(d.querySelector('.statement .waits').textContent), d.textContent.slice(-400));
   const old = { ...claimRow, record: { ...claimRow.record, statement: { ...claimRow.record.statement, assumptions: [{ claimId: 'ca', statementId: 'st-old', ref: 'a1' }] } } };
   mg = margin(); mg.claims = [signedA, old];
   d = mg.detail(old);
