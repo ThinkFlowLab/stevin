@@ -46,6 +46,10 @@ class Kernel:
         self.kw.append(kw)
         return {"ok": True}
 
+    async def add_challenge(self, name, source, **kw):
+        self.kw.append({"freeze": name, **kw})
+        return 200, {"built": True}
+
 
 class OldKernel(Kernel):
     takes_session = False
@@ -93,3 +97,13 @@ def test_a_jobs_wait_for_a_repl_is_said_once_and_its_end_gives_the_repl_back():
     assert said == ["another job is using it", None]
     assert released == [{"release": "j1"}], "a job that compiled nothing has none to give back"
 
+
+
+def test_a_jobs_freeze_names_the_job_too():
+    k, old = Kernel(), OldKernel()
+    job = WithRepl(k, "j1")
+    asyncio.run(job.add_challenge("CFooV1", "import Mathlib"))
+    asyncio.run(WithRepl(old, "j1").add_challenge("CFooV1", "import Mathlib"))
+    assert [(kw["freeze"], kw["session"], callable(kw["waiting"])) for kw in k.kw] == [("CFooV1", "j1", True)]
+    assert job.used, "a job that froze has a REPL to give back"
+    assert old.kw == [{"freeze": "CFooV1"}], "a kernel that takes no session is asked as before"

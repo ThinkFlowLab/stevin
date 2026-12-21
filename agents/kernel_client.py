@@ -85,7 +85,7 @@ class KernelClient:
             async with s.get(self.url + "/info") as r:
                 return await r.json()
 
-    takes_session = True                 # `compile` and `certify` take a `session`, the job that asks (kernel/repl.py)
+    takes_session = True                 # `compile`, `add_challenge` and `certify` take a `session`, the job that asks (kernel/repl.py)
 
     async def repls(self, **body) -> dict | None:
         """The kernel's pool of REPLs told that a driver runs (`driver`) or a job has ended (`release`); None from a kernel
@@ -123,8 +123,17 @@ class KernelClient:
                     "infra": "service", "status": status}
         return d
 
-    async def add_challenge(self, name: str, source: str) -> tuple[int, dict]:
-        return await self._post("/challenges", {"name": name, "source": source})
+    async def add_challenge(self, name: str, source: str, session: str | None = None, waiting=None) -> tuple[int, dict]:
+        """Freeze `source` as challenge `name` (R-14). `session`: the job, whose REPL checks that the statement elaborates
+        in place of a `lake build`; while every REPL is in use the job waits, as for a compile, and `waiting` is told."""
+        body = {"name": name, "source": source, **({"session": session, "owner": installation(), "waits": True} if session else {})}
+        while True:
+            status, d = await self._post("/challenges", body)
+            if waiting is not None:
+                await waiting(str(d.get("waiting") or "it is in use") if status == 202 else None)
+            if status != 202:
+                return status, d
+            await asyncio.sleep(1.0)
 
     async def frozen_as(self, name: str, challenge: str) -> tuple[str, int, dict]:
         """The name under which this kernel holds `challenge`, freezing it if it holds it under none: its own name, or,
@@ -157,7 +166,7 @@ class KernelClient:
 
 class WithRepl:
     """A job's kernel: every compile names the job, so that the formalisation's checks, the planner's tries and the proof
-    search's turns, every step of a plan included, share its REPL (kernel/repl.py). A compile with stub modules, and a
+    search's turns, every step of a plan included, share its REPL (kernel/repl.py); a freeze is checked there too. A compile with stub modules, and a
     kernel that takes no session (a test's), are left as they are. Everything else is the kernel's. `say`: told when the
     job waits for a REPL, with why, and when it goes on (None)."""
 
@@ -182,6 +191,13 @@ class WithRepl:
             self.used = True
             kw = {"session": self.session, "waiting": self._waiting, **kw}
         return await self.kernel.compile(source, names, *args, **kw)
+
+    async def add_challenge(self, name, source, **kw):
+        """A freeze checked in the job's REPL, as its compiles are (R-14)."""
+        if self.takes:
+            self.used = True
+            kw = {"session": self.session, "waiting": self._waiting, **kw}
+        return await self.kernel.add_challenge(name, source, **kw)
 
     async def certify(self, *args, **kw):
         return await self.kernel.certify(*args, **{**({"session": self.session} if self.takes else {}), **kw})

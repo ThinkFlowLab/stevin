@@ -48,7 +48,7 @@ The Chair's Python MUST run here too, over a read-only copy of the page's record
 
 The kernel keeps a pool of REPLs: Lean processes that have imported Mathlib, and built the indexes of `exact?` and `rw?`,
 before a job needs them, and that elaborate file after file with those imports (`kernel/repl.py`, `kernel/lean/Repl.lean`).
-A compile that names its job goes to one.
+A compile that names its job goes to one, and so does a freeze that names it (R-14).
 
 **The answer.** A REPL MUST answer what a cold `lean --json` would for the same file, its exit code included, and every
 file MUST start from the imported environment alone. A file with other imports MUST be compiled cold, since Lean cannot

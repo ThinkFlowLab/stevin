@@ -4,7 +4,7 @@
   POST /compile              {source, names?, inspect?, own?} -> compile result, messages, #print axioms, seconds; with
                              inspect, what the file declares in `Page` (kernel/decls.py); with own, every
                              declaration the file adds and its axioms
-  POST /challenges           {name, source}   -> write the signed statement read-only and build it
+  POST /challenges           {name, source, session?} -> write the signed statement read-only, once it elaborates
   POST /certify              {name, solution_source, theorem_names} -> the certificate check (R-5)
 
 The certificate check is leanprover/comparator at the tag of the pinned toolchain: challenge and
@@ -642,24 +642,41 @@ class Kernel:
     def name_lock(self, name: str) -> asyncio.Lock:
         return self.names.setdefault(name, asyncio.Lock())
 
-    async def add_challenge(self, name: str, source: str) -> dict:
+    async def add_challenge(self, name: str, source: str, session: str | None = None, owner: str = "",
+                            patience: float | None = None) -> dict | str:
+        """The signed statement written read-only (R-14), once Lean has checked that it elaborates. With a job's `session`
+        the job's REPL checks it (kernel/repl.py), as it compiles the job's files: a statement is elaborated as a cold
+        Lean elaborates it, without a `lake build` of its own (11 to 12 s), whose `.olean` nothing reads, since a
+        certification builds the challenge in a project of its own (R-5). Without one, or when its imports are not a
+        REPL's, `lake build` as before. `patience`: as `compile`'s; every REPL in use that long, the reason is returned
+        and nothing is written."""
         if not valid_module_name(name):
             raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
+        text = source.rstrip() + "\n"
         async with self.name_lock(name):
             path = lean_file(self.lean, "Challenges", name)
             if path.exists():        # which text it holds: the asker's may be another under the same name
                 held = grading.sha16(path.read_text(encoding="utf-8"))
                 raise web.HTTPConflict(text=json.dumps({"error": f"challenge {name} already exists; signed statements are frozen (R-14)",
                                                         "challengeSha": held}), content_type="application/json")
-            path.write_text(source.rstrip() + "\n", encoding="utf-8")
-            path.chmod(0o444)
-            async with self.slot():
-                rc, out, secs = await self.exec("build", ["lake", "build", f"Challenges.{name}"])
-            if rc != 0:
-                path.chmod(0o644)
-                path.unlink()
+            how = None
+            if session and self.repls is not None:
+                rc, out, secs, how = await self.repls.elaborate(session, text, self.timeout, owner=owner, patience=patience)
+                if how == "wait":
+                    return out
+            if how in (None, "other"):
+                path.write_text(text, encoding="utf-8")
+                path.chmod(0o444)
+                async with self.slot():
+                    rc, out, secs = await self.exec("build", ["lake", "build", f"Challenges.{name}"])
+                if rc != 0:
+                    path.chmod(0o644)
+                    path.unlink()
+            elif rc == 0:            # elaborated in the REPL: written only now, so a refused statement never is
+                path.write_text(text, encoding="utf-8")
+                path.chmod(0o444)
         return {"name": name, "module": f"Challenges.{name}", "built": rc == 0, "log": out[-4000:],
-                "seconds": round(secs, 3), "machine": self.machine}
+                "seconds": round(secs, 3), "machine": self.machine, "repl": how not in (None, "other")}
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
                       parts: dict[str, str] | None = None, session: str | None = None) -> dict:
@@ -965,8 +982,17 @@ async def challenges(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="need name: Module and source: str")
     if "sorry" not in source:
         raise web.HTTPBadRequest(text="a challenge states a theorem with sorry for its proof")
+    session = body.get("session")
+    owner = body.get("owner") or ""
+    for k_, v in (("session", session), ("owner", owner or None)):
+        if v is not None and not (isinstance(v, str) and NAME_OF_A_JOB.fullmatch(v)):
+            raise web.HTTPBadRequest(text=f"{k_} must be [A-Za-z0-9_-]{{1,64}}")
     _kernel(request).refuse_if_unsafe()
-    return web.json_response(await _kernel(request).add_challenge(name, source))
+    res = await _kernel(request).add_challenge(name, source, session=session, owner=owner,
+                                               patience=WAIT_S if body.get("waits") is True else None)
+    if isinstance(res, str):     # every REPL in use: the client asks again, as for a compile
+        return web.json_response({"waiting": res}, status=202)
+    return web.json_response(res)
 
 
 async def certify(request: web.Request) -> web.Response:

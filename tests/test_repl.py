@@ -385,6 +385,45 @@ async def test_a_client_is_told_that_it_waits_and_gets_its_answer_when_the_job_b
     assert not k.repls.repls, "no REPL outlives the kernel"
 
 
+async def test_a_jobs_freeze_is_checked_in_its_repl_without_a_build_and_a_refused_one_is_never_written(tmp_path, monkeypatch):
+    """R-14: the statement elaborates in the job's REPL and only then is written read-only; a file with other imports, or
+    a freeze that names no job, is built cold as before; while every REPL is in use the job waits, as for a compile."""
+    from kernel import service
+    monkeypatch.setattr(service, "WAIT_S", 0.05)
+    server, k, client = await _served(tmp_path, monkeypatch)
+    built = []
+
+    async def exec_(shape, argv, **kw):
+        built.append(argv[-1])
+        return 0, "", 0.1
+    monkeypatch.setattr(k, "exec", exec_)
+    said = []
+
+    async def waiting(why):
+        said.append(why)
+    path = lambda name: tmp_path / "Challenges" / f"{name}.lean"      # noqa: E731
+    try:
+        status, d = await client.add_challenge("CRepl", "import Mathlib\ntheorem t : True := by\n  sorry", session="a", waiting=waiting)
+        assert status == 200 and d["built"] and d["repl"] and built == []
+        assert path("CRepl").read_text() == "import Mathlib\ntheorem t : True := by\n  sorry\n"
+        assert oct(path("CRepl").stat().st_mode & 0o777) == "0o444"
+        status, d = await client.add_challenge("CSeen", "import Mathlib\nseen sorry", session="a")
+        assert status == 200 and not d["built"] and d["repl"] and not path("CSeen").exists() and built == []
+        status, d = await client.add_challenge("COther", "import Mathlib.Data.Nat.Basic\nsorry", session="a")
+        assert status == 200 and d["built"] and not d["repl"] and built == ["Challenges.COther"]
+        status, d = await client.add_challenge("CCold", "import Mathlib\nsorry")
+        assert status == 200 and d["built"] and not d["repl"] and built[-1] == "Challenges.CCold"
+        assert (await client.add_challenge("CRepl", "import Mathlib\nsorry", session="a"))[0] == 409
+        t = asyncio.create_task(client.add_challenge("CNext", "import Mathlib\nsorry", session="b", waiting=waiting))
+        await until(lambda: "another job is using it" in said)
+        assert not path("CNext").exists(), "nothing is written while the job waits"
+        await client.repls(release="a")
+        status, d = await asyncio.wait_for(t, 10)
+        assert status == 200 and d["built"] and d["repl"] and said[-1] is None and path("CNext").exists()
+    finally:
+        await server.close()
+
+
 def test_the_number_of_repls_is_the_configured_one_or_the_memorys(tmp_path, monkeypatch, caplog):
     from kernel import service
     from tests.test_kernel_slots import CFG
