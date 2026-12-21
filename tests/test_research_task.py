@@ -369,20 +369,22 @@ def test_the_record_is_checked_and_its_small_print_says_what_was_searched():
             "counts": {"queries": 34, "refused": 2, "fetches": 1, "calls": 40}}
     assert validate(base) is None
     assert validate({**base, "verdict": "maybe"}) and validate({**base, "kind": "deep"})
-    assert validate({**base, "queries": [{"query": "q", "outcome": "sent"}]}) and validate({**base, "report": "x" * 40_001})
+    assert validate({**base, "queries": [{"query": "q", "outcome": "sent"}]}) and validate({**base, "report": "x" * (16 * 2**20 + 1)}) and validate({**base, "report": "x" * 40_001}) is None
     assert validate({"type": "request", "id": "r", "claimId": "c1", "verb": "research", "question": "What is known?"}) is None
     assert validate({"type": "request", "id": "r", "claimId": "c1", "verb": "literature", "question": "What is known?"})
     day = time.strftime("%-d %b", time.localtime(1_800_000_000))
     assert research_print({**base, "t0": 1_800_000_000_000}) == f"research {day} · nothing found · 34 queries"
     assert research_print({**base, "verdict": None, "note": "not started: web research is off"}) == "research not started: web research is off"
     assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r"}) == f"research {day} · stated in a work · 34 queries"
-    assert validate({**base, "cut": 52_000}) is None and validate({**base, "cut": 100}) and validate({**base, "cut": "52000"})
-    assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r", "cut": 52_000}) == \
-        f"research {day} · stated in a work · 34 queries · report cut at 40,000 of 52,000 characters"
+    assert validate({**base, "cut": 20_000_000}) is None and validate({**base, "cut": 100}) and validate({**base, "cut": "20000000"})
+    assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r", "cut": 20_000_000}) == \
+        f"research {day} · stated in a work · 34 queries · report cut at 16,777,216 of 20,000,000 characters"
 
 
 def test_a_report_longer_than_the_store_keeps_says_where_it_was_cut():
     from agents.research_report import REPORT_CHARS, cut_report
+    from server.store import OUTPUT_CHARS
+    assert 16 * 2**20 == REPORT_CHARS <= OUTPUT_CHARS, "a report may be as long as the largest event a page holds"
     assert cut_report("short") == ("short", 0)
     r, n = cut_report("x" * (REPORT_CHARS + 5))
     assert n == REPORT_CHARS + 5 and len(r) == REPORT_CHARS and r.endswith(f"it was {REPORT_CHARS + 5:,} characters, and {REPORT_CHARS:,} are kept)")

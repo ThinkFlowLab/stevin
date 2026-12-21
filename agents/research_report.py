@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import re
 
-REPORT_CHARS = 40_000          # the store's bound on a report (server/store.research_problem)
+REPORT_CHARS = 16 * 2**20      # the store's bound on a report (server/store.research_problem): the ceiling of the largest event a
+                               # page holds, a kept output (server/store.OUTPUT_CHARS). The loop's money bounds a report long before.
 _HEAD = re.compile(r"^(#{2,3})[ \t]+(.*)$", re.M)
 
 
