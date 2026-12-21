@@ -8,6 +8,7 @@
 <body>
 <script type="module">
 import { Margin, notesAfter, originWords, stateWords } from '../margin.js';
+import { evidenceBlock } from '../reply.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -65,7 +66,11 @@ await check('where_a_row_stands_in_a_short_phrase', () => {
     stateWords({ kind: 'claim', marks: ['open'], record: { replies: { ideas: { id: 'r', mode: 'ideas', outcome: 'answered' } } } }),
     stateWords({ kind: 'claim', marks: ['open'], record: { fault: { agent: 'Formaliser' } } }),
     stateWords({ kind: 'note', marks: [], record: {} }),
-  ], ['proved', 'known · preprint', 'awaits signature', 'signed', 'quick answer', 'ideas', 'failed', 'note'], 'the phrases');
+    stateWords({ kind: 'question', marks: [], record: { answers: [{ id: 'r', mode: 'answer', stage: 'full', outcome: 'answered' }], selected: 'r' } }),
+    stateWords({ kind: 'claim', marks: ['known'], proposedBy: 'librarian', record: { citations: [{ fromCitationId: 'x', typeset: true }] } }),
+    stateWords({ kind: 'claim', marks: ['known'], proposedBy: 'librarian', record: { citations: [{ fromCitationId: 'x', sourceKind: 'reference' }] } }),
+  ], ['proved', 'known · preprint', 'awaits signature', 'signed', 'quick answer', 'ideas', 'failed', 'note', 'answer',
+    'known · typeset from arXiv', 'known · from a reference entry'], 'the phrases, never a mark\'s word for an answer');
 });
 
 await check('where_a_row_came_from_in_one_line', () => {
@@ -176,6 +181,31 @@ await check('a_note_stands_right_after_its_row_and_three_fold_into_one_line', ()
     ok(/notes on c2 · 3 notes/.test(list.lastChild.textContent) && list.lastChild.querySelector('.fold-body').hidden, list.lastChild.textContent.slice(0, 80));
     ok(!list.querySelector('li[data-id="n1"] .handle'), 'a note after its row moves with it, by the row\'s handle');
   } finally { host.remove(); }
+});
+
+await check('an_exercise_and_a_tutor_s_row_keep_the_chair_s_notes_and_copy_to', () => {
+  const { host, list, mg } = page();
+  try {
+    mg.onCopy = () => {};
+    mg.tutoring = true;
+    const ex = row('k1', 'w1', 'exercise', { proposedBy: 'chair' });
+    const d1 = row('k2', 'd1', 'definition', { proposedBy: 'chair', strokeIds: ['s2'] });
+    const n = row('k3', 'n1', 'note', { proposedBy: 'chair', about: ['w1', 'd1'], strokeIds: [] });
+    mg.update({ claims: [ex, d1, n], recognitions: [], regions: [], order: [] });
+    mg.select('k1');
+    ok(list.querySelector('li[data-key="k1"] .detail .detail-notes'), 'the Chair\'s note on the exercise');
+    mg.select('k2');
+    ok(list.querySelector('li[data-key="k2"] .detail .detail-notes'), 'and on the tutor\'s definition');
+    ok(list.querySelector('li[data-key="k2"] .detail button.copy'), 'Copy to… on a row the tutor wrote');
+  } finally { host.remove(); }
+});
+
+await check('the_latest_run_says_on_its_own_line_that_it_is_out_of_date', () => {
+  const runs = [{ id: 'e1', text: 'held for n < 50', outdated: [{ ref: 'd1', why: 'changed' }] }];
+  const d = evidenceBlock(runs, async () => ({}));
+  ok(d.querySelector(':scope > .head-stale'), 'the flag beside the head line, not only in the folded runs');
+  const d2 = evidenceBlock([{ id: 'e2', text: 'held', earlier: true }], async () => ({}));
+  ok(/earlier statement/.test(d2.querySelector(':scope > .head-stale').textContent), 'about an earlier statement');
 });
 
 document.title = JSON.stringify(out);
