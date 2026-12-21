@@ -18,6 +18,7 @@ from corpus import reference
 from kernel.certificate import PERMITTED_AXIOM_SET
 from server.negation import derivations
 from server.tutor import RESULT_LABELS
+from agents.research_report import REPORT_CHARS as REPORT_KEPT
 
 @dataclass
 class Mark:
@@ -532,6 +533,8 @@ def research_print(search: dict) -> str:
         return f"research {search['note']}"
     parts = [f"research {when}".strip(), RESEARCH_SAID.get(search.get("verdict") or "", "no report") if not search.get("note")
              or search.get("report") else str(search["note"]), f"{n} quer{'y' if n == 1 else 'ies'}"]
+    if search.get("cut"):                   # agents/research_report.cut_report: the stored report is not the whole
+        parts.append(f"report cut at {REPORT_KEPT:,} of {int(search['cut']):,} characters")
     return " · ".join(parts)
 
 

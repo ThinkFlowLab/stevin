@@ -30,6 +30,7 @@ from proxy import egress
 from proxy import research as route
 from server import consent
 from server.marks import research_print
+from agents import research_report
 from server.store import fold, validate
 from test_chair_task import Bus
 
@@ -375,7 +376,18 @@ def test_the_record_is_checked_and_its_small_print_says_what_was_searched():
     assert research_print({**base, "t0": 1_800_000_000_000}) == f"research {day} · nothing found · 34 queries"
     assert research_print({**base, "verdict": None, "note": "not started: web research is off"}) == "research not started: web research is off"
     assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r"}) == f"research {day} · stated in a work · 34 queries"
-    assert validate({**base, "summary": "s" * 2_500}) is None and validate({**base, "summary": "s" * 2_501})
+    assert validate({**base, "cut": 52_000}) is None and validate({**base, "cut": 100}) and validate({**base, "cut": "52000"})
+    assert research_print({**base, "t0": 1_800_000_000_000, "verdict": "stated", "report": "r", "cut": 52_000}) == \
+        f"research {day} · stated in a work · 34 queries · report cut at 40,000 of 52,000 characters"
+
+
+def test_a_report_longer_than_the_store_keeps_says_where_it_was_cut():
+    from agents.research_report import REPORT_CHARS, cut_report
+    assert cut_report("short") == ("short", 0)
+    r, n = cut_report("x" * (REPORT_CHARS + 5))
+    assert n == REPORT_CHARS + 5 and len(r) == REPORT_CHARS and r.endswith(f"it was {REPORT_CHARS + 5:,} characters, and {REPORT_CHARS:,} are kept)")
+    assert validate({"type": "literature", "id": "lt", "claimId": "c1", "author": "librarian", "requestId": "rq", "kind": "research",
+                     "searched": [], "found": [], "report": r, "cut": n}) is None
 
 
 REPORT = """Verdict: stated
@@ -399,23 +411,29 @@ August, then November [2].
 
 
 def test_the_bottom_line_comes_first_and_the_summary_is_it_with_the_sources():
-    r = research.bottom_line_first(REPORT)
+    r = research_report.bottom_line_first(REPORT)
     assert r.index("## Bottom line") < r.index("## Relationship") < r.index("## Chronology") < r.index("### Sources")
     assert r.startswith("Verdict: stated\n\n## Bottom line") and sorted(r.split()) == sorted(REPORT.split())
-    assert research.bottom_line_first(r) == r and research.bottom_line_first("Verdict: related\n\nno headings") == "Verdict: related\n\nno headings"
-    s = research.summary_of(REPORT)
+    assert research_report.bottom_line_first(r) == r and research_report.bottom_line_first("Verdict: related\n\nno headings") == "Verdict: related\n\nno headings"
+    s = research_report.summary_of(REPORT)
     assert s.startswith("## Bottom line\n\nAlpöge and Furman (2026) claim it [1].") and "[2] A note" in s and "Chronology" not in s
-    assert len(research.summary_of(REPORT.replace("[2] A note", "[2] " + "x" * 5000))) <= research.SUMMARY_CHARS
-    assert research.summary_of("## Only\n\nthis") == "## Only\n\nthis"
+    long = REPORT.replace("[2] A note", "[2] " + "x" * 5000)
+    assert research_report.summary_of(long).endswith("x" * 5000 + ", Someone, 2026: https://example.org"), "the sources are never cut"
+    assert research_report.summary_of("## Only\n\nthis") == "## Only\n\nthis"
 
 
 def test_the_chairs_view_of_a_row_carries_the_research_reports_bottom_line():
     from agents.context import row_text
-    row = {"id": "c1", "ref": "q1", "kind": "question", "prose": "What is known?", "marks": ["open"], "smallPrint": "",
-           "record": {"literature": [{"id": "lt1", "kind": "research", "verdict": "stated", "counts": {"queries": 11},
-                                      "summary": research.summary_of(REPORT)}]}}
+    from test_chair_actions import PAGE, logged
+    long = REPORT.replace("[2] A note", "[2] " + "x" * 5000)       # a sources list longer than any former bound
+    lit = {"type": "literature", "id": "lt1", "claimId": "c-c", "author": "librarian", "requestId": "rq-r", "kind": "research",
+           "searched": [], "found": [], "verdict": "stated", "report": long, "counts": {"queries": 11}, "t0": 1_800_000_000_000}
+    evs = logged(PAGE + [{"type": "request", "id": "rq-r", "claimId": "c-c", "verb": "research", "author": "author1", "t0": 1_799_999_999_000}, lit])
+    row = next(c for c in fold(evs)["claims"] if c["id"] == "c-c")
+    assert row["record"]["literature"][-1]["summary"] == research_report.summary_of(long), "taken from the report when the row is read"
     t = row_text(row)
     assert "research task (stated, 11 queries)" in t and "Alpöge and Furman (2026) claim it" in t and "lt1" in t
+    assert "x" * 5000 + ", Someone, 2026: https://example.org" in t, "the Chair reads the sources whole"
 
 
 @pytest.mark.skipif(not research.confinement()[0], reason="this system lets no user make a network namespace")

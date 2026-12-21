@@ -46,6 +46,7 @@ from server.paths import inside
 from server import review as page_review
 from server import fix as page_fix
 from kernel import leanid
+from agents import research_report
 from server.refs import applies_to, paper_refs, parse_ref, refs_of
 from server.schema import SCHEMA, external_refusal, field_problem, reserved_author
 from server.migrate import CURRENT as FORMAT, FormatError, header as format_header, is_header
@@ -127,9 +128,11 @@ def research_problem(ev: dict) -> str | None:
         return "literature kind is research or absent"
     if ev.get("verdict") is not None and ev["verdict"] not in RESEARCH_VERDICTS:
         return f"research verdict is one of {RESEARCH_VERDICTS} or null"
-    for k, n in (("report", 40_000), ("plan", 4_000), ("question", 2_000), ("summary", 2_500)):
+    for k, n in (("report", research_report.REPORT_CHARS), ("plan", 4_000), ("question", 2_000)):
         if ev.get(k) is not None and not (isinstance(ev[k], str) and len(ev[k]) <= n):
             return f"research {k} is text of at most {n} characters"
+    if ev.get("cut") is not None and not (type(ev["cut"]) is int and ev["cut"] > research_report.REPORT_CHARS):
+        return "research cut is the length of the report before it was cut, longer than the store keeps"
     for k, n in (("queries", 300), ("fetches", 200), ("checked", 20)):
         if ev.get(k) is not None and not (isinstance(ev[k], list) and len(ev[k]) <= n and all(isinstance(x, dict) for x in ev[k])):
             return f"research {k} is a list of at most {n} records"
@@ -966,7 +969,10 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                     "closings": [{"statementId": l.get("statementId"), **_pick(l["closing"], ("closed", "decl", "seconds", "note"))}
                                  for l in mine("lemmas") if l.get("closing")]} if mine("lemmas") else None),
         "literature": [{**_pick(l, ("id", "requestId", "searched", "found", "note", "t0")),      # a research task's summary too
-                        **{k: l[k] for k in ("kind", "verdict", "counts", "summary") if l.get(k) is not None}} for l in mine("literature")[-3:]],   # what each Literature tap searched
+                        **{k: l[k] for k in ("kind", "verdict", "counts", "cut") if l.get(k) is not None},
+                        # its bottom line and sources, taken whole from the report when the row is read: never a stored, cut copy
+                        **({"summary": research_report.summary_of(l["report"])} if l.get("kind") == "research" and l.get("report") else {})}
+                       for l in mine("literature")[-3:]],   # what each Literature tap searched
         "progress": _pick(mark.progress, ("id", "agent", "text", "t0")),
         "notes": [_pick(n, ("id", "agent", "text", "t0", "lane")) for n in mark.notes],       # every lane at work on the claim
         # what the last jobs on this row were told and pulled, in summary; the prompt itself is behind a tap

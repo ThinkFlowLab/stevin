@@ -41,6 +41,7 @@ from pathlib import Path
 from aiohttp import web
 
 from agents.bus import new_id
+from agents.research_report import bottom_line_first, cut_report
 from agents.search_adapter import SERVICES, WAYS, Adapter, tell
 from server import consent
 
@@ -52,7 +53,7 @@ INSTALL = "./stevinctl setup research"
 PAGE_CHARS = 20_000             # of a fetched page's text, given to the model
 ANSWER_CHARS = 30_000           # of any tool's answer
 QUERIES_MAX, FETCHES_MAX = 300, 200        # kept in the task's record
-REPORT_CHARS, PLAN_CHARS = 40_000, 4_000
+PLAN_CHARS = 4_000
 WRAP_AT = 0.8                   # of the budget: write up
 NOTES_EVERY_S = 20              # the row's notes are read again at most this often
 PROGRESS_EVERY_S = 4
@@ -522,45 +523,6 @@ async def loop(task: Task, plan: str, argv: list[str]) -> dict:
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-SUMMARY_CHARS = 2500
-_HEAD = re.compile(r"^(#{2,3})\s+(.*)$", re.M)
-
-
-def _sections(report: str) -> tuple[str, list[tuple[str, str]]]:
-    """The report's text before its first heading, and its sections as (heading line, whole section) in order."""
-    heads = list(_HEAD.finditer(report))
-    if not heads:
-        return report, []
-    return report[:heads[0].start()], [(m.group(0), report[m.start():(heads[i + 1].start() if i + 1 < len(heads) else len(report))])
-                                      for i, m in enumerate(heads)]
-
-
-def bottom_line_first(report: str) -> str:
-    """The report with its bottom-line section right after the verdict line: the loop is asked for that order, and
-    this keeps it where the loop put the answer last (a long report read from the top hides it)."""
-    lead, secs = _sections(report)
-    i = next((k for k, (h, _) in enumerate(secs) if "bottom line" in h.lower()), None)
-    if not i:                               # none, or already first
-        return report
-    sec = secs.pop(i)[1]
-    return lead + (sec if sec.endswith("\n") else sec + "\n\n") + "".join(x for _, x in secs)
-
-
-def summary_of(report: str) -> str:
-    """What the row says of a research report where the whole is not read (the Chair's view of the row): the
-    bottom-line section, or the first section where there is none, and the list of sources, within SUMMARY_CHARS."""
-    _, secs = _sections(report)
-    listing = lambda h: h.lstrip("#").strip().lower().rstrip(":") in ("sources", "references")   # noqa: E731  (not "primary-source quotations")
-    body = [x for h, x in secs if not listing(h)]
-    bottom = next((x for h, x in secs if "bottom line" in h.lower()), body[0] if body else "")
-    sources = next((x for h, x in secs if listing(h)), "")
-    out = bottom.strip()
-    if sources:
-        room = SUMMARY_CHARS - len(out) - 2
-        out += "\n\n" + (sources.strip() if len(sources.strip()) <= room else sources.strip()[:max(room - 1, 0)] + "…")
-    return out[:SUMMARY_CHARS]
-
-
 def cited_arxiv(report: str) -> list[str]:
     """The arXiv identifiers a report names, in its order, once each."""
     return list(dict.fromkeys(m.group(1) for m in ARXIV_IN.finditer(report or "")))
@@ -627,7 +589,7 @@ async def work(ctx: dict, claim: dict, *, request_id: str, told, request: dict |
     t0 = time.monotonic()
     question = question_of(claim, request)
     task: Task | None = None
-    plan, report, note, found, checked, got = "", "", None, [], [], {}
+    plan, report, note, found, checked, got, cut = "", "", None, [], [], {}, 0
     try:
         stopped = await gate(ctx, claim)
         if stopped:
@@ -639,7 +601,7 @@ async def work(ctx: dict, claim: dict, *, request_id: str, told, request: dict |
             plan, _ = await clarify(task)
             await task.progress("researching" + (f": {plan.splitlines()[0][:150]}" if plan else ""), force=True)
             got = await loop(task, plan, confinement()[0])
-            report = bottom_line_first(str(got.get("report") or ""))[:REPORT_CHARS]
+            report, cut = cut_report(bottom_line_first(str(got.get("report") or "")))
             if got.get("error"):
                 note = f"the loop stopped: {got['error']}"[:200]
             ids = cited_arxiv(report)
@@ -665,7 +627,7 @@ async def work(ctx: dict, claim: dict, *, request_id: str, told, request: dict |
     await bus.append({"type": "literature", "id": new_id("lt"), "claimId": claim["id"], "author": "librarian", "requestId": request_id,
                       "kind": "research", "searched": searched_summary(record, fetches), "found": found, "note": note,
                       "verdict": verdict_of(report), "question": question[:2000], "plan": plan, "report": report,
-                      **({"summary": summary_of(report)} if report else {}),
+                      **({"cut": cut} if cut else {}),
                       "queries": query_lines(record), "fetches": fetches[:FETCHES_MAX], "checked": checked[:20],
                       "counts": {"queries": len(record), "refused": refused, "fetches": len(fetches), "calls": task.calls if task else 0},
                       "budget": {"usd": usd, "minutes": minutes},
