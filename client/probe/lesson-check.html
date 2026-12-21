@@ -66,6 +66,9 @@ await check('a_stopped_or_failed_reply_is_no_lesson_text_and_a_forget_offer_show
     ok(offer, 'the forget offer shows');
     offer.click();
     eq(acted, ['p1'], 'and is taken by a tap');
+    ok(!/set in by code|written by the tutor/.test(sec.textContent), 'no line says who wrote the text');
+    eq([...sec.querySelectorAll('.sec-foot > .fold > .fold-head')].map(h => h.textContent.replace(/^[▸▾] /, '')).filter(t => /reply/.test(t)),
+      ['the tutor’s reply and the Critic’s reading'], 'the record of the replies keeps its fold');
   } finally { host.remove(); }
 });
 

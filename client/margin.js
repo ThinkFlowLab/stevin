@@ -1051,7 +1051,7 @@ export class Margin {
         }
         if (i === current) foot.append(this.lessonFoot(thread, plan));
         if (replies.length) {
-          foot.append(this.folds(`lesson#${i}#record`, [el('span', 'small', 'this section’s text · written by the tutor, read by the Critic before it was shown · the rows’ statements and marks are set in by code')], (b2) => {
+          foot.append(this.folds(`lesson#${i}#record`, [el('span', 'small', 'the tutor’s reply and the Critic’s reading')], (b2) => {
             for (const e of replies) {
               b2.append(el('div', 'small', ['the tutor’s reply', e.model, e.seconds != null ? `${e.seconds} s` : null, e.cost ? `$${Number(e.cost).toFixed(3)}` : null].filter(Boolean).join(' · ')));
               if (e.checked) b2.append(checkedBlock(e.checked));
