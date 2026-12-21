@@ -132,3 +132,12 @@ def test_a_page_without_drafts_is_unchanged(tmp_path):
     st: PageStore = question_page(tmp_path)
     st.append(reply())
     assert "drafts" not in st.state()["claims"][0]["record"]
+
+
+def test_a_draft_whose_job_failed_says_its_checks_failed(tmp_path):
+    st = question_page(tmp_path)
+    st.append(draft())
+    assert st.state()["claims"][0]["smallPrint"].startswith("the Genius's draft, not yet checked: ")
+    st.append({**B, "type": "told", "id": "td1", "claimId": "cq", "lane": "genius", "verb": "answer", "agent": "Genius",
+               "status": "failed: RuntimeError", "seconds": 1.0, "told": {"index": [], "definitions": [], "notes": [], "chars": 0}, "pulled": [], "prompt": "[system]\nrules", "calls": 1, "cost": 0.01})
+    assert st.state()["claims"][0]["smallPrint"].startswith("the Genius's draft, its checks failed: Yes, as drafted. · ")
