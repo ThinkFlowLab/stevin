@@ -277,9 +277,9 @@ another.
 A review of a theorem of a fetched Lean source MUST start only on the mathematician's tap on the Chair's proposal,
 which names the source, the file and the theorem; the server MUST take them from the proposal. Code MUST decide whether
 the source is on the simple path before any model is asked and before Lean runs on its files: it is off the path when
-it is Lean 3, when its `lake-manifest.json` names a package other than Mathlib and what Mathlib depends on, when a file
-imports a module that is neither the source's nor of that family, or when the theorem's file and the source's files it
-imports are together over `[source_review] max_lines`. Their lines MUST be counted before Lean reads them, and which
+it is Lean 3, when the theorem's file or a file of the source it imports imports a module that is neither the source's
+nor of Mathlib and what Mathlib depends on (a package the source's `lake-manifest.json` names and these files do not
+import does not matter), or when those files are together over `[source_review] max_lines`. Their lines MUST be counted before Lean reads them, and which
 modules a file imports MUST be asked of Lean's header parser (R-235), in a program that does not import Mathlib.
 
 On the path, the prover MUST be given those files and both toolchains and write one file in compile turns, up to

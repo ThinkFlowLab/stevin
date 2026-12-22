@@ -289,15 +289,27 @@ async def test_a_review_on_the_path_is_checked_by_the_kernel_and_the_notice_says
     assert len(k.compiled) == 1 and "--- ProblemExtraction.lean ---" in p.asked[0][1][1], "the file it imports, given to the prover"
 
 
-async def test_a_review_off_the_path_hands_off_with_its_reason_and_a_brief_and_runs_no_lean(page):
-    s = await fetched(page, {"Compfiles/Usa1988P4.lean": USA, "lake-manifest.json": json.dumps({"packages": [{"name": "mathlib"}, {"name": "checkdecls"}]})})
+def test_a_package_the_files_do_not_import_does_not_matter_and_one_they_do_is_named():
+    manifest = ["tryAtEachStep"]
+    files = {"A.lean": "import Mathlib.Tactic\nimport B\n", "B.lean": "import Mathlib\n"}
+    order, _ = asyncio.run(source_review.closure(Kernel(), reader(files), "A.lean", list(files), 3000, single=False, packages=manifest))
+    assert order == ["B.lean", "A.lean"], "a repository's tool for its own development is not the theorem's"
+    files = {"A.lean": "import Mathlib.Tactic\nimport Checkdecls.Basic\n"}
+    with pytest.raises(Off) as e:
+        asyncio.run(source_review.closure(Kernel(), reader(files), "A.lean", list(files), 3000, single=False, packages=["checkdecls"]))
+    assert e.value.reason == "package" and "Checkdecls.Basic" in e.value.why and "(checkdecls)" in e.value.why
+
+
+async def test_a_review_off_the_path_hands_off_with_its_reason_and_a_brief_and_runs_no_model(page):
+    s = await fetched(page, {"Compfiles/Usa1988P4.lean": USA.replace("public meta import ProblemExtraction", "public import Checkdecls"),
+                             "lake-manifest.json": json.dumps({"packages": [{"name": "mathlib"}, {"name": "checkdecls"}]})})
     rv = {"id": "sr-1-cc", "ref": "rv1", "sourceId": s["id"], "path": "Compfiles/Usa1988P4.lean", "theorem": "Usa1988P4.usa1988_p4"}
     page.app["pages"].store("b", "1").append({"type": "sourceReview", "board": "b", "page": "1", "author": "w", "t0": 1,
                                               **{k_: rv[k_] for k_ in ("id", "sourceId", "path", "theorem")}})
     k, p = Kernel(judged), Prover([])
     status = await source_review.run({"bus": Bus(page), "log": lambda *_: None, "kernel": k, "llm_for": lambda role: p}, rv, {})
     assert status == "handed off: package"
-    assert k.compiled == [] and k.headers_read == [] and p.asked == [], "decided by code, before any Lean or model"
+    assert k.compiled == [] and p.asked == [], "decided before any file is compiled or a model asked; only its header was read"
     got = await review_of(page)
     assert got["state"] == "handoff" and got["reason"] == "package" and "checkdecls" in got["error"]
     thread = (await (await page.get("/api/pages/b/1")).json())["thread"]

@@ -1,11 +1,12 @@
 """The review of a theorem of a Lean source (R-290), on the simple path; anything else is handed off.
 
-1. **Code decides whether the source is on the simple path**, before any Lean runs on its files: Lean 3 is off it; so
-   is a `lake-manifest.json` that names a package other than Mathlib and what Mathlib itself depends on. Then the
-   theorem's file and the files of the source it imports, read breadth first: their lines are counted before Lean is
-   asked anything about them, and the review leaves the path as soon as they pass `[review] max_lines`. Which modules a
-   file imports is asked of Lean's header parser (`kernel/imports.py`, R-235), which imports `Lean` only, never
-   Mathlib; a module neither in the source nor of Mathlib's family is off the path.
+1. **Code decides whether the source is on the simple path**, before any Lean runs on its files: Lean 3 is off it.
+   Then the theorem's file and the files of the source it imports, read breadth first: their lines are counted before
+   Lean is asked anything about them, and the review leaves the path as soon as they pass `[source_review] max_lines`.
+   Which modules a file imports is asked of Lean's header parser (`kernel/imports.py`, R-235), which imports `Lean`
+   only, never Mathlib; a module neither in the source nor of Mathlib's family is off the path, as a package's when
+   the source's `lake-manifest.json` names packages beyond Mathlib's. A package the manifest names that these files do
+   not import (a repository's tool for its own development) does not matter.
 2. **The prover assembles one file** in compile turns, given those files and both toolchains, up to `[review]
    max_turns` and `max_dollars`.
 3. **The kernel judges it** (invariant 1): it compiles, it declares the theorem, and the theorem's axioms (a `sorry`
@@ -121,10 +122,12 @@ async def headers(kernel, texts: list[str]) -> list[dict]:
     return out
 
 
-async def closure(kernel, read, start: str, paths: list[str], cap: int, *, single: bool) -> tuple[list[str], int]:
+async def closure(kernel, read, start: str, paths: list[str], cap: int, *, single: bool,
+                  packages: list[str] = ()) -> tuple[list[str], int]:
     """The theorem's file and the source's files it imports, the first one last (each file after what it imports, as
     one file would hold them), and their lines; raises Off. `read(path)` is a file's text or None. `single`: the
-    source is one file, so an import of its repository was not fetched."""
+    source is one file, so an import of its repository was not fetched. `packages`: those the source's manifest names
+    beyond Mathlib's, one of which an unknown module is then likely of."""
     full, suffix = module_index(paths)
     seen, order, lines = {start}, [start], 0
     level = [start]
@@ -145,6 +148,9 @@ async def closure(kernel, read, start: str, paths: list[str], cap: int, *, singl
                 raise Off("file", f"Lean could not read the header of {p}")
             for m in h["imports"]:
                 q = resolve_module(m, full, suffix)
+                if q is None and packages:
+                    raise Off("package", f"{p} imports {m}, which is neither in the source nor Mathlib's: it is likely of a "
+                              f"package the source depends on ({', '.join(packages[:5])})")
                 if q is None:
                     raise Off("import", f"{p} imports {m}, which is neither in the source nor Mathlib's"
                               + ("; it is a module of the repository the file comes from, so fetching the whole repository "
@@ -328,10 +334,8 @@ class Review:
             if is_lean3(paths, toolchain):
                 raise Off("lean3", "it is Lean 3, which our kernel does not run")
             manifest = await self.read("lake-manifest.json") if "lake-manifest.json" in paths else None
-            if foreign := foreign_packages(manifest):
-                raise Off("package", f"it needs {', '.join(foreign[:5])}, a package other than Mathlib and what Mathlib depends on")
             order, lines = await closure(self.kernel, self.read, rv["path"], paths, int(lim.get("max_lines", 3000)),
-                                         single=src.get("kind") == "file")
+                                         single=src.get("kind") == "file", packages=foreign_packages(manifest))
             files = [(p, self.texts[p] or "") for p in order]
             got = await assemble(self.ctx["llm_for"]("prover"), self.kernel, rv["theorem"], files, theirs=toolchain, ours=ours,
                                  mathlib=mathlib, max_turns=int(lim.get("max_turns", 8)), max_dollars=float(lim.get("max_dollars", 0.5)),
