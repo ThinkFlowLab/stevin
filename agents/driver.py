@@ -4035,7 +4035,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             leftovers(task, aside)
         except asyncio.CancelledError:
             if not (aside_stopping if aside else stopping):       # the mathematician wrote meanwhile: it follows up after that turn
-                watches[reply["id"]] = reply
+                watches[reply.get("watchKey") or reply["id"]] = reply
             raise
         except Exception as e:  # noqa: BLE001
             faults.fault("Chair (following up)", f"{type(e).__name__}: {e}")
@@ -4686,6 +4686,14 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                         continue                        # an old tap on a definition, a question or a diagram
                     if worked(c, r["verb"]) and lane_of(r["verb"]) in LANES_BUILT:
                         dispatch(c, r["verb"], f"requested by {r.get('author', '?')}", r["id"], by=r.get("by"), seen=r.get("seen"))
+                        # a research task tapped on a Chair reply's proposal: the Chair follows it up when it ends (R-65)
+                        # (the newest reply whose research proposal on this row the log has a tap on)
+                        reply = next((e for e in reversed(state.get("thread") or []) if r["verb"] == "research" and e.get("type") == "chair"
+                                      and any(p.get("kind") == "research" and p.get("row") == c.get("ref") and p.get("id") in (e.get("taken") or [])
+                                              for p in e.get("proposals") or [])), None)
+                        if reply is not None and int(r.get("t0") or 0) >= since:
+                            tapped = chair.tapped_research(r, c, reply)
+                            watches[tapped["watchKey"]] = tapped
                     elif r["verb"] in REQUEST_VERBS_WORKED and lane_of(r["verb"]) in LANES_BUILT:
                         # a verb the agents work, but not on this row (Ideas on an assumption, a stale tab's tap): answered at
                         # once with a cancel, so that its button, a cancel since it was tapped, gives way
