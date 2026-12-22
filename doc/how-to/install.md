@@ -72,7 +72,7 @@ distributions with systemd and Landlock should work the same way.
   mend it when not. Without it, experiments run in Python.
 - `./stevinctl setup research` (experimental) installs the loop of the **research task**, the long search of the
   literature on a row: [Deep Agents](https://github.com/langchain-ai/deepagents) and LangChain in an environment of their
-  own, `research/.venv` (about 170 MB). The loop runs with no network of its own and reaches the services through
+  own, `research/.venv` (a download of about 30 MB, about 150 MB on disk). The loop runs with no network of its own and reaches the services through
   Stevin, so it needs a system that lets a user make a network namespace (`unshare -rn`; the command checks it). It is
   used only with **Web research** ticked in the gear's Services. `./stevinctl update` keeps it up to date where it is
   installed. Not in the WSL image.

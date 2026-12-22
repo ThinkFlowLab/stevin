@@ -565,7 +565,7 @@ async def gate(ctx: dict, claim: dict) -> str | None:
         await bus.append({"id": f"notice-install-research" + (f"-{bus.branch}" if getattr(bus, "branch", None) else ""),
                           "type": "chair", "author": "chair", "role": "notice", "install": "research",
                           "text": f"A research task was not started: the research loop is not installed on this computer. It is an "
-                                  f"optional part of Stevin; `{INSTALL}` adds it (a download of about 170 MB), and then Research works."})
+                                  f"optional part of Stevin; `{INSTALL}` adds it (a download of about 30 MB, about 150 MB on disk), and then Research works."})
         return "not started: the research loop is not installed"
     argv, why = confinement()
     if argv is None:
