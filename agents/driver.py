@@ -38,7 +38,8 @@ from agents import assemble, contexts, chair, sheet, toolkit, tree, conjecturer,
 from agents import review as review_job
 from agents import editing
 from agents import fix as fix_round
-from agents import plan_edits
+from agents import notices, plan_edits
+from agents import research
 from agents import assumptions as page_assumptions, definitions, page_lean
 from agents.schemas import extract_json
 from agents.lean_tools import config as lean_config, lean_tools
@@ -58,7 +59,7 @@ from agents.told import CostBus, Counting, Told, Via
 from agents.llm import LLM, FakeLLM, Recording, Replaying, seed_hidden
 from corpus.egress import Egress
 from sandbox.client import SandboxClient
-from server.marks import (ANSWER_VERBS, CRITIC_VERBS, EXERCISE_VERBS, VERIFY_VERBS, EXPERIMENTER_VERBS, FIGURE_VERBS, HINT_VERBS, FORMAL_VERBS, GENIUS_VERBS, LIBRARIAN_VERBS, PLAN_VERBS, REQUEST_VERBS_WORKED,
+from server.marks import (ANSWER_VERBS, CRITIC_VERBS, EXERCISE_VERBS, VERIFY_VERBS, EXPERIMENTER_VERBS, FIGURE_VERBS, HINT_VERBS, FORMAL_VERBS, GENIUS_VERBS, LIBRARIAN_VERBS, PLAN_VERBS, REQUEST_VERBS_WORKED, RESEARCH_VERBS,
                           formalisable, lane_of, worked)
 from server.negation import negation
 from server import consent, pipeline
@@ -72,11 +73,11 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKED_VERBS = REQUEST_VERBS_WORKED       # server/marks.py names them: the Formaliser's, the Genius's, the Experimenter's
 
 
-LANES_BUILT = ("formal", "experimenter", "genius", "librarian", "critic", "exercise", "section")      # exercise: Check answer
+LANES_BUILT = ("formal", "experimenter", "genius", "librarian", "research", "critic", "exercise", "section")      # exercise: Check answer
 
 
 AGENT_OF_LANE = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian", "critic": "Critic",
-                 "papers": "Librarian", "exercise": "Formaliser", "review": "Formaliser", "section": "Chair"}       # a paper's reading (agents/papers.py)
+                 "research": "Librarian", "papers": "Librarian", "exercise": "Formaliser", "review": "Formaliser", "section": "Chair"}       # a paper's reading (agents/papers.py)
 
 
 class JobTicker:
@@ -342,8 +343,12 @@ async def _run(args, report: dict) -> dict:
             key, cfg = (role,), None
         else:
             # the role's table, or its `local` one, as consent allows at this job's start (invariant 6); NotAllowed says why
-            cfg = consent.model_table(role_config(endpoints["agents"], role, settings, hosts=endpoints.get("hosts"),
-                                                  upstreams=endpoints.get("upstream")))
+            try:
+                cfg = consent.model_table(role_config(endpoints["agents"], role, settings, hosts=endpoints.get("hosts"),
+                                                      upstreams=endpoints.get("upstream")))
+            except consent.NotAllowed:
+                consent.refused("models", "An agent could not work.")
+                raise
             key = (role, cfg["url"], cfg["model"], json.dumps(cfg.get("reasoning"), sort_keys=True))
         if key not in llms:
             llms[key] = FakeLLM(json.loads(Path(args.fake).read_text()), ledger) if args.fake \
@@ -3866,7 +3871,7 @@ def request_done(request: dict, record: dict) -> bool:
         return any(r.get("requestId") == request.get("id") for r in ((record or {}).get("replies") or {}).values())
     if request.get("verb") in EXPERIMENTER_VERBS:
         return any(e.get("requestId") == request.get("id") for e in (record or {}).get("evidence") or [])
-    if request.get("verb") in LIBRARIAN_VERBS:
+    if request.get("verb") in LIBRARIAN_VERBS + RESEARCH_VERBS:
         return any(l.get("requestId") == request.get("id") for l in (record or {}).get("literature") or [])
     gap = (record or {}).get("gap")
     if gap and int(gap.get("t0") or 0) >= t:
@@ -3909,6 +3914,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
     register: dict = ctx.setdefault("at_work", {})     # one record per running thing (agents/context.AT_WORK): every task inherits it
     AT_WORK.set(register)
     TAP_ANSWERS.set(tap_answers := ctx.setdefault("tap_answers", {}))
+    notices.listen(bus, log=log)                # a refusal for want of consent, in any job: the Chair's notice (R-107)
     definitions.PAGE_LOCK.set(asyncio.Lock())   # one writer per definition's name (formaliser.settled)
     restated: set[str] = set()                  # statements left on a version that lost, taken up (`restate_lost`)
     handled: set[str] = set()
@@ -4149,6 +4155,9 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         try:
             if key[1] == "librarian":
                 status = await work_librarian(ctx_job, claim, verb=verb, request_id=request_id)
+            elif key[1] == "research":          # a long search under a budget target (agents/research.py)
+                asked = next((r for r in (claim.get("record") or {}).get("requests") or [] if r.get("id") == request_id), None)
+                status = await research.work(ctx_job, claim, request_id=request_id or f"script-{claim['id']}", told=told, request=asked)
             elif key[1] == "experimenter":
                 status = await work_experiment(ctx_job, claim, verb=verb, request_id=request_id)
             elif verb in FIGURE_VERBS:

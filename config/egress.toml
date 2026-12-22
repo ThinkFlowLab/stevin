@@ -1,6 +1,6 @@
 # What the Librarian may ask of the outside world, and nothing else may (R-18).
 # proxy/egress.py builds every upstream URL itself from these templates: a caller supplies a service name and a short
-# query or an identifier, never a URL. GET only, no request bodies, no cookies; every request is logged.
+# query or an identifier, and a URL only to a fetch route (`hosts_from`). GET only, no request bodies, no cookies; every request is logged.
 
 [gateway]
 host = "127.0.0.1"
@@ -9,6 +9,8 @@ token_file = "proxy/.egress-token"
 # The workspace server's own token: only it may ask /fetch, a paper by its URL from a domain the author
 # allowed. The drivers hold token_file and never this one, so no agent can send anything to a URL of its choosing.
 server_token_file = "proxy/.egress-server-token"
+# The research task's own token, for the route that reads a page of the web ([services.research]): no other agent has it.
+research_token_file = "proxy/.egress-research-token"
 log = "logs/egress.jsonl"
 # Says what asks and where to read about it. A service that wants a contact (Crossref's and OpenAlex's polite pools)
 # gets the installation's: `[egress] user_agent` in config/endpoints.local.toml, which hosted/instance.py writes from
@@ -51,6 +53,7 @@ machine = "zbMATH Open"
 component = "literature"     # invariant 6: only with consent to literature search
 hosts = ["api.zbmath.org"]
 search = "https://api.zbmath.org/v1/document/_search?search_string={q}&results_per_page={max}"
+max_results = 25                # the works that cite one (`rf:` and its number), about 60 kB each
 min_interval_s = 2.0            # their terms: "a reasonable rate"; one request in flight, two seconds apart, 300 a day
 max_per_day = 300               # the mirror carries the reference checks, the live API only what it lacks
 breaker_pause_s = 120
@@ -63,6 +66,12 @@ machine = "Semantic Scholar"
 component = "literature"     # invariant 6: only with consent to literature search
 hosts = ["api.semanticscholar.org"]
 search = "https://api.semanticscholar.org/graph/v1/paper/search?query={q}&limit={max}&fields=title,authors,year,externalIds,venue"
+# What a paper cites and what cites it, by its arXiv identifier or its DOI (R-276, agents/search_adapter.py)
+references = "https://api.semanticscholar.org/graph/v1/paper/{id}/references?limit={max}&fields=title,authors,year,externalIds,venue"
+citations = "https://api.semanticscholar.org/graph/v1/paper/{id}/citations?limit={max}&fields=title,authors,year,externalIds,venue"
+id_regex = '^(arXiv:(\d{4}\.\d{4,5}|[a-z\-]+(\.[A-Z]{2})?/\d{7})|DOI:10\.\d{4,9}/[-._;()/:A-Za-z0-9]{1,200})$'
+max_results = 100
+cache_days_by_id = 30           # new works cite it
 min_interval_s = 3.0            # without a key it answers 429 often; a miss is not an error for the Librarian
 max_bytes = 2_000_000
 content_types = ["application/json"]
@@ -98,6 +107,23 @@ breaker_pause_s = 300
 max_bytes = 2_000_000
 content_types = ["application/json"]
 
+# TheoremSearch (UW Math AI Lab): the theorems of arXiv papers, ProofWiki and others, found by what they say. It takes a
+# sentence, formulas included, so it is under web research and not under literature search. It needs no key and publishes no
+# rate; its privacy page (theoremsearch.com/privacy, April 2026) says that it logs the query's text and does not share it.
+[services.theoremsearch]
+controlled = false
+machine = "TheoremSearch"
+component = "web_research"     # invariant 6: only with consent to web research
+hosts = ["api.theoremsearch.com"]
+search = "https://api.theoremsearch.com/search"
+search_json = '{"query": {q}, "n_results": {max}}'
+query = "sentence"             # held to the length alone, not to the keywords' alphabet (proxy/egress.query_refusal)
+min_interval_s = 3.0
+max_per_day = 300
+breaker_pause_s = 300
+max_bytes = 4_000_000
+content_types = ["application/json"]
+
 # Stevin's own releases, for the check for updates (server/releases.py): the workspace server asks once a day, under
 # the consent of that name; the identifier is the repository config/indexes.toml names. What goes is the request alone.
 [services.releases]
@@ -127,12 +153,12 @@ content_types = ["text/plain", "application/json", "application/octet-stream"]
 
 # Works out of copyright: the Internet Archive's scans, with their OCR text, searched by the creator,
 # the year and the title's words, and downloaded whole; asked by the Librarian in a tapped job, under the consent to web
-# search and downloads, and only for a work code finds out of copyright (corpus/public_domain.py). Their terms
+# research, and only for a work code finds out of copyright (corpus/public_domain.py). Their terms
 # (archive.org/about/terms) allow it; the API asks for a reasonable rate.
 [services.archive]
 controlled = false
 machine = "the Internet Archive"
-component = "web"            # invariant 6: web search and downloads, on unless the author turns it off
+component = "web_research"   # invariant 6: only with consent to web research
 hosts = ["archive.org", ".archive.org"]      # a download is served from a host under archive.org (dn710907.ca.archive.org)
 search = "https://archive.org/advancedsearch.php?q={q}&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=creator&fl%5B%5D=year&fl%5B%5D=language&rows={max}&output=json"
 abstract = "https://archive.org/metadata/{id}"
@@ -153,7 +179,7 @@ content_types = ["application/json", "application/pdf", "text/plain", "text/xml"
 [services.web]
 controlled = false
 machine = "the sites a web search finds"
-component = "web"
+component = "web_research"
 hosts_from = "any"
 min_interval_s = 2.0
 max_per_day = 100
@@ -161,6 +187,40 @@ breaker_pause_s = 120
 cache_days_by_id = 30
 max_bytes = 83_886_080
 content_types = ["application/pdf", "text/plain", "text/html", "application/xhtml+xml", "application/octet-stream"]
+
+# A page of the web read by its URL, for web research (proxy/research.py, R-275): any host on ports 80 and 443 but those on
+# a private network, the services with a route of their own, and search engines' result pages. The research task asks it
+# with research_token_file, the workspace server with server_token_file. The traffic control is per host, max_per_day per caller.
+[services.research]
+controlled = false
+machine = "the sites web research reads"
+component = "web_research"
+hosts_from = "research"
+max_url_chars = 500          # a URL's path may carry text of a page: room for the URLs of real pages, and for little more
+max_redirects = 5
+min_interval_s = 1.0
+max_per_day = 1000
+breaker_pause_s = 300
+max_bytes = 20_000_000
+content_types = ["text/html", "application/xhtml+xml", "text/plain", "text/markdown", "application/pdf", "application/json",
+                 "application/xml", "text/xml"]
+# Search engines' result pages, whose URL is a search: a host, or a host and the start of a path; `google.*` is in every country.
+search_pages = ["google.*/search", "google.*/url", "scholar.google.*", "bing.com", "duckduckgo.com", "search.yahoo.com",
+                "search.yahoo.co.jp", "search.brave.com", "yandex.*/search", "ya.ru", "baidu.com", "startpage.com", "ecosia.org",
+                "qwant.com", "mojeek.com", "kagi.com", "perplexity.ai", "search.marginalia.nu", "swisscows.com", "metager.org",
+                "metager.de", "openalex.org"]    # OpenAlex: a search by URL, and no service of Stevin's
+
+# Hosts of the services above by their whole domain, with what to use instead; every other host of a service above is refused
+# as well, under the service's name.
+[services.research.own_routes]
+"arxiv.org" = "the arXiv service, by keywords or by the paper's identifier"
+"zbmath.org" = "the zbMATH service, by keywords"
+"semanticscholar.org" = "the Semantic Scholar service, by keywords, or by a paper's identifier for what it cites and what cites it"
+"theoremsearch.com" = "the search for theorems, by one sentence"
+"crossref.org" = "the Crossref service, by keywords or by the DOI"
+"archive.org" = "the Internet Archive service, by keywords or by the item's identifier"
+"github.com" = "a source: a repository is fetched as one, not read page by page"
+"githubusercontent.com" = "a source: a repository is fetched as one, not read page by page"
 
 # A page's paper fetched by its URL (doc/spec/5-agents/papers.md): the hosts are the ones the author
 # allowed one by one ([papers] domains in config/consent.toml, the gear's list under Literature search), on top of the

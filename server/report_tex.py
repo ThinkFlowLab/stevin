@@ -1246,7 +1246,7 @@ def longtable(cols: str, head: str, rows: str, caption: str) -> str:
             + rows + "\n" + r"\bottomrule\end{longtable}}")
 
 
-AGENT_OF = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian",
+AGENT_OF = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian", "research": "Librarian",
             "critic": "Critic", "chair": "Chair", "papers": "Librarian", "reading": "Conjecturer"}
 
 
@@ -1276,7 +1276,7 @@ def how_worked(p: Page, figure_files: dict[str, str] | None = None) -> str:
         d["seconds"] += t.get("seconds") or 0
         d["cost"] += t.get("cost") or 0
     says = sum(1 for m in p.thread if m.get("type") == "say")
-    chairs = sum(1 for m in p.thread if m.get("type") == "chair" and m.get("role") != "critic")
+    chairs = sum(1 for m in p.thread if m.get("type") == "chair" and m.get("role") not in ("critic", "notice"))
     rows = "\n".join(rf"{esc(a)} & {d['jobs']} & {d['calls']} & {d['seconds']:.0f} & {d['cost']:.3f} \\" for a, d in sorted(per.items()))
     total = sum(d["cost"] for d in per.values())
     return (r"\subsection{How the page was worked}" + "\n"
@@ -1298,6 +1298,8 @@ def chair_appendix(p: Page) -> str:
         if m.get("type") == "say":
             who, said = esc(m.get("author") or "The mathematician"), tex_plain(clip(m.get("text"), 1500))
         elif m.get("type") == "chair":
+            if m.get("role") == "notice":            # about the installation's settings, not the mathematics
+                continue
             who = "The Critic, on the Chair's reply" if m.get("role") == "critic" else "The Chair"
             said = tex_prose(m.get("text"), limit=1500, depth=1)             # an item of the description list
         else:

@@ -4,7 +4,7 @@
      headless Chrome by tests/test_verbs_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
-import { verbButtons, busyReason, runningVerb, offeredVerbs, marker, Margin, cancelTarget, rowAtWork } from '../margin.js';
+import { verbButtons, busyReason, runningVerb, offeredVerbs, marker, Margin, cancelTarget, rowAtWork, reportEl } from '../margin.js';
 import { replyBlock, senseNote } from '../reply.js';
 
 const out = {};
@@ -19,6 +19,21 @@ const answering = { id: 'q1', kind: 'question', buttons: ['ideas', 'literature']
 const proving = { id: 'c7', kind: 'claim', buttons: ['formalise', 'prove'],
   record: { notes: [{ lane: 'formal', text: 'proof search' }], requests: [{ id: 'rq2', verb: 'prove' }] } };
 
+await check('every_row_offers_research_but_one_the_literature_wrote', () => {
+  ok(offeredVerbs({ id: 'c1', kind: 'claim', buttons: ['formalise', 'prove'] }).includes('research'), 'a claim');
+  ok(offeredVerbs({ id: 'q2', kind: 'question', buttons: ['ideas'] }).includes('research'), 'a question');
+  ok(!offeredVerbs({ id: 'c9', kind: 'claim', proposedBy: 'librarian', buttons: [] }).includes('research'), 'a row from the literature');
+  ok(!offeredVerbs({ id: 'a1', kind: 'assumption' }).includes('research'), 'an assumption');
+  const researching = { id: 'c8', kind: 'claim', buttons: ['formalise'], record: { notes: [{ lane: 'research', text: 'searching' }], requests: [{ id: 'rq8', verb: 'research' }] } };
+  ok(button(researching, 'research').textContent === '🛑 research', 'its own stop');
+  ok(!button(researching, 'literature').disabled, 'a Literature tap does not wait behind it');
+});
+await check('a_research_report_keeps_its_headings_paragraphs_and_sources_apart', () => {
+  const r = reportEl('Verdict: stated\n\n## Finding\n\nFor every **nonempty** set $A$ there is *one*.\n\n## Sources\n\n[1] Erdős, 1965.\n- arXiv:1301.4579');
+  ok([...r.children].map(c => c.tagName + ':' + c.textContent.slice(0, 7)).join('|').startsWith('P:Verdict|H6:Finding|P:For eve'), r.innerHTML.slice(0, 300));
+  ok(r.querySelector('.katex') && !r.textContent.includes('**') && r.textContent.includes('there is one'), 'typeset, emphasis marks dropped');
+  ok([...r.querySelectorAll('.item')].map(i => i.textContent).join('|') === '[1] Erdős, 1965.|• arXiv:1301.4579', 'the sources, one per line');
+});
 await check('prove_is_greyed_while_formalise_runs_and_says_why', () => {
   ok(runningVerb(formalising.record, 'prove') === 'formalise', runningVerb(formalising.record, 'prove'));
   const b = button(formalising, 'prove');

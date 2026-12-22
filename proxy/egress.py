@@ -8,11 +8,13 @@
   GET /paper?service=releases&id=<owner/name>&what=releases     Stevin's published releases, for the check for updates
   GET /fetch?service=papers&url=<https URL>                    a page's paper by its URL: the server's token only, and
                                                                only a host the author allowed
-  GET /stats                                   requests today, per service
+  GET /fetch?service=web&url=<https URL>       a work out of copyright at a page a web search found
+  GET /fetch?service=research&url=<URL>        a page of the web, for web research: proxy/research.py, its callers and bounds
+  GET /stats                                   requests today, per service, and of the research route per host
 
-The caller never supplies a URL, with one exception: /fetch, which only the workspace server may ask (a token no driver
-holds), for a paper the mathematician named by its URL, from a host the mathematician allowed by name
-(config/consent.toml [papers] domains); its redirects stay among those hosts. It names a service and gives a short query or an identifier; the upstream URL is
+The caller supplies a URL to /fetch alone (R-64), whose routes are the three above. A page's paper is fetched for the
+workspace server only (a token no driver holds), when the mathematician named it by its URL, from a host the mathematician
+allowed by name (config/consent.toml [papers] domains); its redirects stay among those hosts. Everywhere else the caller names a service and gives a short query or an identifier; the upstream URL is
 built here from config/egress.toml. That is what keeps a page's content from being posted somewhere: what can leave is
 at most `max_query_chars` characters of keywords from a restricted alphabet (no `$`, no backslash, no braces: not a
 formula, not a paragraph), to one of a few scholarly hosts, by GET, without a body or a cookie, and every request is
@@ -64,15 +66,24 @@ def with_local(cfg: dict, local: dict) -> dict:
     return out
 
 
-def check_query(q: object, max_chars: int) -> str | None:
-    """Why a query may not leave, or None. Keywords only: short, and from an alphabet that cannot carry a formula or a file."""
+def query_refusal(q: object, max_chars: int, sentence: bool = False) -> dict | None:
+    """Why a query may not leave, typed ({"error", "refused", "reason", …}), or None. Keywords only: short, and from an alphabet
+    that cannot carry a formula or a file. A service that takes a sentence (`query = "sentence"`, under web research alone) is
+    held to the length, the one ground there (R-276), and to one line."""
+    no = {"refused": True}
     if not isinstance(q, str) or not q.strip():
-        return "empty query"
+        return {**no, "error": "empty query", "reason": "empty"}
     if len(q) > max_chars:
-        return f"query longer than {max_chars} characters"
-    if not QUERY_OK.match(q):
-        return "query may hold words, digits, spaces and . , : ; ' ( ) - + / = < > * | only"
-    return None
+        return {**no, "error": f"query longer than {max_chars} characters", "reason": "length", "limit": max_chars, "length": len(q)}
+    if sentence and q.isprintable() or not sentence and QUERY_OK.match(q):
+        return None
+    return {**no, "reason": "characters", "error": "query may hold one line of text" if sentence else
+            "query may hold words, digits, spaces and . , : ; ' ( ) - + / = < > * | only"}
+
+
+def check_query(q: object, max_chars: int, sentence: bool = False) -> str | None:
+    """The words of `query_refusal`, or None."""
+    return (query_refusal(q, max_chars, sentence) or {}).get("error")
 
 
 def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident: str | None = None, n: int = 5) -> tuple[str | None, str | None]:
@@ -82,7 +93,7 @@ def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident
         return None, f"no {kind} on service {service!r}"
     template = svc[kind]
     if kind == "search" and "search_json" in svc:       # the query goes in a body the gateway posts (post_body), not in the URL
-        bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)))
+        bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)), svc.get("query") == "sentence")
         if bad:
             return None, bad
         url = template
@@ -90,14 +101,19 @@ def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident
         bad = check_query(q, int(cfg["gateway"].get("max_query_chars", 160)))
         if bad:
             return None, bad
-        url = template.format(q=urllib.parse.quote(q.strip(), safe=""), max=max(1, min(int(n), 10)))
+        url = template.format(q=urllib.parse.quote(q.strip(), safe=""), max=results(svc, n))
     else:
         if not isinstance(ident, str) or not re.match(svc.get("id_regex", r"^$"), ident):
             return None, "identifier does not have the service's form"
-        url = template.format(id=ident)
+        url = template.format(id=ident, max=results(svc, n))
     if not host_allowed(svc, url):
         return None, "the template's host is not on the service's list"      # a configuration error, caught here
     return url, None
+
+
+def results(svc: dict, n: int) -> int:
+    """How many results are asked for: at most 10, or the service's `max_results`."""
+    return max(1, min(int(n), int(svc.get("max_results", 10))))
 
 
 def url_problem(url: object) -> str | None:
@@ -124,7 +140,7 @@ def post_body(svc: dict, q: str, n: int) -> bytes | None:
     template = svc.get("search_json")
     if not template:
         return None
-    return template.replace("{q}", json.dumps(q.strip())).replace("{max}", str(max(1, min(int(n), 10)))).encode()
+    return template.replace("{max}", str(results(svc, n))).replace("{q}", json.dumps(q.strip())).encode()      # the query last: it may say "{max}"
 
 
 def host_allowed(svc: dict, url: str) -> bool:
@@ -180,7 +196,7 @@ class Gateway:
     by the tests."""
 
     def __init__(self, cfg: dict, token: str, *, clock=time.time, sleep=time.sleep, rng=random.random, opener=None, consent=None,
-                 server_token: str | None = None):
+                 server_token: str | None = None, research_token: str | None = None):
         from server.consent import Watched
         self.cfg, self.token = cfg, token
         # invariant 6: a service outside is asked only while its component is consented; read again when the
@@ -199,10 +215,14 @@ class Gateway:
         self.paused_until: dict[str, float] = {}
         self.paused_why: dict[str, str] = {}        # what the service answered last before its pause, said beside it
         self.day, self.counts, self.cached = time.strftime("%Y-%m-%d"), {}, 0
-        f = cfg["gateway"].get("server_token_file")
-        self.server_token = server_token if server_token is not None else (
-            (ROOT / f).read_text().strip() if f and (ROOT / f).exists() else None)
+        def kept(key: str) -> str | None:
+            f = cfg["gateway"].get(key)
+            return (ROOT / f).read_text().strip() if f and (ROOT / f).exists() else None
+        self.server_token = server_token if server_token is not None else kept("server_token_file")
+        self.research_token = research_token if research_token is not None else kept("research_token_file")
         self._domains = (None, [])
+        from proxy.research import Research
+        self.research = Research(self)
 
     def paper_domains(self) -> list[str]:
         """The author's paper domains, read again when the consent file changes (as the consent itself)."""
@@ -230,10 +250,11 @@ class Gateway:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
 
     def stats(self) -> dict:
+        hosts = self.research.stats()
         with self.lock:
             self._today()
             now = self.clock()
-            return {"day": self.day, "requests": dict(self.counts), "total": sum(self.counts.values()), "cached": self.cached,
+            return {"hosts": hosts, "day": self.day, "requests": dict(self.counts), "total": sum(self.counts.values()), "cached": self.cached,
                     "paused": {s: round(t - now) for s, t in self.paused_until.items() if t > now},
                     "pausedWhy": {s: self.paused_why[s] for s, t in self.paused_until.items() if t > now and s in self.paused_why}}
 
@@ -282,9 +303,9 @@ class Gateway:
         t0 = self.clock()
         entry = {"ts": round(t0, 3), "service": service, "kind": kind, "asked": shown, "url": url}
 
-        def local(status: int, reason: str, **flag) -> tuple[int, str, bytes]:
-            self.record({**entry, "status": status, "bytes": 0, "seconds": 0.0, "sent": False, "error": reason, **flag})
-            return status, "application/json", json.dumps({"error": reason, **flag}).encode()
+        def local(status: int, words: str, **flag) -> tuple[int, str, bytes]:
+            self.record({**entry, "status": status, "bytes": 0, "seconds": 0.0, "sent": False, "error": words, **flag})
+            return status, "application/json", json.dumps({"error": words, **flag}).encode()
         with lock:
             hit = self._cached(service, kind, url, svc)
             if hit is not None:
@@ -294,10 +315,9 @@ class Gateway:
                 return hit[0], hit[1] + CACHED_MARK, hit[2]
             comp = svc.get("component", "literature")
             if comp != "setup" and svc.get("controlled") is not True and not self.consent.allows(comp):
-                from server.consent import COMPONENTS
-                what = COMPONENTS.get(comp, {}).get("label", comp)
-                return local(403, f"consent: {what} may not leave this computer; turn it on in the gear's panel; nothing was sent",
-                             refused=True)
+                from server.consent import refusal
+                typed = refusal(comp)
+                return local(403, typed.pop("error"), **typed)
             until = self.paused_until.get(service, 0.0)
             if until > self.clock():
                 return local(503, f"{service} is paused until {time.strftime('%H:%M:%S', time.localtime(until))} after {self.failures.get(service, 0)} "
@@ -395,8 +415,17 @@ def handler_for(gw: Gateway):
         def fetch_url(self, p: dict) -> None:
             """A page's paper by its URL: the server's own token, a service whose hosts are the author's paper domains. Or
             a work out of copyright that a web search found: a service of `hosts_from = "any"`, asked by the
-            Librarian with the agents' token, under its own consent (web search and downloads)."""
+            Librarian with the agents' token, under the consent to web research. Or a page for web research
+            (proxy/research.py), for the research task or the workspace server, each by its token."""
             svc = (gw.cfg.get("services") or {}).get(p.get("service", ""))
+            if svc and svc.get("hosts_from") == "research":
+                mine = {"research": (gw.research_token, "X-Research-Token"), "page": (gw.server_token, "X-Server-Token")}
+                caller = next((who for who, (token, header) in mine.items() if token and self.headers.get(header) == token), None)
+                if caller is None:
+                    return self.refuse(401, "a page is read for the research task or the workspace server only (proxy/.egress-research-token)")
+                status, ctype, answer, final = gw.research.fetch(p.get("url", ""), caller, self.headers.get("X-Job") or "")
+                return self.reply(status if status in (200, 400, 403, 404, 429, 503) else 502, answer, ctype or "application/json",
+                                  {"X-Upstream-Url": final} if status == 200 else {})
             if svc and svc.get("hosts_from") == "any":
                 url = p.get("url", "")
                 why = url_problem(url)
@@ -435,11 +464,15 @@ def handler_for(gw: Gateway):
                 kind, shown = "search", p.get("q", "")
                 n = int(p["max"]) if p.get("max", "").isdigit() else 5
                 url, why = build_url(gw.cfg, p.get("service", ""), "search", q=p.get("q"), n=n)
+                svc = (gw.cfg.get("services") or {}).get(p.get("service", ""))
+                no = query_refusal(p.get("q"), int(gw.gw.get("max_query_chars", 160)), svc.get("query") == "sentence") if svc and "search" in svc else None
+                if no:
+                    return self.reply(400, json.dumps(no).encode())
                 if not why:
                     body = post_body(gw.cfg["services"][p["service"]], p["q"], n)
             elif u.path == "/paper":
-                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text", "releases") else "pdf", p.get("id", "")
-                url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"))
+                kind, shown = p.get("what") if p.get("what") in ("pdf", "abstract", "file", "source", "work", "text", "releases", "references", "citations") else "pdf", p.get("id", "")
+                url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"), n=int(p["max"]) if p.get("max", "").isdigit() else 5)
             elif u.path == "/fetch":
                 return self.fetch_url(p)
             else:

@@ -47,7 +47,7 @@ def test_off_without_consent_says_where_the_gear_allows_it():
         "No locally hosted AI models are available and no consent for external AI models was given. Change this in the "
         "Settings menu: Settings (the gear) → Services → Outside this computer → AI models.")
     refusable = [c for c in cs.COMPONENTS if "none" in cs.COMPONENTS[c]]
-    assert refusable == ["models", "speech", "mathlib_search", "literature", "web", "experiments", "kernel"]
+    assert refusable == ["models", "speech", "mathlib_search", "literature", "web_research", "experiments", "kernel"]
     for comp in refusable:                     # every component a call can be refused for names its own check-mark
         said = str(cs.Off(comp))
         assert said.startswith("No locally hosted ") and said.endswith(f"→ {cs.COMPONENTS[comp]['label']}.")
@@ -66,10 +66,38 @@ def test_a_missing_or_broken_file_consents_to_nothing(tmp_path):
     assert cs.load(bad) == NONE
     odd = tmp_path / "odd.toml"
     odd.write_text('[consent]\nmodels = "yes"\nspeech = true\n')
-    assert cs.load(odd) == {**NONE, "speech": True, "web": True}         # only `true` consents; web is on unless the file says
-    no_web = tmp_path / "no-web.toml"
-    no_web.write_text('[consent]\nweb = false\n')
-    assert cs.load(no_web) == NONE                          # opting out holds
+    assert cs.load(odd) == {**NONE, "speech": True}         # only `true` consents, and nothing the file does not name
+
+
+def test_an_earlier_yes_to_web_search_is_none_to_web_research(tmp_path, monkeypatch, capsys):
+    """Web research sends more than web search and downloads did, so the old check-mark does not count for it (R-166):
+    it starts off, setup says so once, and only the mathematician's tick turns it on."""
+    p = tmp_path / "consent.toml"
+    p.write_text("[consent]\n" + "".join(f"{c} = true\n" for c in ("models", "literature", "web", "updates")))
+    monkeypatch.setenv("CONSENT_FILE", str(p))
+    assert cs.load()["web_research"] is False and cs.load()["literature"] is True
+    for tier in (1, 2, 3):
+        assert cs.TIERS[tier]["web_research"] is False
+    said = cs.ask_new(2, ask=lambda q: "y", interactive=True)
+    assert any(s.startswith("consent: Web research is off until you tick it") for s in said)
+    assert cs.load()["web_research"] is False and "web =" not in p.read_text()
+    assert not any("Web research" in s for s in cs.ask_new(2, ask=lambda q: "y", interactive=True))      # said once
+    assert cs.main(["web_research", "on"]) == 0 and cs.load()["web_research"] is True
+
+
+def test_a_zone_file_with_the_old_name_still_locks_it(tmp_path, monkeypatch):
+    z = tmp_path / "zone.toml"
+    z.write_text('[zone]\nname = "the zone"\nlocked_off = ["web"]\n')
+    monkeypatch.setenv("STEVIN_ZONE", str(z))
+    assert set(cs.zone()["locked"]) == {"web_research"}
+    assert "no check-mark here turns it on" in str(cs.off("web_research")) and cs.refusal("web_research")["reason"] == "zone"
+    n = cs.notice("web_research")
+    assert n["locked"] is True and "the zone" in n["text"] and "settings" not in n["text"]
+
+
+def test_the_settings_say_beside_web_research_what_can_go_wrong():
+    row = next(r for r in cs.panel({}, NONE, egress={})["rows"] if r["component"] == "web_research")
+    assert "can send your whole question" in row["warning"] and "cannot be taken back" in row["warning"]
 
 
 def test_save_writes_atomically_and_logs_each_change(tmp_path):
@@ -222,7 +250,7 @@ async def test_the_panel_route_reads_and_changes_the_consent(aiohttp_client, tmp
 async def test_a_jobs_told_record_names_each_destination_and_the_consent():
     from agents.told import Counting, Told, Via
     from server.store import CONSENT_COMPONENTS, validate
-    assert CONSENT_COMPONENTS == tuple(cs.COMPONENTS)
+    assert set(CONSENT_COMPONENTS) == set(cs.COMPONENTS) | set(cs.RENAMED)      # recorded logs name a component by its older name
 
     class Model:
         machine, controlled = "openrouter.ai (cloud, via proxy)", False
@@ -379,7 +407,7 @@ def test_the_tiers_are_defaults_and_the_command_sets_them(tmp_path, monkeypatch,
     p = tmp_path / "consent.toml"
     monkeypatch.setenv("CONSENT_FILE", str(p))
     assert cs.main(["tier", "2"]) == 0
-    assert cs.load(p) == {**NONE, "models": True, "speech": True, "mathlib_search": True, "literature": True, "web": True,
+    assert cs.load(p) == {**NONE, "models": True, "speech": True, "mathlib_search": True, "literature": True,
                           "updates": True}
     assert cs.main(["kernel", "on"]) == 0 and cs.load(p)["kernel"]
     assert cs.main(["tier", "3"]) == 0 and cs.load(p) == NONE

@@ -53,7 +53,7 @@ def thread_text(thread: list[dict]) -> str:
     lines = []
     for m in thread:
         who = "The mathematician" if m.get("type") == "say" else "The Critic" if m.get("role") == "critic" else "The Chair"
-        if m.get("type") in ("say", "chair") and m.get("text"):
+        if m.get("type") in ("say", "chair") and m.get("text") and m.get("role") != "notice":
             lines.append(f"{who}: {m['text']}")
     # whole: the page tools do not reach the conversation, so the writer and the Critic read it all
     return "\n".join(lines) or "(no conversation)"

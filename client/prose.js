@@ -1,5 +1,5 @@
 // Agent prose, rendered: what an agent writes for the mathematician is Markdown with LaTeX between dollars (R-43),
-// read by markdown-it (vendored, client/vendor/markdown-it) and built into DOM nodes against an allowlist (R-277).
+// read by markdown-it (vendored, client/vendor/markdown-it) and built into DOM nodes against an allowlist (R-287).
 //
 // Two readings. BLOCK (`proseNodes`, `proseEl`, `setProse`) is free prose: paragraphs, headings, lists, quotes,
 // fenced code, tables, rules. INLINE (`inlineNodes`, `inlineEl`, `setInline`) is one field of a record: emphasis,
@@ -403,7 +403,7 @@ export function compact(tokens) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The DOM, built from the tokens against an allowlist (R-277): the elements below and no other, no attribute but the
+// The DOM, built from the tokens against an allowlist (R-287): the elements below and no other, no attribute but the
 // ones set here, never a style, never markup read from the text.
 
 function el(tag, cls) {
