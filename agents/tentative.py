@@ -15,25 +15,66 @@ from __future__ import annotations
 import hashlib
 
 from agents.bus import new_id
+from kernel.certificate import PERMITTED_AXIOM_SET
 
-# what a compiled event carries that its certificate keeps: the Part Lean read the file as, the computed proof's values
-CARRIED = ("part", "computed", "fromTree")
+# what a compiled event carries that its certificate keeps: the Part Lean read the file as, the computed proof's values,
+# and where the proof came from: an assembly (its conditional proof, the steps it assumes, its parts), the planner, the
+# Lemma retriever's closing (the Mathlib declaration), a row of the page
+CARRIED = ("part", "computed", "fromTree", "assembled", "conditionalId", "assumes", "parts", "namespaced", "planner",
+           "retriever", "decl", "fromPage")
 
 
-async def certify(bus, kernel, claim: dict, statement: dict, compiled: dict, *, log=print) -> dict:
+def certificate_event(claim: dict, statement: dict, res: dict, *, solution: str, axioms, turns: int = 0,
+                      sha: str | None = None, extra: dict | None = None) -> dict:
+    """The `certificate` event of one check's answer `res` on `solution`, as every route writes it; `extra`: the route's
+    own fields (`CARRIED`)."""
+    return {"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
+            "author": "kernel", "accepted": bool(res.get("accepted")), "steps": res.get("steps", []),
+            "seconds": res.get("seconds", {}), "axioms": sorted(axioms), "sandbox": res.get("sandbox"), "solution": solution,
+            "solutionSha": sha or hashlib.sha256(solution.encode()).hexdigest()[:16], "turns": turns,
+            "machine": res.get("machine"), "env": res.get("env"), "failure": res.get("failure"),
+            "log": (res.get("log") or "")[-3000:], **({"precheck": True} if res.get("precheck") else {}),
+            # what was graded when it was certified as modules
+            **({"modules": res["modules"], "solutionModule": res.get("solutionModule"), "structure": res.get("structure")}
+               if res.get("modules") else {}),
+            **(extra or {})}
+
+
+async def certified(later, bus, claim: dict, statement: dict, *, solution: str, axioms, inline, check, precheck=None,
+                    extra: dict | None = None, note: str, log=print) -> dict:
+    """A proof found other than by the row's own search (an assembly, the planner, the Lemma retriever's closing, a row
+    of the page), as the search's is (R-272). `later` (the driver's `certify_later`) None: the check runs now
+    (`inline()`) and this is its certificate event. Otherwise the file, once `precheck()` (an assembly's
+    well-formedness: a refusal it returns is the certificate, final as before) passes and with the permitted axioms
+    only, is recorded `compiled` (the row proved, dashed) and returned; `check(background)` certifies it in the
+    background. Axioms beyond the permitted ones are never tentative: checked now."""
+    extra = {k: v for k, v in (extra or {}).items() if v not in (None, [], {}, False)}
+    if later is None or not set(axioms) <= PERMITTED_AXIOM_SET:
+        return await bus.append(certificate_event(claim, statement, await inline(), solution=solution, axioms=axioms, extra=extra))
+    if precheck is not None and (bad := await precheck()) is not None:
+        return await bus.append(certificate_event(claim, statement, bad, solution=solution, axioms=axioms, extra=extra))
+    sha = hashlib.sha256(solution.encode()).hexdigest()[:16]
+    compiled = await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
+                                 "author": "formaliser", "status": "compiled", "turn": 0, "maxTurns": 0,
+                                 "note": f"{note} · certificate pending", "solution": solution, "axioms": sorted(axioms),
+                                 "solutionSha": sha, **extra})
+    log(f"{claim.get('ref') or claim.get('short') or claim['id']}: {note}; certificate pending")
+    later(compiled, check)
+    return compiled
+
+
+async def certify(bus, kernel, claim: dict, statement: dict, compiled: dict, *, check=None, log=print) -> dict:
     """The certificate check of one compiled file: the `certificate` event, naming it (`compiledId`). A refusal is said on
-    the row (a stopped search) and by the Chair."""
+    the row (a stopped search) and by the Chair. `check(background)`: the route's own check of the file (an assembly's
+    timeout); by default the kernel's."""
     sol = compiled["solution"]
     # nobody waits for it: on a small machine it waits for the page to be idle, and holds no job back meanwhile
-    res = await kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"), background=True)
-    ev = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
-                           "author": "kernel", "accepted": bool(res.get("accepted")), "steps": res.get("steps", []),
-                           "seconds": res.get("seconds", {}), "axioms": list(compiled.get("axioms") or []),
-                           "sandbox": res.get("sandbox"), "solution": sol,
-                           "solutionSha": compiled.get("solutionSha") or hashlib.sha256(sol.encode()).hexdigest()[:16],
-                           "turns": compiled.get("turn", 0), "compiledId": compiled["id"], "machine": res.get("machine"),
-                           "env": res.get("env"), "failure": res.get("failure"), "log": (res.get("log") or "")[-3000:],
-                           **{k: compiled[k] for k in CARRIED if compiled.get(k)}})
+    res = await (check(True) if check is not None else
+                 kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"), background=True))
+    ev = await bus.append({**certificate_event(claim, statement, res, solution=sol, axioms=compiled.get("axioms") or [],
+                                               turns=compiled.get("turn", 0), sha=compiled.get("solutionSha"),
+                                               extra={k: compiled[k] for k in CARRIED if compiled.get(k)}),
+                           "compiledId": compiled["id"]})
     who = claim.get("ref") or claim.get("short") or claim["id"]
     if ev["accepted"]:
         log(f"{who}: the certificate check accepted the compiled proof; the mark is final")

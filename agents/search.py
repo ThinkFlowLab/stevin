@@ -195,11 +195,14 @@ def page_closing(statement: dict, proved: dict, *, whole: bool) -> str:
                          header + "\n  " + page_tactic(proved["theorem"])]) + "\n\nend Page\n"
 
 
-async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, proved: list[dict], *, progress=None, log=print) -> dict | None:
+async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, proved: list[dict], *, progress=None, log=print,
+                          later=None) -> dict | None:
     """Is the signed statement one the page has proved already, up to notation? Each proved statement is tried at once
     as a stub; the first that fits is compiled again with its accepted proof above, and that file goes through the whole
     certificate check against this row's signed statement (invariants 1 and 4: nothing of the other row is trusted).
-    The accepted certificate, or None."""
+    The accepted certificate, or None; with `later` (the driver's `certify_later`), its compiled event, the certificate
+    in the background (R-272)."""
+    from agents import tentative
     proved = [d for d in proved if d.get("lean") and d["theorem"] != statement["theorem"]
               and leanid.namespaced(d["lean"]) and leanid.namespaced(d.get("solution") or "")]
     if not proved or not leanid.namespaced(statement["lean"]):
@@ -221,15 +224,25 @@ async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, pr
             log(f"{claim['short']}: fits {d['short']}, but with its proof above it does not compile clean")
             continue
         if progress:
-            await progress("Formaliser", f"proved on this page already as {d.get('ref') or d['short']} · certificate check")
-        res = await well_formed.certify_put_together(kernel, statement, source, parts=[(d.get("short") or d["theorem"], d.get("solution") or d["lean"])])
-        cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"], "author": "kernel",
-                                 "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                                 "axioms": sorted(axioms), "sandbox": res.get("sandbox"), "solution": source,
-                                 "solutionSha": hashlib.sha256(source.encode()).hexdigest()[:16], "turns": 0, "fromPage": d.get("ref") or d["short"],
-                                 "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
-        log(f"{claim['short']}: proved on this page already as {d['short']}; the certificate check " + ("passed" if cert["accepted"] else "refused it"))
-        if cert["accepted"]:
+            await progress("Formaliser", f"proved on this page already as {d.get('ref') or d['short']} · certificate check"
+                           + (" in the background" if later is not None else ""))
+        shown = [(d.get("short") or d["theorem"], d.get("solution") or d["lean"])]
+        bad = None
+        if later is not None:
+            bad, _ = await well_formed.put_together_refusal(kernel, statement, source, parts=shown)
+        if bad is not None:
+            cert = await bus.append(tentative.certificate_event(claim, statement, bad, solution=source, axioms=axioms,
+                                                                extra={"fromPage": d.get("ref") or d["short"]}))
+        else:
+            cert = await tentative.certified(
+                later, bus, claim, statement, solution=source, axioms=axioms,
+                inline=lambda: well_formed.certify_put_together(kernel, statement, source, parts=shown),
+                check=lambda background: well_formed.certify_whole(kernel, statement, source, background=background),
+                extra={"fromPage": d.get("ref") or d["short"]}, note=f"proved on this page already as {d.get('ref') or d['short']}",
+                log=log)
+        if not is_compiled(cert):
+            log(f"{claim['short']}: proved on this page already as {d['short']}; the certificate check " + ("passed" if cert["accepted"] else "refused it"))
+        if proved_by(cert):
             return cert
     return None
 

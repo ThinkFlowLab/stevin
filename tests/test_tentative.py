@@ -152,15 +152,23 @@ def test_a_restarted_driver_certifies_what_no_certificate_answered():
     assert [e["id"] for e in tentative.unanswered(searches, [cert()])] == ["se-2"]
 
 
-def test_certify_unanswered_starts_one_check_per_file():
-    from agents import driver
+def test_certify_unanswered_starts_one_check_per_file(monkeypatch):
+    """A file put together (here an assembly) is checked again with the assembly's clock, as when it compiled."""
+    from agents import driver, well_formed
+    whole_checked = []
+
+    async def certify_whole(kernel, statement, whole, *, timeout_s=None, background=False):
+        whole_checked.append((timeout_s, background))
+        return {"accepted": True, "steps": OK_STEPS}
+    monkeypatch.setattr(well_formed, "certify_whole", certify_whole)
 
     class Bus(FakeBus):
         async def state(self):
             return {"claims": [CLAIM]}
 
     bus = Bus()
-    bus.events = [{**e, "seq": i} for i, e in enumerate([*signed(), compiled(), compiled(cid="se-2"), cert()])]
+    bus.events = [{**e, "seq": i} for i, e in enumerate([*signed(), compiled(), compiled(cid="se-2"), cert(),
+                                                         compiled(cid="se-3", assembled=True, conditionalId="se-c")])]
 
     async def events(b, t):
         return [e for e in b.events if e["type"] == t]
@@ -177,8 +185,11 @@ def test_certify_unanswered_starts_one_check_per_file():
             driver._events = orig
         return n, kernel
     n, kernel = asyncio.run(go())
-    assert n == 1 and [c for c in kernel.calls if c[0] == "certify"] == [("certify", "CArcV1")]
+    assert n == 2 and [c for c in kernel.calls if c[0] == "certify"] == [("certify", "CArcV1")]
     assert any(e["type"] == "certificate" and e.get("compiledId") == "se-2" for e in bus.events)
+    assert len(whole_checked) == 1 and whole_checked[0][0] and whole_checked[0][1] is True
+    assembled = next(e for e in bus.events if e["type"] == "certificate" and e.get("compiledId") == "se-3")
+    assert assembled["assembled"] and assembled["conditionalId"] == "se-c", "what the assembly said of it is kept"
     off = {"bus": bus, "kernel": FakeKernel(), "budgets": {"session": {"certify_later": False}}}
     assert asyncio.run(driver.certify_unanswered(off)) == 0 and driver.certify_later(off, CLAIM, {}) is None
 
@@ -211,3 +222,44 @@ def test_the_report_calls_a_tentative_proof_proved_and_says_the_check_has_not_fi
     assert p.mark(ref) == ["proved"]
     assert "has not finished" in report_tex.result_tex(p, ref, {}) or "had not finished" in report_tex.result_tex(p, ref, {})
     assert "the certificate check, with its paranoid replay, has not finished yet" in report_tex.fact_of(p, ref)
+
+
+# ---- a proof search that fails is the job's failure, never "no proof" ----
+
+def test_a_proof_search_that_fails_fails_its_job_and_never_starts_the_negation(monkeypatch):
+    """A server that refused the search's `compiled` event once made the search raise; taken as "no proof", the
+    negation's search started beside a proof the prover had found, and nothing said why."""
+    import pytest
+    from agents import driver
+    started = []
+
+    async def refute(*a, **kw):
+        started.append(True)
+    monkeypatch.setattr(driver, "refute", refute)
+
+    async def run_search(on_turn):
+        raise RuntimeError("server refused search se-1: search status must be one of …")
+    ctx = {"budgets": {"formal": {"refute_after_turns": 30}}, "log": lambda *a: None}
+    with pytest.raises(RuntimeError, match="server refused"):
+        asyncio.run(driver.prove_or_refute(ctx, CLAIM, {"id": "st-1"}, run_search))
+    assert started == []
+
+
+def test_the_negations_failure_is_said_and_the_proof_search_goes_on(monkeypatch):
+    from agents import driver, faults
+    said, faulted = [], []
+    monkeypatch.setattr(faults, "fault", lambda who, what, **kw: faulted.append((who, what)))
+
+    async def refute(*a, **kw):
+        raise RuntimeError("negation broke")
+    monkeypatch.setattr(driver, "refute", refute)
+
+    async def run_search(on_turn):
+        await on_turn(1, declined=True)             # the negation starts beside it
+        await asyncio.sleep(0.01)
+        return {"type": "search", "status": "compiled", "solution": SOLUTION, "axioms": AX}
+    ctx = {"budgets": {"formal": {"refute_after_turns": 30}}, "log": said.append}
+    got = asyncio.run(driver.prove_or_refute(ctx, CLAIM, {"id": "st-1"}, run_search))
+    assert is_compiled(got)
+    assert any("the search on the negation failed: RuntimeError: negation broke" in s for s in said)
+    assert faulted and "negation" in faulted[0][0]
