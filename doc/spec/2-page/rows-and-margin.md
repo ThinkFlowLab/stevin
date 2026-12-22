@@ -217,7 +217,8 @@ once, when it is read; a row it names that is missing is said by name, never lef
 the very section that holds the row is told that a second note does not change a section, not to remove it; it stands among the
 unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
 never an editing note. A section written again in the conversation still stands on the notes it was written from. An
-editing note's typed text that is edited MUST be read again at once, without a forget or a lasso by hand: its new note
+editing note's typed text that is edited (a typeset object, or the glyph strokes of an older page's text,
+`2-page/typed-text-and-keys.md`) MUST be read again at once, without a forget or a lasso by hand: its new note
 takes the old one's place, and one undo of the edit brings the old text, note and section back. A section written from
 a note that takes the place of a fallen one, because the note's text was edited or its ink read again, MUST keep that
 section's identifier; a new identifier is for a new section only. An applied editing note MUST stand, folded, at the foot of the section

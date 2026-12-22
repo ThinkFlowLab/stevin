@@ -905,7 +905,7 @@ async def reread_text(app: web.Application, store: PageStore, text: dict, branch
     """The lasso of a retyped editing note's new text, as the mathematician's own, appended and sent: the text is read
     at once, its note takes the old one's place and its section the old section's (R-282). One undo of the retype
     takes the new ink, and the region and the rows on it go with it."""
-    ids = [st["id"] for st in typed.stroke_events(text)]
+    ids = [text["id"]] if text["type"] == "typeset" else [st["id"] for st in typed.stroke_events(text)]
     b, pad = text.get("box") or {}, 6
     if not ids or not b:
         return text
@@ -3173,7 +3173,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                               or ev["type"] in ("signature", "unforget") else None)
             before = regions_view(store.state(branch)) if ev["type"] in INK_EVENTS else None
             # retyping an editing note's text reads the new text at once, as a lasso of it would (R-282)
-            reread = ev["type"] == "text" and not is_agent and page_sections.retyped_note(history.visible(store.events, branch), ev)
+            reread = ev["type"] in ("text", "typeset") and not is_agent and page_sections.retyped_note(history.visible(store.events, branch), ev)
             for mine in first:
                 await broadcast(pages, board, page, dict(mine, seq=store.append(mine)), branch=here)
             seq = store.append(ev)

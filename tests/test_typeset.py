@@ -259,6 +259,51 @@ async def test_a_lasso_over_an_object_is_read_by_the_server(aiohttp_client, app)
     await ws.close()
 
 
+async def test_retyping_an_editing_note_typed_as_an_object_reads_the_new_object_at_once(aiohttp_client, app):
+    """The text tool writes a typeset object; retyping an editing note's object reads the new one at once (R-282), as
+    for the older glyph strokes: the server lassoes the object, its one stroke, as the mathematician's own."""
+    import asyncio
+    client = await aiohttp_client(app)
+    ws = await client.ws_connect("/ws?board=t&page=1")
+    ag = await client.ws_connect("/ws?board=t&page=1&author=agents", headers=as_driver(client))
+    await ws.receive_json(); await ag.receive_json()
+
+    async def until(sock, pred, what):
+        async def first():
+            while not pred(msg := await sock.receive_json()):
+                pass
+            return msg
+        try:
+            return await asyncio.wait_for(first(), 30)
+        except TimeoutError:
+            raise AssertionError(f"no {what} within 30 s") from None
+
+    async def ack(ev):
+        await ws.send_json(ev)
+        await until(ws, lambda m: m["type"] == "ack" and m["id"] == ev["id"], f"the ack of {ev['id']}")
+
+    await ack(obj(id="ty-1", source="Group d1 and c1."))
+    await ack({"type": "lasso", "id": "l-1", "board": "t", "page": "1", "author": "author1", "t0": 6000, "region": True,
+               "polygon": [[0, 0], [600, 0], [600, 400], [0, 400]], "strokeIds": ["ty-1"]})
+    rec = await until(ws, lambda m: m["type"] == "recognition", "the first reading")
+    await ag.send_json({"type": "claim", "id": "k-1", "board": "t", "page": "1", "author": "conjecturer", "t0": 6100, "strokeIds": ["ty-1"],
+                        "recognitionId": rec["id"], "short": "group", "prose": "Group d1 and c1.", "kind": "note", "about": [], "editing": True})
+    await until(ag, lambda m: m["type"] == "ack" and m["id"] == "k-1", "the ack of the note")
+    await ack({"type": "erase", "id": "e-1", "board": "t", "page": "1", "author": "author1", "t0": 6200, "strokeIds": ["ty-1"]})
+    await ws.send_json(obj(id="ty-2", t0=6300, source="Group d1 and c1, the radius first.", replaces="ty-1"))
+    las = await until(ws, lambda m: m["type"] == "lasso", "the lasso of the new object")
+    assert (las["strokeIds"], las["region"], las["retyped"], las["author"]) == (["ty-2"], True, "ty-2", "author1")
+    rec2 = await until(ws, lambda m: m["type"] == "recognition" and m.get("lassoId") == las["id"], "the new reading")
+    assert (rec2["text"], rec2["model"]) == ("Group d1 and c1, the radius first.", "typed")
+    # an object that held no editing note is retyped and nothing more
+    await ack(obj(id="ty-3", t0=6400, source="$x + 1 = 2$", y=600.0))
+    await ack({"type": "erase", "id": "e-3", "board": "t", "page": "1", "author": "author1", "t0": 6500, "strokeIds": ["ty-3"]})
+    await ack(obj(id="ty-4", t0=6600, source="$x + 1 = 3$", y=600.0, replaces="ty-3"))
+    state = await (await client.get("/api/pages/t/1")).json()
+    assert [r["lassoId"] for r in state["regions"]] == [las["id"]]          # the old ink went with its erase
+    await ws.close(); await ag.close()
+
+
 # ---- an outline no renderer can draw is refused, and skipped if a log holds one ----
 
 def test_an_outline_with_a_number_out_of_range_or_outside_its_box_is_refused():
