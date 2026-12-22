@@ -78,6 +78,15 @@ export default async function (stevin) {
       eq([items(section(2)), !!section(2).querySelector('.lesson-input'), !!section(1).querySelector('.lesson-input')],
         [['d2', 'A subgroup is a group in its own right.'], true, false], 'the line follows the section being taught');
     }],
+    ['a_formula_in_the_lesson_s_text_is_offered_for_the_sheet', async () => {      // client/formulacopy.js, R-99
+      const f = section(1).querySelector('li.sec-text .math[data-tex]');
+      eq(f && f.dataset.tex, 'G', 'the formula of the tutor\'s text, with its source');
+      f.click();
+      const menu = document.querySelector('.formula-menu');
+      eq([menu.hidden, [...menu.querySelectorAll('button')].map(b => b.textContent).slice(0, 2)], [false, ['Put on the sheet', 'Copy LaTeX']], 'its menu');
+      key('Escape');
+      await waitFor(() => menu.hidden, 'the menu closed');
+    }],
     ['the_chair_s_panel_holds_only_the_conversation_beside_the_lesson', async () => {
       document.getElementById('chair-open').click();
       eq([chair.hidden, chair.querySelectorAll('.chair-thread .turn').length], [false, 0], 'open, and none of the lesson in it');
