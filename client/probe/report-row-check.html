@@ -1,0 +1,186 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of a research task's report as a row of its own (client/margin.js; R-288): folded, one line with 🔎, m1 and
+     its bottom line; unfolded, its text along its own headings, folded when it is long, its sources last among them
+     and the record after them; at work, its Stop and what it has cost; the row it was asked on names it under its
+     sources and the report names that row in its record. Run in headless Chrome by tests/test_report_row_browser.py.
+     The result is the page's title. -->
+<link rel="stylesheet" href="../vendor/katex/katex.min.css">
+<link rel="stylesheet" href="../style.css">
+<body>
+<script type="module">
+import { Margin, reportSections, LONG_REPORT } from '../margin.js';
+import { FormulaCopy } from '../formulacopy.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
+const until = async (f, what) => { for (let i = 0; i < 200; i++) { if (f()) return; await new Promise(r => setTimeout(r, 10)); } throw new Error(`waited for ${what}`); };
+
+const REPORT = `Verdict: stated
+
+## Bottom line
+
+Alpöge and Furman (2026) prove it for every $n \\ge 3$ [1].
+
+## What the works say
+
+${'The paper states it as Theorem 2, under the hypothesis that the ring is reduced. '.repeat(20)}
+
+### A remark
+
+It is sharp.
+
+## Sources
+
+[1] A paper, Alpöge and Furman, 2026: https://example.org
+`;
+
+const sent = [];
+function page(fetched = {}) {
+  const host = document.createElement('div'); host.id = 'margin'; host.style.width = '420px';
+  const list = document.createElement('ul'); list.id = 'claims';
+  const questions = document.createElement('div'); questions.id = 'questions';
+  host.append(questions, list); document.body.append(host);
+  const mg = new Margin(list, questions, { send: async (ev) => { sent.push(ev); return {}; }, strokes: () => new Map([['s1', { bbox: { y0: 10 } }], ['s2', { bbox: { y0: 20 } }]]) });
+  mg.fetchEvent = async (id) => { if (!fetched[id]) throw new Error(`no event ${id}`); return fetched[id]; };
+  return { host, list, mg };
+}
+const asked = (more = {}) => ({ id: 'k1', ref: 'c1', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], prose: 'Every reduced ring is fine.',
+  smallPrint: 'small print', record: { requests: [], literature: [{ id: 'lt1', requestId: 'rq-1', kind: 'research', verdict: 'stated', counts: { queries: 7 }, searched: [], reportRow: { claimId: 'rq-1', ref: 'm1' } }] }, ...more });
+const report = (more = {}) => ({ id: 'rq-1', ref: 'm1', kind: 'report', reportOf: 'k1', askedRef: 'c1', marks: [], buttons: [], verdict: 'stated',
+  prose: 'Alpöge and Furman (2026) prove it for every $n \\ge 3$ [1].', short: 'Alpöge and Furman (2026) prove it', smallPrint: 'stated in a work · a research task on c1 · 7 queries',
+  record: { requests: [{ id: 'rq-1', verb: 'research', t0: 1_800_000_000_000, claimId: 'k1', ended: true }], notes: [], spent: { cost: 0.12, calls: 9 },
+    report: { id: 'lt1', question: 'Is it known?', verdict: 'stated', counts: { queries: 7, refused: 1, fetches: 2, calls: 9 }, seconds: 61, budget: { usd: 0.5, minutes: 5 }, chars: REPORT.length } }, ...more });
+const EVENT = { lt1: { id: 'lt1', report: REPORT, plan: 'Search TheoremSearch first.', fetches: [{ url: 'https://example.org', outcome: 'read' }],
+  queries: [{ service: 'theorems', query: 'reduced ring', outcome: 'answered', found: 2 }, { service: 'web', query: 'x', outcome: 'refused', reason: 'off' }] } };
+
+await check('the_report_text_splits_along_its_own_headings_with_its_sources_last', () => {
+  const { lead, sections } = reportSections(REPORT);
+  eq([lead, sections.map(x => x.head)], ['', ['Bottom line', 'What the works say', 'Sources']], 'the verdict line left out, its ## headings');
+  ok(sections[1].body.includes('### A remark'), 'a lower heading stays in its section');
+  eq(reportSections('## Sources\n\n[1] x\n\n## Answer\n\nyes').sections.map(x => x.head), ['Answer', 'Sources'], 'the sources last');
+  eq(reportSections('Verdict: not found\n\nNothing.'), { lead: 'Nothing.', sections: [] }, 'a report with no heading');
+  ok(REPORT.length > LONG_REPORT, 'the report here is a long one');
+});
+
+await check('among_rows_without_ink_a_report_stands_after_its_row_and_that_row_s_notes', () => {
+  const { host, list, mg } = page(EVENT);
+  const inkless = (id, ref, more = {}) => ({ ...asked(), id, ref, strokeIds: [], record: { requests: [] }, ...more });
+  try {
+    mg.update({ claims: [inkless('k1', 'c1'), inkless('k2', 'c2'), report(), report({ id: 'rq-2', ref: 'm2', seq: 9 }),
+      inkless('n1', 'n1', { kind: 'note', appliesTo: ['c1'] }), report({ id: 'rq-3', ref: 'm3', reportOf: 'k9' })], recognitions: [], regions: [], order: [] });
+    eq([...list.querySelectorAll(':scope > li')].map(li => li.dataset.id), ['k1', 'n1', 'rq-1', 'rq-2', 'k2', 'rq-3'],
+       'after c1 and its note, in the order written; one whose row is gone, last');
+  } finally { host.remove(); }
+});
+
+await check('folded_a_report_is_one_line_with_its_icon_its_identifier_and_its_bottom_line', () => {
+  const { host, list, mg } = page(EVENT);
+  try {
+    mg.update({ claims: [asked(), report(), { ...asked(), id: 'k2', ref: 'c2', strokeIds: ['s2'], record: { requests: [] } }], recognitions: [], regions: [], order: [] });
+    eq([...list.querySelectorAll(':scope > li')].map(li => li.dataset.id), ['k1', 'rq-1', 'k2'], 'right after the row it was asked on');
+    const li = list.querySelector('li[data-id="rq-1"]');
+    eq(li.querySelector(':scope > .marks').textContent, '🔎', 'its icon, and no mark');
+    eq(li.querySelector(':scope > .marks .mk'), null, 'no swatch');
+    eq(li.querySelector(':scope > div.text .ref').textContent, 'm1', 'its identifier');
+    ok(/^m1 Alpöge and Furman \(2026\) prove it/.test(li.querySelector(':scope > div.text').textContent), li.querySelector(':scope > div.text').textContent);
+    eq(li.querySelector(':scope > .state').textContent, 'stated in a work', 'what was found, in a phrase');
+    eq([!!li.querySelector('.live-slot'), !!li.querySelector('button.bin')], [false, false], 'not at work; no bin');
+  } finally { host.remove(); }
+});
+
+await check('unfolded_its_text_follows_its_headings_folded_when_long_and_the_record_is_last', async () => {
+  const { host, list, mg } = page(EVENT);
+  try {
+    mg.update({ claims: [asked(), report()], recognitions: [], regions: [], order: [] });
+    mg.select('rq-1');
+    const d = list.querySelector('li[data-id="rq-1"] .detail');
+    await until(() => d.querySelector('.r-sec'), 'the report fetched');
+    eq([...d.children].map(p => p.className), ['part verbs-part', 'part report-text', 'part record'], 'the parts in their order, the record last');
+    ok(/^Report m1\. Alpöge and Furman \(2026\) prove it\s*$/.test(list.querySelector('li[data-id="rq-1"] > div.text').textContent),
+      `headed by its first words, its bottom line below: ${list.querySelector('li[data-id="rq-1"] > div.text').textContent}`);
+    eq([...d.querySelectorAll('.verbs button')].map(b => b.textContent), ['Research again'], 'no Formalise, no Prove, no Copy to…');
+    eq([...d.querySelectorAll('.r-sec > .fold-head')].map(h => h.textContent.replace(/^[▸▾] /, '')), ['Bottom line', 'What the works say', 'Sources'], 'each heading a fold');
+    eq([...d.querySelectorAll('.r-sec')].map(f => f.classList.contains('open')), [true, false, false], 'the bottom line open');
+    // a formula of the report is offered for the sheet as any formula in the margin (client/formulacopy.js, R-99)
+    const fc = new FormulaCopy([host], { place: () => {} });
+    try {
+      const f = d.querySelector('.r-sec .math[data-tex]');
+      ok(f && f.dataset.tex === 'n \\ge 3', 'the formula of the bottom line, with its source');
+      f.click();
+      eq([fc.menu.hidden, [...fc.menu.querySelectorAll('button')].map(b => b.textContent), d.querySelector('.r-sec').classList.contains('open')],
+         [false, ['Put on the sheet', 'Copy LaTeX'], true], 'a tap on it opens the formula\'s menu and folds nothing');
+    } finally { fc.menu.remove(); }
+    ok(d.querySelector('.r-sec .katex'), 'its formulas typeset');
+    ok(!d.querySelector('.proof, .statement'), 'no proof part, no statement');
+    const rec = d.querySelector('.part.record .fold.record');
+    ok(/^. ?The record · 7 queries, 1 refused · 2 pages read · 1\.0 min · \$0\.12 · 9 calls$/.test(rec.querySelector('.fold-head').textContent), rec.querySelector('.fold-head').textContent);
+    rec.querySelector(':scope > .fold-head').click();
+    const link = rec.querySelector('.origin a.asked-row');
+    eq(link && link.textContent, 'c1', 'the report names the row it was asked on');
+    link.click();
+    eq(mg.selected, 'k1', 'and a tap on it selects that row');
+  } finally { host.remove(); }
+});
+
+await check('a_short_report_reads_with_its_headings_and_no_folds', async () => {
+  const short = 'Verdict: related\n\n## Bottom line\n\nTwo papers come near it.\n\n## Sources\n\n[1] A paper';
+  const { host, list, mg } = page({ lt1: { ...EVENT.lt1, report: short } });
+  try {
+    mg.update({ claims: [asked(), report({ record: { ...report().record, report: { ...report().record.report, chars: short.length } } })], recognitions: [], regions: [], order: [] });
+    mg.select('rq-1');
+    const d = list.querySelector('li[data-id="rq-1"] .detail');
+    await until(() => d.querySelector('h5.r-head'), 'the report fetched');
+    eq([[...d.querySelectorAll('h5.r-head')].map(h => h.textContent), d.querySelectorAll('.r-sec').length], [['Bottom line', 'Sources'], 0], 'headings, not folds');
+  } finally { host.remove(); }
+});
+
+await check('the_row_it_was_asked_on_names_the_report_under_its_sources', () => {
+  const { host, list, mg } = page(EVENT);
+  try {
+    mg.update({ claims: [asked(), report()], recognitions: [], regions: [], order: [] });
+    mg.select('k1');
+    const src = list.querySelector('li[data-id="k1"] .detail .part.sources');
+    const a = src && src.querySelector('a.report-row');
+    ok(a && a.textContent === 'm1' && /^Research\. reported in m1 \(stated in a work\)/.test(a.closest('p').textContent), src ? src.textContent : 'no sources part');
+    eq(src.querySelectorAll('button').length, 0, 'a link, no button');
+    a.click();
+    eq(mg.selected, 'rq-1', 'a tap selects the report');
+  } finally { host.remove(); }
+});
+
+await check('at_work_a_report_shows_its_question_its_stop_and_its_cost', () => {
+  const { host, list, mg } = page(EVENT);
+  sent.length = 0;
+  try {
+    const working = report({ prose: 'Is it known?', record: { requests: [{ id: 'rq-1', verb: 'research', claimId: 'k1' }], notes: [{ lane: 'research', text: 'researching' }],
+      progress: { agent: 'Librarian', text: 'researching: the plan' }, spent: { cost: 0.03, calls: 2 }, report: null } });
+    mg.update({ claims: [asked({ record: { requests: [] } }), working], recognitions: [], regions: [], order: [] });
+    const li = list.querySelector('li[data-id="rq-1"]');
+    eq(li.querySelector(':scope > .state').textContent, 'at work', 'its phrase');
+    const slot = li.querySelector('.live-slot');
+    ok(slot && /\$0\.03 · 2 calls so far/.test(slot.textContent), slot ? slot.textContent : 'no live line');
+    slot.querySelector('button.row-stop').click();
+    eq(sent.map(e => [e.type, e.claimId, e.verb, e.stop, e.cancels]), [['request', 'k1', 'research', true, 'rq-1']], 'Stop cancels its own task only');
+  } finally { host.remove(); }
+});
+
+await check('its_sources_link_their_addresses_and_only_a_delimited_formula_is_offered_for_the_sheet', async () => {     // R-287, R-288
+  const text = 'Verdict: stated\n\n## Bottom line\n\nOn the lattice Z^d a local rule f:A^N→A gives F(x)_i=f((x_{i+n})_{n∈N}) on $A^{\\mathbb{Z}^d}$ [1].\n\n'
+    + '## Sources\n\n[1] *Universality*, M. Cook, 2004, DOI:10.25088/ComplexSystems.15.1.1: https://www.complex-systems.com/abstracts/v15_i01_a01/ .';
+  const { host, list, mg } = page({ lt1: { ...EVENT.lt1, report: text } });
+  try {
+    mg.update({ claims: [asked(), report({ record: { ...report().record, report: { ...report().record.report, chars: text.length } } })], recognitions: [], regions: [], order: [] });
+    mg.select('rq-1');
+    const d = list.querySelector('li[data-id="rq-1"] .detail');
+    await until(() => d.querySelector('.report-sec a'), 'the report fetched');
+    eq([...d.querySelectorAll('.report-sec a, .report-lead a')].map(a => [a.getAttribute('href'), a.target]),
+       [['https://www.complex-systems.com/abstracts/v15_i01_a01/', '_blank']], 'the source\'s address a link');
+    eq([...d.querySelectorAll('.report-sec .math[data-tex], .report-lead .math[data-tex]')].map(m => m.dataset.tex), ['A^{\\mathbb{Z}^d}'], 'only the formula between dollars');
+    ok(d.querySelector('.report-sec .prose, .report-sec.prose'), 'the prose renderer, as the Chair\'s');
+  } finally { host.remove(); }
+});
+
+document.title = JSON.stringify(out);
+</script>

@@ -29,8 +29,11 @@ called it (R-45). Rows of kinds other than claim are headed by an icon in place 
 | `f` | diagram (a figure) | A drawing: a sketch in the mathematician's hand or a figure an agent drew (`5-agents/experimenter-and-figures.md`). | a set square |
 | `o` | other | Ink that is none of these. | |
 | `x` | computation | A kind that is withdrawn; rows written with it keep it and their letter. | |
+| `m` | report | A research task's report (R-288): a row the fold makes from the task's record, with no ink. | a page |
 
-A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`).
+A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`). An exercise's detail
+shows the answer, the Lean, the Critic's comparison step by step and, on an exercise that asks for an object, the
+remarks of a fuller answer after it in a fold, shut, "For a fuller answer" (R-286).
 
 The verbs on a row depend on its kind (R-31):
 
@@ -41,12 +44,46 @@ The verbs on a row depend on its kind (R-31):
 | question | none for answering: the Genius answers it unasked (`5-agents/genius.md`) |
 | diagram | Redraw |
 | note | none |
+| report | Research again, on the row it was asked on (R-288); not Ideas nor Literature |
 | every row | Ideas (`5-agents/genius.md`) and Literature (`5-agents/librarian.md`); a row the server wrote from the literature does not offer to be looked up again |
 
-A row's small print says what evidence stands behind it, what is running, why a job ended and, last, what the row has
-cost (`6-runtime/jobs-waits-and-failures.md`; R-213 in `6-runtime/money-and-storage.md`). Every row has a bin and a
-drag handle (R-39, R-40, R-106). A changed signed definition or assumption has rules of its own
-(`3-statements/page-history-and-review.md`).
+The margin reads as a paper (R-278). Folded, a row is one line: its mark or kind, its identifier, its first words, and
+one short phrase on where it stands (`proved`, "signed", "awaits signature", "ideas", "known · preprint"). Only a row
+at work shows more: what runs, for how long, what it has cost so far, and Stop. Unfolded, a row is a section one reads,
+set in the formulas' serif face, its parts in a fixed order, each saying whose it is:
+
+1. the verbs, the ones done ticked;
+2. the statement: folded once signed ("The Lean statement, signed by …"), the read-back and the Lean as signed;
+3. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`);
+4. the proof: the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
+   folds, the Mathlib declarations offered ("In Mathlib", one name a line, each a link to its page in the Mathlib
+   documentation). Only on a claim or an example: a definition, an assumption, a question, a note
+   and a figure have no such part;
+5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
+   Critic's attack;
+6. the sources: the passage a `known` row rests on; what Literature found and searched; the report of each research
+   task on the row, named as its own row (R-288);
+7. the record, folded last: where the row came from in one line ("a step of the Genius's answer to c2", "found for
+   c6"), the row's small print (what evidence stands behind it, why a job ended), the certificate check's steps with
+   their verdicts in a fold of their own ("Certificate check: 6 of 6 steps passed"), what each job
+   was told, its calls, seconds and money, each prompt in a fold (`6-runtime/jobs-waits-and-failures.md`; R-213 in
+   `6-runtime/money-and-storage.md`).
+
+A button puts something in action; what only shows (a prompt, a program and its output, a Lean file, a certificate)
+is a fold that opens in place. Every row has a bin and a drag handle (R-39, R-40, R-106); a note of the
+mathematician's stands right after the row it is about (R-78).
+
+A page starts flat: its rows in the page's order. Rows are grouped into **sections** only when the mathematician asks
+for it, in the Chair's conversation or in an editing note, a note written in ink and lassoed like any other that says
+how the rows are to be arranged; there is no button for it (R-279, R-282). The Chair writes a section: a title, the rows it
+holds in their order, and its own text between them. The text names its rows, and code sets in each row's own
+statement and mark, so no model's paraphrase stands beside a mark and the text stays right when a row's record
+changes. Folded, a section is its heading; unfolded, it reads as a page of a paper, each row in it whole and still
+unfolding to its parts. A row stands in one section at most (R-280); the rows no section holds stand after the
+sections, under "Not placed in a section", and only they are ordered by a drag. A section is removed by its button
+with its rows kept, which ctrl+z undoes (R-281). The section's text is told to no other agent
+(`5-agents/context.md`). A changed signed definition or assumption has rules of
+its own (`3-statements/page-history-and-review.md`).
 
 ## Requirements
 
@@ -55,7 +92,8 @@ drag handle (R-39, R-40, R-106). A changed signed definition or assumption has r
 A question with a fixed set of answers (yes or no, one of a few readings) MUST be put as a tap choice on the row or in the margin,
 never as text to type or as speech. The verbs on a margin row MUST depend on the kind of ink, and a
 verb MUST NOT be offered unless something acts on it. A wrong reading has no verb: it is corrected in the ink and
-lassoed again. A second tap on a running verb stops it (R-76 in `6-runtime/jobs-waits-and-failures.md`).
+lassoed again. A second tap on a running verb stops it (R-76 in `6-runtime/jobs-waits-and-failures.md`). The verbs
+MUST stand first in a row's unfolded section, a verb already tapped ticked (R-278).
 
 ### R-39 · Every row carries a bin; forgetting is a tombstone
 
@@ -69,7 +107,10 @@ The rows of the margin MUST be reorderable by the mathematician, by a drag handl
 along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
 undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
 on the right for a left hand. The rows not ordered by a drag follow the top of their ink, and a row with no ink
-(R-9) follows them in the order it was written.
+(R-9) follows them in the order it was written. A note that stands right after its row (R-78) MUST move with that row
+and MUST NOT carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes.
+On a page with sections, only the rows no section holds MUST carry a handle; a drag orders them among themselves,
+and the rows a section holds keep their places in the page's order (R-280).
 
 ### R-45 · Which rows are formalised, and the kinds settled by rules in code
 
@@ -110,9 +151,12 @@ A row of kind note is the mathematician's instruction to the agents ("use induct
 attached to the rows it is about by a rule in code, never by a model (the rows it names by identifier, in its text
 outside formulas, else the other rows of its lasso, else the whole page), MUST be shown to every job on those rows at
 the job's start, as the mathematician's note (`5-agents/context.md`), and MUST NOT offer a verb, start a job, set a
-mark or unlock anything a gate refuses: it is a proposal like a model's. A job MUST NOT wait on a note; one written
+mark or unlock anything a gate refuses: it is a proposal like a model's. An editing note is the one exception to
+"start a job": its section is written at once (R-282). A job MUST NOT wait on a note; one written
 while a job runs is seen by the next job. The row shows a grey square in place of a mark, the text, and the rows it
-applies to.
+applies to. Unless it is an editing note (R-282), it MUST stand right after the first row it names, and three or more notes after one row MUST fold into one
+line that names the row and how many notes there are; a note about the whole page, or about a row not in the margin,
+stands where its ink puts it.
 
 A note asks for nothing. Ink that asks for an answer (a question mark, how, why, what, propose, suggest, reformulate)
 MUST be a question, settled by a rule in code whatever the model called it, even when it names a row, and the rows it
@@ -134,9 +178,86 @@ statement. A request MUST count as done once its job has left its told record, w
 
 ### R-185 · A Chair note about rows is shown in their detail
 
-A note the Chair writes about rows MUST be shown in their detail, where it can be forgotten, and has no ink on the
-sheet; a note the
-mathematician writes in ink stays a row.
+A note the Chair writes about rows MUST be shown in their detail, with the statement (R-278), where it can be
+forgotten, and has no ink on the sheet; a note the mathematician writes in ink stays a row.
+
+### R-279 · A section is written by the Chair when the mathematician asks, its rows set in by code
+
+A section MUST be written only when the mathematician asks for it, never on the Chair's own initiative. It MUST be a
+title, the rows it holds in their order, and the Chair's text between them, which names rows and does not restate
+them; the page MUST show each row of a section with its own statement and mark, set in by code from the fold, so that
+no model's words stand in a row's place or beside its mark. A section written again in the place of another MUST keep
+its identifier (s1, s2, …). Unfolded, a section MUST read as text, each of its rows whole and still unfolding to its
+parts (R-278); folded, it MUST be its heading.
+
+### R-280 · A row stands in one section; the unplaced rows stand after the sections
+
+A row MUST stand in one section at most. A section that would take a row another section holds MUST be refused when
+it is written, with the reason, unless it is written in that section's place: the page as it stands at the write
+decides (invariant 9). A note, a syllabus and an exercise MUST NOT be held by a section: a note stands after the row it
+is about (R-78). A new row, and every row no section holds, MUST stand unplaced, after the sections, one line each; only
+the unplaced rows MUST be ordered by a drag, which MUST leave the rows a section holds where they stood in the page's
+order. A tutor page's sections are its syllabus's (`5-agents/tutor.md`).
+
+### R-281 · A section is removed with its rows kept, and undone like ink
+
+A section MUST carry one button that removes it and keeps its rows, which then stand unplaced: a bin on its heading
+line, as a row's bin, whose words are "Remove the section, keep its rows"; ctrl+z MUST bring it
+back, unless one of its rows has been placed in another section since, which refuses the return with the reason. A
+row of a section that is forgotten MUST be taken out of it by code, and the section MUST say so; no model writes the
+section again for it, and a section whose rows are all forgotten no longer stands.
+
+### R-282 · An editing note is acted on at once and stands as a rule
+
+A note that says how the rows are to be arranged (grouped into a section with a title, or put in an order) is an
+editing note: a note with that property, read as such by the Conjecturer, keeping the note's ink, identifier and the
+rows it names. It MUST be acted on at once, as a question is answered at once, without a tap and without the Chair
+deciding whether to: the Chair writes the section it asks for in one call, and the wait shows on the note. The section
+MUST stand on the note: it keeps the rows and the order it was written with until the note is forgotten or all its
+ink erased, which removes it and leaves its rows unplaced; a row written later is not placed by an older note. A note
+whose section would take a row another section holds, that names a row this page does not have, or that asks for
+nothing the Chair can write as a section, MUST NOT be applied, and MUST say why on its row with the warning sign, judged
+once, when it is read; a row it names that is missing is said by name, never left out in silence, and a note that names
+the very section that holds the row is told that a second note does not change a section, not to remove it; it stands among the
+unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
+never an editing note. A section written again in the conversation still stands on the notes it was written from. An
+editing note's typed text that is edited (a typeset object, or the glyph strokes of an older page's text,
+`2-page/typed-text-and-keys.md`) MUST be read again at once, without a forget or a lasso by hand: its new note
+takes the old one's place, and one undo of the edit brings the old text, note and section back. A section written from
+a note that takes the place of a fallen one, because the note's text was edited or its ink read again, MUST keep that
+section's identifier; a new identifier is for a new section only. An applied editing note MUST stand, folded, at the foot of the section
+it wrote, and the section's button MUST forget it, which ctrl+z undoes. Where an undo brings a note back after its rows
+were placed in a section written since, the later section MUST keep them and the note MUST say so.
+
+### R-278 · A row folds to one line and unfolds to its parts in a fixed order
+
+Folded, a row MUST be one line: its mark or kind, its identifier, its first words, and one short phrase on where it
+stands, said by code from the fold and never by a model; only a row at work MUST show more, on a second line: what
+runs, for how long, what it has cost so far, and its Stop. Unfolded, a row MUST show its parts in the order of the
+Design above (verbs, statement, the Genius's answer, proof, evidence, sources, record), leaving out a part with nothing
+in it, and a definition, an assumption, a question, a note and a figure MUST NOT have a proof part. A part MUST say
+whose it is. What only shows (a prompt, a program and its output, a Lean file, a certificate, the tree of hidden
+steps) MUST be a fold that opens in place, never a button; a prompt or a program MUST be fetched from the record when
+its fold opens, not before; the record MUST be folded and last. A fold opened stays open while the page changes.
+
+### R-288 · A research task's report is a row of its own
+
+Every Research tap (R-277 in `5-agents/librarian.md`) MUST have a row of its own, kind `report`, made by the fold from
+the tap and the task's record with no event of its own, its identifier `m` and a number, one counter per page over
+every Research tap, so that a number is never reused (R-77). While the task runs the row MUST be at work under the
+question asked, with what it has cost so far and a Stop that stops that task only; a task stopped before it wrote its
+report MUST leave no row. Folded, the row MUST be its icon (a magnifying glass, 🔎), its identifier, the report's
+bottom line in its own words, and the verdict in words of code ("stated in a work", "related works", "nothing found"); it MUST have no mark
+(invariant 1). Unfolded, it MUST show Research again, the report's text along its own headings, each heading a fold,
+the bottom line open, when the report is longer than 1 500 characters and has more than one, the report's sources
+last among them, and then the record: the row it was asked on, a tap away, the question, the target, the plan, every
+query, the refused ones apart, every page read, and what it cost. Its text MUST be fetched from the record when the
+row unfolds. It MUST have no statement, no proof part, no bin and no Copy to…. The row it was asked on MUST name it
+under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
+row; it stands right after the row it was asked on and that row's notes until it is placed, whether or not that row
+has ink, the reports on one row in the order they were written, and last when that row has left the margin. The
+report's text MUST be read as every agent's prose is (R-287), and only there: the Chair names the row when the task
+has ended (R-133) and does not restate it in the conversation.
 
 ## Not built / open
 
@@ -144,3 +265,5 @@ mathematician writes in ink stays a row.
   (`4-proof/offloaded-tasks.md`), and "repairs" on a refuted claim (R-26 in `3-statements/marks.md`). The server
   accepts both among its request verbs, but nothing acts on them, so by R-31 no row offers them. The flag on a row an ill-posed answer blames ("repair: step n there", R-54) is not a verb.
 - Which verbs are used and which are missed is not measured.
+- The Critic's breakdown of a long proof names Lean helpers throughout and reads as a log, not as a proof; how the
+  breakdown is written is `5-agents/critic-and-attack.md`'s.

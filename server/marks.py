@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field
 from corpus import reference
 from kernel.certificate import PERMITTED_AXIOM_SET
 from server.negation import derivations
-from server.tutor import RESULT_LABELS
+from server.tutor import RESULT_LABELS, withholds
 from agents.research_report import REPORT_CHARS as REPORT_KEPT
 
 @dataclass
@@ -308,6 +308,8 @@ def lane_of(verb: str) -> str:
         return "genius"
     if verb in CRITIC_VERBS:            # its own lane: an attack does not wait behind "ideas", nor is a tap on one an undo of the other
         return "critic"
+    if verb == "section":               # an editing note's section, the Chair's, started by the driver (R-282)
+        return "section"
     if verb == "review":                # the work of a reviewed change (agents/review.py), started by the driver
         return "review"
     # a Redraw is on the genius lane whoever draws it: the lane of the row's pictures and answers
@@ -880,7 +882,7 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
             return Mark(["open"], f"proved from your answer · {line} · the comparison with your answer is missing; Check answer again" + hint_note,
                         True, kernel_s, {"certificateId": cert["id"]})
         items = comps[-1].get("items") or []
-        gaps = [i for i in items if i.get("label") == "gap"]
+        gaps = [i for i in items if withholds(i, claim)]
         if gaps:
             more = f" (and {len(gaps) - 1} more)" if len(gaps) > 1 else ""
             g = gaps[0]       # its place and the kind of fault, never its missing step (kept until a reveal)
@@ -890,7 +892,9 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
             return Mark(["open"], f"a gap in your answer{at}: {str(g.get('text'))[:160]}{more} · {again}"
                         + hint_note, True, kernel_s, {"certificateId": cert["id"], "checkId": comps[-1].get("id")})
         nits = sum(1 for i in items if i.get("label") == "nitpick")      # a step that holds is no remark
-        return Mark(["answered"], f"{line} · your answer holds" + (f" · {nits} remark{'s' if nits != 1 else ''}" if nits else "") + hint_note,
+        fuller = sum(1 for i in items if i.get("label") == "remark")     # here only on an exercise that asks for an object
+        return Mark(["answered"], f"{line} · your answer holds" + (f" · {nits} remark{'s' if nits != 1 else ''}" if nits else "")
+                    + (" · more in For a fuller answer" if fuller else "") + hint_note,
                     True, kernel_s, {"certificateId": cert["id"], "checkId": comps[-1].get("id")})
     if active:
         return Mark(["open"], active["print"], True, evidence={"progressId": active.get("id")})
@@ -900,7 +904,7 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
             and (last_tap is None or _order(c) > _order(last_tap))]
     if bare:
         items = bare[-1].get("items") or []
-        gaps = [i for i in items if i.get("label") == "gap"]
+        gaps = [i for i in items if withholds(i, claim)]
         nits = sum(1 for i in items if i.get("label") == "nitpick")
         why = "not backed by a Lean proof: the prover could not write one, which says nothing against your answer"
         if gaps:
@@ -923,4 +927,4 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
         return Mark(["open"], "Check answer requested · waiting for the agents", True, evidence={"requestId": last_tap.get("id")})
     if any(t.get("lane") == "exercise" for t in mine("told")):
         return Mark(["open"], "not proved from your answer · Hints, or add to your answer and Check answer" + hint_note, True)
-    return Mark(["open"], "exercise · Answer this exercise by writing a note for this row, then Check answer" + hint_note, True)
+    return Mark(["open"], "exercise · Write a note and tap Check answer to answer this exercise" + hint_note, True)

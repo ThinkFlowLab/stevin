@@ -587,3 +587,53 @@ async def test_a_typed_lasso_reaches_a_driver_already_running():
         await asyncio.wait_for(loop, 5)
         driver.read_lasso = orig
     assert read == ["r-1"]
+
+
+async def test_retyping_an_editing_note_s_text_reads_the_new_text_at_once(aiohttp_client, app):
+    """The edit is the request (R-282): the server lassoes the new text as the mathematician's own and reads it, so
+    that its note takes the old one's place without a forget or a lasso by hand. A text that held no editing note is
+    only retyped."""
+    import asyncio
+    client = await aiohttp_client(app)
+    ws = await client.ws_connect("/ws?board=t&page=1")
+    ag = await client.ws_connect("/ws?board=t&page=1&author=agents", headers=as_driver(client))
+    await ws.receive_json(); await ag.receive_json()
+
+    async def until(sock, pred, what="a message"):
+        async def first():
+            seen = []
+            while not pred(msg := await sock.receive_json()):
+                seen.append(msg.get("type"))
+            return msg
+        try:
+            return await asyncio.wait_for(first(), 30)
+        except TimeoutError:
+            raise AssertionError(f"no {what} within 30 s") from None
+
+    async def typed_note(tid, source, replaces=None, note=True):
+        await ws.send_json(text(id=tid, source=source, **({"replaces": replaces} if replaces else {})))
+        ack = await until(ws, lambda m: m["type"] == "ack" and m["id"] == tid, "the ack of the text")
+        return [f"{tid}.{i}" for i in range(len(ack["event"]["strokes"]))]
+
+    old = await typed_note("t-1", "Group d1 and c1.")
+    await ws.send_json({"type": "lasso", "id": "l-1", "board": "t", "page": "1", "author": "author1", "t0": 6000, "region": True,
+                        "polygon": [[0, 0], [900, 0], [900, 400], [0, 400]], "strokeIds": old})
+    rec = await until(ws, lambda m: m["type"] == "recognition", "the first reading")
+    await ag.send_json({"type": "claim", "id": "k-1", "board": "t", "page": "1", "author": "conjecturer", "t0": 6100, "strokeIds": old,
+                        "recognitionId": rec["id"], "short": "group", "prose": "Group d1 and c1.", "kind": "note", "about": [], "editing": True})
+    await until(ag, lambda m: m["type"] == "ack" and m["id"] == "k-1", "the ack of the note")
+    await ws.send_json({"type": "erase", "id": "e-1", "board": "t", "page": "1", "author": "author1", "t0": 6200, "strokeIds": old})
+    await until(ws, lambda m: m["type"] == "ack" and m["id"] == "e-1", "the ack of the erase")
+    new = await typed_note("t-2", "Group d1 and c1, the radius first.", replaces="t-1")
+    las = await until(ws, lambda m: m["type"] == "lasso", "the lasso of the new text")
+    assert las["strokeIds"] == new and las["region"] and las["retyped"] == "t-2" and las["author"] == "author1"
+    rec2 = await until(ws, lambda m: m["type"] == "recognition" and m.get("lassoId") == las["id"], "the new reading")
+    assert rec2["text"] == "Group d1 and c1, the radius first." and rec2["model"] == "typed"
+    # a text with no editing note on it is retyped and nothing more
+    plain = await typed_note("t-3", "x + 1 = 2")
+    await ws.send_json({"type": "erase", "id": "e-3", "board": "t", "page": "1", "author": "author1", "t0": 6300, "strokeIds": plain})
+    await until(ws, lambda m: m["type"] == "ack" and m["id"] == "e-3")
+    await typed_note("t-4", "x + 1 = 3", replaces="t-3")
+    state = await (await client.get("/api/pages/t/1")).json()
+    assert [r["lassoId"] for r in state["regions"]] == [las["id"]]
+    await ws.close(); await ag.close()

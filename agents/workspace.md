@@ -247,7 +247,9 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   "question": "…"}` in its actions, the question optional, else the row's words) and the mathematician's tap on the button
   starts it. Asked to search the literature at length, or for what a quick Literature tap did not find, it proposes one. It never waits for the jobs it started: it replies once the work
   is handed over and stays free for the conversation; when the work has ended it follows up with what came of it,
-  checks it against what was asked, does the next step of the request, and tries again where it falls short. Its steps show under its thinking bubble, and Stop ends the task and the jobs it started; a job's own
+  checks it against what was asked, does the next step of the request, and tries again where it falls short. A research
+  task started by a tap on its proposal is followed up in the same way when it ends: the Chair says the report is ready
+  and names its row, and never restates a report or an answer in the conversation, since the row holds it. Its steps show under its thinking bubble, and Stop ends the task and the jobs it started; a job's own
   Stop is on its row. A message written meanwhile goes in at its next step. Asked to change a row, it says what it
   does in these terms: a row is never edited, it is replaced (the old row forgotten with it); a note steers every
   later job on the rows it names; Re-formalize changes a statement in place. A task that formalises ends at the statement,

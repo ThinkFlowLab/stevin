@@ -134,7 +134,7 @@ lanes = [("read", "reading", "not a lane: every lasso → Conjecturer, at once: 
          ("form", "formal lane", "taps on claims, examples, definitions: formalise, prove, Re-formalize; a signature resumes. The Lemma retriever first, a closing attempt after"),
          ("exp", "experimenter lane", "taps on any row: test examples, check my example, more examples"),
          ("crit", "critic lane", "ONLY on a tap: attack, on a claim or an example; its own lane, so it never waits behind ideas"),
-         ("chair", "chair lane", "a message or ? in the Chair's panel, typed or spoken; never unasked. One turn at a time; a new message stops it, or joins a task at its next step"),
+         ("chair", "chair lane", "a message or ? in the Chair's panel, typed or spoken; one turn at a time, stopped or joined by a new message. An editing note: its section, at once"),
          ("papers", "papers lane", "a paper attached to the page: parsed in the sandbox, each page's image read by the reader, outlined, identified by code"),
          ("report", "report lane", "the Report button, or the Chair's page.do report: the page written up as a technical report, a PDF with its programs and proofs"),
          ("exer", "exercise lane", "a tap: Check answer, on an exercise of a tutor page; and verify, started by code on each derived result a tutor reply states"),
@@ -194,7 +194,7 @@ box(X[4], R1, BW, AH, "Chair", "the model set in the page's settings · mark: no
     [("p", "The page's conversation, one turn at a time. Given the timeline (the whole history), the rows, the thread and how the workspace works. "
            "Asked to do something, works it as a task: tools write rows, ask, hint, start jobs as a tap of its own, and it follows up when they have ended, never waiting. "
            "Offers and the rest are taps. Streams with live counts and steps; Stop ends a task and its jobs."),
-     ("appends", "chair (reply), its rows, its taps")], chips=[("H", "chair")])
+     ("appends", "chair (reply), its rows, its taps, sections")], chips=[("H", "chair")])
 box(X[4], R2, BW, 150, "Page tools", "agents/tools.py · page.get, .search, .proof, more, grep; paper.search, paper.get",
     [("p", "Every agent pulls the rows and the page's papers it needs instead of being fed them (papers in a pool of their own). A long reply is kept "
            "whole in the page's log and read cut, the cut naming a handle for more and grep. Every job leaves a `told` record.")], fill="#f5f7fa")
@@ -312,19 +312,21 @@ cols = [("read", "Reading", ["C1  a lasso: the server cuts the ink out as an ima
                                                  "H0  a say or ? → one turn: the timeline, the rows, the thread, how the workspace works",
                                                  "H1  page tools as it needs; page.costs: a row's jobs, money and errors; page.python: a program over a read-only copy of the records, in the sandbox on the workspace's machine; lean.try and mathlib.* on the kernel and the index",
                                                  "H2  writes the rows asked for (rows only, nothing on the sheet); starts jobs as a tap of its own: ideas, literature, test examples, attack, formalise",
-                                                 "H3  proposes the rest as taps: forget, a row, an order",
+                                                 "H3  proposes the rest as taps: forget, a row, an order; asked, writes a section (page.section)",
+                                                 "H6  an editing note read by the Conjecturer → one call: the section it asks for, its rows set in by code; a row in another section → not applied, why",
                                                  "H4  the Critic button → the Critic reads the reply, another family, fresh context",
                                                  "it follows up when the work it started has ended; no mark",
                                                  "⚡ learn from this → lessons proposed; kept on a tap, searched, given to the agent at fault",
-                                                 "H5  tutor page: each stated result a row; remembered → the Librarian, before the Critic reads; derived → verify"]),
+                                                 "H5  tutor page: each stated result a row; remembered → the Librarian, before the Critic reads; derived → verify; an answer typed to it → no verdict, the tap Check this as my answer"]),
         ("report", "Report lane · the Report button", ["R1  the Chair outlines it from the rows as code states them, the history, the conversation; or asks about the story there, and the next message answers",
+                                                       "    the margin's sections, when a row stands in one, are its outline: the Chair may not add, drop, reorder or move a row",
                                                        "R2  a section per turn, the facts by macro → the server's gates and a compile; refused → again, ≤ 3, else the section is code's",
                                                        "R3  the Critic (another family) reads the draft, macros as what they say, against the record; objected → revised once, read again; open → a note",
                                                        "R4  the server draws the plots again by their programs, compiles in the sandbox, keeps the bundle; no mark"]),
         ("exer", "Exercise lane · Check answer", ["X1  the exercise stated (Sage or the Formaliser), its notes kept out → statement, frozen, unsigned",
                                                   "X2  the Critic (another family) reads the Lean against its words in place of a signature → check; refused → ends",
                                                   "X3  the Formaliser's prover, given the answer as its notes → certificate",
-                                                  "X4  the Critic compares the answer with the proof: gaps and nitpicks → check; no gap → answered",
+                                                  "X4  the Critic compares the answer with the proof, told what the exercise asks: gaps, nitpicks, remarks → check; no gap → answered",
                                                   "Hints: the Genius's next nudge → hint, never the solution",
                                                   "verify: a tutor's derived result → X1, X2, then Prove as F4 to F9, the tutor's proof as its notes → proved or refuted, read not signed"]),
         ("review", "Review lane · Revise", ["W1  each changed definition against the signed one, once per pair: Old beside new, rfl by the kernel → equivalence",

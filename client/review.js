@@ -6,7 +6,7 @@
  * the bottom on a narrow screen). It ends in Accept or Cancel; there is no "Later". Signing goes definitions first.
  * The server keeps the change (server/review.py); this module shows it and sends the taps. */
 
-import { mathEl } from './math.js';
+import { proseEl, inlineEl } from './prose.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
@@ -197,8 +197,8 @@ export class Review {
     const d = el('div', `cell ${right ? 'new' : 'old'} ${kind}`);
     if (!c) { d.append(el('div', 'small', right ? 'retired' : 'new in the change')); return d; }
     d.append(el('div', 'ref', `${c.ref || c.short} · ${c.kind || 'claim'}${kind === 'definition' && right ? ' · replaces ' + (other ? other.ref || other.short : '') : ''}`));
-    if (readbackOf(c)) d.append(mathEl('p', null, readbackOf(c)));
-    else d.append(el('p', null, c.prose || ''));
+    if (readbackOf(c)) d.append(proseEl('div', 'readback-text', readbackOf(c)));
+    else d.append(inlineEl('p', null, c.prose || ''));
     if (leanOf(c)) d.append(leanBlock(leanOf(c), leanOf(other)));
     if (!right) return d;
     if (kind === 'definition') this.why(d, c);

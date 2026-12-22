@@ -27,8 +27,9 @@ import time
 
 from agents.bus import new_id
 from agents.genius import Spent
-from agents.prompts import (LEARNING_MACROS, LEARNING_OUTLINE, LEARNING_SECTION_NOTE, REPORT_CRITIC, REPORT_FIX, REPORT_INTERVIEW,
-                            REPORT_MACROS, REPORT_OUTLINE, REPORT_REVISE, REPORT_RULES, REPORT_SECTION, page_tools_block)
+from agents.prompts import (LEARNING_MACROS, LEARNING_OUTLINE, LEARNING_SECTION_NOTE, MARGIN_MACROS, MARGIN_SECTIONS_NOTE, MARGIN_SHAPE,
+                            REPORT_CRITIC, REPORT_FIX, REPORT_INTERVIEW, REPORT_MACROS, REPORT_OUTLINE, REPORT_RESULTS_NOTE, REPORT_REVISE,
+                            REPORT_RULES, REPORT_SECTION, REPORT_SECTIONS_JSON, REPORT_SHAPE, page_tools_block)
 
 RESEARCH_SECTIONS = "abstract | introduction | related | background | results | discussion | conclusion"
 from agents.schemas import extract_json
@@ -54,7 +55,8 @@ def thread_text(thread: list[dict]) -> str:
     for m in thread:
         who = "The mathematician" if m.get("type") == "say" else "The Critic" if m.get("role") == "critic" else "The Chair"
         if m.get("type") in ("say", "chair") and m.get("text") and m.get("role") != "notice":
-            lines.append(f"{who}: {m['text']}")
+            # a tutor page's conversation with the Chair beside the lesson (R-284) is said as such
+            lines.append(f"{who}{' (beside the lesson)' if m.get('aside') else ''}: {m['text']}")
     # whole: the page tools do not reach the conversation, so the writer and the Critic read it all
     return "\n".join(lines) or "(no conversation)"
 
@@ -68,9 +70,29 @@ def material(p: rt.Page, bib: dict, events: list[dict], interview: list[tuple[st
            f"Its rows, as the report states them (identifier [mark] kind: text, and what stands behind it):\n{rt.facts(p)}\n\n"
            f"The bibliography (\\cite keys):\n{keys}\n\n"
            f"The page's history:\n{hist}\n\nThe conversation with the Chair:\n{thread_text(p.thread)}")
+    if rt.outline_of(p):
+        out += "\n\n" + margin_text(p)
     if interview:
         out += "\n\nYou asked the mathematician about the story; their answers:\n" + "\n".join(f"Q: {q}\nA: {a}" for q, a in interview)
     return out
+
+
+def margin_text(p: rt.Page) -> str:
+    """The margin's sections as the report's outline, for the writer and the Critic: each with its key, title,
+    connecting prose and rows in order, then the rows no section holds."""
+    out = ["The page's margin, the report's outline (each section's key, title, its connecting prose and its rows in order):"]
+    for s in rt.outline_of(p):
+        out.append(f"[{s['key']}] {s['title']}")
+        for part in s["body"]:
+            out.append(f"  row {part['row']}" if "row" in part else f"  prose: {part['text']}")
+    out.append(f"[{rt.OTHER}] {rt.headings_of(p)[rt.OTHER]}: " + (", ".join(rt.unplaced(p)) or "no row; the table of every row and how the page was worked"))
+    return "\n".join(out)
+
+
+def outline_json(p: rt.Page) -> str:
+    """The outline's `sections` object for a page that follows the margin: its keys in order."""
+    return json.dumps({k: ("<what it says>" if k == "abstract" else f"<what the section {rt.headings_of(p).get(k, k)!r} says around its rows>"
+                           if k not in ("other", "conclusion") else "...") for k in rt.sections_of(p)}, ensure_ascii=False)
 
 
 class Server:
@@ -160,13 +182,16 @@ class Writer:
         return r.get("content")
 
     learning = False                            # a tutor page's report (R-149): set by write() from the page
+    margin: rt.Page | None = None               # the page, when its report follows the margin's sections (R-139)
     headings = rt.HEADINGS
 
     def macros(self) -> str:
-        return REPORT_MACROS + (LEARNING_MACROS if self.learning else "")
+        return REPORT_MACROS + (LEARNING_MACROS if self.learning else "") + (MARGIN_MACROS if self.margin else "")
 
     async def outline(self, llm, mat: str, may_ask: bool) -> dict | None:
-        system = ((LEARNING_OUTLINE if self.learning else REPORT_OUTLINE).replace("{interview}", REPORT_INTERVIEW if may_ask else "")
+        shape, sections = (MARGIN_SHAPE, outline_json(self.margin)) if self.margin else (REPORT_SHAPE, REPORT_SECTIONS_JSON)
+        system = ((LEARNING_OUTLINE if self.learning else REPORT_OUTLINE.replace("{shape}", shape).replace("{sections}", sections))
+                  .replace("{interview}", REPORT_INTERVIEW if may_ask else "")
                   .replace("{macros}", self.macros()).replace("{page_tools}", page_tools_block(int(self.budget.get("page_calls", 8)))))
         messages = [{"role": "system", "content": system}, {"role": "user", "content": mat}]
         self.prompt = system + "\n\n" + mat
@@ -194,11 +219,17 @@ class Writer:
                       current: str | None = None) -> tuple[str | None, str | None]:
         """One section written, through the gates and a compile: (its LaTeX, None) or (None, why it did not pass)."""
         system = (REPORT_SECTION.replace("{macros}", self.macros()).replace("{rules}", REPORT_RULES + ("\n\n" + LEARNING_SECTION_NOTE if self.learning else ""))
+                  .replace("{sections_note}", MARGIN_SECTIONS_NOTE if self.margin else REPORT_RESULTS_NOTE)
                   .replace("{page_tools}", page_tools_block(int(self.budget.get("page_calls", 8)))))
         heading = self.headings.get(sec, "Abstract")
         done = "\n\n".join(f"[{self.headings.get(k, 'Abstract')}]\n{v}" for k, v in prose.items()) or "(none yet)"
         ask = (f"{mat}\n\nThe report's title: {title}\nIts story: {plan.get('story')}\nThe outline: {json.dumps(plan.get('sections'), ensure_ascii=False)}\n\n"
                f"The sections written so far:\n{done}\n\nWrite the section: {heading} ({sec}). Its plan: {(plan.get('sections') or {}).get(sec, '')}")
+        held = next((s for s in rt.outline_of(self.margin) if s["key"] == sec), None) if self.margin else None
+        if held is not None:
+            ask += "\n\nIt is the margin's section " + sec + ", whose rows are, in order: " + ", ".join(held["rows"]) + "."
+        elif self.margin and sec == rt.OTHER:
+            ask += "\n\nThe rows no section holds, in order: " + (", ".join(rt.unplaced(self.margin)) or "none") + "."
         if current is not None:
             ask += f"\n\nThe section as it stands:\n```latex\n{current}\n```\n\n{extra}"
         messages = [{"role": "system", "content": system}, {"role": "user", "content": ask}]
@@ -221,7 +252,8 @@ class Writer:
 
     async def critic(self, llm, mat: str, prose: dict, p: rt.Page, bib: dict, only: set[str] | None = None) -> list[dict]:
         draft = "\n\n".join(f"[{k}]\n{rt.plain(v, p, bib)}" for k, v in prose.items() if only is None or k in only)
-        critic = REPORT_CRITIC.replace(RESEARCH_SECTIONS, " | ".join(rt.LEARNING_SECTIONS)) if self.learning else REPORT_CRITIC
+        critic = (REPORT_CRITIC.replace(RESEARCH_SECTIONS, " | ".join(rt.LEARNING_SECTIONS)) if self.learning
+                  else REPORT_CRITIC.replace(RESEARCH_SECTIONS, " | ".join(rt.sections_of(self.margin))) if self.margin else REPORT_CRITIC)
         messages = [{"role": "system", "content": critic},
                     {"role": "user", "content": f"The record.\n{mat}\n\nThe report's prose, section by section:\n{draft}"}]
         d = extract_json(await self.ask(llm, messages, "report.critic", tools=False) or "")
@@ -252,6 +284,7 @@ async def write(ctx: dict, report: dict, *, llm_for, interview: list[tuple[str, 
     p = rt.Page(bus.board, bus.page, events)
     w.rows = p.rows
     w.learning, w.headings = rt.learning(p), rt.headings_of(p)
+    w.margin = p if rt.outline_of(p) else None
     bib = rt.bibliography(p, {})
     mat = material(p, bib, events, interview)
     chair, critic_llm = llm_for("chair"), llm_for("verifier")

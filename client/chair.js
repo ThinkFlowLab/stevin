@@ -2,24 +2,43 @@
 // read its whole history. Hidden by default; opened from the toolbar, by the ? button, or by a pen or mouse drag from the
 // grip at the edge opposite the margin. The panel takes no touch at all, so a resting palm does nothing there (R-85): it is
 // fed by the keyboard (Lean's input method, client/leaninput.js) and, where the page may use the microphone, by voice (client/voice.js). The pen and the mouse tap the
-// Critic choice and the rows named in a reply, and the pen's drag or the wheel scrolls the thread.
+// Critic choice, the rows named in a reply, its links and its folds, and the pen's drag or the wheel scrolls the thread.
 // What is said and answered is the page's record (`say` and `chair` events, server/store.py), folded into `state.thread`.
 
 import { newId } from './ink.js';
+import { asidesOf } from './tutor-lesson.js';
 import { mathEl } from './math.js';
+import { proseEl, inlineEl } from './prose.js';
 
 export const LEARN = '(learn from this)';
+const ASK = 'Ask the Chair (Enter sends, Shift+Enter a new line; \\forall gives ∀)';
+const MIN_WIDTH = 260;                 // CSS px: the narrowest the panel is dragged to; the style sheet bounds it above
 const LEARN_TITLE = 'learn from this: the Chair looks back at what it had to do and proposes lessons; tap Keep on those you want';
 const STUCK = 'Where am I on this page, what keeps failing, and what would get me unstuck?';   // agents/prompts.CHAIR_STUCK
-const REF = /(?<![A-Za-z0-9_/])((?:p[A-Za-z0-9._-]+\/)?[acdqenfoyw][1-9][0-9]*)(?![A-Za-z0-9_])/g;
+const REF = /(?<![A-Za-z0-9_/])((?:p[A-Za-z0-9._-]+\/)?[acdqenfoywm][1-9][0-9]*)(?![A-Za-z0-9_])/g;
 const OPEN_DRAG = 40;                  // CSS px a drag from the grip must travel inward to open the panel
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
-/** Rows named in a reply become links: text nodes outside typeset formulas, matched against the page's identifiers. */
+const NOT_LINKED = '.katex, pre, a';           // where an identifier is no row link: a typeset formula, a fenced block, a link's own text
+const ROW = /^(?:p[A-Za-z0-9._-]+\/)?[acdqenfoywm][1-9][0-9]*$/;       // REF, alone
+
+/** Whether a text node may hold row links. In a code span it may only when the span's whole text is one row of the
+ *  page: `c3` names the row, while the c1 of `Foo.c1` or of `c1 + d1` is part of a name or an expression. */
+function linkable(n, known) {
+  const p = n.parentElement;
+  if (!p || p.closest(NOT_LINKED)) return false;
+  const code = p.closest('code');
+  return !code || (ROW.test(code.textContent) && known(code.textContent.toLowerCase()));
+}
+
+/** Rows named in a reply become links (R-102): text nodes matched against the page's identifiers, wherever the
+ *  rendered prose has them (a paragraph, a list item, bold, a table's cell, a heading, a code span that is one
+ *  identifier), except in a typeset formula, in a fenced block and in a link, where a row link would stand inside
+ *  what is not prose. */
 export function linkify(root, known, onRef) {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentElement && n.parentElement.closest('.katex') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    acceptNode: (n) => (linkable(n, known) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
   });
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -58,16 +77,19 @@ export function checkedBlock(c, known, onRef) {
   const head = objs.length ? `The Critic, before you saw this${c.revised ? ' (and after one revision)' : ''}, still objects:`
     : `The Critic read this before you saw it${c.revised ? ', after one revision,' : ''} and agrees.`;
   d.append(el('div', 'who', head));
-  for (const o of objs) d.append(mathEl('div', `objection ${o.severity || ''}`, `${o.severity ? `(${o.severity}) ` : ''}${o.text}`));
+  for (const o of objs) d.append(inlineEl('div', `objection ${o.severity || ''}`, `${o.severity ? `(${o.severity}) ` : ''}${o.text}`));
   if (known) linkify(d, known, onRef);
   return d;
 }
 
 export class ChairPanel {
   /** `send(ev)` resolves on the server's ack; `known(ref)` and `onRef(ref)` link the rows; `attachInput(textarea)` puts
-   *  Lean's input method on the box; `hand()` is the writing hand (the panel stands on the other side from the margin). */
-  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear, openConsent }) {
-    Object.assign(this, { panel, grip, button, send, board, page, author, known, onRef, act, openConsent });
+   *  Lean's input method on the box; `hand()` is the writing hand (the panel stands on the other side from the margin).
+   *  `onThread()` is told when the page's conversation changes, which on a tutor page the margin's lesson shows. */
+  constructor({ panel, grip, button, stuck, sheet }, { send, board, page, author, known, onRef, attachInput, act, penNear, onThread, openConsent }) {
+    Object.assign(this, { panel, grip, button, send, board, page, author, known, onRef, act, sheet, openConsent });
+    this.onThread = onThread || (() => {});
+    this.aside = false;                  // on a tutor page the panel holds the conversation beside the lesson (R-284)
     this.marks = {};                     // the consent's check-marks, component -> on (client/consent.js)
     const palm = () => !!(penNear && penNear());
     this.thread = [];
@@ -89,13 +111,15 @@ export class ChairPanel {
     const foot = el('div', 'chair-foot');
     this.input = el('textarea', 'chair-input');
     this.input.rows = 2;
-    this.input.placeholder = 'Ask the Chair (Enter sends, Shift+Enter a new line; \\forall gives ∀)';
+    this.input.placeholder = ASK;
     this.input.spellcheck = false;
     this.talk = el('button', 'chair-talk', '🎙');
     this.talk.title = 'tap to talk to the Chair, tap again to send (or hold the pen’s barrel button anywhere)';
     this.talk.disabled = true;           // enabled by client/voice.js where the page may use the microphone
     foot.append(this.input, this.talk);
-    panel.append(head, this.list, this.status, foot);
+    this.resizer = el('div', 'panel-resize');
+    this.resizer.title = 'drag with the pen or the mouse to make the panel wider or narrower';
+    panel.append(head, this.list, this.status, foot, this.resizer);
     this.ime = attachInput ? attachInput(this.input) : null;
 
     // A finger scrolls the thread and taps as the pen does; a touch while the pen is near (on or above the glass within the
@@ -137,6 +161,7 @@ export class ChairPanel {
       } else if (e.key === 'Escape') { e.preventDefault(); this.input.blur(); }
     });
     this.grabGrip(grip, sheet);
+    this.grabResize();
     setInterval(() => this.renderStatus(), 1000);
     this.setOpen(false);
   }
@@ -154,15 +179,22 @@ export class ChairPanel {
     if (lastInput === 'mouse') this.input.focus();
   }
 
-  /** The pen's drag scrolls the thread (touch-action is off, so the browser does not); the wheel scrolls natively. */
+  /** The pen's drag scrolls the thread (touch-action is off, so the browser does not), and sideways what is wider
+   *  than the panel under it: a table, a displayed formula. The wheel scrolls natively. The pen on a button, a row's
+   *  link, a link or a fold's summary is a tap: a captured pointer's click would go to the thread, not to them. */
   penScroll() {
     let drag = null;
     this.list.addEventListener('pointerdown', (e) => {
-      if (e.pointerType !== 'pen' || e.target.closest('button, .ref-link')) return;
-      drag = { id: e.pointerId, y: e.clientY, top: this.list.scrollTop };
+      if (e.pointerType !== 'pen' || e.target.closest('button, .ref-link, a, summary')) return;
+      const inner = e.target.closest('.md-table, .math.display');
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, top: this.list.scrollTop, inner, left: inner ? inner.scrollLeft : 0 };
       this.list.setPointerCapture(e.pointerId);
     });
-    this.list.addEventListener('pointermove', (e) => { if (drag && e.pointerId === drag.id) this.list.scrollTop = drag.top - (e.clientY - drag.y); });
+    this.list.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      this.list.scrollTop = drag.top - (e.clientY - drag.y);
+      if (drag.inner) drag.inner.scrollLeft = drag.left - (e.clientX - drag.x);
+    });
     for (const t of ['pointerup', 'pointercancel']) this.list.addEventListener(t, () => { drag = null; });
   }
 
@@ -184,8 +216,32 @@ export class ChairPanel {
     grip.addEventListener('pointerup', (e) => { if (drag && drag.moved < 4) this.setOpen(true); drag = null; e.stopPropagation(); });
   }
 
-  /** The thread as the fold has it (on load). */
-  setThread(thread) { this.thread = (thread || []).slice(); this.showUnread(); this.render(); }
+  /** The panel's inner edge: a pen or mouse drag sets its width, kept per browser; touch does not (R-85, R-102). */
+  grabResize() {
+    const key = 'stevin.panel.chair.width';
+    let saved = 0;
+    try { saved = Number(localStorage.getItem(key)) || 0; } catch { saved = 0; }
+    if (saved >= MIN_WIDTH) this.panel.style.width = `${saved}px`;
+    let drag = null;
+    this.resizer.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      if (e.pointerType === 'touch') { e.preventDefault(); return; }
+      drag = { id: e.pointerId, x: e.clientX, w: this.panel.getBoundingClientRect().width };
+      this.resizer.setPointerCapture(e.pointerId);
+    });
+    this.resizer.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const inward = this.sheet && this.sheet.classList.contains('chair-left') ? e.clientX - drag.x : drag.x - e.clientX;
+      this.panel.style.width = `${Math.max(MIN_WIDTH, Math.round(drag.w + inward))}px`;
+    });
+    for (const t of ['pointerup', 'pointercancel']) {
+      this.resizer.addEventListener(t, () => {
+        if (!drag) return;
+        drag = null;
+        try { localStorage.setItem(key, String(Math.round(this.panel.getBoundingClientRect().width))); } catch { /* a browser without storage keeps the width for the visit */ }
+      });
+    }
+  }
 
   /** The notices of the workspace (R-107) this browser has shown, by id, per page: the mark on the Chair's button stays until
    *  the conversation is opened, a reload included. */
@@ -245,10 +301,28 @@ export class ChairPanel {
     return item;
   }
 
-  /** One event from the server: another tab's `say`, or a reply. */
+  /** The items of the page's thread that are this panel's: on a tutor page those beside the lesson, whose own items
+   *  stand in the margin's sections; on any other page all of them. */
+  own() { return this.aside ? asidesOf(this.thread) : this.thread; }
+
+  /** On a tutor page the panel is the conversation beside the lesson: its messages say so, and it shows only those. */
+  setBeside(on) {
+    if (this.aside === !!on) return;
+    this.aside = !!on;
+    this.learnBtn.hidden = this.aside;        // what the tutor had to do is looked back at in the lesson
+    this.input.placeholder = this.aside ? 'Ask the Chair about the lesson or the page; the tutor is not interrupted (Enter sends)' : ASK;
+    this.render();
+  }
+
+  /** The thread as the fold has it (on load). */
+  setThread(thread) { this.thread = (thread || []).slice(); this.showUnread(); this.render(); this.onThread(); }
+
+  /** One event from the server: another tab's `say`, or a reply. The lesson's are kept and shown in the margin. */
   add(ev) {
     if (this.thread.some(e => e.id === ev.id)) return;
     this.thread.push(ev);
+    this.onThread();
+    if (!this.own().some(e => e.id === ev.id)) return;
     if (ev.type === 'chair' && ev.role !== 'notice') this.lastTicker = null;
     this.render();
     if (ev.role === 'notice') { this.showUnread(); return; }
@@ -263,10 +337,21 @@ export class ChairPanel {
   async say(text, source, critic = null, extra = {}) {
     if (!this.open) this.setOpen(true);
     const ev = { type: 'say', id: newId('sy'), board: this.board, page: this.page, author: this.author, t0: Date.now(), text, source,
-      ...(critic ? { critic } : {}), ...extra };
+      ...(critic ? { critic } : {}), ...(this.aside ? { aside: true } : {}), ...extra };
+    await this.post(ev);
+  }
+
+  /** A message of a tutor page's lesson, from the margin's line or a syllabus tap (R-283): kept in the thread, shown
+   *  there and not here. */
+  async sayLesson(text, source, extra = {}) {
+    await this.post({ type: 'say', id: newId('sy'), board: this.board, page: this.page, author: this.author, t0: Date.now(), text, source, ...extra });
+  }
+
+  async post(ev) {
     this.sent.set(ev.id, performance.now());
-    this.thread.push({ ...ev, pending: true });
+    this.thread.push({ ...ev, pending: true, ts: Date.now() });
     this.render();
+    this.onThread();
     try {
       const ack = await this.send(ev);
       const mine = this.thread.find(e => e.id === ev.id);
@@ -276,14 +361,16 @@ export class ChairPanel {
       if (mine) mine.error = err.message;
     }
     this.render();
+    this.onThread();
   }
 
   /** What is waiting: a message with no reply after it is being read; the seconds since it was sent. */
   waiting() {
+    const own = this.own();
     let last = -1;
-    this.thread.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
-    const open = this.thread.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
-    const critics = this.thread.filter(e => e.type === 'say' && e.critic && !this.thread.some(c => c.role === 'critic' && (c.sayIds || []).includes(e.id)));
+    own.forEach((e, i) => { if ((e.type === 'chair' && (e.role || 'reply') === 'reply') || e.type === 'stop') last = i; });
+    const open = own.slice(last + 1).filter(e => e.type === 'say' && !e.critic && !e.stopReason);
+    const critics = own.filter(e => e.type === 'say' && e.critic && !own.some(c => c.role === 'critic' && (c.sayIds || []).includes(e.id)));
     return { open, critics };
   }
 
@@ -308,11 +395,14 @@ export class ChairPanel {
   }
 
   /** The Stop button: the turn ends at once, then a question why; the reason goes to the next turn. */
-  async stop() {
-    const open = this.waiting().open;
+  async stop(lesson = null) {
+    const open = lesson || this.waiting().open;
     if (!open.length) return;
-    const ev = { type: 'stop', id: newId('stop'), board: this.board, page: this.page, author: this.author, t0: Date.now(), sayIds: open.map(e => e.id) };
+    const ev = { type: 'stop', id: newId('stop'), board: this.board, page: this.page, author: this.author, t0: Date.now(), sayIds: open.map(e => e.id),
+      ...(this.aside && !lesson ? { aside: true } : {}) };
     this.thread.push(ev);
+    this.onThread();
+    if (lesson) { try { await this.send(ev); } catch (err) { console.warn('stop refused', err.message); } return; }
     this.lastTicker = null;
     this.askWhy = ev.id;
     this.render();
@@ -348,7 +438,10 @@ export class ChairPanel {
     this.renderStatus();
   }
 
-  /** One proposal as a tap: nothing happens until it is tapped; a taken one stays, marked done. */
+  /** One proposal as a tap: nothing happens until it is tapped; a taken one stays, marked done. A row or ink to write
+   *  is shown as it will be typed on the page, its formulas typeset and nothing read as Markdown; the Chair's own
+   *  sentence is one field of Markdown (R-43). The button holds no link: a tap on it does what it says and opens
+   *  nothing, so a link in its text is shown as the link's words. */
   proposal(reply, p, done) {
     if (p.kind === 'show') {               // the way to a statement to sign: not an event, never "taken"
       const b = el('button', 'chair-proposal show', `Read ${p.row}'s statement and sign it if it is what you mean`);
@@ -364,10 +457,14 @@ export class ChairPanel {
       : p.kind === 'fetch' ? `Fetch ${p.what}`
       : p.kind === 'review' ? `Review ${p.theorem} of ${p.source}`
       : p.kind === 'forget' ? `Forget ${p.row}`
+      : p.kind === 'answer' ? `Check this as my answer to ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');
-    b.append(p.kind === 'fetch' || p.kind === 'review' ? el('span', null, label) : mathEl('span', null, label));
+    const words = p.kind === 'fetch' || p.kind === 'review' ? el('span', null, label) : (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
+    for (const host of words.querySelectorAll('.md-link-host')) host.remove();
+    for (const a of words.querySelectorAll('a')) a.replaceWith(...a.childNodes);
+    b.append(words);
     if (p.kind === 'review') b.append(el('span', 'small', ` · ${p.path} · checked on our kernel if it is simple enough, else a brief for your coding agent`));
     // the research task's target, as plain text: a dollar sign is no formula's (agents/research.py, config/budgets.toml)
     if (p.kind === 'research') b.append(el('span', 'small', ` · its target: $${Number(p.usd ?? 2).toFixed(2)} and ${p.minutes ?? 20} minutes`));
@@ -393,12 +490,12 @@ export class ChairPanel {
   lessonProposal(reply, p, done) {
     const d = el('div', 'chair-lesson');
     const head = el('div', 'chair-lesson-head');
-    head.append(el('b', null, '⚡ '), mathEl('span', null, p.summary), el('span', 'small', ` · ${p.agent} · ${p.lessonKind}`));
+    head.append(el('b', null, '⚡ '), inlineEl('span', null, p.summary), el('span', 'small', ` · ${p.agent} · ${p.lessonKind}`));
     if (p.mathematics) head.append(el('span', 'small lesson-maths', ' · contains mathematics from this page'));
     d.append(head);
     if (p.body) {
       const more = el('details', 'chair-lesson-body');
-      more.append(el('summary', null, 'the lesson in full'), mathEl('div', null, p.body));
+      more.append(el('summary', null, 'the lesson in full'), proseEl('div', null, p.body));
       d.append(more);
     }
     const b = el('button', 'chair-proposal');
@@ -446,10 +543,11 @@ export class ChairPanel {
   render() {
     this.list.replaceChildren();
     // a reading cancelled at a hold checked nothing: the reply offers the Critic again
-    const checked = new Set(this.thread.filter(e => e.role === 'critic' && !e.cancelled).map(e => e.replyTo));
-    const cancelledAsks = new Set(this.thread.filter(e => e.role === 'critic' && e.cancelled).flatMap(e => e.sayIds || []));
-    const asked = new Set(this.thread.filter(e => e.type === 'say' && e.critic && !cancelledAsks.has(e.id)).map(e => e.critic));
-    for (const e of this.thread) {
+    const own = this.own();
+    const checked = new Set(own.filter(e => e.role === 'critic' && !e.cancelled).map(e => e.replyTo));
+    const cancelledAsks = new Set(own.filter(e => e.role === 'critic' && e.cancelled).flatMap(e => e.sayIds || []));
+    const asked = new Set(own.filter(e => e.type === 'say' && e.critic && !cancelledAsks.has(e.id)).map(e => e.critic));
+    for (const e of own) {
       if (e.type === 'say' && e.critic) continue;          // the Critic's ask shows as the Critic's reading below the reply
       if (e.type === 'stop') { this.list.append(el('div', 'turn stopped', 'Stopped.')); continue; }
       if (e.role === 'notice') { this.list.append(this.noticeTurn(e)); continue; }
@@ -473,7 +571,8 @@ export class ChairPanel {
         if (e.cancelled) item.classList.add('cancelled');
         const meta = [who, e.model, e.seconds != null ? `${e.seconds} s` : null, e.cost ? `$${Number(e.cost).toFixed(3)}` : null].filter(Boolean).join(' · ');
         item.append(el('div', 'who', meta));
-        const body = mathEl('div', 'body', e.text || '');
+        // the Chair's and the Critic's words are Markdown (R-43); the mathematician's own, above, are shown as written
+        const body = proseEl('div', 'body', e.text || '');
         linkify(body, this.known, this.onRef);
         item.append(body);
         // a tutor reply that states a result was read by the Critic before it was shown (R-145)

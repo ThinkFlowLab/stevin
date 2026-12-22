@@ -132,11 +132,11 @@
 <text x="1112.5454545454545" y="328" font-size="12.5" font-weight="bold" fill="#ad1457" text-anchor="start">chair lane</text>
 <text x="1112.5454545454545" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a message or ? in the</text>
 <text x="1112.5454545454545" y="357.728" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">Chair&#x27;s panel, typed or</text>
-<text x="1112.5454545454545" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">spoken; never unasked.</text>
-<text x="1112.5454545454545" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">One turn at a time; a new</text>
-<text x="1112.5454545454545" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">message stops it, or</text>
-<text x="1112.5454545454545" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">joins a task at its next</text>
-<text x="1112.5454545454545" y="426.36800000000005" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">step</text>
+<text x="1112.5454545454545" y="371.456" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">spoken; one turn at a</text>
+<text x="1112.5454545454545" y="385.184" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">time, stopped or joined</text>
+<text x="1112.5454545454545" y="398.91200000000003" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">by a new message. An</text>
+<text x="1112.5454545454545" y="412.64000000000004" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">editing note: its</text>
+<text x="1112.5454545454545" y="426.36800000000005" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">section, at once</text>
 <rect x="1278" y="310" width="165" height="122" rx="6" fill="#efebe9" stroke="#5d4037" stroke-width="1.2"/>
 <text x="1287.6363636363637" y="328" font-size="12.5" font-weight="bold" fill="#5d4037" text-anchor="start">papers lane</text>
 <text x="1287.6363636363637" y="344" font-size="10.4" font-weight="normal" fill="#1d1d1f" text-anchor="start">a paper attached to the</text>
@@ -330,7 +330,8 @@
 <text x="1692" y="647.7999999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">Offers and the rest are taps. Streams with live</text>
 <text x="1692" y="662.9799999999997" font-size="11.5" font-weight="normal" fill="#1d1d1f" text-anchor="start">counts and steps; Stop ends a task and its jobs.</text>
 <text x="1692" y="682.1599999999996" font-size="10.5" font-weight="bold" fill="#5f6368" text-anchor="start">appends</text>
-<text x="1740.0" y="682.1599999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">chair (reply), its rows, its taps</text>
+<text x="1740.0" y="682.1599999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">chair (reply), its rows, its taps,</text>
+<text x="1740.0" y="696.6799999999996" font-size="11" font-weight="normal" fill="#1d1d1f" text-anchor="start">sections</text>
 <rect x="1680" y="846" width="300" height="150" rx="8" fill="#f5f7fa" stroke="#1d1d1f" stroke-width="1.4"/>
 <text x="1692" y="868" font-size="15" font-weight="bold" fill="#1d1d1f" text-anchor="start">Page tools</text>
 <text x="1692" y="884" font-size="10.5" font-weight="normal" fill="#5f6368" text-anchor="start" font-style="italic">agents/tools.py · page.get, .search, .proof, more,</text>
@@ -614,20 +615,31 @@
 <text x="1212" y="1819" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      literature, test examples,</text>
 <text x="1212" y="1833" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      attack, formalise</text>
 <text x="1212" y="1850" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H3  proposes the rest as taps:</text>
-<text x="1212" y="1864" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      forget, a row, an order</text>
-<text x="1212" y="1881" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H4  the Critic button → the Critic</text>
-<text x="1212" y="1895" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the reply, another</text>
-<text x="1212" y="1909" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      family, fresh context</text>
-<text x="1212" y="1926" font-size="10.8" fill="#1d1d1f" xml:space="preserve">it follows up when the work it</text>
-<text x="1212" y="1940" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      started has ended; no mark</text>
-<text x="1212" y="1957" font-size="10.8" fill="#1d1d1f" xml:space="preserve">⚡ learn from this → lessons</text>
-<text x="1212" y="1971" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      proposed; kept on a tap,</text>
-<text x="1212" y="1985" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      searched, given to the agent</text>
-<text x="1212" y="1999" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      at fault</text>
-<text x="1212" y="2016" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H5  tutor page: each stated result</text>
-<text x="1212" y="2030" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a row; remembered → the</text>
-<text x="1212" y="2044" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Librarian, before the Critic</text>
-<text x="1212" y="2058" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads; derived → verify</text>
+<text x="1212" y="1864" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      forget, a row, an order;</text>
+<text x="1212" y="1878" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      asked, writes a section</text>
+<text x="1212" y="1892" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      (page.section)</text>
+<text x="1212" y="1909" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H6  an editing note read by the</text>
+<text x="1212" y="1923" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Conjecturer → one call: the</text>
+<text x="1212" y="1937" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      section it asks for, its</text>
+<text x="1212" y="1951" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      rows set in by code; a row</text>
+<text x="1212" y="1965" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      in another section → not</text>
+<text x="1212" y="1979" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      applied, why</text>
+<text x="1212" y="1996" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H4  the Critic button → the Critic</text>
+<text x="1212" y="2010" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the reply, another</text>
+<text x="1212" y="2024" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      family, fresh context</text>
+<text x="1212" y="2041" font-size="10.8" fill="#1d1d1f" xml:space="preserve">it follows up when the work it</text>
+<text x="1212" y="2055" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      started has ended; no mark</text>
+<text x="1212" y="2072" font-size="10.8" fill="#1d1d1f" xml:space="preserve">⚡ learn from this → lessons</text>
+<text x="1212" y="2086" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      proposed; kept on a tap,</text>
+<text x="1212" y="2100" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      searched, given to the agent</text>
+<text x="1212" y="2114" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      at fault</text>
+<text x="1212" y="2131" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H5  tutor page: each stated result</text>
+<text x="1212" y="2145" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a row; remembered → the</text>
+<text x="1212" y="2159" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Librarian, before the Critic</text>
+<text x="1212" y="2173" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads; derived → verify; an</text>
+<text x="1212" y="2187" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      answer typed to it → no</text>
+<text x="1212" y="2201" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      verdict, the tap Check this</text>
+<text x="1212" y="2215" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      as my answer</text>
 <rect x="1408" y="1474" width="181" height="4" fill="#37474f"/>
 <text x="1407.8" y="1498" font-size="12.5" font-weight="bold" fill="#37474f" text-anchor="start">Report lane · the Report button</text>
 <text x="1408" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R1  the Chair outlines it from the</text>
@@ -636,21 +648,26 @@
 <text x="1408" y="1558" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      conversation; or asks about</text>
 <text x="1408" y="1572" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the story there, and the</text>
 <text x="1408" y="1586" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      next message answers</text>
-<text x="1408" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R2  a section per turn, the facts</text>
-<text x="1408" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      by macro → the server&#x27;s</text>
-<text x="1408" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      gates and a compile; refused</text>
-<text x="1408" y="1645" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      → again, ≤ 3, else the</text>
-<text x="1408" y="1659" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      section is code&#x27;s</text>
-<text x="1408" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R3  the Critic (another family)</text>
-<text x="1408" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the draft, macros as</text>
-<text x="1408" y="1704" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      what they say, against the</text>
-<text x="1408" y="1718" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      record; objected → revised</text>
-<text x="1408" y="1732" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      once, read again; open → a</text>
-<text x="1408" y="1746" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      note</text>
-<text x="1408" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R4  the server draws the plots</text>
-<text x="1408" y="1777" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      again by their programs,</text>
-<text x="1408" y="1791" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      compiles in the sandbox,</text>
-<text x="1408" y="1805" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      keeps the bundle; no mark</text>
+<text x="1408" y="1603" font-size="10.8" fill="#1d1d1f" xml:space="preserve">    the margin&#x27;s sections, when a</text>
+<text x="1408" y="1617" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      row stands in one, are its</text>
+<text x="1408" y="1631" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      outline: the Chair may not</text>
+<text x="1408" y="1645" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      add, drop, reorder or move a</text>
+<text x="1408" y="1659" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      row</text>
+<text x="1408" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R2  a section per turn, the facts</text>
+<text x="1408" y="1690" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      by macro → the server&#x27;s</text>
+<text x="1408" y="1704" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      gates and a compile; refused</text>
+<text x="1408" y="1718" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      → again, ≤ 3, else the</text>
+<text x="1408" y="1732" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      section is code&#x27;s</text>
+<text x="1408" y="1749" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R3  the Critic (another family)</text>
+<text x="1408" y="1763" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads the draft, macros as</text>
+<text x="1408" y="1777" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      what they say, against the</text>
+<text x="1408" y="1791" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      record; objected → revised</text>
+<text x="1408" y="1805" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      once, read again; open → a</text>
+<text x="1408" y="1819" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      note</text>
+<text x="1408" y="1836" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R4  the server draws the plots</text>
+<text x="1408" y="1850" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      again by their programs,</text>
+<text x="1408" y="1864" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      compiles in the sandbox,</text>
+<text x="1408" y="1878" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      keeps the bundle; no mark</text>
 <rect x="1603" y="1474" width="181" height="4" fill="#6a3d9a"/>
 <text x="1603.2" y="1498" font-size="12.5" font-weight="bold" fill="#6a3d9a" text-anchor="start">Exercise lane · Check answer</text>
 <text x="1603" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X1  the exercise stated (Sage or</text>
@@ -666,16 +683,17 @@
 <text x="1603" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the answer as its notes →</text>
 <text x="1603" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      certificate</text>
 <text x="1603" y="1693" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X4  the Critic compares the answer</text>
-<text x="1603" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      with the proof: gaps and</text>
-<text x="1603" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nitpicks → check; no gap →</text>
-<text x="1603" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      answered</text>
-<text x="1603" y="1752" font-size="10.8" fill="#1d1d1f" xml:space="preserve">Hints: the Genius&#x27;s next nudge →</text>
-<text x="1603" y="1766" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hint, never the solution</text>
-<text x="1603" y="1783" font-size="10.8" fill="#1d1d1f" xml:space="preserve">verify: a tutor&#x27;s derived result →</text>
-<text x="1603" y="1797" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      X1, X2, then Prove as F4 to</text>
-<text x="1603" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      F9, the tutor&#x27;s proof as its</text>
-<text x="1603" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      notes → proved or refuted,</text>
-<text x="1603" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      read not signed</text>
+<text x="1603" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      with the proof, told what</text>
+<text x="1603" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the exercise asks: gaps,</text>
+<text x="1603" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nitpicks, remarks → check;</text>
+<text x="1603" y="1749" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      no gap → answered</text>
+<text x="1603" y="1766" font-size="10.8" fill="#1d1d1f" xml:space="preserve">Hints: the Genius&#x27;s next nudge →</text>
+<text x="1603" y="1780" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hint, never the solution</text>
+<text x="1603" y="1797" font-size="10.8" fill="#1d1d1f" xml:space="preserve">verify: a tutor&#x27;s derived result →</text>
+<text x="1603" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      X1, X2, then Prove as F4 to</text>
+<text x="1603" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      F9, the tutor&#x27;s proof as its</text>
+<text x="1603" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      notes → proved or refuted,</text>
+<text x="1603" y="1853" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      read not signed</text>
 <rect x="1799" y="1474" width="181" height="4" fill="#8a5a00"/>
 <text x="1798.6000000000001" y="1498" font-size="12.5" font-weight="bold" fill="#8a5a00" text-anchor="start">Review lane · Revise</text>
 <text x="1799" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W1  each changed definition</text>

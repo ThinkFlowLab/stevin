@@ -85,12 +85,15 @@ the runtime that runs them replaces the driver and nothing else, and no mark dep
 
 **Everything is an endpoint.** Every model, every search service, the kernel and the sandbox are each one URL in
 `config/endpoints.toml`, so moving one between machines changes configuration and no code (`8-invariants/invariant-5.md`; R-27 in `6-runtime/models.md`, R-92 in `3-statements/certificate-and-kernel.md`). The kernel runs where the workspace runs unless the configuration
-names a server's kernel. The number of Lean runs at once (`[kernel] slots`) bounds concurrent proof work: one on a
-laptop whose memory allows no more, many on a server; a plan's steps queue for a slot, and every such wait is visible
+names a server's kernel. The number of cold Lean runs at once (`[kernel] slots`) bounds concurrent proof work; a file
+in a job's REPL takes none. Unless the configuration sets it, it follows from the memory and the cores the kernel's
+Leans may use, as measured on machines of 8 cores: 3 under 16 GB, 4 from 16 GB, 8 from 32 GB and 4 more for every
+further 16 GB, never more than 5 for every 8 cores, so 5 on a laptop of 32 GB; a plan's steps queue for a slot, and every such wait is visible
 (`8-invariants/invariant-8.md`). Where several installations share one machine, a pool of Lean runs
-(`[kernel] pool_dir`) bounds the machine as a whole: a run takes a token from it before its slot's run, and a kernel
-that stops gives its tokens back. Each of a prover's Lean runs (a compile, a job's REPL, the build of a file's stub
-modules) runs on `[kernel] lean_threads` threads, 2 by default. Lean's own default is every hardware thread, and the
+(`[kernel] pool_dir`) bounds the machine as a whole: a cold run takes a token from it after its slot, a file in a REPL
+takes one alone, and a kernel that stops gives its tokens back. Each of a prover's cold Lean runs (a compile, the build
+of a file's stub modules) runs on `[kernel] lean_threads` threads: 2 under 16 GB, where on 4 only one cold run fits beside the cache of
+Mathlib's files and it is no faster, else 4; a REPL on `[kernel] repl_threads`, 4. Lean's own default is every hardware thread, and the
 index that `exact?`, `apply?` and `hint` share, and the one `rw?` keeps, are built at their first call in a process on
 all of them: on a machine of 128 threads, seven times the CPU of 2 or 4 threads, for nearly the same wall clock.
 The certificate check keeps Lean's default.

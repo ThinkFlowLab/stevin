@@ -727,3 +727,70 @@ def test_a_report_without_tex_is_refused_to_the_chair_and_the_sources_go_when_as
     assert "started: the report is written" in results[1]
     reports = [e for e in bus.log if e["type"] == "report"]
     assert len(reports) == 1 and reports[0]["sources"] is True
+
+
+def own_row_turn(final):
+    """A turn whose model writes a question with page.write and then, in its reply, names the new row (q2) in an action."""
+    llm = FakeLLM([call("page.write", kind="question", text="Which works state that every finite group has a unique identity?"),
+                   {"tag": "chair", "match": "", "reply": final}], Ledger())
+
+    async def go():
+        bus = Bus()
+        bus.log.append(dict(say("Find out what the literature says about the identity of a finite group"), seq=len(bus.log) + 1,
+                            ts=5000, board="t", page="1"))
+        return bus, await chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None)
+    return asyncio.run(go())
+
+
+def test_a_proposal_on_a_row_the_turn_wrote_is_kept():
+    """The actions of a reply are checked against the page as it stands after the reply, rows the turn wrote included."""
+    bus, out = own_row_turn('I wrote the question as q2; a research task on it reads the literature.\n\n```actions\n'
+                            '[{"propose": "research", "row": "q2", "question": "Is uniqueness stated in a textbook?"}]\n```')
+    assert "is not on the page" not in out["text"], out["text"]
+    assert [(p["kind"], p["row"]) for p in out["proposals"]] == [("research", "q2")]
+
+
+def test_a_job_on_a_row_the_turn_wrote_is_started():
+    bus, out = own_row_turn('I wrote the question as q2 and look in the literature.\n\n```actions\n[{"do": "literature", "row": "q2"}]\n```')
+    assert "is not on the page" not in out["text"] and "I could not" not in out["text"], out["text"]
+    q2 = next(c for c in fold(bus.log)["claims"] if c["ref"] == "q2")
+    assert [(r["claimId"], r["by"]) for r in bus.log if r["type"] == "request" and r["verb"] == "literature"] == [(q2["id"], "chair")]
+
+
+def test_the_follow_up_names_a_report_or_an_answer_and_never_restates_it():
+    """R-65: what a row holds is read there; the follow-up says it is ready, names the row, and says it once."""
+    text = chair.CHAIR_FOLLOWUP
+    assert "never restate or rewrite in the conversation a research task's report or the Genius's answer" in text
+    assert "say it once" in text
+
+
+async def test_a_research_task_tapped_on_a_chair_proposal_is_followed_up_once_when_it_ends(monkeypatch):
+    """The mathematician's tap on the Chair's research proposal starts the task; when it ends, the Chair follows it up
+    once, told where the report is, whatever else runs on the row."""
+    from agents import driver
+    script = [{"tag": "chair", "match": "", "once": True,
+               "reply": 'A research task on q1 reads the literature.\n\n```actions\n[{"propose": "research", "row": "q1"}]\n```'},
+              {"tag": "chair", "match": "", "reply": "The report on q1 is ready."}]
+    ran = []
+
+    async def research_work(ctx, claim, *, request_id, told=None, request=None):
+        ran.append(request_id)
+        await ctx["bus"].append({"type": "literature", "id": "lt-r", "claimId": claim["id"], "author": "librarian", "requestId": request_id,
+                                 "kind": "research", "verdict": "stated", "report": "Verdict: stated\n\n## Bottom line\n\nIt is unique [1].",
+                                 "searched": [], "found": []})
+        return "report written"
+    monkeypatch.setattr(driver.research, "work", research_work)
+
+    async def then(bus, llm):
+        await until(lambda: any(e["type"] == "chair" for e in bus.log), "the Chair's reply")
+        reply = next(e for e in bus.log if e["type"] == "chair")
+        assert [p["kind"] for p in reply["proposals"]] == ["research"]
+        bus._put({"type": "request", "id": "rq-tap", "author": "author1", "t0": int(time.time() * 1000), "claimId": "c-q", "verb": "research",
+                  "via": "chair", "chairId": reply["id"], "proposal": reply["proposals"][0]["id"]})
+        await until(lambda: sum(1 for e in bus.log if e["type"] == "chair") >= 2, "the follow-up", 10)
+        await asyncio.sleep(0.5)                                   # and no second one
+    bus, llm = await in_the_loop(monkeypatch, script, then)
+    replies = [e for e in bus.log if e["type"] == "chair"]
+    assert ran == ["rq-tap"] and len(replies) == 2 and replies[1]["followUp"] == replies[0]["id"]
+    told = llm.calls[-1]["last"]
+    assert "research on q1" in told and "its report is the row m1 (verdict: stated); name it, do not restate it" in told

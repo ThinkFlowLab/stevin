@@ -102,7 +102,7 @@ await check('a_claim_s_card_says_beside_its_buttons_what_it_waits_for_and_shows_
   const mg = margin();
   mg.claims = [unsignedDef, claimRow];
   const d = mg.detail(claimRow);
-  const waits = d.querySelector('.waits');
+  const waits = d.querySelector('.statement .waits');
   ok(waits && /Waits for the signature of d1: proposed with this statement/.test(waits.textContent), waits ? waits.textContent : d.innerHTML.slice(0, 300));
   const box = d.querySelector('.readback.proposed');
   ok(box && /Proposed with this statement: d1 `r`/.test(box.textContent) && /a square/.test(box.textContent), box ? box.textContent : 'no box');
@@ -123,7 +123,7 @@ await check('an_offer_shows_its_reason_both_definitions_and_review_this_change_a
   ok(box && /Proposed change of d1 `r`/.test(box.textContent) && /Why: the lemmas are about a \^ 2/.test(box.textContent), box ? box.textContent : 'no offer');
   ok(box.querySelectorAll('pre.lean').length === 2, 'the two Lean side by side');
   const sign = buttons(d).find(b => b.textContent === 'Sign and freeze statement');
-  ok(sign && sign.disabled && /proposed change of d1 `r`/.test(d.querySelector('.waits').textContent), 'Sign not held with its reason');
+  ok(sign && sign.disabled && /proposed change of d1 `r`/.test(d.querySelector('.statement .waits').textContent), 'Sign not held with its reason');
   sent.length = 0;
   buttons(box).find(b => b.textContent === 'Review this change').click();
   await new Promise(r => setTimeout(r, 0));

@@ -13,7 +13,7 @@ const draft = (kw) => ({ id: 'df1', replyId: 'rp1', mode: 'answer', round: 1, ou
 
 await check('a_draft_says_it_is_unchecked_and_who_checks_it', () => {
   const d = draftBlock(draft(), { agent: 'Critic', text: 'reading the answer step by step · round 1 of 3', lane: 'genius' });
-  ok(d.classList.contains('draft') && /not yet checked/.test(d.querySelector('h4').textContent), d.innerHTML.slice(0, 300));
+  ok(d.classList.contains('draft') && /not yet checked/.test(d.querySelector('.rh').textContent), d.innerHTML.slice(0, 300));
   ok(/being checked: Critic · reading the answer step by step/.test(d.querySelector('.checking').textContent), d.querySelector('.checking').textContent);
   ok(/Yes, as drafted\./.test(d.querySelector('.short').textContent), 'the short answer is shown');
   ok(/after 61 s/.test(d.querySelector('.provenance').textContent), d.querySelector('.provenance').textContent);
@@ -28,7 +28,7 @@ await check('nothing_on_a_draft_can_be_adopted', () => {
 
 await check('an_ill_posed_draft_says_so_in_its_heading', () => {
   const d = draftBlock(draft({ outcome: 'ill-posed', short: 'Ill-posed: the mass is missing.', steps: [] }), { agent: 'Critic', text: 'trying to refute the answer' });
-  ok(/ill-posed/.test(d.querySelector('h4').textContent) && d.classList.contains('ill-posed'), d.querySelector('h4').textContent);
+  ok(/ill-posed/.test(d.querySelector('.rh').textContent) && d.classList.contains('ill-posed'), d.querySelector('.rh').textContent);
 });
 
 await check('a_reply_says_what_the_withdrawn_draft_said', () => {

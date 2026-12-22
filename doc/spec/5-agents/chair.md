@@ -32,7 +32,7 @@ with the page tools (`5-agents/context.md`) and with tools of its own:
 
 **What it does** (R-104, R-133). The Chair acts on what it is asked and advises after. It writes a row it is asked to
 write, hints a row, and starts jobs as taps of its own; it does not wait for what it started, and follows up when
-that work has ended. Its actions are tools inside its turn (`page.write`, `page.ask`, `page.hint`, `page.do`), and a
+that work has ended. Its actions are tools inside its turn (`page.write`, `page.ask`, `page.hint`, `page.section`, `page.do`), and a
 turn that has acted is a task, which goes on until its reply or Stop. Everything else that changes the page is a
 proposal the mathematician taps. While it thinks, the turn streams with its counts, and Stop ends it (R-110). The
 Critic reads a reply only on request (R-135). Asked, the Chair proposes lessons from what it had to do, in an
@@ -60,7 +60,8 @@ the lessons are managed with `./stevinctl lessons` and the gear's Lessons tab.
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Chair · a turn | The page's timeline; the rows with their marks, flags and notes in force; the thread, every turn whole (a stop's reason as context); the check-marks of the consent that are off; what is at work now; the text on how the workspace works, whole; its kept lessons. The page tools, `page.python`, `page.costs`, `lessons.search`, the Lean and Mathlib tools; the task tools (write, ask, hint, do) with the task's limits of steps, rows written and jobs started (none in a reviewed change), whose results come back as the next message with any message the mathematician sent meanwhile. Streamed. | Recorded: the reply, its proposals, the rows and jobs its tools started, its steps, a `told` record with the raw reply. The live count and the steps as they pass are never logged. Other agents' conversations and reasoning. |
+| Chair · a turn | The page's timeline; the rows with their marks, flags and notes in force, and the margin's sections with the rows each holds; the thread, every turn whole (a stop's reason as context); the check-marks of the consent that are off; what is at work now; the text on how the workspace works, whole; its kept lessons. The page tools, `page.python`, `page.costs`, `lessons.search`, the Lean and Mathlib tools; the task tools (write, ask, hint, section, do) with the task's limits of steps, rows written and jobs started (none in a reviewed change), whose results come back as the next message with any message the mathematician sent meanwhile. Streamed. | Recorded: the reply, its proposals, the rows and jobs its tools started, its steps, a `told` record with the raw reply. The live count and the steps as they pass are never logged. Other agents' conversations and reasoning. |
+| Chair · a section from an editing note | The note; the rows in the margin's order, each its identifier, kind and first words; the sections that stand, with the rows each holds (`prompts.SECTION_FROM_NOTE`). | Recorded: the section with the note it stands on, or the note not applied and why; a `told`. The page's history, the thread, the rows' records. |
 | Chair · a follow-up | As a turn, with, in place of the mathematician's words and labelled as not from the mathematician, what came of each job the earlier reply started. | As a turn. |
 | Chair → a row's cost (`page.costs`, no model) | From the records: every job on the row with its agent, verb, status, calls, the calls a stop cut, money and seconds, stopped and failed jobs included; the money by purpose; its proof searches; the first line of each Lean error with how many turns it came back, and the names near each name Lean did not find; each hidden step with its searches' ends and whether it ended by itself or a stop cut it, doing what; the failures recorded. Without a row, the page's money by row and what was spent on no row. | The jobs' prompts and replies, and the proxy's totals. |
 | Critic · reading a Chair reply (on request) | The reply and the messages it answered; the reply's proposals as the page shows them; the rows as they stood when the Chair replied and as they are now; a fresh context on the Critic's model family; the page tools. | The Chair's reasoning and tool calls. Its verdict in the thread: agrees, objects or unsure. |
@@ -77,15 +78,19 @@ The page MUST offer a conversation with the Chair in a panel hidden by default, 
 toolbar or by a pen or mouse drag from the edge opposite the margin. The panel lies over the paper, where a palm
 rests: a finger MUST scroll the thread, and the panel MUST take a finger's tap on a proposal or a button only while
 the pen is not near the glass (on it, or above it within 0.8 s; R-85); the buttons in its head and its text box take
-a touch as any control does. Opening the panel MUST put the cursor in the text box only when it was opened by a mouse
-or a key; after the pen or a finger the box waits for a tap, so that a tablet's on-screen keyboard does not cover the
-screen.
+a touch as any control does. The pen's drag MUST scroll the thread too, and sideways a table or a displayed formula
+wider than the panel; the pen on a link, a row's link, a fold or a button is a tap. Opening the panel MUST put the
+cursor in the text box only when it was opened by a mouse or a key; after the pen or a finger the box waits for a tap,
+so that a tablet's on-screen keyboard does not cover the screen. A pen or mouse drag on the panel's inner edge MUST
+set its width, kept per browser; a touch there does nothing. On a tutor page the panel holds the Chair's conversation
+beside the lesson, and the lesson stands in the margin (R-283, R-284 in `5-agents/tutor.md`).
 
 What the mathematician writes there (a `say`) and what the Chair or the Critic answers (a `chair`) MUST be events of
 the page's log, folded into its thread, so that the thread survives a reload, reaches every browser and goes into the
 archive; only the mathematician may say and only the agents may answer. A fixed question, "Where am I on this page,
 what keeps failing, and what would get me unstuck?", MUST be one tap away, as the "?" button both on the toolbar and in the panel's head.
-Rows named in a reply MUST be links to the rows.
+Rows named in a reply MUST be links to the rows, except inside a typeset formula, a fenced block of code and a link's
+own text; in a code span a row is a link only when the span is that one row's identifier and nothing else.
 
 ### R-103 · Every turn is given the page's timeline
 
@@ -108,7 +113,10 @@ passes on) is answered by the agents as any question is. A question it writes in
 mathematician's is the mathematician's own request: the server MUST write beside its row a request to answer it, marked
 as the Chair's, so that the Librarian may look outside for it as for a tap (R-65). It MUST act only on what it is asked, put a mere description nowhere until told how it should be written, and
 never add a goal. It MAY hint a row with a note that every later job on that row is shown (R-185,
-`2-page/rows-and-margin.md`). It MAY start a job on a row (Ideas, Literature, Test examples, Attack, Formalise, whose
+`2-page/rows-and-margin.md`). Asked to group rows, it MUST write the section itself (`page.section`), naming the rows
+and writing only the text between them, and MUST NOT write one unasked (R-279, R-280 in `2-page/rows-and-margin.md`);
+ordering the whole margin stays a proposal the mathematician taps. An editing note the Conjecturer read is acted on
+at once: the Chair writes its section in one call, on the page's lane `section`, or says why it cannot (R-282). It MAY start a job on a row (Ideas, Literature, Test examples, Attack, Formalise, whose
 statement waits for the signature; Prove only as R-133 allows; the report as R-139 says) as a tap marked as its own;
 such a tap MUST NOT stop a job the mathematician started (R-76) and MUST NOT be made on a row that a running job is
 producing. When that work has ended it MUST check the outcome against what was asked and say so in the thread, with
@@ -183,7 +191,11 @@ needless is retired by that change, naming its commit.
 The Chair MAY start Prove on a row whose current statement the mathematician signed; it never signs, and never starts
 Prove on a statement nobody signed. The Chair MUST NOT wait on a job it started: it replies once the work is handed
 over, and when that work has ended, or after a set time as the work then stands, a follow-up turn starts by itself,
-reporting what came of it as fully as the request asked and doing the next step of the request.
+reporting what came of it as fully as the request asked and doing the next step of the request. What a row holds is
+read there: a follow-up MUST NOT restate or rewrite a research task's report or the Genius's answer to a question row
+in the conversation; it says once that it is ready, names its row and gives at most its bottom line. A research task
+started by the mathematician's tap on a Chair reply's proposal MUST be followed up in the same way when it ends,
+whatever else runs on its row.
 
 ### R-135 · The Critic's reading of a Chair reply sees its proposals; Replace replaces
 

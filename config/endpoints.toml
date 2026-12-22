@@ -286,8 +286,18 @@ timeout_s = 120
 # fallback_controlled and fallback_machine), and this machine's is always the one for ./stevinctl recheck. The driver and the
 # server take the first of `url` and `fallback_url` that answers with this machine's Mathlib revision and walls that
 # passed its self-test (server/config.choose_kernel); which machine answered is the kernel's /info to say, and every
-# certificate records it. `slots`: Lean runs at once; 1 here (8 threads), a server's own config/endpoints.local.toml
-# sets more (16 certifications at once on a large server).
+# certificate records it.
+# The kernel's numbers follow from the memory and the cores its Leans may use (kernel/repl.machine_settings); a key set
+# here or in config/endpoints.local.toml overrides one, and /info says which were set by hand. Measured on 8 cores:
+#   `slots`, the cold Lean runs at once (a compile, a build, each of a certificate check's five comparator runs; a REPL's
+#   file takes none): 3 under 16 GB, 4 from 16 GB, 8 from 32 GB and 4 more for every further 16 GB, never more than 5
+#   for every 8 cores (so 5 on a laptop of 32 GB and 8 cores);
+#   `lean_threads`, each cold run's threads (`lean -j`): 2 under 16 GB (on 4 only one run fits beside the cache of
+#   Mathlib's files, and it is no faster), else 4. Lean's default is every hardware thread, on which the first `exact?`
+#   or `rw?` of a process builds its index for seven times the CPU of 2 or 4 in nearly the same wall clock;
+#   `repl_threads`, a REPL's, 4: it elaborates as many of its job's files at once, each as fast as alone;
+#   `repls`, below.
+# Under 16 GB every cold run has the machine alone: it waits until no job has a REPL, and the idle ones are stopped.
 [kernel]
 url = "http://127.0.0.1:8600"
 # Invariant 6: whether each kernel is on a machine the author controls, stated, never inferred from the URL
@@ -296,11 +306,8 @@ controlled = true
 machine = "this machine"
 host = "127.0.0.1"
 port = 8600
-slots = 1
-# The threads each of a prover's Lean runs takes (`lean -j`): a compile, a stub module's build (a REPL: `repl_threads`). Lean's
-# default is every hardware thread, on which the first `exact?` or `rw?` of a process builds its index; 2 or 4 build it
-# in nearly the same wall clock for a fraction of the CPU. A whole number of 1 or more.
-lean_threads = 2
+# slots = 4
+# lean_threads = 4
 mathlib_project = "~/src/lean/stevin-mathlib"
 toolchain = "leanprover/lean4:v4.35.0"
 # Certificate check (R-5): comparator at the tag matching the toolchain, its lean4export, the
@@ -325,11 +332,9 @@ memory_max_mb = 6144
 # repls = 1
 # A REPL's own cap: the 4.7 GiB it holds and the room a file needs. A REPL found past 6 GiB after a file is replaced.
 repl_memory_max_mb = 9216
-# A REPL elaborates up to `repl_files` of its job's files at once, the parallel steps of a plan, each in a thread of its
-# own; their elaboration shares Lean's `repl_threads`. A file is as fast beside the others as alone while they are no
-# more than the threads: four at once on four threads added 0.3 GiB to a REPL's own memory.
-repl_files = 4
-repl_threads = 4
+# A REPL elaborates up to `repl_threads` of its job's files at once, the parallel steps of a plan, each in a thread of
+# its own: four at once on four threads added 0.3 GiB to a REPL's own memory.
+# repl_threads = 4
 # The cap of all of this kernel's Leans together; unset, the machine's memory less 1 GiB.
 # total_memory_mb = 14336
 # A row's proof put together as one file with a namespace per part (doc/spec/4-proof/assembly-and-reuse.md); false

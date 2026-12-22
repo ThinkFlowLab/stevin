@@ -57,9 +57,11 @@ let lastPageKind = null, tutorOpened = false;
 /** The page's kind (state.page): on a tutor page the Tutor button goes and the Chair's panel opens once. */
 function showPageKind(page) {
   lastPageKind = page || null;
+  chairPanel.setBeside(onTutorPage());     // on a tutor page the Chair's panel is the conversation beside the lesson (R-284)
   if (!tutorButton) return;
-  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; chairPanel.setOpen(true); }
+  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; layout.setCollapsed(false); }   // the lesson is the margin's (R-283)
 }
+const onTutorPage = () => (lastPageKind || {}).kind === 'tutor';
 const AUTHOR = await fetch('api/me').then(r => r.json()).then(d => d.author || 'mathematician').catch(() => 'mathematician');
 const ERASER_RADIUS = 6;           // screen px; divided by the zoom in page space
 // The page is unbounded in every direction (a large sheet); coordinates may be negative.
@@ -190,7 +192,7 @@ function applyRemote(ev) {
   else if (ev.type === 'typeset') { layers.add(typesetStroke(ev)); margin.refresh(); }                   // the same, typeset
   else if (ev.type === 'mask') layers.addMask(ev);                                                          // the eraser over it
   else if (ev.type === 'say' || ev.type === 'chair' || ev.type === 'stop') chairPanel.add(ev);   // the conversation: another tab's message, a reply
-  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : chairPanel.ticker(ev));   // a job's or the Chair's live count, never logged
+  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : onTutorPage() && !ev.aside ? margin.lessonTick(ev) : chairPanel.ticker(ev));   // a job's or a turn's live count, never logged
   else if (ev.type === 'hold') showHold(ev.hold, ev.storage);                    // all agent work held or released (doc/spec/6-runtime/money-and-storage.md), never logged
   else if (ev.type === 'erase') { for (const id of ev.strokeIds) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); } layers.remove(ev.strokeIds); margin.refresh(); }
   else if (ev.type === 'restore') { for (const st of [...ev.strokes || [], ...ev.masks || []]) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
@@ -277,6 +279,8 @@ function undo() {
   else if (a.type === 'retype') { eraseIds(a.ids); restoreIds(a.oldIds); }
   else if (a.type === 'eraser') { restoreIds(a.ids); eraseIds(a.masks); }      // what it took back, its masks taken off
   else if (a.type === 'forget') margin.unforget(a.claimId).catch((err) => console.warn('unforget refused', err.message));
+  else if (a.type === 'section') (a.notes ? Promise.all(a.notes.map(id => margin.unforget(id))) : margin.restoreSection(a.sectionId))
+    .catch((err) => margin.refuse(`The section could not come back: ${err.message}`));   // R-281
   else if (a.type === 'withdraw') margin.withdraw(a.claimId, a.id).catch((err) => console.warn('undo of withdraw refused', err.message));
   else if (a.type === 'order') margin.sendOrder(a.before).catch((err) => console.warn('order refused', err.message));
   else if (a.type === 'adopt') margin.forgetIds(a.ids).then(() => Promise.all((a.replaced || []).map(id => margin.unforget(id))))
@@ -294,6 +298,9 @@ function redo() {
   else if (a.type === 'retype') { eraseIds(a.oldIds); restoreIds(a.ids); }
   else if (a.type === 'eraser') { eraseIds(a.ids); restoreIds(a.masks); }
   else if (a.type === 'forget') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId });
+  else if (a.type === 'section') (a.notes ? margin.forgetIds(a.notes)
+    : margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), sectionId: a.sectionId }))
+    .catch((err) => console.warn('remove refused', err.message));
   else if (a.type === 'withdraw') {                     // withdrawn again: a fresh withdraw, which the next ctrl+z takes back
     const id = newId('wd');
     margin.send({ type: 'withdraw', id, board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId }).then(() => { a.id = id; })
@@ -413,9 +420,13 @@ const margin = new Margin($('claims'), $('questions'), {
   onWithdraw: (claimId, id) => record({ type: 'withdraw', claimId, id }),   // ctrl+z brings the withdrawn versions back
   onOrder: (before, after) => record({ type: 'order', before, after }),   // ctrl+z puts the rows back as they stood
   onAdopt: (ids) => record({ type: 'adopt', ids }),                        // ctrl+z takes an adopted row back
+  onSection: (sectionId, notes) => record({ type: 'section', sectionId, ...(notes ? { notes } : {}) }),   // ctrl+z brings a removed section back
   onCopy: (c) => copyDialog(c, { board: BOARD, page: PAGE, branch: BRANCH, commit: COMMIT, author: AUTHOR,     // server/copy.py
     open: (page, branch) => { leaving = true; location.search = `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(page)}${branch && branch !== 'main' ? `&branch=${encodeURIComponent(branch)}` : ''}`; } }),
-  onSay: (text, extra) => chairPanel.say(text, 'keyboard', null, extra),   // a syllabus section tapped
+  onSay: (text, extra) => chairPanel.sayLesson(text, 'keyboard', extra),   // a syllabus section tapped, or the learner's line: the lesson's
+  thread: () => chairPanel.thread,                     // on a tutor page the lesson stands in the margin (R-283)
+  onProposal: (reply, p) => actOnProposal(reply, p),
+  onStop: (open) => chairPanel.stop(open),
 });
 // the margin's width and its collapse: per browser, like the pen's width; the handle ignores the palm while the pen is near
 const layout = initMargin({ main: document.querySelector('main'), handle: $('margin-handle'), collapse: $('margin-collapse'),
@@ -428,6 +439,7 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   onRef: (ref) => { const c = margin.claims.find(k => k.ref === ref); if (c) { layout.setCollapsed(false); margin.select(c.id); } },
   act: actOnProposal,
   penNear: () => penNear(),             // a touch while the pen is near is the palm (the paper's rule)
+  onThread: () => { if (onTutorPage()) margin.render(); },
   openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
@@ -470,7 +482,7 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
     await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
-    await chairPanel.say(p.text, 'keyboard', null, via);
+    await (onTutorPage() && !reply.aside ? chairPanel.sayLesson(p.text, 'keyboard', via) : chairPanel.say(p.text, 'keyboard', null, via));   // in the reply's conversation
   } else if (p.kind === 'order') {
     const before = [...margin.fold.order], rows = p.rows.map(idOf);
     await link.send({ type: 'order', id: newId('o'), ...base, rows });
@@ -478,6 +490,17 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'row') {
     const ack = await link.send({ type: 'adopt', id: newId('ad'), ...base, claimId: '' });      // no row of its own: the proposal names where it goes
     if (ack && (ack.claimIds || []).length) record({ type: 'adopt', ids: ack.claimIds, replaced: ack.replaced || [] });      // ctrl+z takes it back
+  } else if (p.kind === 'answer') {
+    // the learner's own message as their answer (R-285): typeset as the text tool does it and sent in their name; the
+    // server checks the words against the log, puts the object under the exercise or where the view is empty, and
+    // writes the note on the exercise with Check answer started, whose wait shows on the exercise's row
+    const say = chairPanel.thread.find(e => e.type === 'say' && e.id === p.sayId);
+    const source = String((say || {}).text || '').trim(), size = TEXT_SIZES[textSizeName];
+    if (!source) throw new Error('the message is no longer in the conversation');
+    const outline = await typesetLayout(source, size);
+    const ack = await link.send({ type: 'typeset', id: newId('ty'), ...base, x: 0, y: 0, size, colour: penColour, source,
+      engine: TYPESET_ENGINE, outline });
+    if (ack && ack.event) { layers.add(typesetStroke(ack.event)); record({ type: 'stroke', ids: [ack.event.id] }); margin.refresh(); }
   }
 }
 loadLeanTable().then((t) => { chairPanel.ime = attachLean(chairPanel.input, t); }).catch(() => {});

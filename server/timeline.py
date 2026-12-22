@@ -33,6 +33,8 @@ def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
     forgotten = {e["claimId"]: e.get("seq") for e in events if e.get("type") == "forget" and e.get("claimId")}
     questions = {e["id"]: e for e in events if e.get("type") == "question"}
     ref = lambda cid: refs.get(cid) or ("the page" if not cid else "a row")
+    from server.sections import identifiers
+    sec_ref = identifiers(events)
     out: list[tuple[int, str | None, str]] = []
     searches: dict[str, dict] = {}         # a row's last search, said once when its outcome changes
     for e in events:
@@ -63,6 +65,18 @@ def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
                 line += f" [for {ref(e['from'])}]"
             if e["id"] in forgotten:
                 line += f" [forgotten at s{forgotten[e['id']]}]"
+        elif t == "section" and e.get("refused"):
+            line = f"editing note {', '.join(refs.get(n, 'a note') for n in e.get('notes') or [])} not applied: {_clip(e['refused'], 160)}"
+        elif t == "section":
+            rows = [refs.get(p["row"], "a row") for p in e.get("body") or [] if isinstance(p, dict) and "row" in p]
+            line = (f"section {sec_ref.get(e.get('id'), '?')} {'written again' if e.get('replaces') else 'written'} by {e.get('author')}: "
+                    f"{_clip(e.get('title'), 80)}; rows {', '.join(rows)}")
+        elif t == "forget" and e.get("sectionId"):
+            line = f"section {sec_ref.get(e['sectionId'], '?')} removed, its rows kept"
+        elif t == "unforget" and e.get("sectionId"):
+            line = f"section {sec_ref.get(e['sectionId'], '?')} brought back"
+        elif t == "unforget":
+            line = f"brought {ref(cid)} back" if cid else "brought a lassoed region back"
         elif t == "forget":
             line = f"forgot {ref(cid)}" if cid else "forgot a lassoed region"
         elif t == "order":

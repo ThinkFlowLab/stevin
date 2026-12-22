@@ -248,21 +248,65 @@ def test_a_repl_runs_in_the_kernels_own_slice(tmp_path, monkeypatch):
     assert k.repl_spec("stevin-r-1").slice == "stevin-wt3-kernel.slice", "never the default installation's slice"
 
 
-def test_lean_runs_on_the_threads_configured_two_by_default(tmp_path, monkeypatch):
+def machine(tmp_path, monkeypatch, gib: float, cores: int):
+    """The kernel's machine, as kernel/repl.py reads it, made to be `gib` and `cores`."""
+    from kernel import service
+    (tmp_path / "lean-toolchain").write_text("leanprover/lean4:v4.33.0-rc2\n")
+    monkeypatch.delenv("STEVIN_KERNEL_REPLS", raising=False)
+    monkeypatch.delenv("STEVIN_KERNEL_DERIVE", raising=False)
+    monkeypatch.setattr(service.Kernel, "grading_env", lambda self: {})
+    monkeypatch.setattr(service, "visible_memory_gib", lambda slice_=None: gib)
+    monkeypatch.setattr(service, "visible_cores", lambda slice_=None: cores)
+
+
+@pytest.mark.parametrize("gib, cores, slots, lean_threads, repls, alone", [
+    (7.7, 8, 3, 2, 1, True),        # 8 GB: Lean on 2 threads fits 3 cold runs, on 4 only 1; the REPL stopped for each
+    (15.5, 8, 4, 4, 1, False),      # 16 GB: 4 beside one REPL; 5 finish no more and read Mathlib from the disk again
+    (31, 8, 5, 4, 2, False),        # 32 GB: 5 beside two, the cores the limit
+    (31, 4, 2, 4, 2, False),        # never more than 5 for 8 cores
+    (31, 1, 1, 4, 2, False),
+    (47, 128, 12, 4, 3, False),     # above 32 GB, not measured: 4 more for every 16 GB
+    (63, 128, 16, 4, 4, False),
+])
+def test_the_kernels_numbers_follow_from_the_machine(tmp_path, monkeypatch, gib, cores, slots, lean_threads, repls, alone):
+    """Measured on simulated machines of 8 cores, a REPL's files outside the slots (kernel/repl.machine_settings)."""
+    machine(tmp_path, monkeypatch, gib, cores)
+    k = Kernel({**CFG, "sandbox": True}, tmp_path)
+    assert (k.slots, k.lean_threads, k.repl_threads, k.repls.size if k.repls else 0, k.certify_alone) == \
+        (slots, lean_threads, 4, repls, alone)
+    assert k.repls.files_at_once == 4, "as many of a job's files at once as the REPL has threads"
+    assert k.repls.gate == k.token, "a REPL's file takes the machine's token only, never a slot"
+    info = k.info_cache
+    assert (info["slots"], info["lean_threads"], info["cores"], info["set_by_hand"]) == (slots, lean_threads, cores, [])
+
+
+def test_what_the_configuration_sets_wins_except_in_a_simulated_machine(tmp_path, monkeypatch, caplog):
+    machine(tmp_path, monkeypatch, 7.7, 8)
+    k = Kernel({**CFG, "slots": 6, "lean_threads": 3, "repl_threads": 8, "repl_files": 2}, tmp_path)
+    assert (k.slots, k.lean_threads, k.repl_threads) == (6, 3, 8)
+    assert k.info_cache["set_by_hand"] == ["lean_threads", "repl_threads", "slots"]
+    assert "repl_files is no longer read" in caplog.text
+    monkeypatch.setenv("STEVIN_KERNEL_DERIVE", "1")      # scripts/bench.py: the simulated machine and nothing else
+    k = Kernel({**CFG, "slots": 6, "lean_threads": 3}, tmp_path)
+    assert (k.slots, k.lean_threads, k.info_cache["set_by_hand"]) == (3, 2, [])
+
+
+def test_lean_runs_on_the_threads_of_its_machine(tmp_path, monkeypatch):
     """`exact?`'s first call builds its index on every thread Lean is given: on 128 hardware threads it took 239 CPU-s
-    for the 34 it takes on 2 or 4, in about the same wall clock. So every Lean a prover runs gets `-j<lean_threads>`; a
-    REPL, whose files share its threads, gets `-j<repl_threads>`, 4 by default, as many as the files it takes at once."""
+    for the 34 it takes on 2 or 4, in about the same wall clock. So every cold Lean a prover runs gets `-j<lean_threads>`;
+    a REPL, whose files share its threads, gets `-j<repl_threads>`, as many as the files it takes at once."""
     from types import SimpleNamespace
 
     from kernel import confine
     monkeypatch.setattr(confine, "lean_env", lambda lean: SimpleNamespace(sysroot=tmp_path, env={}, lean=str(tmp_path / "lean")))
+    machine(tmp_path, monkeypatch, 7.7, 8)
     k = kernel(tmp_path, 1)
-    assert (k.lean_threads, k.repl_threads, k.repl_files) == (2, 4, 4)
+    assert (k.lean_threads, k.repl_threads) == (2, 4)
     assert "-j4" in k.repl_spec("stevin-r-1").argv
-    other = kernel(tmp_path, 1, repl_threads=8, repl_files=6)
-    assert "-j8" in other.repl_spec("stevin-r-1").argv and other.repl_files == 6
-    with pytest.raises(ValueError, match="repl_files"):
-        kernel(tmp_path, 1, repl_files=0)
+    other = kernel(tmp_path, 1, repl_threads=8)
+    assert "-j8" in other.repl_spec("stevin-r-1").argv
+    with pytest.raises(ValueError, match="repl_threads"):
+        kernel(tmp_path, 1, repl_threads=0)
     seen = []
 
     async def exec_(shape, argv, **kw):

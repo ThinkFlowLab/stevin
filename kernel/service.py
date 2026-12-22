@@ -11,8 +11,9 @@ The certificate check is leanprover/comparator at the tag of the pinned toolchai
 solution built in a landrun sandbox, exported with lean4export, statements compared as
 elaborated terms outside the sandbox, axioms checked against the permitted list, replayed by the
 Lean kernel and by nanoda; then `leanchecker` replays the solution module once more. Every
-subprocess runs from kernel/lean with a wall-clock timeout, at most `[kernel] slots` of them at once: 1 by default,
-where 8 threads hold one Lean well, and more on a machine with the cores for it. Lean's 6 GiB of Mathlib are mapped
+subprocess runs from kernel/lean with a wall-clock timeout, at most `[kernel] slots` of them at once, a number that follows
+from the machine's memory and cores where the configuration does not set it (kernel/repl.machine_settings: 3 under 16 GB,
+4 from 16 GB, 5 on 8 cores from 32 GB); a REPL's file takes none. Lean's 6 GiB of Mathlib are mapped
 oleans, shared between the runs; each run's own memory is about 0.5 GB, comparator's 1.6 GB. Sixteen certifications
 and 32 compiles at once in one checkout run sound on a 48-thread server, so the runs share the checkout; only two
 runs on the same challenge name wait for each other, since its solution and comparator files are keyed by the name.
@@ -49,7 +50,7 @@ from aiohttp import web
 
 from kernel.pool import LeanPool
 from kernel import confine, decls as inspection, env as grading, leanid
-from kernel.repl import WALL_S, ReplPool, certifies_alone, pool_size, visible_memory_gib
+from kernel.repl import WALL_S, ReplPool, machine_settings, visible_cores, visible_memory_gib
 from kernel.certificate import (CompileResult, Message, Step, certificate_accepted, classify_failure, comparator_config, compile_ok,
                                 parse_lake_comparator,
                                 parse_axioms, parse_comparator, parse_lean_json, valid_decl_name,
@@ -149,20 +150,28 @@ class Kernel:
         # the longest wall clock a compile may ask for (`clock`): an assembled proof's precheck asks for what its size
         # needs (agents/assemble.wall_s), which for a plan of a hundred steps is well over the default's 300 s
         self.max_timeout = max(self.timeout, float(cfg.get("max_timeout_s", 7200)))
-        # the threads of every Lean a prover runs (`-j`): Lean's default is every hardware thread, and `exact?`'s first
+        # the machine's numbers (kernel/repl.machine_settings), from the memory and the cores its Leans may use: what the
+        # configuration sets wins, except in a kernel started as a simulated machine (scripts/bench.py,
+        # STEVIN_KERNEL_DERIVE), which is the machine and nothing else
+        slice_ = os.environ.get("STEVIN_KERNEL_SLICE")
+        self.memory_gib = visible_memory_gib(slice_)
+        self.cores = visible_cores(slice_ or cfg.get("slice"))
+        derived = machine_settings(self.memory_gib, self.cores, shared=bool(cfg.get("pool_dir")))
+        own = {} if os.environ.get("STEVIN_KERNEL_DERIVE") else cfg
+        self.set_by_hand = sorted(k for k in ("slots", "repls", "lean_threads", "repl_threads") if k in own)
+        if "repl_files" in cfg:
+            log.warning("[kernel] repl_files is no longer read: a REPL elaborates as many of its job's files at once as it "
+                        "has threads (repl_threads); remove the key")
+        # the threads of every cold Lean a prover runs (`-j`): Lean's default is every hardware thread, and `exact?`'s first
         # call in a process builds its index on all of them, about seven times the CPU of 2 or 4 threads for the same wall
-        # clock on a large machine; later calls run on one thread whatever the number
-        threads = cfg.get("lean_threads", 2)
-        if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
-            raise ValueError(f"[kernel] lean_threads = {threads!r}: the threads each Lean runs on, a whole number of 1 or more")
-        self.lean_threads = threads
-        # a REPL's: the threads its files share, and how many of a job's files it elaborates at once; a file is as fast
-        # beside others as alone while they are no more than its threads
-        for key in ("repl_threads", "repl_files"):
-            v = cfg.get(key, 4)
+        # clock on a large machine; later calls run on one thread whatever the number. A REPL's: the threads its files
+        # share, and how many of a job's files it elaborates at once, since a file is as fast beside others as alone
+        # while they are no more than its threads
+        for key in ("lean_threads", "repl_threads"):
+            v = own.get(key, derived[key])
             if isinstance(v, bool) or not isinstance(v, int) or v < 1:
-                raise ValueError(f"[kernel] {key} = {v!r}: a whole number of 1 or more")
-        self.repl_threads, self.repl_files = cfg.get("repl_threads", 4), cfg.get("repl_files", 4)
+                raise ValueError(f"[kernel] {key} = {v!r}: the threads each Lean runs on, a whole number of 1 or more")
+            setattr(self, key, v)
         # the permitted axioms are fixed by invariants 2 and 4, not configured: a configuration that names others is refused
         if "permitted_axioms" in cfg and set(cfg["permitted_axioms"]) != PERMITTED_AXIOM_SET:
             raise ValueError(f"[kernel] permitted_axioms = {cfg['permitted_axioms']!r}: the permitted axioms are "
@@ -178,8 +187,9 @@ class Kernel:
         self.paranoid = bool(cfg.get("paranoid", True)) and self.checker == "lake"
         self.nanoda_enabled = self.nanoda.exists() or self.checker == "lake"     # nanoda comes with the toolchain since v4.35.0
         self.systemd = shutil.which("systemd-run") is not None and self._user_systemd()
-        self.slots = max(1, int(cfg.get("slots", 1)))
-        self.lock = asyncio.Semaphore(self.slots)          # one slot per Lean run, whatever it is
+        self.slots = max(1, int(own.get("slots", derived["slots"])))
+        self.lock = asyncio.Semaphore(self.slots)          # one slot per cold Lean run, whatever it is; a REPL's file takes none
+        self.certify_alone = derived["alone"]              # under 16 GB every cold run has the machine alone (`slot`)
         # and a token of the machine's pool, shared with every other account's kernel (kernel/pool.py)
         self.pool = LeanPool(cfg["pool_dir"], int(cfg.get("pool_size", 64))) if cfg.get("pool_dir") else None
         self.names: dict[str, asyncio.Lock] = {}           # a challenge's own files: one run per name at a time
@@ -204,16 +214,13 @@ class Kernel:
             if old in cfg:
                 log.warning("[kernel] %s is no longer read: `repls` is the number of REPLs the kernel keeps (0: none); remove "
                             "the key, or run ./stevinctl setup, which proposes a number for this machine", old)
-        self.memory_gib = visible_memory_gib(os.environ.get("STEVIN_KERNEL_SLICE"))
         # a machine whose Leans are one pool (`pool_dir`) is shared with other kernels, its memory too: at most 2 unasked
-        fits = min(pool_size(self.memory_gib), 2 if cfg.get("pool_dir") else math.inf)
-        repls = os.environ.get("STEVIN_KERNEL_REPLS") or cfg.get("repls", fits)
+        repls = os.environ.get("STEVIN_KERNEL_REPLS") or own.get("repls", derived["repls"])
         if isinstance(repls, bool) or not re.fullmatch(r"\d+", str(repls)):
             raise ValueError(f"[kernel] repls = {repls!r}: the number of REPLs the kernel keeps, a whole number of 0 or more")
         self.total_memory_mb = int(cfg.get("total_memory_mb", max(1024, (self.memory_gib - 1) * 1024)))
         self.repl_memory_mb = min(int(cfg.get("repl_memory_max_mb", 9216)), self.total_memory_mb)
-        self.certify_alone = certifies_alone(self.memory_gib)
-        self.repls = ReplPool(self.native, self.repl_spec, size=int(repls), gate=self.slot, log=log.info, files_at_once=self.repl_files,
+        self.repls = ReplPool(self.native, self.repl_spec, size=int(repls), gate=self.token, log=log.info, files_at_once=self.repl_threads,
                               tag=hashlib.sha256(f"{lean_dir}:{self.native.slice}".encode()).hexdigest()[:8]) \
             if self.sandbox_on and int(repls) else None
 
@@ -277,6 +284,9 @@ class Kernel:
         return {
             "kernel": "Lean 4", "toolchain": toolchain, "mathlib_rev": mathlib_rev,
             "machine": self.machine, "where": self.cfg.get("where") or self.machine, "slots": self.slots,
+            # what the machine gives and what follows from it (kernel/repl.machine_settings), and what was set by hand
+            "lean_threads": self.lean_threads, "repl_threads": self.repl_threads, "alone": self.certify_alone,
+            "memory_gib": round(self.memory_gib, 1), "cores": self.cores, "set_by_hand": self.set_by_hand,
             **({"pool": {"size": self.pool.size, "dir": str(self.pool.dir)}} if self.pool else {}),
             "checker": "lake comparator" if self.checker == "lake" else "leanprover/comparator", "paranoid": self.paranoid,
             "comparator": {"tag": tag, "path": str(self.comparator), "present": self.comparator.exists()},
@@ -446,14 +456,27 @@ class Kernel:
         return proc.returncode or 0, out.decode("utf-8", "replace"), time.monotonic() - t0
 
     @contextlib.asynccontextmanager
-    async def slot(self):
-        """One Lean run: a slot of this kernel, then a token of the machine's pool when there is one."""
-        async with self.lock:
-            if self.pool is None:
+    async def slot(self, job: str | None = None, why: str = "a Lean build"):
+        """One cold Lean run: a slot of this kernel, then a token of the machine's pool when there is one. Under 16 GB it
+        first has the machine alone (kernel/repl.py `certifying`): it waits until no other job has a REPL, `job`'s own
+        given back, and the idle ones are stopped."""
+        async with contextlib.AsyncExitStack() as stack:
+            repls = getattr(self, "repls", None)
+            if repls is not None and self.certify_alone:
+                await stack.enter_async_context(repls.certifying(job, True, why))
+            await stack.enter_async_context(self.lock)
+            await stack.enter_async_context(self.token())
+            yield
+
+    @contextlib.asynccontextmanager
+    async def token(self):
+        """A token of the machine's pool where several kernels share it (`pool_dir`), else nothing: what a REPL's file
+        takes, never a slot."""
+        if self.pool is None:
+            yield
+        else:
+            async with self.pool.token():
                 yield
-            else:
-                async with self.pool.token():
-                    yield
 
     # ---- operations ----
     def compile_project(self, key: str) -> Path:
@@ -539,7 +562,7 @@ class Kernel:
             name = project_name(key, modules)
             async with self.name_lock(f"compile-{name}"):
                 project = await asyncio.to_thread(self.compile_project, name)
-                async with self.slot():
+                async with self.slot(session, "a build of a file's modules"):
                     errs, infra = await self.build_modules(project, modules, timeout)
             if errs:
                 return CompileResult(ok=False, messages=errs, axioms={}, seconds=0.0, inspect=None, infra=infra)
@@ -558,7 +581,7 @@ class Kernel:
                 # a bench's check that a REPL's answer is the cold one: both kept where they differ
                 path.write_text(text, encoding="utf-8")
                 try:
-                    async with self.slot():
+                    async with self.slot(session, "a cold compile"):
                         rc2, out2, _ = await self.exec("read", [self._lean_bin(), f"-j{self.lean_threads}", "-DautoImplicit=false", "--json", f"Scratch/{path.name}"],
                                                        lake_env=True, timeout=timeout, project=project)
                 finally:
@@ -574,7 +597,7 @@ class Kernel:
         if how in (None, "other"):
             path.write_text(text, encoding="utf-8")
             try:
-                async with self.slot():
+                async with self.slot(session, "a cold compile"):
                     lean = self._lean_bin() if self.sandbox_on else "lean"
                     # autoImplicit off, as the package intends: `lean` under `lake env` does not read the lakefile's
                     # leanOptions, and `theorem t (h : 0 < n) : n ≠ 0` would compile with `n` bound out of sight
@@ -667,7 +690,7 @@ class Kernel:
             if how in (None, "other"):
                 path.write_text(text, encoding="utf-8")
                 path.chmod(0o444)
-                async with self.slot():
+                async with self.slot(session, "a signed statement's build"):
                     rc, out, secs = await self.exec("build", ["lake", "build", f"Challenges.{name}"])
                 if rc != 0:
                     path.chmod(0o644)
@@ -761,7 +784,7 @@ class Kernel:
         else:
             argv = inner
         times: dict[str, float] = {}
-        async with self.slot():
+        async with self.slot(why="a certificate check"):
             if self.sandbox_on:     # comparator's own landrun calls nest inside these walls
                 rc, out, secs = await self.confined("build", [str(self.comparator), str(cpath)], extra_env=self.comparator_env(),
                                                     timeout=timeout, project=run)
@@ -812,7 +835,7 @@ class Kernel:
         argv = [lake, "comparator", "--config=comparator.json"]
 
         async def one(r: Path) -> tuple[int, str, float]:
-            async with self.slot():
+            async with self.slot(why="a certificate check"):
                 if self.sandbox_on:
                     return await self.confined("certify", argv, timeout=timeout, project=r)
                 return await self.run(argv, timeout=timeout, cwd=r)
