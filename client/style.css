@@ -605,6 +605,9 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 #chair-grip { position: absolute; z-index: 4; top: 30%; height: 40%; right: 0; width: 10px; cursor: ew-resize; touch-action: none;
   border-radius: 5px 0 0 5px; background: rgba(27, 94, 156, 0.10); }
 #chair-grip[hidden] { display: none; }
+#chair-open { position: relative; }
+#chair-open.unread::after { content: ""; position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--warn); border: 1px solid #fff; }
 #chair-grip.unread { background: rgba(27, 94, 156, 0.45); }
 #sheet.chair-left #chair-grip { right: auto; left: 0; border-radius: 0 5px 5px 0; }
 .chair-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
@@ -612,6 +615,8 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .chair-head button, .chair-foot button, .chair-critic { font: inherit; border: 1px solid var(--rule); border-radius: 6px; background: #fff; cursor: pointer; padding: 2px 9px; }
 .chair-thread { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; overscroll-behavior: contain; }
 .turn { padding: 7px 10px; border-radius: 8px; line-height: 1.45; overflow-wrap: anywhere; }
+.turn.notice { border: 1px solid var(--warn); background: #fff; }
+label.consent.pointed { outline: 2px solid var(--warn); outline-offset: 2px; border-radius: 4px; }
 .turn.say { align-self: flex-end; max-width: 85%; background: #eef3f9; }
 .turn.say.stuck { background: #fdf3e1; }
 .turn.chair { background: var(--margin-bg); }
@@ -697,6 +702,13 @@ ul.papers li.failed .warn, #papers .warn { color: var(--refuted); }
 .detail .plan { margin: 2px 0 6px; }
 .detail .plan button { font-size: 11px; margin-top: 2px; }
 .detail .research-verbs summary { cursor: pointer; margin-top: 4px; }
+/* a research task's record (client/margin.js researchDetail): its report as blocks, its queries as lists */
+.detail .research-report h5 { margin: 10px 0 2px; font-size: 12px; }
+.detail .research-report .report h6 { margin: 8px 0 2px; font-size: 12.5px; }
+.detail .research-report .report p { margin: 0 0 6px; }
+.detail .research-report .report .item { margin: 0 0 3px 10px; }
+.detail .research-report ul.queries { margin: 0 0 4px; padding-left: 16px; }
+.detail .research-report ul.queries li { overflow-wrap: anywhere; }
 .detail .remark.gap { border-left: 3px solid var(--refuted); padding-left: 6px; }
 .detail .remark.nitpick { border-left: 3px solid var(--rule); padding-left: 6px; }
 .detail .remark.holds { border-left: 3px solid var(--proved, var(--rule)); padding-left: 6px; }

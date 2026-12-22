@@ -6,7 +6,7 @@ from __future__ import annotations
 
 
 # The button that runs a lane's work again when the verb is not known: the row's buttons are its verbs (client/margin.js)
-AGAIN = {"formal": "prove", "genius": "ideas", "critic": "attack", "librarian": "literature", "exercise": "check"}
+AGAIN = {"formal": "prove", "genius": "ideas", "critic": "attack", "librarian": "literature", "research": "research", "exercise": "check"}
 
 
 def recovery(f: dict | None, *, lane: str = "formal", verb: str | None = None, again: bool = False) -> tuple[str | None, str | None]:

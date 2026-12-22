@@ -37,6 +37,11 @@ def keywords(text: str, max_chars: int = 160, max_words: int = 8) -> str:
     return out
 
 
+def plain_words(query: str) -> str:
+    """A query as the keyword services take it (R-64): its words, without LaTeX commands and the characters of a formula."""
+    return " ".join(_KEEP.sub(" ", _LATEX_CMD.sub(" ", query)).split())
+
+
 def _year(s: object) -> int | None:
     m = re.search(r"(1[6-9]|20)\d\d", str(s or ""))
     return int(m.group(0)) if m else None
@@ -88,6 +93,51 @@ def parse_s2(body: bytes) -> list[dict]:
     return [{"source": "s2", "id": p.get("paperId"), "arxiv": (p.get("externalIds") or {}).get("ArXiv"), "doi": (p.get("externalIds") or {}).get("DOI"),
              "title": p.get("title"), "authors": [a.get("name") for a in p.get("authors") or []][:8], "year": p.get("year"),
              "venue": p.get("venue") or None, "abstract": None} for p in data if isinstance(p, dict)]
+
+
+def parse_s2_links(body: bytes) -> list[dict] | None:
+    """The works of `/references` or `/citations`; None when Semantic Scholar does not give the list (a publisher may withhold
+    it, and it then answers 200 with no data), which is not the same as an empty one."""
+    try:
+        data = json.loads(body).get("data")
+    except (ValueError, AttributeError):
+        return None
+    if not isinstance(data, list):
+        return None
+    works = [d.get("citedPaper") or d.get("citingPaper") for d in data if isinstance(d, dict)]
+    return parse_s2(json.dumps({"data": [w for w in works if w and w.get("title")]}).encode())
+
+
+def parse_zbmath_links(body: bytes) -> dict | None:
+    """One document of zbMATH Open: {"id": its own number, which `rf:` finds the citing works by, "references": hits}."""
+    try:
+        r = (json.loads(body).get("result") or [None])[0]
+    except (ValueError, AttributeError, TypeError, KeyError):
+        return None
+    if not isinstance(r, dict) or not r.get("id"):
+        return None
+    refs = [{"source": "zbmath", "id": None, "arxiv": None, "doi": x.get("doi"), "title": x.get("text"), "authors": [],
+             "year": _year((x.get("zbmath") or {}).get("year")), "venue": None, "abstract": None}
+            for x in r.get("references") or [] if isinstance(x, dict) and x.get("text")]
+    return {"id": r["id"], "references": refs}
+
+
+def parse_theorems(body: bytes) -> list[dict]:
+    """TheoremSearch: a theorem per hit, with its paper. The statement is the paper's own LaTeX."""
+    try:
+        found = json.loads(body).get("theorems") or []
+    except (ValueError, AttributeError):
+        return []
+    hits = []
+    for t in found if isinstance(found, list) else []:
+        p = t.get("paper") if isinstance(t, dict) else None
+        if not isinstance(p, dict) or not t.get("body"):
+            continue
+        arxiv = re.sub(r"v\d+$", "", str(p.get("paper_id") or "")) if p.get("source") == "arXiv" else None
+        hits.append({"source": "theoremsearch", "id": p.get("paper_id"), "arxiv": arxiv or None, "doi": None, "title": p.get("title"),
+                     "authors": list(p.get("authors") or [])[:8], "year": p.get("year"), "venue": p.get("journal_ref"), "abstract": None,
+                     "url": p.get("link"), "theorem": t.get("name"), "statement": t["body"], "similarity": t.get("similarity")})
+    return hits
 
 
 def _crossref_item(i: dict) -> dict:
@@ -150,4 +200,5 @@ def parse_archive_item(body: bytes) -> dict | None:
             "files": [f.get("name") for f in d.get("files") or [] if isinstance(f, dict) and isinstance(f.get("name"), str)]}
 
 
-PARSERS = {"arxiv": parse_arxiv, "zbmath": parse_zbmath, "s2": parse_s2, "crossref": parse_crossref, "archive": parse_archive}
+PARSERS = {"arxiv": parse_arxiv, "zbmath": parse_zbmath, "s2": parse_s2, "crossref": parse_crossref, "archive": parse_archive,
+           "theoremsearch": parse_theorems}

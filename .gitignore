@@ -50,6 +50,7 @@ proxy/.app-token
 proxy/.admin-token
 proxy/.egress-token
 proxy/.egress-server-token
+proxy/.egress-research-token
 proxy/.bench-token
 .run/broker-state.json
 corpus/papers/

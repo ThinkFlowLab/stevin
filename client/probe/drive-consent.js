@@ -15,8 +15,10 @@ export default async function (stevin) {
     ['the_panel_has_ten_check_marks', async () => {
       document.getElementById('settings-open').click();
       await waitFor(() => rows().length === 10, 'ten check-marks');
-      eq(rows().map((b) => b.dataset.component), ['models', 'speech', 'mathlib_search', 'literature', 'web', 'experiments', 'kernel', 'updates', 'telemetry', 'mcp'], 'their order');
+      eq(rows().map((b) => b.dataset.component), ['models', 'speech', 'mathlib_search', 'literature', 'web_research', 'experiments', 'kernel', 'updates', 'telemetry', 'mcp'], 'their order');
       if (!/sends your recordings/.test(box('speech').parentElement.textContent)) throw new Error('no plain words on the speech row');
+      const warned = box('web_research').parentElement.querySelector('.consent-warning');
+      if (!warned || !/can send your whole question .* cannot be taken back/.test(warned.textContent)) throw new Error('no warning beside web research');
     }],
     ['unticking_speech_withdraws_it_on_the_server_and_greys_talk', async () => {
       if (!box('speech').checked) throw new Error('speech not consented at the start');

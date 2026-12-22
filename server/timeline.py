@@ -128,6 +128,11 @@ def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
         elif t == "reference":
             from corpus import reference
             line = f"{about} reference, step {e.get('step')}: {_clip(reference.folded(e)['line'], 160)}"
+        elif t == "literature" and e.get("kind") == "research":     # a research task's end (agents/research.py)
+            n = e.get("counts") or {}
+            line = (f"{about} research: {e.get('verdict') or 'no report'}, {n.get('queries', 0)} queries ({n.get('refused', 0)} refused), "
+                    f"{len(e.get('found') or [])} passage{'s' if len(e.get('found') or []) != 1 else ''} found"
+                    + (f"; {_clip(e['note'], 100)}" if e.get("note") else "") + (f"; report: {_clip(e.get('report'), 300)}" if e.get("report") else ""))
         elif t == "literature":
             line = f"{about} literature: {_clip(e.get('summary') or e.get('status'), 120)}"
         elif t == "gap":

@@ -422,6 +422,11 @@ def row_out(c: dict, *, page: str | None = None, claims: list[dict] | None = Non
         for s in view.get("steps") or []:
             lines.append(f"  {s.get('item')} [{s.get('label')}] {s.get('text')}")
         add(f"the Genius's unchecked {mode}", "\n".join(lines), rank=1)
+    for lit in rec.get("literature") or []:      # a research task's report: its bottom line and sources; the whole is in the record
+        if lit.get("kind") == "research" and lit.get("summary"):
+            n = (lit.get("counts") or {}).get("queries")
+            add("the research report", f"research task ({lit.get('verdict') or 'no verdict'}, {n} queries); its report's bottom line "
+                f"and sources (the whole report is the row's literature event {lit.get('id')}):\n{lit['summary']}", keep=True)
     for ci in rec.get("citations") or []:
         add("cited passages", f"cited passage, {ci.get('label')} ({'states the claim is false' if ci.get('polarity') == 'negates' else 'verbatim'}): “{ci.get('passage') or ''}”", rank=2)     # whole: a verbatim passage is read whole
     if rec.get("requests"):

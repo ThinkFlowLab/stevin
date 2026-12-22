@@ -200,6 +200,20 @@ export default async function (stevin) {
       eq(reply.taken, ['p1'], 'the offer taken once');
       await waitFor(() => panel.querySelector('.turn.thinking'), 'the Chair at work on it');
     }],
+    ['a_research_task_is_a_proposal_with_its_target_and_the_tap_is_the_mathematicians_request', async () => {
+      const proposals = [{ id: 'p1', kind: 'research', row: 'c1', question: 'Is $n^2 \\ge 0$ stated for every integer?', usd: 2, minutes: 20 }];
+      eq((await asAgents({ type: 'chair', id: 'ch-4', board: B, page: P, author: 'chair', role: 'reply', sayIds: [], text: 'A long search may find it.', proposals })).type, 'ack', 'the reply');
+      await waitFor(() => [...panel.querySelectorAll('.chair-proposal')].some(b => b.textContent.startsWith('Research c1')), 'the proposal');
+      const prop = [...panel.querySelectorAll('.chair-proposal')].find(b => b.textContent.startsWith('Research c1'));
+      if (!prop.querySelector('.katex')) throw new Error('the question\'s formula is not typeset');
+      eq(prop.querySelector('.small').textContent, ' · its target: $2.00 and 20 minutes', 'the target, as plain text');
+      prop.click();
+      await settled();
+      await waitFor(async () => (await serverState()).claims.find(c => c.id === 'c-x').record.requests.some(r => r.verb === 'research'), 'the request');
+      const req = (await serverState()).claims.find(c => c.id === 'c-x').record.requests.find(r => r.verb === 'research');
+      eq([req.question, req.by], ['Is $n^2 \\ge 0$ stated for every integer?', undefined], 'the question, and the tap the mathematician\'s');
+      eq((await thread()).find(e => e.id === 'ch-4').taken, ['p1'], 'taken once');
+    }],
     ['a_palm_on_the_panel_does_nothing', async () => {
       const before = stevin.layers.strokes.size;
       const r = panel.getBoundingClientRect();
@@ -230,6 +244,34 @@ export default async function (stevin) {
         return document.activeElement === input;
       };
       eq([openWith('pen'), openWith('touch'), openWith('mouse')], [false, false, true], 'focused after pen, touch, mouse');
+    }],
+    ['a_notice_marks_the_button_until_it_is_read_and_leads_to_its_check_mark', async () => {
+      const button = document.getElementById('chair-open'), marked = () => button.classList.contains('unread');
+      await fetch('/api/consent', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"web_research": false}' });
+      stevin.chairPanel.setOpen(false);
+      await asAgents({ type: 'chair', id: 'notice-web_research', board: B, page: P, author: 'chair', t0: Date.now(), role: 'notice',
+        component: 'web_research', text: 'Web research is off. You can allow it in the settings.' });
+      eq(acked.type, 'ack', 'the server keeps it');
+      await waitFor(marked, 'the mark on the Chair’s button');
+      if (!panel.hidden) throw new Error('a notice opened the panel');
+      if (getComputedStyle(button, '::after').width !== '9px') throw new Error('the mark is not drawn');
+      stevin.chairPanel.setThread((await thread()));                // as a reload does
+      if (!marked()) throw new Error('a reload took the mark away unread');
+      button.click();
+      if (marked()) throw new Error('read, and still marked');
+      stevin.chairPanel.setOpen(false);
+      stevin.chairPanel.setThread((await thread()));
+      if (marked()) throw new Error('marked again after it was read');
+      button.click();
+      const link = panel.querySelector('.turn.notice button');
+      link.click();
+      const box = () => document.querySelector('#consent-rows input[data-component="web_research"]');
+      await waitFor(() => box() && box().closest('label').classList.contains('pointed'), 'its check-mark pointed at');
+      if (document.getElementById('settings').hidden || document.querySelector('#settings section[data-tab="services"]').hidden) throw new Error('the gear is not open at Services');
+      if (box().checked) throw new Error('the link ticked it');
+      box().click();
+      await waitFor(() => /is on now/.test(panel.querySelector('.turn.notice button').textContent), 'the notice to say it is on');
+      document.getElementById('settings').hidden = true;
     }],
   ]);
   if (agent) agent.close();
