@@ -46,7 +46,8 @@ const BRANCH = params.get('branch') || 'main';
 let papersPanel = null;                    // client/papers.js, made with the gear's consent below
 let lastPapers = [];
 let lastSources = [];
-function showPapers(papers, sources) { lastPapers = papers || []; lastSources = sources || []; if (papersPanel) papersPanel.update(lastPapers, lastSources); }
+let lastReviews = [];
+function showPapers(papers, sources, reviews) { lastPapers = papers || []; lastSources = sources || []; lastReviews = reviews || []; if (papersPanel) papersPanel.update(lastPapers, lastSources, lastReviews); }
 let reportButton = null;                   // client/report.js, made with the toolbar below
 let exportButton = null;                   // client/download.js, the Export button
 let lastReports = [];
@@ -142,7 +143,7 @@ async function loadPage(again = 2) {
   regions.update(state.regions);
   margin.update(state);
   chairPanel.setThread(state.thread);
-  showPapers(state.papers, state.sources);
+  showPapers(state.papers, state.sources, state.reviews);
   showReports(state.reports);
   showPageKind(state.page);
   trackAgents(state);
@@ -197,7 +198,7 @@ function applyRemote(ev) {
   else if (ev.type === 'restore') { for (const st of [...ev.strokes || [], ...ev.masks || []]) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
   else if (ev.type === 'move') { layers.moveStrokes(ev.strokeIds || [], ev.dx, ev.dy); margin.refresh(); }
   else if (ev.type === 'recolour') layers.recolour(ev.strokeIds || [], ev.colour);
-  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers, ev.sources); showReports(ev.reports); showPageKind(ev.page); }
+  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers, ev.sources, ev.reviews); showReports(ev.reports); showPageKind(ev.page); }
   else if (ev.type === 'closed') { link.close(); if (!leaving) { leaving = true; console.warn('page closed:', ev.reason); afterClosed(); } }
   if (ev.seq) link.seq = Math.max(link.seq, ev.seq);
 }
@@ -476,6 +477,8 @@ async function actOnProposal(reply, p) {
     goTo(await openTutor(BOARD, p.subject, { page: PAGE }, via));
   } else if (p.kind === 'fetch') {         // a URL fetched as a source (R-289): the server takes the URL from the proposal
     await link.send({ type: 'source', id: newId('so'), ...base });
+  } else if (p.kind === 'review') {        // a theorem of a Lean source reviewed (R-290): the server takes what from the proposal
+    await link.send({ type: 'sourceReview', id: newId('sr'), ...base });
   } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
     await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
@@ -1589,7 +1592,7 @@ document.addEventListener('pointerdown', (e) => {
 $('pen-settings').addEventListener('click', () => togglePopover($('pen-popover'), $('pen-settings')));
 // The page's papers (client/papers.js): what the agents read besides the page.
 papersPanel = new PapersPanel($('papers'), $('papers-open'), { board: BOARD, page: PAGE, send, consent, author: AUTHOR });
-papersPanel.update(lastPapers, lastSources);
+papersPanel.update(lastPapers, lastSources, lastReviews);
 $('papers-open').addEventListener('click', () => { if ($('papers').hidden) { consent.load().catch(() => {}); papersPanel.render(); } togglePopover($('papers'), $('papers-open')); });
 // The gear's five tabs: Services, Models, Lessons, Money, Storage; the last one opened, per browser.
 const TAB_KEY = 'stevin.settingsTab';

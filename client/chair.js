@@ -279,7 +279,18 @@ export class ChairPanel {
   /** A notice: the workspace's words, and the way to the check-mark, unless a network zone's lock forbids it. */
   noticeTurn(e) {
     const item = el('div', 'turn notice');
-    item.append(el('div', 'who', 'A notice from the workspace'), el('div', 'body', e.text || ''));
+    // a review's notice is written like a reply: its read-back has formulas, its differences a code block (R-290)
+    item.append(el('div', 'who', 'A notice from the workspace'), e.reviewId ? mathEl('div', 'body', e.text || '') : el('div', 'body', e.text || ''));
+    if (e.handoff) {                       // the brief for the mathematician's own coding agent; Stevin sends it nowhere
+      const pre = el('pre', 'chair-handoff', e.handoff);
+      const copy = el('button', 'chair-proposal', 'Copy the brief');
+      copy.title = 'copies the brief, to give to your coding agent; nothing is sent anywhere';
+      copy.addEventListener('click', async (ev) => {
+        ev.stopPropagation();
+        try { await navigator.clipboard.writeText(e.handoff); copy.textContent = '✓ Copied'; } catch { copy.textContent = 'Select the brief and copy it'; }
+      });
+      item.append(pre, copy);
+    }
     if (e.locked || !e.component) return item;
     const on = this.marks[e.component] === true;
     const b = el('button', 'chair-proposal', on ? '✓ It is on now' : 'Show it in the settings');
@@ -444,15 +455,17 @@ export class ChairPanel {
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
       : p.kind === 'research' ? `Research ${p.row} in the literature${p.question ? `: ${p.question}` : ''}`
       : p.kind === 'fetch' ? `Fetch ${p.what}`
+      : p.kind === 'review' ? `Review ${p.theorem} of ${p.source}`
       : p.kind === 'forget' ? `Forget ${p.row}`
       : p.kind === 'answer' ? `Check this as my answer to ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');
-    const words = p.kind === 'fetch' ? el('span', null, label) : (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
+    const words = p.kind === 'fetch' || p.kind === 'review' ? el('span', null, label) : (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
     for (const host of words.querySelectorAll('.md-link-host')) host.remove();
     for (const a of words.querySelectorAll('a')) a.replaceWith(...a.childNodes);
     b.append(words);
+    if (p.kind === 'review') b.append(el('span', 'small', ` · ${p.path} · checked on our kernel if it is simple enough, else a brief for your coding agent`));
     // the research task's target, as plain text: a dollar sign is no formula's (agents/research.py, config/budgets.toml)
     if (p.kind === 'research') b.append(el('span', 'small', ` · its target: $${Number(p.usd ?? 2).toFixed(2)} and ${p.minutes ?? 20} minutes`));
     // the URL itself, as text: what a tap fetches is the proposal's, and the mathematician sees where it comes from (R-289)

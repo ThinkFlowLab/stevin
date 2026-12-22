@@ -970,7 +970,8 @@ lean_try proves nothing on the page⟦edit⟧; to change a compiled file (f1, f2
   {{"tool": "page.section", "args": {{"title": "<a few words>", "parts": [{{"text": "<your connecting text>"}}, {{"row": "d6"}}, {{"row": "c8"}}], "replaces": "<a section written again, such as s1, or omit>"}}}}   the rows grouped as a section of the margin, only when they ask for it; the server sets each row in with its own statement and mark, so never restate a row; a row stands in one section
   {{"tool": "page.do", "args": {{"verb": "report"}}}}   the whole page written up as a technical report (a PDF with its programs and proofs), only when they ask for one; refused without TeX: tell them ./stevinctl setup tex; "sources": true only if they want it without a PDF
   {{"tool": "page.fetch", "args": {{"url": "<a URL they gave or you found>", "why": "<optional: what you will do with it>"}}}}   proposes fetching it as a source of the page (a file, a directory or a repository on GitHub, GitLab or Codeberg at a fixed commit, a file on Gitee, or any other page or file); nothing is fetched until they tap it
-⟦/text⟧⟦native⟧To act, use the tools offered (page_write, page_ask, page_hint, page_section, page_do, page_fetch){task_budget_native}; you follow up when the jobs you start have ended.
+  {{"tool": "page.review", "args": {{"source": "s1", "path": "<Lean file>", "theorem": "<name>"}}}}   proposes checking a theorem of a fetched Lean source on our kernel, on their tap
+⟦/text⟧⟦native⟧To act, use the tools offered (page_write, page_ask, page_hint, page_section, page_do, page_fetch, page_review){task_budget_native}; you follow up when the jobs you start have ended.
 ⟦/native⟧Then reply with your answer in words (Markdown, not JSON): what came of it, rows by identifier. Every proposal you make \
 MUST also be in ONE fenced block ```actions at the very end, holding a JSON list, rows by identifier, so that the \
 mathematician can do it with one tap; leave the block out when you propose nothing:
@@ -1038,7 +1039,8 @@ CHAIR_SOURCES = """The mathematician tapped your proposal to fetch, and the fetc
 Go on with what they asked, now, without waiting to be asked: read what was fetched with source.list, source.get and \
 source.grep, and answer their request as fully as it called for, naming the source and the file's lines you rely on. If \
 it needs more than was fetched, say so and propose that with page.fetch. If a fetch failed, say why in a sentence and \
-what would do instead (another link, the file rather than the repository), proposing it with page.fetch when it is a URL."""
+what would do instead (another link, the file rather than the repository), proposing it with page.fetch when it is a URL. \
+If they asked whether a Lean theorem in it is right or proved, propose page.review for it: reading the file is not checking it."""
 
 CHAIR_OFFERS = """Two or more statements on the page, formalised just now, each offer to replace the signed definition \
 {ref} `{name}` by a definition of their own under the same name, each with its reason. Nothing has changed yet: the \
@@ -1742,3 +1744,22 @@ hypotheses and conclusions differ, and what would be needed to get from one to t
 Reply with ONLY a JSON object: {"verdict": "implies" | "implied by" | "equivalent" | "related" | "unrelated" | "unclear", \
 "differences": ["…"], "why": "…"}. "implies": the found statement gives the page's as it stands or by a specialisation; \
 "implied by": the page's is the stronger one; "related": neither follows from the other. When in doubt, "unclear"."""
+
+
+# The review of a Lean source (R-290, agents/source_review.py): the prover puts a theorem of a repository into one file
+REVIEW_ASSEMBLE = """You put a theorem of a Lean repository into one file that compiles on our Lean, so that our kernel can
+check it. You are given the theorem's file and the files of the repository it imports, the repository's toolchain and ours.
+
+Write one file that:
+- imports only Mathlib (`import Mathlib`, or modules of it), never a module of the repository;
+- keeps the theorem's name, `{theorem}`, in its namespace, and its statement as the source writes it, changing only what
+  our Lean or our Mathlib needs (a lemma renamed, a module moved, a header such as `module` or `public import`);
+- carries over, in their namespaces, the definitions, notations and lemmas of the imported files that the theorem needs,
+  and leaves out the rest;
+- writes the repository's own commands as Lean's: compfiles' `problem` as `theorem`, `determine x : T := v` as
+  `abbrev x : T := v`, and its `snip begin` and `snip end` markers left out;
+- keeps the source's proofs, mending them only where our versions break them, and writes `sorry` only where the source
+  has it.
+
+Reply with the whole file in one ```lean block. After it, one sentence for each change you made to a statement, if any.
+The compiler's errors come back to you; answer each time with the whole file again."""

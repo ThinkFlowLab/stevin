@@ -138,6 +138,10 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("source", "A URL the mathematician confirmed with a tap on the Chair's proposal, fetched as a source of the page.",
        B, "url:str kind:str", (289,)),
     _e("sourceState", "How a source's fetch goes, and the files kept from it.", S, "sourceId:str state:str", (289,)),
+    _e("sourceReview", "A theorem of a Lean source the mathematician confirmed for review with a tap on the Chair's proposal.",
+       B, "sourceId:str path:str theorem:str", (290,)),
+    _e("reviewState", "How a source's review goes: checked on the kernel, handed off with its reason, or failed.", A,
+       "reviewId:str state:str", (290,)),
     # --- the conversation and the report -----------------------------------------------------------------------------
     _e("say", "A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's.",
        B + S, "text:str", (102, 284)),

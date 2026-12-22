@@ -34,6 +34,13 @@ and is final for its file (R-257). A proof certified on another toolchain is reu
 on the kernel's toolchain (R-220); the mark itself stands on its certificate whatever toolchain the kernel runs
 later (`8-invariants/invariant-5.md`, `3-statements/certificate-and-kernel.md`).
 
+A theorem of a Lean source fetched for the page (`5-agents/papers.md`, R-289) is **reviewed** the same way, on the
+mathematician's tap (R-290). Code decides from the source's text whether it is simple enough to review here: it needs
+only Mathlib, and the theorem's file with the files it imports is small. Then the prover puts it into one file, the
+kernel compiles it, and the Formaliser reads its statement back. Anything else is handed to the mathematician's own
+coding agent with a brief. A review sets no mark: it says that a single file, edited by the prover, compiles on our
+Lean, not that the source builds as published.
+
 When it works the mathematician sees almost nothing: a row whose steps have closed becomes `proved`. When it does
 not, the row's warning sign says which of four things happened:
 
@@ -137,6 +144,8 @@ a fixture.
 
 | Call | What it is told | What it is not told |
 |---|---|---|
+| Formaliser (prover) → a source's theorem in one file (R-290) | The theorem's name, its file and the files of the source it imports (each after what it imports), the source's toolchain and the kernel's; in later turns the compiler's errors, whole, or that the file declares no such theorem or rests on `sorry`. | The page, its rows and its papers; the source's other files. |
+| Formaliser → the assembled statement read back (R-290) | The theorem's binders and type as Lean's outline reads them in the assembled file. | The proof, the source, the prover's turns. |
 | Formaliser (prover) → a proof again on the kernel's toolchain | Prove on a row whose accepted proof does not compile on the kernel's toolchain (R-220): the prover's rules, the signed statement, the proof on record as its first file, and a note naming both toolchains and the first error, asking to change only what the new Mathlib needs. For a proof put together from a tree, the same for each step that fails, as a hidden step's search: its own Lean, the plan's toolkit as its stubs, never certified alone. | The page, the rest of the tree, the other steps of the certificate on record. |
 
 ## Requirements
@@ -144,7 +153,7 @@ a fixture.
 The requirements run from the general to the particular: how code reads and writes Lean anywhere (R-235 to R-237);
 how a model's proof is kept (R-254) and how files are put together from what was kept (R-255, R-252, R-256); what Lean
 and the certificate check say of such a file (R-219, R-257); reusing a proof certified on another toolchain (R-220);
-and how the glue is tested (R-258).
+reviewing a theorem of a Lean source (R-290); and how the glue is tested (R-258).
 
 ### R-235 · What Lean text means is asked of Lean
 Code that reads Lean text, anywhere in the workspace, MUST ask Lean what it means: which declarations a file has, what
@@ -263,6 +272,32 @@ from its own file as the tree searches one, told the error, and the row's proof 
 newest files and certified; with no step failing it is only put together and certified. An assembly waiting on such a
 step MUST say which row to prove again. A step's type hash names its toolchain and MUST NOT be compared with one of
 another.
+
+### R-290 · A theorem of a Lean source is reviewed on the simple path, and handed off otherwise
+A review of a theorem of a fetched Lean source MUST start only on the mathematician's tap on the Chair's proposal,
+which names the source, the file and the theorem; the server MUST take them from the proposal. Code MUST decide whether
+the source is on the simple path before any model is asked and before Lean runs on its files: it is off the path when
+it is Lean 3, when the theorem's file or a file of the source it imports imports a module that is neither the source's
+nor of Mathlib and what Mathlib depends on (a package the source's `lake-manifest.json` names and these files do not
+import does not matter), or when those files are together over `[source_review] max_lines`. Their lines MUST be counted before Lean reads them, and which
+modules a file imports MUST be asked of Lean's header parser (R-235), in a program that does not import Mathlib.
+
+On the path, the prover MUST be given those files and both toolchains and write one file in compile turns, up to
+`[source_review] max_turns` and `max_dollars`. The kernel judges the file (invariant 1): it MUST compile, and the
+kernel's own reading of it MUST declare the theorem; its axioms, `sorryAx` among them, are the kernel's. Whether the
+statement is the source's as written MUST be read by Lean's parser in both files, and said as unknown where the source
+states it with a command of its own. The Formaliser MUST read the statement back, and compare it with a statement the
+review was asked with. The notice MUST say that a single-file version edited by the prover compiles on the kernel's
+Lean and that whether the source builds as published was not tested, and MUST show the differences between the
+source's files and the assembled one, all of them kept as an output. A review MUST NOT set a mark.
+
+Off the path, or when the assembly reaches its ceiling, the notice MUST say why without being asked, and MUST carry a
+brief for the mathematician's own coding agent: the source's URL and commit, the file, the theorem, both toolchains,
+the reason, and what to bring back (one Lean file, checked through `stevin-mcp`). The workspace MUST NOT send the brief
+anywhere or call a coding agent. A review cut by a restart MUST end failed, saying so, and MUST NOT run again unasked.
+
+Not built: the assembled proof of a theorem that is a row with a signed statement going on to the certificate check;
+a coding agent called by the workspace, which would be a component of its own with a written case.
 
 ### R-258 · The glue is tested on every proof on record, and every failure found in use becomes a test
 Every change to how proofs are put together MUST be run against every proof file on record, each assembly done again

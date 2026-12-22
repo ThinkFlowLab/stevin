@@ -98,7 +98,7 @@ PAGES = ROOT / "server" / "pages"
 MEASUREMENTS = ROOT / "doc" / "measurements"
 log = logging.getLogger("stevin.server")
 MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "section", "move", "setting", "figure", "report", "page",
-                                       "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair"}
+                                       "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair", "sourceReview", "reviewState"}
 INK_EVENTS = ("stroke", "erase", "restore", "text", "typeset", "mask")   # push the margin only when they change the regions or the claims
 
 
@@ -1882,7 +1882,7 @@ async def push_margin(app: web.Application, store: PageStore) -> None:
         await broadcast(pages, store.board, store.page,
                         {"type": "margin", "board": store.board, "seq": s["seq"], "branch": branch,
                          "claims": s["claims"], "recognitions": s["recognitions"], "regions": s["regions"], "order": s["order"], "sections": s.get("sections") or [],
-                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "sources": s.get("sources", []), "reports": s["reports"], "page": s["page"],
+                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "sources": s.get("sources", []), "reviews": s.get("reviews", []), "reports": s["reports"], "page": s["page"],
                          "definitions": s["definitions"], "history": s["history"], **({"pending": s["pending"]} if s.get("pending") else {}),
                          **({"fix": s["fix"]} if s.get("fix") else {}),
                          "agents": pages.agent_count(store.board, store.page, branch)}, branch=branch)
@@ -2725,6 +2725,23 @@ def source_of_tap(store: PageStore, ev: dict) -> dict | str:
             **{k: r[k] for k in ("url", "kind", "service", "owner", "repo", "ref", "path") if r.get(k) not in (None, "")}}
 
 
+def review_of_tap(store: PageStore, ev: dict) -> dict | str:
+    """The `sourceReview` event a tap on a review proposal makes (R-290): its id and page from the client, what is reviewed
+    from the proposal; the source must be on the page and fetched."""
+    if ev.get("via") != "chair":
+        return "a source is reviewed on the mathematician's tap on the Chair's proposal"
+    got = chair_proposal(store, ev, "review")
+    if isinstance(got, str):
+        return got
+    prop = got[1]
+    src = next((s for s in store.state().get("sources") or [] if s["id"] == prop.get("sourceId")), None)
+    if src is None or src.get("state") != "ready":
+        return "that source is not a fetched source of the page"
+    return {"type": "sourceReview", "id": ev.get("id"), "board": ev.get("board"), "page": ev.get("page"),
+            "author": ev.get("author") or "mathematician", "via": "chair", "chairId": ev.get("chairId"), "proposal": ev.get("proposal"),
+            "t0": int(time.time() * 1000), **{k: prop[k] for k in ("sourceId", "path", "theorem", "against") if prop.get(k)}}
+
+
 def chair_row(store: PageStore, ev: dict) -> dict | str:
     """The row a Chair proposal writes when the mathematician taps it, through the adopt path (R-29): the server
     writes it, in the Chair's words as the reply holds them, with the ink of the row it goes with, open like any."""
@@ -3265,6 +3282,13 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
                     continue
                 ev = placed
+            elif isinstance(ev, dict) and ev.get("type") == "sourceReview":
+                # a tap on the Chair's proposal to review a theorem of a Lean source (R-290): the mathematician's, once
+                placed = review_of_tap(store, ev) if not is_agent else "a source is reviewed on the mathematician's tap on the Chair's proposal"
+                if isinstance(placed, str):
+                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
+                    continue
+                ev = placed
             elif isinstance(ev, dict) and ev.get("type") == "typeset" and ev.get("via") == "chair":    # the learner's answer (R-285)
                 placed = chair_answer(store, ev) if not is_agent else "an agent puts nothing on the sheet (R-104)"
                 if isinstance(placed, str):
@@ -3572,7 +3596,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     await ensure_driver(request.app, board, page, store.events[-1].get("ts") or 0, branch=branch)
             if ev["type"] in MARGIN_TRIGGERS or (before is not None and regions_view(store.state(branch)) != before):
                 await push_margin(request.app, store)       # an ink event pushes only when a region or a claim changed
-            if (ev["type"] in ("request", "signature", "answer", "adopt", "say", "stop", "fix") or ev.get("answers")) and not is_agent:
+            # a review's tap (R-290) may come long after the page's driver went idle: it starts one, as a request does
+            if (ev["type"] in ("request", "signature", "answer", "adopt", "say", "stop", "fix", "sourceReview") or ev.get("answers")) and not is_agent:
                 await ensure_driver(request.app, board, page, ev_ts, branch=branch)
     finally:
         peers.discard(ws)

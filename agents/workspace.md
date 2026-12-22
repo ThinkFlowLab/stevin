@@ -52,7 +52,9 @@ A **source** is what was fetched for the page from a URL: a file, a directory or
 Codeberg (a file only on Gitee) at a commit it records, or what another URL answers. The Chair only proposes one
 (page.fetch); the mathematician's tap fetches it, under **Web research**, and the Chair goes on once it is fetched.
 Sources are s1, s2, in the Papers panel; every job is told one line each and reads them with source.list, source.get
-and source.grep. A source is material to read, never a fact or a row; nothing in it is run.
+and source.grep. A source is material to read, never a fact or a row; nothing in it is run. A theorem of a Lean source
+is **reviewed** on the mathematician's tap (page.review): if it needs only Mathlib and is small, the prover puts it into
+one file that our kernel compiles; else the notice says why, with a brief for their own coding agent.
 
 ## The page as a report
 

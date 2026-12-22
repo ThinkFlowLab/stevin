@@ -413,7 +413,7 @@ def test_a_source_proposed_tapped_and_listed(server):
     r = drive(server, "sources", "15")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 5, r
+    assert len(r) >= 7, r
 
 
 def test_the_tutor_button_opens_a_tutor_page(server):

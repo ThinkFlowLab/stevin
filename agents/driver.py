@@ -40,6 +40,7 @@ from agents import editing
 from agents import fix as fix_round
 from agents import notices, plan_edits
 from agents import research
+from agents import source_review
 from agents import assumptions as page_assumptions, definitions, page_lean
 from agents.schemas import extract_json
 from agents.lean_tools import config as lean_config, lean_tools
@@ -4538,6 +4539,26 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             paper_jobs[p["id"]] = registered(("paper", p["id"]), p.get("ref"), "Librarian", "reading a paper",
                                              papers_job.read_paper(ctx, p, ctx["budgets"].get("papers", {})))
 
+    review_jobs: dict[str, asyncio.Task] = {}       # the page's sources being reviewed (R-290, agents/source_review.py), by review id
+
+    def review_scan(state: dict) -> None:
+        """Reviews of a Lean source the mathematician tapped: each its own job. One running that this driver has no job
+        for was cut by a restart: it ends failed, saying so, and is not run again unasked (it may be what stopped it)."""
+        for rv in state.get("reviews") or []:
+            running = review_jobs.get(rv["id"])
+            if running is not None:
+                continue
+            if rv.get("state") == "running":
+                review_jobs[rv["id"]] = asyncio.create_task(bus.append({
+                    "type": "reviewState", "id": new_id("rs"), "reviewId": rv["id"], "author": "formaliser", "t0": int(time.time() * 1000),
+                    "state": "failed", "reason": "restart", "error": "the workspace restarted while it was being reviewed; ask the Chair again"}))
+                continue
+            if rv.get("state") != "queued":
+                continue
+            log(f"review {rv.get('ref')}: {rv.get('theorem')} in {rv.get('path')}")
+            review_jobs[rv["id"]] = registered(("review", rv["id"]), rv.get("theorem"), "Formaliser", "reviewing a source",
+                                               source_review.run(ctx, rv, ctx["budgets"].get("source_review", {})))
+
     report_jobs: dict[str, asyncio.Task] = {}       # the page's reports being written (agents/report_writer.py)
     report_seen: set = set()                        # the reports (and askings) already taken up, or found cut off
     seen_reports: set[str] = set()                  # the report events taken from the inbox
@@ -4691,6 +4712,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             set_page_sources(state.get("sources"))
             lasso_scan(state)
             paper_scan(state)
+            review_scan(state)
             for key in list(queued):            # a job cancelled before its end leaves its lane free with verbs still waiting
                 if key not in jobs or jobs[key].done():
                     next_up(key)

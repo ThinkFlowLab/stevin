@@ -31,7 +31,8 @@ A page also has sources: what was fetched from a URL the mathematician confirmed
 (R-289). A source is a file, a directory or a whole repository on a repository host, at a commit, or whatever another
 URL answered. It is kept beside the papers and listed in the same panel, and every job is told one line per source and
 reads its files with `source.list`, `source.get` and `source.grep`. A source is material to read, not a paper: it has no
-outline, no standing, and backs no mark.
+outline, no standing, and backs no mark. A theorem of a Lean source may be reviewed on the kernel
+(`4-proof/assembly-and-reuse.md`, R-290).
 
 ## How it works
 
