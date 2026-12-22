@@ -232,7 +232,8 @@ check('raw_html_is_text_and_no_image_is_made', () => {
   }
   const trusted = '$\\includegraphics{https://example.org/x.png}$ $\\href{https://example.org}{x}$ $\\url{https://example.org}$ \\includegraphics{https://example.org/y.png}';
   for (const e of [block(trusted), inline(trusted), mathEl('div', null, trusted), block('$$\\includegraphics[width=1em]{https://example.org/x.png}$$')]) {
-    eq(e.querySelectorAll('img, a, [src], [href]').length, 0, 'a formula makes no image and no link');
+    eq(e.querySelectorAll('img, [src], .math a, .math [href]').length, 0, 'a formula makes no image and no link');
+    eq([...e.querySelectorAll('a')].map(a => a.getAttribute('href')).filter(h => h !== 'https://example.org/y.png'), [], 'bare LaTeX outside a formula: at most its address, as a link');
   }
   eq(block('&lt;script&gt; a &amp; b').textContent, '<script> a & b', 'an entity is its character, as text');
   eq(block('&lt;b&gt;x&lt;/b&gt;').querySelectorAll('b').length, 0, 'and never markup');
@@ -252,7 +253,8 @@ check('a_link_is_http_https_or_mailto_and_opens_in_a_new_tab', () => {
      [[' (evil.example)', ' (evil.example)', ' (evil.example)'], 6, 0], 'a text that names another place is followed by where the link leads; an address as its own text is not');
   const held = block('[the bound $n^2$ and `Nat.Prime.two_le`](https://example.org/doc)').querySelector('a.md-link');
   eq([held.querySelectorAll('.math').length, held.querySelectorAll('code.lean-name').length, held.querySelectorAll('a').length], [1, 1, 0], 'a link holds a formula and a name, and no link');
-  eq(block('https://bare.example.org/x and www.example.org').querySelectorAll('a').length, 0, 'a bare address is text');
+  eq([...block('https://bare.example.org/x and www.example.org').querySelectorAll('a')].map(a => a.getAttribute('href')), ['https://bare.example.org/x'],
+     'a bare address with its scheme is a link (R-287); one without it is text');
 });
 check('only_allowlisted_elements_and_attributes_are_built', () => {
   const text = '# H\n\n**b** *i* `c` $x$ $$y$$ [l](https://example.org) \\textbf{t} \\emph{e} \\underline{u} \\texttt{m} \\textcolor{red}{r} \\ac{dna}\n\n'
@@ -812,6 +814,22 @@ check('a_review_cell_and_the_lessons_list_show_prose_where_plain_text_stood', ()
     eq([shape(rows[1].querySelector('details > div.prose')), texts(rows[1], 'details strong'), css(rows[1].querySelector('details ul'), 'listStyleType')], [['p', 'ul'], ['finite'], 'disc'], 'a body is free prose');
     eq([...box.querySelectorAll('button')].map(b => b.textContent), ['Strike', 'Bring back'], 'each with its tap');
   } finally { box.remove(); }
+});
+
+check('only_a_formula_between_delimiters_is_offered_for_the_sheet_and_a_bare_address_is_a_link', () => {     // R-287, R-99
+  const text = 'A CA has a lattice Z^d and a local function f:A^N→A; its global map is F(x)_i=f((x_{i+n})_{n∈N}) [3–5].\n\n'
+    + 'On $A^{\\mathbb{Z}^d}$, and displayed: $$F(x)_i = f(x_{i+n})$$\n\n'
+    + '[2] *Universality in Elementary Cellular Automata*, Matthew Cook, 2004, DOI:10.25088/ComplexSystems.15.1.1: https://www.complex-systems.com/abstracts/v15_i01_a01/ .';
+  const e = proseEl('div', null, text);
+  document.body.append(e);
+  try {
+    eq([...e.querySelectorAll('.math[data-tex]')].map(m => m.dataset.tex), ['A^{\\mathbb{Z}^d}', 'F(x)_i = f(x_{i+n})'], 'the delimited formulas, and no bare notation');
+    const a = [...e.querySelectorAll('a')];
+    eq(a.map(x => [x.getAttribute('href'), x.textContent, x.target, x.rel]),
+       [['https://www.complex-systems.com/abstracts/v15_i01_a01/', 'https://www.complex-systems.com/abstracts/v15_i01_a01/', '_blank', 'noopener noreferrer']], 'the address a link, the " ." after it not');
+    ok(e.textContent.endsWith('v15_i01_a01/ .'), 'the text after the address stays');
+    eq(e.querySelectorAll('a .math, a .katex').length, 0, 'nothing typeset inside the link');
+  } finally { e.remove(); }
 });
 
 document.title = ascii(JSON.stringify(out));
