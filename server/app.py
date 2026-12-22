@@ -97,7 +97,7 @@ PAGES = ROOT / "server" / "pages"
 MEASUREMENTS = ROOT / "doc" / "measurements"
 log = logging.getLogger("stevin.server")
 MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "move", "setting", "figure", "report", "page",
-                                       "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair"}
+                                       "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair", "sourceReview", "reviewState"}
 INK_EVENTS = ("stroke", "erase", "restore", "text", "typeset", "mask")   # push the margin only when they change the regions or the claims
 
 
@@ -3497,7 +3497,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     await ensure_driver(request.app, board, page, store.events[-1].get("ts") or 0, branch=branch)
             if ev["type"] in MARGIN_TRIGGERS or (before is not None and regions_view(store.state(branch)) != before):
                 await push_margin(request.app, store)       # an ink event pushes only when a region or a claim changed
-            if ev["type"] in ("request", "signature", "answer", "adopt", "say", "stop", "fix") and not is_agent:
+            # a review's tap (R-290) may come long after the page's driver went idle: it starts one, as a request does
+            if ev["type"] in ("request", "signature", "answer", "adopt", "say", "stop", "fix", "sourceReview") and not is_agent:
                 await ensure_driver(request.app, board, page, ev_ts, branch=branch)
     finally:
         peers.discard(ws)

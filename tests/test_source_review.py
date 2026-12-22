@@ -274,6 +274,20 @@ async def test_only_the_mathematicians_tap_on_a_proposal_reviews_and_what_from_t
     assert m["reason"] == "already taken"
 
 
+async def test_a_reviews_tap_wakes_the_pages_driver_which_may_have_gone_idle(page, monkeypatch):
+    s = await fetched(page, {"Compfiles/Usa1988P4.lean": USA, "ProblemExtraction.lean": EXTRACTION})
+    import server.app as sapp
+    woken = []
+
+    async def ensure(app, board, page_, since, **kw):
+        woken.append((board, page_))
+    monkeypatch.setattr(sapp, "ensure_driver", ensure)
+    await propose_review(page, s["id"])
+    assert woken == [], "the Chair's proposal alone wakes nothing"
+    m = await page.send(page.ws, {"type": "sourceReview", "id": "sr-1-dd", "author": "w", "via": "chair", "chairId": "ch-2", "proposal": "p1"})
+    assert m["type"] == "ack" and woken == [("b", "1")]
+
+
 async def test_a_review_on_the_path_is_checked_by_the_kernel_and_the_notice_says_what_was_checked(page):
     s = await fetched(page, {"Compfiles/Usa1988P4.lean": USA, "ProblemExtraction.lean": EXTRACTION, "lean-toolchain": "leanprover/lean4:v4.20.0\n",
                              "lake-manifest.json": json.dumps({"packages": [{"name": "mathlib"}, {"name": "batteries"}]})})
