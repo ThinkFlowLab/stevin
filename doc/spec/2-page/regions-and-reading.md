@@ -205,6 +205,10 @@ formula makes neither an image nor a link. A link a model wrote MUST be made onl
 address, and MUST open in a new tab that has no access to the page it was opened from and is not told that page's
 address; with any other address it stays the text it was written as. Such a link MUST say where it leads: its title is
 its address, and one whose text is not its address is followed by the host it leads to (for `mailto`, by the address).
+A research task's report is such text wherever it is shown, read and built as the Chair's prose is.
+A bare `http` or `https` address in the text MUST be such a link too, its text the address as written, never typeset:
+from its scheme to the first space, `<`, `>` or `"`, without what ends the sentence after it (`.`, `,`, `;`, `:`, `!`,
+`?`, a quote, `*`, `_`) or a closing bracket or brace it does not open. An address without its scheme stays text.
 A tap on a link opens it and does nothing else: it does not select the row or open the step the link stands in. A
 button that acts (a proposal, a question's option) MUST hold no link: a link in its text is shown as its words.
 

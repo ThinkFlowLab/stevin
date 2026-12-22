@@ -608,6 +608,59 @@ def autolink(state, silent: bool) -> bool:
     return stock_autolink(state, silent)
 
 
+BARE_SCHEME = re.compile(r"(?:^|[^A-Za-z0-9.+-])(https?)$", re.I)
+BARE_STOP = re.compile(r'[\s<>"]')
+BARE_TRAIL = set(".,;:!?'\"*_")
+
+
+def bare_address(url: str) -> str:
+    """A bare address without the characters at its end that are the sentence's, not the address's (client/prose.js
+    `bareAddress`)."""
+    while url:
+        last = url[-1]
+        if (last in BARE_TRAIL or (last == ")" and url.count("(") < url.count(")")) or (last == "]" and url.count("[") < url.count("]"))
+                or (last == "}" and url.count("{") < url.count("}"))):
+            url = url[:-1]
+        else:
+            break
+    return url
+
+
+def bare_link(state, silent: bool) -> bool:
+    """`bare_link`: a bare http or https address in the text is a link whose text is its address (R-287), read as
+    client/prose.js reads it: at the `:` after a scheme, to the first space, `<`, `>` or `"`, without what ends a
+    sentence or a closing bracket it does not open."""
+    if state.linkLevel > 0:
+        return False
+    src, pos = state.src, state.pos
+    if src[pos:pos + 3] != "://":
+        return False
+    m = BARE_SCHEME.search(state.pending)
+    if not m:
+        return False
+    proto = m.group(1)
+    end = pos + 3
+    while end < state.posMax and not BARE_STOP.match(src[end]):
+        end += 1
+    url = bare_address(src[pos - len(proto):end])
+    if not re.match(r"https?://[A-Za-z0-9]", url, re.I):
+        return False
+    full = state.md.normalizeLink(url)
+    if not state.md.validateLink(full):
+        return False
+    if not silent:
+        state.pending = state.pending[:-len(proto)]
+        t = state.push("link_open", "a", 1)
+        t.attrs = {"href": full}
+        t.markup, t.info = "linkify", "auto"
+        t = state.push("text", "", 0)
+        t.content = state.md.normalizeLinkText(url)
+        t = state.push("link_close", "a", -1)
+        t.markup, t.info = "linkify", "auto"
+    state.pos += len(url) - len(proto)
+    return True
+
+
 def parser() -> MarkdownIt:
     """The parser for agent prose: the preset `zero` and an explicit list of rules, so that a rule a later
     markdown-it-py adds never turns itself on."""
@@ -624,6 +677,7 @@ def parser() -> MarkdownIt:
     md.inline.ruler.after("math", "textcmd", textcmd)
     md.inline.ruler.before("emphasis", "plain_marks", plain_marks)
     md.inline.ruler.at("autolink", autolink)
+    md.inline.ruler.after("autolink", "bare_link", bare_link)
     md.block.ruler.at("paragraph", paragraph)
     md.block.ruler.at("table", table, {"alt": ["paragraph", "reference"]})
     md.block.ruler.at("code", _never)

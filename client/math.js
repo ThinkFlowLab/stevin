@@ -146,7 +146,9 @@ export function formula(tex, display, written) {
   try {
     katex.render(tex, span, { displayMode: display, throwOnError: true, strict: 'ignore', trust: false, output: 'html', macros: { ...PROOFWIKI, ...PACKAGES } });
     span.className = display ? 'math display' : 'math';
-    span.dataset.tex = tex;                     // its source, for the copy a tap on it offers (client/formulacopy.js)
+    // its source, for the copy a tap on it offers (client/formulacopy.js): a formula written between delimiters only. A
+    // run of bare notation the page typesets on its own guess (`written`, bareNodes) is not offered as a formula.
+    if (written === undefined) span.dataset.tex = tex;
   } catch (_) {
     if (written !== undefined) return document.createTextNode(written);
     span.textContent = display ? `$$${tex}$$` : `$${tex}$`;
