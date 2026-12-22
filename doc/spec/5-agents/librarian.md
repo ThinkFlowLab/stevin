@@ -101,8 +101,9 @@ The Librarian's reading of a page's papers is in `5-agents/papers.md`; the Geniu
 A search MUST NOT be made unasked, on the workspace's machine or outside. What the mathematician asks through the Chair is
 asked: the answer to a question the Chair writes for their message (R-104) MUST count as a job they started by a tap, and a
 question it writes in a turn that code started MUST NOT. A research task that the Chair proposes MUST start only on the
-mathematician's confirming tap, since a sentence to the Chair can be meant otherwise and such a task is long. Every row in the margin, whatever its
-kind, MUST offer "literature"; a row the server wrote from the literature MUST NOT. Every such search MUST end in one
+mathematician's confirming tap, since a sentence to the Chair can be meant otherwise and such a task is long; the Chair
+MUST NOT start one itself. Every row in the margin, whatever its kind, MUST offer "literature" and "research"; a row the
+server wrote from the literature MUST NOT. Every such search MUST end in one
 record that names where it looked, with what query and how many hits, and what it found, also when it broke or a budget
 ended: that record closes the request, so that a restarted driver does not search again, and gives the row its small
 print when nothing was found (R-7).
@@ -188,9 +189,34 @@ built by code from the reference's parts; the pages it finds MUST be put on the 
 fetched only through the egress gateway, over https on its standard port, and only for a work out of copyright by its
 year (R-164).
 
+### R-277 · The research task
+
+A research task is a long search of the literature on one row, started by a Research tap or by the mathematician's tap on
+the Chair's proposal of one, which names the row, the question and the target (R-65). It MUST NOT start unless the
+consent to web research is on (R-166) and its loop is installed; otherwise the Chair's conversation MUST say why, and how
+to allow or install it (R-107). Before the loop starts, the Genius MUST say what is asked, the row's Lean statement MUST be
+read where there is one, the Experimenter MAY compute small cases, and the Librarian MUST write a plan that the row shows;
+a note of the mathematician on the row written while the task runs MUST reach the loop with its next tool answer.
+
+The loop MUST reach nothing but Stevin: it runs in a network namespace of its own with no interface, and its model calls
+and its tools go through the driver, its calls counted on the row under the daily limit and the hold (R-50), its searches
+through the search adapter (R-276), its pages through the research fetch route (R-275), its programs through the sandbox.
+Every refusal MUST reach the loop as the tool's answer with its reason. Its budget is a target, not a limit: at 80 % of its
+dollars or its minutes every tool answer MUST tell the loop to write up, and at 100 % no tool is offered any more; nothing
+running is cut, and only the daily limit, the hold and Stop end it. Stop MUST end the loop and whatever it started.
+
+The task MUST end in one record (R-65) that holds the question, the plan, the report, its verdict (a work states it, related
+works only, nothing found), every query with its service and outcome, the refused ones apart (R-276), every page read and
+whether it was a possible search, and what it cost. The works the report cites by arXiv identifier, at most three, MUST be
+fetched to the Librarian's shelf and read for a verbatim passage as for a Literature tap (R-6); a passage both readers take
+the same way becomes a row of its own (R-66). When none does, the row MUST stay open and its small print MUST say when it
+was searched, that nothing was found, and how many queries were sent; the report and every query are behind a tap.
+
 ## Not built / open
 
-- **The research task** (R-65): a long search of the literature that an agent carries out under a budget. No verb starts
-  one, and the Chair cannot propose one.
+- **The research task's sources on the page.** A work the task found is fetched to the Librarian's shelf, not attached to the
+  page, since a paper on the page is the mathematician's to attach (R-121).
+- **The research loop in the WSL image and on the hosted accounts.** It is an optional install, `./stevinctl setup research`,
+  for now; the standard WSL image and a hosted account do not carry it.
 - **Speech.** The Librarian saying once, aloud, that a claim on the page is already in the literature belongs to a
   discussion mode that is not built (`2-page/voice.md`).

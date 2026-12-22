@@ -26,6 +26,7 @@ How a work reaches the user:
 | perfect-freehand | `client/vendor/perfect-freehand.mjs` | MIT, its licence in `client/vendor/perfect-freehand.LICENSE` ([steveruizok/perfect-freehand](https://github.com/steveruizok/perfect-freehand/blob/main/LICENSE)) | compatible; its notice is kept beside it |
 | Lean's input-method table, `abbreviations.json` of vscode-lean4 0.0.240 | `client/vendor/lean-abbreviations.json` | Apache-2.0, its licence in `client/vendor/lean-abbreviations.LICENSE` ([leanprover/vscode-lean4](https://github.com/leanprover/vscode-lean4/blob/master/LICENSE)); the repository has no `NOTICE` file | same licence |
 | Hershey fonts, Roman simplex and Greek simplex, glyph data | `sandbox/stevindraw/stevindraw_font.py` | data of A. V. Hershey (U.S. National Bureau of Standards, 1967), use unrestricted with the origin acknowledged; taken from the Hershey-Fonts 2.1.0 package, MIT ([apshu/HersheyFonts](https://github.com/apshu/HersheyFonts/blob/master/LICENSE)); its notice is at the end of this file | compatible |
+| Three prompts of the `deep_research` example of Deep Agents (`examples/deep_research/research_agent/prompts.py` at commit `1a1ee5d2`), one list in them changed | `research/prompts.py` | MIT, its licence in `research/prompts.LICENSE` ([langchain-ai/deepagents](https://github.com/langchain-ai/deepagents/blob/main/LICENSE)) | compatible; its notice is kept beside it |
 | The model vendors' logos | `client/vendor/logos/` | trademarks of their vendors, used only to say which vendor a model is from (`client/vendor/logos/README.md`); no licence was given with them | not a licence question: redistributed as trademarks, each naming its own vendor |
 
 ## 2. Python packages of the workspace (`uv.lock`)
@@ -162,6 +163,94 @@ redistributed and no licence of theirs bears on Stevin's code.
 |---|---|---|---|
 | Caddy ([caddyserver/caddy](https://github.com/caddyserver/caddy/blob/master/LICENSE)) | downloaded release, on the front (`hosted/caddy-install.sh`) and for a local front (`scripts/caddy-local.sh`) | Apache-2.0 | same licence |
 | GitHub CLI ([cli/cli](https://github.com/cli/cli/blob/trunk/LICENSE)) | downloaded release, in a developer's account on the worker (`hosted/developer-setup.sh`) | MIT | compatible |
+
+## 9. Python packages of the research loop (`research/uv.lock`)
+
+Installed only by `./stevinctl setup research`, an optional and experimental part (the research task's loop), from PyPI at
+the versions `research/uv.lock` names, into a venv of their own (`research/.venv`), which only `research/loop.py`
+imports; no other Stevin module imports them. The basic install, the WSL image and the hosted accounts do not install them.
+`tests/test_notices.py` checks that this table and `research/uv.lock` name the same packages.
+
+| Package | Licence | With Apache-2.0 |
+|---|---|---|
+| annotated-types | MIT | compatible |
+| anthropic | Apache-2.0 | same licence |
+| anyio | MIT | compatible |
+| attrs | MIT | compatible |
+| bracex | MIT | compatible |
+| certifi | MPL-2.0 | compatible: MPL-2.0 binds its own files only, and they are installed unchanged |
+| cffi | MIT-0 | compatible |
+| charset-normalizer | MIT | compatible |
+| click | BSD-3-Clause | compatible |
+| cryptography | Apache-2.0 OR BSD-3-Clause | same licence, at the user's choice |
+| deepagents | MIT | compatible |
+| distro | Apache-2.0 | same licence |
+| docstring-parser | MIT | compatible |
+| filetype | MIT | compatible |
+| google-auth | Apache-2.0 | same licence |
+| google-genai | Apache-2.0 | same licence |
+| h11 | MIT | compatible |
+| httpcore | BSD-3-Clause | compatible |
+| httpcore2 | BSD-3-Clause | compatible |
+| httpx | BSD-3-Clause | compatible |
+| httpx-sse | MIT | compatible |
+| httpx2 | BSD-3-Clause | compatible |
+| httpx2-jsfetch | BSD-3-Clause (in a browser's Python only) | compatible |
+| idna | BSD-3-Clause | compatible |
+| jiter | MIT | compatible |
+| jsonpatch | BSD-3-Clause | compatible |
+| jsonpointer | BSD-3-Clause | compatible |
+| jsonschema | MIT | compatible |
+| jsonschema-specifications | MIT | compatible |
+| langchain | MIT | compatible |
+| langchain-anthropic | MIT | compatible |
+| langchain-core | MIT | compatible |
+| langchain-google-genai | MIT | compatible |
+| langchain-mcp-adapters | MIT | compatible |
+| langchain-openai | MIT | compatible |
+| langchain-protocol | MIT | compatible |
+| langgraph | MIT | compatible |
+| langgraph-checkpoint | MIT | compatible |
+| langgraph-prebuilt | MIT | compatible |
+| langgraph-sdk | MIT | compatible |
+| langsmith | MIT | compatible |
+| mcp | MIT | compatible |
+| meteorjson | MPL-2.0 AND (Apache-2.0 OR MIT) | compatible: MPL-2.0 binds its own files only, and they are installed unchanged |
+| openai | Apache-2.0 | same licence |
+| opentelemetry-api | Apache-2.0 | same licence |
+| ormsgpack | Apache-2.0 OR MIT | same licence, at the user's choice |
+| packaging | Apache-2.0 OR BSD-2-Clause | compatible |
+| pyasn1 | BSD-2-Clause | compatible |
+| pyasn1-modules | BSD-2-Clause | compatible |
+| pycparser | BSD-3-Clause | compatible |
+| pydantic | MIT | compatible |
+| pydantic-core | MIT | compatible |
+| pydantic-settings | MIT | compatible |
+| pyjwt | MIT | compatible |
+| python-dotenv | BSD-3-Clause | compatible |
+| python-multipart | Apache-2.0 | same licence |
+| pywin32 | PSF-2.0 (on Windows only) | compatible |
+| pyyaml | MIT | compatible |
+| referencing | MIT | compatible |
+| regex | Apache-2.0 AND CNRI-Python | compatible |
+| requests | Apache-2.0 | same licence |
+| requests-toolbelt | Apache-2.0 | same licence |
+| rpds-py | MIT | compatible |
+| sniffio | MIT OR Apache-2.0 | same licence, at the user's choice |
+| sse-starlette | BSD-3-Clause | compatible |
+| starlette | BSD-3-Clause | compatible |
+| tenacity | Apache-2.0 | same licence |
+| tiktoken | MIT | compatible |
+| truststore | MIT | compatible |
+| typing-extensions | PSF-2.0 | compatible |
+| typing-inspection | MIT | compatible |
+| urllib3 | MIT | compatible |
+| uuid-utils | BSD-3-Clause | compatible |
+| uvicorn | BSD-3-Clause | compatible |
+| wcmatch | MIT | compatible |
+| websockets | BSD-3-Clause | compatible |
+| xxhash | BSD-2-Clause | compatible |
+| zstandard | BSD-3-Clause | compatible |
 
 ## Notice of Hershey-Fonts 2.1.0
 

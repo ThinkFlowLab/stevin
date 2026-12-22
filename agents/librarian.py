@@ -47,12 +47,14 @@ async def may_look_outside(bus: PageBus, online: "Online | None", asked: bool, c
     from server import consent
     if online is None:
         return False, "the Librarian is offline in this configuration"
-    if component == "web" and not consent.load().get("web"):
-        return False, "Web search and downloads are off (the gear's panel)"
-    if component != "web" and not consent.load().get("literature"):
-        return False, "Literature search outside is off (the gear's panel); the local papers, the index and the zbMATH mirror only"
     if not asked:
         return False, "the Librarian asks outside only on a tap"
+    if not consent.load().get(component):       # refused: the agent is told why, and the Chair's conversation has the notice (R-107)
+        if component == "web_research":
+            consent.refused(component, "The Librarian did not look for the full text of a work out of copyright.")
+            return False, str(consent.off(component))
+        consent.refused(component, "The Librarian looked only at what is on this computer.")
+        return False, f"{consent.off(component)} The local papers, the index and the zbMATH mirror only"
     state = await bus.state()
     if int(state.get("lookupCount") or 0) >= online.max_per_page:
         return False, f"this page has reached its {online.max_per_page} lookups"
@@ -574,16 +576,63 @@ async def follow_references(bus: PageBus, claim_id: str, papers: list[dict], onl
     return cited
 
 
+def claim_query(claim: dict) -> str:
+    """What the local index is searched with for a row: its words and its symbols."""
+    return claim["prose"] + " " + " ".join(f"{k} {v}" for k, v in (claim.get("symbols") or {}).items())
+
+
+def stated_for(claim: dict) -> str:
+    """What a passage is read against. A question is not a statement: a passage "states" it when it answers yes to what is
+    asked, "negates" when it answers no."""
+    return claim["prose"] if claim.get("kind") != "question" else (
+        f"(a QUESTION) {claim['prose']}  — choose \"states\" if the paragraph answers it with yes, or asserts what it asks about; "
+        f"\"negates\" if the paragraph answers no, or says it cannot be done or improved")
+
+
+async def check_works(bus: PageBus, llm, second, claim: dict, ids: list[str], online: Online, *, request_id: str,
+                      max_fetch: int = 3, tools: dict | None = None, log=print) -> tuple[dict | None, list[str], list[dict]]:
+    """The works a research task's report cites (agents/research.py), by arXiv identifier: each fetched to the Librarian's
+    shelf when it is not there yet (at most `max_fetch`), then read as a Literature tap reads its candidates. A passage is
+    the paper's own words, verbatim (R-6), read by the Critic a second time; the report's quotation is never taken for it.
+    Returns (the citation appended, or None; the identifiers fetched now; what became of each identifier)."""
+    have = set(available())
+    fetched, notes = [], []
+    for pid in ids:
+        if pid in have:
+            notes.append({"id": pid, "outcome": "on the shelf"})
+            continue
+        if len(fetched) >= max_fetch:
+            notes.append({"id": pid, "outcome": "not fetched: the task fetches at most " + str(max_fetch)})
+            continue
+        added = {"by": "librarian", "board": bus.board, "page": bus.page, "claimId": claim["id"], "query": f"research {request_id}"[:200],
+                 "service": "arxiv"}
+        idx, why = await asyncio.to_thread(lambda p=pid: fetch.add(p, egress=online.egress, sandbox=online.sandbox_url, log=log, added=added))
+        if idx:
+            fetched.append(pid)
+            have.add(pid)
+            notes.append({"id": pid, "outcome": "fetched"})
+        else:
+            notes.append({"id": pid, "outcome": f"not fetched: {why}"[:200]})
+    papers = [i for i in ids if i in have]
+    if not papers:
+        return None, fetched, notes
+    good, disputed = await _cite_from(llm, second, claim, stated_for(claim), search(claim_query(claim), k=8, papers=papers),
+                                      tools=tools, log=log)
+    ev = good or disputed
+    if ev is None:
+        return None, fetched, notes
+    ev["requestId"] = request_id
+    ev = await _restatement_reading(ev, second, log=log)
+    return await bus.append(ev), fetched, notes
+
+
 async def cite(bus: PageBus, llm, claim: dict, *, online: Online | None = None, asked: bool = True, second=None, log=print,
                request_id: str | None = None, searched: list | None = None, tools: dict | None = None) -> dict | None:
     """A verbatim passage for the claim from the local papers; when there is none and the Librarian may go out, one
     lookup, and then the papers it brought back are read the same way. The server repeats the verbatim check (R-6); the
     Critic reads the passage's sense a second time, and a passage the two read differently is recorded as found, not known."""
-    query = claim["prose"] + " " + " ".join(f"{k} {v}" for k, v in (claim.get("symbols") or {}).items())
-    # a question is not a statement: a passage "states" it when it answers yes to what is asked, "negates" when it answers no
-    stated = claim["prose"] if claim.get("kind") != "question" else (
-        f"(a QUESTION) {claim['prose']}  — choose \"states\" if the paragraph answers it with yes, or asserts what it asks about; "
-        f"\"negates\" if the paragraph answers no, or says it cannot be done or improved")
+    query = claim_query(claim)
+    stated = stated_for(claim)
     good = disputed = None
     mirrored = False
     called: list[str] = []
@@ -799,7 +848,7 @@ async def old_work(bus: PageBus, claim: dict, step: dict, ref: dict | None, *, t
     the same one (LIBRARIAN_FULL_TEXT); downloaded only when code finds it out of copyright (corpus/public_domain.py),
     parsed in the sandbox, and searched for the passage with words in its own language (LIBRARIAN_TERMS). The citation
     comes back unappended, like confirm_step's, and gives `known` only as any does: verbatim, and both readers agreeing.
-    Only inside a tapped job and under the consent to web search and downloads."""
+    Only inside a tapped job and under the consent to web research."""
     online, llm, second = tools.get("online"), tools.get("librarian_llm"), tools.get("verifier_llm")
     given = refs.clean(step.get("ref"))
     if online is None or llm is None or second is None or not given:
@@ -809,7 +858,7 @@ async def old_work(bus: PageBus, claim: dict, step: dict, ref: dict | None, *, t
     year = given.get("year") or (rec or {}).get("year")
     if not isinstance(year, int) or year >= OLD_BEFORE:
         return None
-    ok, why = await may_look_outside(bus, online, asked, component="web")
+    ok, why = await may_look_outside(bus, online, asked, component="web_research")
     if not ok:
         log(f"librarian: old work not looked for: {why}")
         return None

@@ -27,6 +27,7 @@ with the page tools (`5-agents/context.md`) and with tools of its own:
 | `page.python` | Runs a program over a read-only copy of the page's records (the log with ink as boxes and the kept outputs, the page as it stands, the history uncapped, the central log's lines for the page, the agents' prompts, the workspace text), in the sandbox on a machine the mathematician controls. For questions nobody foresaw. Counted as a pull. |
 | `page.costs` | Reads from the records what a row cost and why (R-213, `6-runtime/money-and-storage.md`); without a row, the page's money by row. Its content is in *Calls*. |
 | `lessons.search` | Searches the kept lessons (R-116). |
+| `settings.consent` | Puts a notice with a link to a component's check-mark in the conversation, when what was asked needs a component that is off, such as a web search; it turns nothing on (R-107, `7-platform/consent.md`). |
 | `lean.try`, `mathlib.search`, `mathlib.get`, `mathlib.uses` | Lean as a scratchpad and Mathlib as a library; nothing tried this way is ever certified (`5-agents/lemma-retriever-and-lean-tools.md`). |
 
 **What it does** (R-104, R-133). The Chair acts on what it is asked and advises after. It writes a row it is asked to
@@ -59,7 +60,7 @@ the lessons are managed with `./stevinctl lessons` and the gear's Lessons tab.
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Chair · a turn | The page's timeline; the rows with their marks, flags and notes in force; the thread, every turn whole (a stop's reason as context); what is at work now; the text on how the workspace works, whole; its kept lessons. The page tools, `page.python`, `page.costs`, `lessons.search`, the Lean and Mathlib tools; the task tools (write, ask, hint, do) with the task's limits of steps, rows written and jobs started (none in a reviewed change), whose results come back as the next message with any message the mathematician sent meanwhile. Streamed. | Recorded: the reply, its proposals, the rows and jobs its tools started, its steps, a `told` record with the raw reply. The live count and the steps as they pass are never logged. Other agents' conversations and reasoning. |
+| Chair · a turn | The page's timeline; the rows with their marks, flags and notes in force; the thread, every turn whole (a stop's reason as context); the check-marks of the consent that are off; what is at work now; the text on how the workspace works, whole; its kept lessons. The page tools, `page.python`, `page.costs`, `lessons.search`, the Lean and Mathlib tools; the task tools (write, ask, hint, do) with the task's limits of steps, rows written and jobs started (none in a reviewed change), whose results come back as the next message with any message the mathematician sent meanwhile. Streamed. | Recorded: the reply, its proposals, the rows and jobs its tools started, its steps, a `told` record with the raw reply. The live count and the steps as they pass are never logged. Other agents' conversations and reasoning. |
 | Chair · a follow-up | As a turn, with, in place of the mathematician's words and labelled as not from the mathematician, what came of each job the earlier reply started. | As a turn. |
 | Chair → a row's cost (`page.costs`, no model) | From the records: every job on the row with its agent, verb, status, calls, the calls a stop cut, money and seconds, stopped and failed jobs included; the money by purpose; its proof searches; the first line of each Lean error with how many turns it came back, and the names near each name Lean did not find; each hidden step with its searches' ends and whether it ended by itself or a stop cut it, doing what; the failures recorded. Without a row, the page's money by row and what was spent on no row. | The jobs' prompts and replies, and the proxy's totals. |
 | Critic · reading a Chair reply (on request) | The reply and the messages it answered; the reply's proposals as the page shows them; the rows as they stood when the Chair replied and as they are now; a fresh context on the Critic's model family; the page tools. | The Chair's reasoning and tool calls. Its verdict in the thread: agrees, objects or unsure. |
@@ -127,7 +128,8 @@ Beside the page tools the Chair MUST have `page.python`: a program over a read-o
 counted as a pull.
 
 Everything else that changes the page MUST be a proposal the mathematician taps (R-31): forget a row, write a row in
-its words through the adopt path, put typed ink under a row, placed by the server (R-83), order the rows. A proposal
+its words through the adopt path, put typed ink under a row, placed by the server (R-83), order the rows; and a
+research task, which the tap starts as the mathematician's own request (R-65, R-277 in `5-agents/librarian.md`). A proposal
 that replaces a row stands beside it. The tap is the mathematician's event, naming the reply and the proposal, and a
 proposal is taken once.
 

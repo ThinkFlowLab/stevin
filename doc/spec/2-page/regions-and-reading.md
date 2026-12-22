@@ -59,7 +59,7 @@ written to the page, the bench (`recog/`).
 A text an agent wrote is read by one grammar in two places (R-43): `client/prose.js` reads it for the page, where
 `client/math.js` typesets its formulas, and `server/prose.py` reads it for the PDF report. Both are held to one list of
 texts with their readings, `tests/fixtures/prose/tokens.json`. Each builds what it shows from the parsed text,
-element by element (R-277).
+element by element (R-287).
 
 ## Calls
 
@@ -146,7 +146,7 @@ or a bracket that opens before it), so `$5 and $6` is two prices and `$HOME and 
 sign.
 
 Free prose (the Chair's and the Critic's turns in the conversation, a lesson's body, a breakdown, a read-back) MUST be
-shown with every kind of element on R-277's list, and a line break written MUST be a line break shown. A text that is
+shown with every kind of element on R-287's list, and a line break written MUST be a line break shown. A text that is
 one field of a record (a row, a step, an objection, a hint, a question, a caption, a proposal in the Chair's own
 words, the read-back that stands as the text of a helper row, R-115) MUST be shown in line: its formulas, a displayed
 one too, its line breaks, and of Markdown its emphasis, its code between backticks and its links only, so that a line
@@ -172,7 +172,7 @@ The PDF report (`5-agents/report.md`) MUST read the same texts by the same gramm
 `server/report_tex.py`), free prose as free prose, a field as a field, and a read-back quoted inside a sentence of the
 report as a field. It sets them as LaTeX does, and differs from the page in this: a line break inside a paragraph is a
 space, a heading is a bold line, a table is its rows, one a line, a rule is a space, a link is its text, followed by
-its address when the text is not the address, and a formula that the report does not take as mathematics (R-277) is
+its address when the text is not the address, and a formula that the report does not take as mathematics (R-287) is
 its source in typewriter.
 
 A Lean name in such a text (in backticks, or bare, such as `Nat.Prime.sq_add_sq` or `s3_aux`) MUST be shown in code
@@ -183,7 +183,7 @@ its source is written in LaTeX (an entry of the index of named theorems, a revie
 LaTeX source or from a Word file, whose mathematics the parser writes as LaTeX), and MUST be shown as it stands when it
 is a PDF's text, which is not LaTeX.
 
-### R-277 · What a model wrote is shown through an allowlist
+### R-287 · What a model wrote is shown through an allowlist
 
 What the page shows of a model's text MUST be built from the parsed text (R-43) element by element, each of a kind on a
 fixed list: a paragraph, a heading, emphasis, a list, a block quote, code, a table, a rule, a line break, a link, a

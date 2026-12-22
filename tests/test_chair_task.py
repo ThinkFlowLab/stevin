@@ -160,6 +160,7 @@ def test_every_refusal_is_said_in_the_models_terms(monkeypatch):
             ("page.do", {"verb": "ideas", "row": "z9"}, "no row z9 on this page"),
             ("page.do", {"verb": "attack", "row": "d1"}, "d1 is a definition; only a claim or an example can be attacked"),
             ("page.do", {"verb": "reformalise", "row": "e1"}, "e1 has no statement yet"),
+            ("page.do", {"verb": "research", "row": "q1"}, 'a research task starts only on the mathematician\'s tap. Propose it in your reply\'s actions: {"propose": "research"'),
             ("page.write", {"kind": "lemma", "text": "x"}, "kind must be one of"),
             ("page.write", {"kind": "note", "text": "x", "about": ["c9"]}, "c9 not on this page"),
             ("page.write", {"kind": "claim", "text": "y", "about": ["c9"]}, "written"),       # about matters to a note only

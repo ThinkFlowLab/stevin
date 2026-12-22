@@ -1,5 +1,5 @@
 """Agent prose as tokens: Markdown with LaTeX between dollars (R-43), read by markdown-it-py under the allowlist of
-R-277, with the formulas claimed by parser rules before Markdown reads them. The browser reads the same grammar with
+R-287, with the formulas claimed by parser rules before Markdown reads them. The browser reads the same grammar with
 markdown-it and the same rules; `tests/fixtures/prose/tokens.json` holds inputs with the token streams both must give.
 Pure: the standard library and markdown_it only.
 
