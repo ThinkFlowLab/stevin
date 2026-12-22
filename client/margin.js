@@ -1318,12 +1318,11 @@ export class Margin {
   /** The Chair's notes on a row (R-185). */
   notesOn(c) { return (this.detailNotes || []).filter(n => (Array.isArray(n.appliesTo) ? n.appliesTo : n.about || []).includes(c.ref)); }
 
-  /** 2. The statement: where the row came from, in one line; the Chair's notes on it; then what the Formaliser wrote,
-   *  open while it waits for a signature (Sign is an action), folded once it is signed. */
+  /** 2. The statement: the Chair's notes on the row; then what the Formaliser wrote, open while it waits for a
+   *  signature (Sign is an action), folded once it is signed. Where the row came from is in the record. */
   statementPart(c) {
     const p = this.partEl('statement');
     const r = c.record || {};
-    p.append(el('div', 'small origin', originWords(c, this.claims, this.tutoring)));
     const notes = this.notesOn(c);
     if (notes.length) p.append(this.notesInDetail(notes));
     if (c.outdated) p.append(this.outdatedBlock(c));
@@ -1355,17 +1354,17 @@ export class Margin {
       // a definition row's own Lean (R-155): read back, signed once, used by every statement of the page
       const view = r.definition || {};
       const signed = view.signed && view.signed.statementId === st.id;
-      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `the definition, signed${signer} · its read-back and Lean`)], (b) => b.append(this.definitionDetail(c, r)))
+      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `The Lean definition, signed${signer}`)], (b) => b.append(this.definitionDetail(c, r)))
         : this.definitionDetail(c, r));
     } else if (c.kind === 'assumption' && st.assumption) {
       // an assumption row's binders: read back, signed once, put before every claim that uses its variables
       const view = r.assumption || {};
       const signed = view.signed && view.signed.statementId === st.id;
-      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `the assumption, signed${signer} · its read-back and Lean`)], (b) => b.append(this.assumptionDetail(c, r)))
+      p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `The Lean assumption, signed${signer}`)], (b) => b.append(this.assumptionDetail(c, r)))
         : this.assumptionDetail(c, r));
     } else if (c.residueOf && c.residueStatementId === c.statementId) {
       // a residue: derived by code from the open leaves of a tree, never signed
-      p.append(this.folds(`${c.id}#statement`, [el('span', 'small', 'the statement, derived by code · its read-back and Lean')], (b) => b.append(this.residueDetail(c, st))));
+      p.append(this.folds(`${c.id}#statement`, [el('span', 'small', 'The Lean statement, derived by code')], (b) => b.append(this.residueDetail(c, st))));
     } else if (c.signedStatementId !== c.statementId) {
       // a statement newer than the signed one (a re-formalization, R-44) is read back and signed afresh: open
       p.append(this.readback(c, st));
@@ -1373,7 +1372,7 @@ export class Margin {
       const redoing = (r.requests || []).some(q => q.verb === 'reformalise' && !requestDone(q, r));
       // a Re-formalize takes the signature back from the row's point of view: the old statement is shown as replaced
       p.append(this.folds(`${c.id}#statement`, [el('span', 'small', redoing ? 'being formalised again · the signed statement, to be replaced'
-        : `the statement, signed${signer} · its read-back and Lean`)], (b) => {
+        : `The Lean statement, signed${signer}`)], (b) => {
         b.append(readbackEl(st.readback));
         b.append(this.assumptionsUsed(c, st)[0]);     // what it is under, and its drift, kept after the signature
         b.append(el('pre', 'lean', st.lean || ''));
@@ -1481,7 +1480,7 @@ export class Margin {
       const ce = r.certificate;
       const refuted = marks.includes('refuted');
       const head = el('p', 'short');
-      head.append(el('span', 'by', 'the Critic’s breakdown of the checked proof'), el('b', 'rh', refuted ? 'Refutation.' : 'Proof.'), ' ');
+      head.append(el('span', 'by', refuted ? 'The Lean refutation explained' : 'The Lean proof explained'), el('b', 'rh', refuted ? 'Refutation.' : 'Proof.'), ' ');
       if (!r.breakdown) head.append(el('span', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
       p.append(head);
       if (r.breakdown) p.append(proseEl('div', 'breakdown', r.breakdown.text));
@@ -1496,7 +1495,7 @@ export class Margin {
           // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
           `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
             : (ce.steps || []).some(s => s.name === 'axioms' && s.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`,
-          `steps: ${(ce.steps || []).map(s => s.name).join(', ')}`].filter(Boolean).join(' · ')));
+          ].filter(Boolean).join(' · ')));
         if (ce.solution) b.append(el('pre', 'lean', ce.solution));
       }, { cls: 'certificate' }));
     } else if (marks.includes('open') && r.search && c.signedStatementId && !(c.outdated && r.search.statementId === c.outdated.statementId)) {
@@ -1514,7 +1513,7 @@ export class Margin {
     }
     const lm = (r.lemmas || {});
     if ((lm.candidates || []).length) {
-      p.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `in Mathlib, by the Lemma retriever · ${lm.candidates.length} offered · attached, sets no mark`)],
+      p.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `in Mathlib, by the Lemma retriever · ${lm.candidates.length} offered`)],
         (b) => b.append(this.lemmas(c))));
     }
     return p;
@@ -1619,7 +1618,15 @@ export class Margin {
     const kept = (c.evidence && c.evidence.outputs) || [];
     const head = [`The record`, told.length ? ` · told ${told.length}` : '', cost ? ` · ${cost}` : ''].join('');
     p.append(this.folds(`${c.id}#record`, [el('span', 'small', head)], (b) => {
+      b.append(el('div', 'small origin', originWords(c, this.claims, this.tutoring)));     // where the row came from
       b.append(el('div', 'small small-print', `${(c.marks || []).join(' + ')} · ${c.smallPrint || ''}`));
+      const steps = (r.certificate && r.certificate.steps) || [];
+      if (steps.length) {                 // why the mark holds, for whoever checks it: each step of the certificate check
+        const passed = steps.filter(x => x.ok === true).length, skipped = steps.filter(x => x.ok == null).length;
+        b.append(this.folds(`${c.id}#certificate-check`, [el('span', 'small', `Certificate check: ${passed} of ${steps.length} steps passed${skipped ? `, ${skipped} not run` : ''}`)],
+          (b2) => b2.append(...steps.map(x => el('div', 'small step', `${x.name}: ${x.ok === true ? 'passed' : x.ok === false ? `failed${x.detail ? ` · ${x.detail}` : ''}` : 'not run'}`))),
+          { cls: 'list' }));
+      }
       if (kept.length) {                  // why the job ended, shown: each refused attempt with its Lean and errors
         const a = el('a', 'log-link small', kept.length === 1 ? 'the attempt' : `the ${kept.length} attempts`);
         a.href = '#'; a.title = 'open what the job tried, and why each was refused';
@@ -1657,7 +1664,7 @@ export class Margin {
     const d = el('div', 'lemmas');
     const lm = (c.record || {}).lemmas;
     if (!lm || !(lm.candidates || []).length) return d;
-    d.append(el('h4', null, 'In Mathlib, by the Lemma retriever · attached, sets no mark'));
+    d.append(el('h4', null, 'In Mathlib, by the Lemma retriever'));
     for (const x of lm.candidates.slice(0, 5)) {
       const row = el('div', 'small');
       const name = el('code', null, x.decl);
