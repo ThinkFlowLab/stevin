@@ -129,6 +129,52 @@ function textcmd(state, silent) {
   return true;
 }
 
+// A bare address in the text is a link, as an autolink between angle brackets is (R-287): http or https, from its scheme
+// to the first space, `<`, `>` or `"`, without what ends a sentence (. , ; : ! ? ' " * _) or a closing bracket or brace
+// it does not open. Read where the text rule stops, at the `:` after a scheme, as markdown-it's linkify rule reads it; the server
+// reads it alike (server/prose.py `bare_link`).
+const BARE_SCHEME = /(?:^|[^A-Za-z0-9.+-])(https?)$/i;
+const BARE_STOP = /[\s<>"]/;
+const BARE_TRAIL = new Set('.,;:!?\'"*_');
+
+/** A bare address without the characters at its end that are the sentence's, not the address's. */
+export function bareAddress(url) {
+  const count = (s, c) => s.split(c).length - 1;
+  for (;;) {
+    const last = url[url.length - 1];
+    if (BARE_TRAIL.has(last) || (last === ')' && count(url, '(') < count(url, ')')) || (last === ']' && count(url, '[') < count(url, ']'))
+        || (last === '}' && count(url, '{') < count(url, '}'))) url = url.slice(0, -1);
+    else return url;
+  }
+}
+
+/** `bare_link`: http://… or https://… in the text, a link whose text is its address. */
+function bareLink(state, silent) {
+  if (state.linkLevel > 0) return false;
+  const src = state.src, pos = state.pos;
+  if (src.slice(pos, pos + 3) !== '://') return false;
+  const m = BARE_SCHEME.exec(state.pending);
+  if (!m) return false;
+  const proto = m[1];
+  let end = pos + 3;
+  while (end < state.posMax && !BARE_STOP.test(src[end])) end++;
+  const url = bareAddress(src.slice(pos - proto.length, end));
+  if (!/^https?:\/\/[A-Za-z0-9]/i.test(url)) return false;
+  const full = state.md.normalizeLink(url);
+  if (!state.md.validateLink(full)) return false;
+  if (!silent) {
+    state.pending = state.pending.slice(0, -proto.length);
+    let t = state.push('link_open', 'a', 1);
+    t.attrs = [['href', full]]; t.markup = 'linkify'; t.info = 'auto';
+    t = state.push('text', '', 0);
+    t.content = state.md.normalizeLinkText(url);
+    t = state.push('link_close', 'a', -1);
+    t.markup = 'linkify'; t.info = 'auto';
+  }
+  state.pos += url.length - proto.length;
+  return true;
+}
+
 // A backslash before a punctuation character makes that character plain text, as in CommonMark. The backslash is
 // dropped only before a character Markdown reads and LaTeX does not need with its backslash; \{ \} \| \, \; \! \\
 // and an unmatched \( \) \[ \] reach the typesetter as written (bare LaTeX in old records). \theta is no escape.
@@ -357,6 +403,7 @@ function parser() {
   md.inline.ruler.before('escape', 'math', math);            // before escape, backticks and emphasis
   md.inline.ruler.after('math', 'textcmd', textcmd);
   md.inline.ruler.before('emphasis', 'plain_marks', plainMarks);
+  md.inline.ruler.after('autolink', 'bare_link', bareLink);
   md.block.ruler.at('paragraph', paragraph);
   md.block.ruler.at('table', tableWith(stockBlock('table')), { alt: ['paragraph', 'reference'] });
   md.block.ruler.at('fence', fenceWith(stockBlock('fence')), { alt: ['paragraph', 'reference', 'blockquote', 'list'] });
@@ -495,7 +542,10 @@ const unlinked = (nodes) => nodes.map(n => (n.nodeType === 1 && n.tagName === 'A
 /** The nodes of a token that opens nothing. One of a type not named here is shown as its text. */
 function leaf(t, inLink) {
   switch (t.type) {
-    case 'text': { const nodes = bareNodes(t.content); return inLink ? unlinked(nodes) : nodes; }
+    case 'text': {
+      if (inLink === 'address') return [document.createTextNode(t.content)];
+      const nodes = bareNodes(t.content); return inLink ? unlinked(nodes) : nodes;
+    }
     case 'text_special': return [document.createTextNode(t.content)];
     case 'softbreak': case 'hardbreak': return [el('br')];
     case 'code_inline': { const nodes = [leanName(t.content.trim())]; return inLink ? unlinked(nodes) : nodes; }
@@ -528,7 +578,8 @@ function build(tokens) {
         const e = OPEN[t.type](t);
         if (e) put([e]);
         const a = t.type === 'link_open' ? e : null;
-        stack.push([e || at, inLink || !!a, a]);
+        // an address shown as its own text (an autolink, a bare address) is that text, never typeset
+        stack.push([e || at, a && t.info === 'auto' ? 'address' : inLink || !!a, a]);
       } else if (t.type.endsWith('_close') && own(OPEN, t.type.slice(0, -6) + '_open')) {
         const closed = stack.pop();
         const host = closed && closed[2] ? leadsTo(closed[2]) : null;

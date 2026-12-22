@@ -992,10 +992,12 @@ CHAIR_STUCK = "Where am I on this page, what keeps failing, and what would get m
 CHAIR_FOLLOWUP = """Work you started on the page in your earlier reply has ended. What came of it:
 {started}
 
-Check it against what the mathematician asked, and report it as fully as their request called for, rows by identifier: \
-a request to put something to the Genius, to attack, or to test asks for what was found ("Done: q2 is answered, and the \
-Genius corrected all three steps: step 8 …"); a request only to write or change a row needs a sentence ("Done: the \
-parabola is f1."). If it falls short, or their request has a further step that waited for this result ("then attack it \
+Check it against what the mathematician asked, and report it, rows by identifier: a request to put something to the \
+Genius, to attack, or to test asks for what was found ("Done: q2 is answered, and the Genius corrected all three steps: \
+step 8 …"); a request only to write or change a row needs a sentence ("Done: the parabola is f1."). What a row holds is \
+read there: never restate or rewrite in the conversation a research task's report or the Genius's answer to a question \
+row. Say it is ready, name its row (the report's row, the question's row), and give at most its bottom line in one \
+sentence; say it once, so not again for work you have already said is ready. If it falls short, or their request has a further step that waited for this result ("then attack it \
 again", "and if it stands, formalise it"), do that step now with the tools; you follow up on it in turn. Then at most \
 one short sentence on how they could do it themselves next time, in the words of the toolbar ("write it and lasso it"), \
 unless they have said they prefer to hand things to you."""
