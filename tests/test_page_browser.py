@@ -159,6 +159,13 @@ def test_typeset_objects_erased_read_and_edited(server):
     assert len(r) == 14, r
 
 
+def test_a_formula_copied_from_the_margin_and_the_chair(server):
+    r = drive(server, "copy", "34")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) == 11, r
+
+
 def test_the_chairs_panel(server):
     r = drive(server, "chair", "4")
     failed = {k: v for k, v in r.items() if v is not None}
@@ -317,7 +324,7 @@ def test_the_hold_bar_and_the_spending_settings(server, monkeypatch, tmp_path):
 def test_copy_to_another_page_and_the_verbs_line_one_height(server):
     """Copy to… lists the board's other pages and copies the row there, on a research row and a row the tutor wrote;
     every button of the verbs line is as tall as Copy to…, at the margin's width and narrow."""
-    r = drive(server, "copy", "41")
+    r = drive(server, "copy-to", "41")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
     assert len(r) == 6, r

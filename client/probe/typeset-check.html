@@ -3,7 +3,7 @@
      outline. The result is the page's title. -->
 <body>
 <script type="module">
-import { pieces, texOf, layout, outlinePath2D, typesetStroke, sets } from '../typeset.js';
+import { pieces, texOf, layout, outlinePath2D, typesetStroke, sets, macrosOf } from '../typeset.js';
 
 const out = {};
 const checks = [];
@@ -16,6 +16,12 @@ check('a_line_is_prose_and_formulas_between_dollars', async () => {
   eq(pieces('costs \\$5 and $x$'), [{ prose: 'costs $5 and ' }, { math: 'x' }], 'an escaped dollar is prose');
   eq(pieces('a lone $ stays'), [{ prose: 'a lone $ stays' }], 'a dollar without its pair is prose');
   eq(texOf('50% of {a}_1 ^ ~ \\'), '\\text{50\\% of \\{a\\}\\_1 \\^{} \\~{} $\\backslash$}', 'prose is escaped');
+});
+check('the_margins_macros_are_known', async () => {
+  const img = `\\operatorname{Img} \\left( ${'#'}1 \\right)`;     // a macro's first argument
+  eq(macrosOf({ '\\R': '\\mathbb{R}', '\\Img': img }), { R: '\\mathbb{R}', Img: [img, 1] }, 'in MathJax\'s form');
+  const r = await layout('$\\R$', 22), lit = await layout('\\R', 22);
+  if (!(r.w < lit.w)) throw new Error(`\\R not set as the macro: ${r.w} px against ${lit.w} px as typed`);
 });
 check('a_formula_is_set_as_paths_in_page_px', async () => {
   const o = await layout('$x^3+y^3+z^3=33$', 22);
