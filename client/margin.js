@@ -81,7 +81,7 @@ const PLAN_WORDS = {
 
 // A row's kind as the head of its unfolded section names it: "Claim c2.", "Definition d1."
 const KIND_NAME = { claim: 'Claim', definition: 'Definition', assumption: 'Assumption', question: 'Question', example: 'Example',
-  note: 'Note', diagram: 'Figure', exercise: 'Exercise', syllabus: 'Syllabus', other: 'Ink', computation: 'Computation' };
+  note: 'Note', diagram: 'Figure', exercise: 'Exercise', syllabus: 'Syllabus', other: 'Ink', computation: 'Computation', report: 'Report' };
 
 /** One short phrase on where a row stands, at the right of its folded line: its mark, else how far its work has come
  *  ("awaits signature", "signed", "ideas", "quick answer"). A mark is the fold's (R-28); the phrase only says it. */
@@ -101,6 +101,7 @@ export function stateWords(c, tutoring = false) {
   const marks = c.marks || [];
   const kind = c.kind || 'claim';
   if (r.fault) return 'failed';
+  if (kind === 'report') return r.report ? (r.report.chars ? VERDICT_WORDS[r.report.verdict] || 'no verdict' : 'no report') : 'at work';
   if (c.outdated) return `${c.outdated.mark}, out of date`;
   if (marks.includes('proved') && marks.includes('known')) return 'known · proved';
   for (const m of ['proved', 'refuted', 'answered']) if (marks.includes(m)) return m;
@@ -175,7 +176,7 @@ export function originWords(c, rows, tutoring = false) {
 
 /** The verbs a claim offers, from its record, without the retired ones and, for a kind that is not formalised, the formal ones. */
 export function offeredVerbs(claim) {
-  if (claim.kind === 'note' || claim.kind === 'syllabus') return [];   // a note steers, a syllabus is tapped by section
+  if (claim.kind === 'note' || claim.kind === 'syllabus' || claim.kind === 'report') return [];   // a note steers, a syllabus is tapped by section; a report's own verbs are its detail's
   if (claim.kind === 'exercise') return ['check', 'hint'];          // an exercise takes Check answer and Hints, nothing else (R-147, R-148)
   const own = claim.buttons && claim.buttons.length ? claim.buttons : (formalisable(claim) ? DEFAULT_BUTTONS : []);
   let verbs = own.filter(v => formalisable(claim) && !tutorDerived(claim) || !FORMAL_VERBS.includes(v));
@@ -239,7 +240,29 @@ export function swatches(marks, complete = true, preprint = false) {
 // claim's, to be filled in when the kernel proves it or the literature knows it. A mark such a row has earned (a
 // question or a definition known from the literature, an example proved) still shows, as its swatch after the icon.
 // An assumption is `hyp`, a hypothesis in Lean's word, never the first three letters of its own name.
-const KIND_ICON = { note: '📝', definition: 'def', assumption: 'hyp', question: '?', example: 'e.g', diagram: '📐', syllabus: '§', exercise: 'ex' };
+const KIND_ICON = { note: '📝', definition: 'def', assumption: 'hyp', question: '?', example: 'e.g', diagram: '📐', syllabus: '§', exercise: 'ex',
+  report: '\u{1F4C4}' };      // 📄, a research task's report (R-288), written as an escape: the module is loaded with no charset
+
+/** A research report's text along its own headings (R-288): the text before the first heading, its verdict line left
+ *  out (the row says the verdict in words), and its sections at the top level of its headings, `##` where it has any,
+ *  else `###`; the list of sources last, as the report's own last part. */
+export function reportSections(text) {
+  const src = String(text || '');
+  const level = /^##[ \t]+\S/m.test(src) ? 2 : /^###[ \t]+\S/m.test(src) ? 3 : 0;
+  if (!level) return { lead: src.replace(/^\W*verdict:.*$/im, '').trim(), sections: [] };
+  const head = new RegExp(`^#{${level}}[ \\t]+(.*)$`, 'gm');
+  const marks = [...src.matchAll(head)];
+  const sections = marks.map((m, i) => ({ head: m[1].trim(), body: src.slice(m.index + m[0].length, i + 1 < marks.length ? marks[i + 1].index : src.length).trim() }));
+  const listing = (h) => ['sources', 'references'].includes(h.toLowerCase().replace(/[:.]$/, ''));
+  return { lead: src.slice(0, marks[0].index).replace(/^\W*verdict:.*$/im, '').trim(),
+    sections: [...sections.filter(x => !listing(x.head)), ...sections.filter(x => listing(x.head))] };
+}
+
+/** A report whose sections each fold: one longer than this many characters, with more than one section (R-288). */
+export const LONG_REPORT = 1500;
+
+/** A research report's verdict in words (server/report_rows.VERDICT_WORDS): what was found, never a mark. */
+const VERDICT_WORDS = { stated: 'stated in a work', related: 'related works', 'not found': 'nothing found' };
 
 /** The warning sign: the row's last job failed somewhere in its chain. It stands where the open box or the
  *  kind's icon stood; the marks the row has earned stay beside it, since it is not a mark (R-28). */
@@ -646,6 +669,10 @@ export class Margin {
     const key = ev.call || ev.tag || 'call';
     if (ev.gone) calls.delete(key); else calls.set(key, { ...ev, at: Date.now() });
     if (calls.size) this.ticks.set(ev.claimId, calls); else this.ticks.delete(ev.claimId);
+    // a report at work shows its task's count too
+    for (const r of this.list.querySelectorAll(`li[data-of="${CSS.escape(ev.claimId)}"] > .live-slot .live-counts`)) {
+      r.replaceChildren(...[this.liveEl(ev.claimId)].filter(Boolean));
+    }
     const li = this.list.querySelector(`li[data-id="${CSS.escape(ev.claimId)}"]`);
     let slot = li && li.querySelector(':scope > .live-slot');
     if (!slot && li && calls.size) {             // a job the fold does not show yet: its line under the row's
@@ -679,13 +706,25 @@ export class Margin {
   }
 
   /** The live slot: the row's Stop in a fixed place, then the calls' counts, which come and go with the calls. */
-  liveSlot(claimId) {
+  liveSlot(claimId, stop = null) {
     const slot = el('div', 'live-slot');
     const counts = el('span', 'live-counts');
     const live = this.liveEl(claimId);
     if (live) counts.append(live);
-    slot.append(this.rowStop(claimId), ' ', counts);
+    slot.append(stop || this.rowStop(claimId), ' ', counts);
     return slot;
+  }
+
+  /** A report at work: its Stop cancels its own task, the Research tap it is, and nothing else on the row it was asked on. */
+  reportStop(c) {
+    const stop = el('button', 'stop row-stop', 'Stop');
+    stop.title = 'stop this research task; it then leaves no report';
+    stop.addEventListener('click', (e) => {
+      e.stopPropagation(); stop.disabled = true;
+      this.request(c.reportOf, 'research', { stop: true, cancels: c.id })
+        .catch((err) => { stop.disabled = false; stop.textContent = 'Stop refused'; stop.title = `the server refused the stop: ${err.message || err}`; });
+    });
+    return stop;
   }
 
   /** The counts of a row's model calls at work, or null. */
@@ -895,10 +934,13 @@ export class Margin {
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
     this.detailNotes = this.fold.claims.filter(inDetail);
+    const byId = new Map(this.fold.claims.map(c => [c.id, c]));
     for (const c of this.fold.claims) {
       if (inDetail(c)) continue;
-      const y = this.top(c);
+      // a report has no ink: it stands right after the row it was asked on, or last when that row has none left
+      const y = c.kind === 'report' ? (byId.has(c.reportOf) ? this.top(byId.get(c.reportOf)) : Infinity) : this.top(c);
       if (isFinite(y)) rows.push({ key: c.id, claim: c, y });
+      else if (c.kind === 'report') rows.push({ key: c.id, claim: c, y: Number.MAX_VALUE });
     }
     const folded = new Set(this.fold.regions.map(g => g.lassoId));
     for (const g of [...this.fold.regions, ...this.pendingRegions().filter(g => !folded.has(g.lassoId))]) {
@@ -909,7 +951,9 @@ export class Margin {
     const rank = new Map(this.fold.order.map((k, i) => [k, i]));
     // on a tie in the ink, a definition the statement stage proposed with a claim comes before that claim: a reader
     // meets the definition first (it carries the claim's ink, and below the claim it goes unseen)
-    const first = (a, b) => (a.claim && a.claim.proposedWith === b.key ? -1 : b.claim && b.claim.proposedWith === a.key ? 1 : 0);
+    const first = (a, b) => (a.claim && a.claim.proposedWith === b.key ? -1 : b.claim && b.claim.proposedWith === a.key ? 1
+      : a.claim && a.claim.reportOf === b.key ? 1 : b.claim && b.claim.reportOf === a.key ? -1
+      : a.claim && b.claim && a.claim.kind === 'report' && b.claim.kind === 'report' ? (a.claim.seq || 0) - (b.claim.seq || 0) : 0);
     rows.sort((a, b) => {
       const ra = rank.has(a.key) ? rank.get(a.key) : Infinity, rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
       return ra !== rb ? ra - rb : a.y !== b.y ? a.y - b.y : first(a, b);
@@ -1237,7 +1281,8 @@ export class Margin {
     const whole = open || row.inSection;           // in a section a row reads as text: its whole statement
     if (row.inSection) li.classList.add('in-section');
     const marks = el('span', 'marks'); marks.append(marker(c));
-    const text = c.helper && !c.prose ? helperText(c, this.claims) : inlineEl('div', 'text', c.prose);
+    // a report unfolded is headed by its first words: its bottom line follows in full, the first of its sections
+    const text = c.helper && !c.prose ? helperText(c, this.claims) : inlineEl('div', 'text', c.kind === 'report' && open ? c.short || c.prose : c.prose);
     // folded, a row is one line of running text: its line breaks are spaces
     if (!whole) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
     if (c.ref) {
@@ -1248,12 +1293,17 @@ export class Margin {
     if (fault) li.classList.add('failed');
     const state = el('span', 'state', stateWords(c, this.tutoring));
     state.title = c.smallPrint || '';
-    li.append(marks, text, state, ...this.tools(row, !row.after && !row.inSection));   // no drag in a section
+    const report = c.kind === 'report';
+    if (report) li.dataset.of = c.reportOf;          // its live count is its task's, on the row it was asked on
+    // a report has no forget: it is the record of a task, with no event of its own to take back
+    const handled = !row.after && !row.inSection;     // no drag in a section
+    const tools = this.tools(row, handled);
+    li.append(marks, text, state, ...(report ? tools.slice(0, handled ? 1 : 0) : tools));
     // the live count on a line of its own, one line high, there for as long as the row is at work: what it says changes
     // several times a second, and nothing below it may move
-    const live = this.liveEl(c.id);
-    if (rowAtWork(c) || !!live) {
-      const slot = this.liveSlot(c.id);
+    const live = this.liveEl(report ? c.reportOf : c.id);
+    if (rowAtWork(c) || (!!live && !(report && c.record && c.record.report))) {
+      const slot = report ? this.liveSlot(c.reportOf, this.reportStop(c)) : this.liveSlot(c.id);
       const cost = spentWords(c.record && c.record.spent);     // what the row has cost so far, stopped jobs included
       if (cost || onHold) slot.querySelector('.live-counts').before(el('span', 'spent', `${onHold ? 'on hold · ' : ''}${cost ? `${cost} so far · ` : ''}`));
       li.append(slot);
@@ -1572,6 +1622,7 @@ export class Margin {
       if (notes.length) d.append(this.notesInDetail(notes));
       return c.kind === 'syllabus' ? this.syllabusDetail(d, c) : this.exerciseDetail(d, c);
     }
+    if (c.kind === 'report') return this.reportDetail(d, c);
     for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : null,
       this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
       if (p && p.childNodes.length) d.append(p);
@@ -1652,7 +1703,7 @@ export class Margin {
 
   /** Copy to…: to another page or branch (server/copy.py), on every row but a note and the syllabus. */
   copyButton(c, verbs) {
-    if (!this.onCopy || c.kind === 'note' || c.kind === 'syllabus') return;
+    if (!this.onCopy || c.kind === 'note' || c.kind === 'syllabus' || c.kind === 'report') return;   // a report has no ink and no event of its own to copy
     const cp = el('button', 'copy', 'Copy to…');
     cp.title = 'copy this row, with the definitions it uses, to another page of the board or a branch';
     cp.addEventListener('click', () => this.onCopy(c));
@@ -1929,7 +1980,21 @@ export class Margin {
       }
     }
     // what the Literature taps on this row searched and found; what was found is a row of its own, with its own mark
-    const lit = (r.literature || []).slice(-1)[0];
+    // each research task's report is a row of its own (R-288): named here, a tap away
+    const reports = (r.literature || []).filter(l => l.kind === 'research' && l.reportRow);
+    if (reports.length) {
+      const line = el('p', 'short reports');
+      line.append(el('b', 'rh', 'Research.'), ' reported in ');
+      reports.forEach((l, i) => {
+        const a = el('a', 'ref-link report-row', l.reportRow.ref); a.href = '#';
+        a.title = 'the report, a row of its own';
+        a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.select(l.reportRow.claimId); });
+        line.append(a, l.verdict ? ` (${VERDICT_WORDS[l.verdict] || l.verdict})` : '', i < reports.length - 1 ? ', ' : '');
+      });
+      line.append(el('span', 'by', 'Librarian'));
+      p.append(line);
+    }
+    const lit = (r.literature || []).filter(l => !l.reportRow).slice(-1)[0];
     if (lit) {
       const line = el('p', 'short');
       const research = lit.kind === 'research';
@@ -1955,6 +2020,121 @@ export class Margin {
       p.append(this.folds(`${c.id}#lookups`, [el('span', 'small', `looked up outside, by the Librarian · ${r.lookups.length} quer${r.lookups.length === 1 ? 'y' : 'ies'}`)],
         (b) => b.append(lookupsBlock(r.lookups))));
     }
+    return p;
+  }
+
+  /** A research task's report, a row of its own (R-288): the verb that asks again; its text along its own headings,
+   *  each a fold when the report is long, the bottom line open; its sources, the report's own last section; and the
+   *  record last, with where it was asked, the question, the plan, every query and page, the target and what it cost.
+   *  Its text is fetched from the record when the row unfolds, once. No mark, no statement, no proof. */
+  reportDetail(d, c) {
+    const r = c.record || {};
+    const rep = r.report;
+    const notes = this.notesOn(c);
+    if (notes.length) d.append(this.notesInDetail(notes));
+    if (rep) {
+      const verbs = el('div', 'verbs');
+      const again = el('button', null, 'Research again');
+      again.title = `a new research task on ${c.askedRef || 'the row it was asked on'}, with the same question`;
+      again.addEventListener('click', (e) => {
+        e.stopPropagation(); again.disabled = true;
+        const q = (r.requests || [])[0] || {};
+        this.request(c.reportOf, 'research', q.question ? { question: q.question } : {})
+          .catch((err) => { again.disabled = false; console.warn('request refused', err.message); });
+      });
+      verbs.append(again);
+      const vp = this.partEl('verbs-part'); vp.append(verbs); d.append(vp);
+    }
+    const body = this.partEl('report-text');
+    if (!rep) {
+      if (r.progress && r.progress.text) body.append(inlineEl('p', 'small progress', r.progress.text));
+    } else if (rep.chars) {
+      body.append(el('div', 'small', 'fetching the report…'));
+      this.reportEvent(rep.id).then((ev) => {
+        body.replaceChildren();
+        const { lead, sections } = reportSections(ev.report || '');
+        if (lead) body.append(proseEl('div', 'report-lead', lead));
+        const long = sections.length > 1 && (ev.report || '').length > LONG_REPORT;
+        sections.forEach((x, i) => {
+          if (long) {
+            body.append(this.folds(`${c.id}#sec#${i}`, [inlineEl('span', 'r-head', x.head)], (b) => b.append(proseEl('div', 'report-sec', x.body)),
+              { open: i === 0, cls: 'r-sec' }));
+          } else body.append(inlineEl('h5', 'r-head', x.head), proseEl('div', 'report-sec', x.body));
+        });
+        if (rep.cut) body.append(el('p', 'small', `the report stops here: it was ${rep.cut.toLocaleString()} characters, and the record keeps ${rep.chars.toLocaleString()}`));
+      }).catch((err) => { body.replaceChildren(el('div', 'small', `could not fetch the report: ${err.message || err}`)); });
+    } else body.append(el('p', 'small', rep.note || 'the task wrote no report'));
+    if (body.childNodes.length) d.append(body);
+    d.append(this.reportRecord(c));
+    return d;
+  }
+
+  /** A report's literature event, fetched from the record once and kept for the next render. */
+  reportEvent(id) {
+    const key = `research:${id}`;
+    if (!this.fetched.has(key)) this.fetched.set(key, this.fetchEvent(id));
+    return Promise.resolve(this.fetched.get(key));
+  }
+
+  /** A report's record, folded last: where it was asked, its question, its target and what it cost; in folds its plan,
+   *  its queries, the refused ones apart from those that found nothing (R-276), and the pages it read. */
+  reportRecord(c) {
+    const p = this.partEl('record');
+    const r = c.record || {};
+    const rep = r.report || {};
+    const n = rep.counts || {};
+    const mins = rep.seconds != null ? `${(rep.seconds / 60).toFixed(1)} min` : null;
+    const head = ['The record', n.queries != null ? `${n.queries} quer${n.queries === 1 ? 'y' : 'ies'}${n.refused ? `, ${n.refused} refused` : ''}` : null,
+      n.fetches ? `${n.fetches} page${n.fetches === 1 ? '' : 's'} read` : null, mins, spentWords(r.spent)].filter(Boolean).join(' · ');
+    p.append(this.folds(`${c.id}#record`, [el('span', 'small', head)], (b) => {
+      const tap = (r.requests || [])[0] || {};
+      const origin = el('div', 'small origin', 'a research task on ');
+      const on = this.claims.find(x => x.id === c.reportOf);
+      if (on) {
+        const a = el('a', 'ref-link asked-row', on.ref); a.href = '#';
+        a.title = 'the row it was asked on';
+        a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.select(on.id); });
+        origin.append(a);
+      } else origin.append(c.askedRef || 'a row since forgotten');
+      if (tap.t0) origin.append(`, tapped ${new Date(tap.t0).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`);
+      b.append(origin);
+      const question = rep.question || tap.question;
+      if (question) b.append(inlineEl('div', 'small question', `asked: ${question}`));
+      if (rep.budget) b.append(el('div', 'small', `its target: $${Number(rep.budget.usd ?? 0).toFixed(2)} and ${rep.budget.minutes ?? '?'} minutes`));
+      if (!rep.id) return;
+      b.append(this.folds(`${c.id}#plan`, [el('span', 'small', 'the plan')], (b2) => {
+        b2.append(el('div', 'small', 'fetching…'));
+        this.reportEvent(rep.id).then((ev) => b2.replaceChildren(ev.plan ? proseEl('div', 'report-plan', ev.plan) : el('div', 'small', 'no plan was written')))
+          .catch((err) => b2.replaceChildren(el('div', 'small', `could not fetch it: ${err.message || err}`)));
+      }, { lazy: true, cls: 'list' }));
+      b.append(this.folds(`${c.id}#queries`, [el('span', 'small', `the queries${n.queries != null ? ` · ${n.queries}` : ''}`)], (b2) => {
+        b2.append(el('div', 'small', 'fetching…'));
+        this.reportEvent(rep.id).then((ev) => {
+          b2.replaceChildren();
+          const groups = [['Found something', q => q.outcome === 'answered' && q.found], ['Found nothing', q => q.outcome === 'answered' && !q.found],
+            ['Did not answer', q => q.outcome === 'failed'], ['Refused, not sent', q => q.outcome === 'refused']];
+          for (const [title, keep] of groups) {
+            const qs = (ev.queries || []).filter(keep);
+            if (!qs.length) continue;
+            b2.append(el('h5', null, `${title} (${qs.length})`));
+            const ul = el('ul', 'queries');
+            for (const q of qs) ul.append(el('li', 'small', `${q.service}: “${q.query}”${q.found ? ` · ${q.found}` : ''}${q.reason ? ` · ${q.reason}` : ''}`));
+            b2.append(ul);
+          }
+          if (!b2.childNodes.length) b2.append(el('div', 'small', 'no query was sent'));
+        }).catch((err) => b2.replaceChildren(el('div', 'small', `could not fetch them: ${err.message || err}`)));
+      }, { lazy: true, cls: 'list' }));
+      if (n.fetches) {
+        b.append(this.folds(`${c.id}#pages`, [el('span', 'small', `the pages read · ${n.fetches}`)], (b2) => {
+          b2.append(el('div', 'small', 'fetching…'));
+          this.reportEvent(rep.id).then((ev) => {
+            const ul = el('ul', 'queries');
+            for (const f of ev.fetches || []) ul.append(el('li', 'small', `${f.url} · ${f.outcome || '?'}${f.reason ? ` · ${f.reason}` : ''}${f.possibleSearch ? ' · a possible search' : ''}`));
+            b2.replaceChildren(ul);
+          }).catch((err) => b2.replaceChildren(el('div', 'small', `could not fetch them: ${err.message || err}`)));
+        }, { lazy: true, cls: 'list' }));
+      }
+    }, { cls: 'record' }));
     return p;
   }
 

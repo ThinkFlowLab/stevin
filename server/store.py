@@ -37,6 +37,7 @@ from server.marks import (ANSWER_VERBS, lane_of, REQUEST_VERBS_WORKED, FURTHER_K
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import reports as page_reports
+from server import report_rows
 from server import sections as page_sections
 from server import tutor
 from server import defs as page_defs
@@ -1722,6 +1723,11 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         of = by_id.get(c.get("residueOf") or "")
         if of and (c.get("smallPrint") or "").startswith("residue · "):
             c["smallPrint"] = f"residue of {of['ref']} · proving it proves {of['ref']}" + c["smallPrint"][len("residue"):]
+    # A research task's report is a row of its own, m<n> (server/report_rows.py, R-288): a note may name it, a section
+    # may hold it, and the row it was asked on names it under its sources
+    report_refs = report_rows.refs_of(events)
+    refs = {**refs, **report_refs}
+    out_claims.extend(report_rows.rows(events, by_type, out_claims, refs, spent_of))
     # A note (kind `note`) is attached to the rows it is about by a rule in code (server/refs.applies_to): the
     # rows it names, else the rows of its lasso, else the whole page. Those rows carry it as `record.brief`, distinct from
     # `record.notes`, the lanes at work; the note's own small print says where it applies. It sets no mark and offers no verb.
@@ -1753,6 +1759,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         for lit in c["record"].get("literature") or []:
             found = [rows.get(literature_key(cites[i])) for i in lit.get("found") or [] if i in cites]
             lit["rows"] = [{"claimId": r["id"], "ref": r["ref"], "short": r["short"], "marks": r["marks"], "smallPrint": r["smallPrint"]} for r in found if r]
+            if lit.get("kind") == "research" and lit.get("requestId") in report_refs:
+                lit["reportRow"] = {"claimId": lit["requestId"], "ref": report_refs[lit["requestId"]]}
     # A row an agent drew a figure for points to the figure's own row (f<n>); the figure's row points back with `from`.
     for c in out_claims:
         c["record"]["figures"] = [{"claimId": f["id"], "ref": f["ref"], "caption": f["prose"], "figureId": f.get("figureId"),

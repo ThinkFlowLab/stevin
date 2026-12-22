@@ -210,7 +210,9 @@ works only, nothing found), every query with its service and outcome, the refuse
 whether it was a possible search, and what it cost. The works the report cites by arXiv identifier, at most three, MUST be
 fetched to the Librarian's shelf and read for a verbatim passage as for a Literature tap (R-6); a passage both readers take
 the same way becomes a row of its own (R-66). When none does, the row MUST stay open and its small print MUST say when it
-was searched, that nothing was found, and how many queries were sent; the report and every query are behind a tap.
+was searched, that nothing was found, and how many queries were sent. The report is a row of its own, `m` and a number
+(R-288 in `2-page/rows-and-margin.md`), titled by its bottom line, with its queries and pages in its record; the row it
+was asked on names it under its sources and never takes a mark from it.
 
 ## Not built / open
 

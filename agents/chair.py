@@ -20,7 +20,7 @@ import time
 from pathlib import Path
 
 from agents.bus import new_id
-from agents.context import _signed, row_text
+from agents.context import _signed, assumed, row_text
 from agents.genius import Spent
 from agents.prompts import CHAIR, CHAIR_ASIDE, CHAIR_CRITIC, CHAIR_FOLLOWUP, CHAIR_REGISTER, CHAIR_SCOPE, TUTOR_CRITIC, TUTOR_REVISE, page_tools_block
 from agents.schemas import extract_json, loads_tex, name_too_long
@@ -50,7 +50,7 @@ WRITE_KINDS = ("definition", "assumption", "claim", "example", "note", "question
 TUTOR_WRITE_KINDS = WRITE_KINDS + ("exercise",)        # on a tutor page; the syllabus by page.syllabus
 STATED = re.compile(r"\b(Theorem|Proposition|Lemma|Corollary)\b")     # a tutor reply stating a result is read by the Critic first (R-145)
 _ACTIONS = re.compile(r"```actions\s*(.*?)```", re.S)
-_REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])")     # a row of this page, as the thread links it
+_REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfywm][1-9][0-9]*)(?![A-Za-z0-9_])")     # a row of this page, as the thread links it
 # a task: limits of shape, like the prover's turns; no money or time of its own
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
@@ -716,7 +716,7 @@ def rows_block(state: dict) -> str:
     out = []
     for c in sorted(state.get("claims") or [], key=lambda c: c.get("place", 0)):
         r = c.get("record") or {}
-        line = f"{c.get('ref')} [{' + '.join(c.get('marks') or ['open'])}] {c.get('kind') or 'claim'}: {_clip(c.get('prose'), 300)} · {c.get('smallPrint') or ''}"
+        line = f"{c.get('ref')} [{assumed(c) or ' + '.join(c.get('marks') or ['open'])}] {c.get('kind') or 'claim'}: {_clip(c.get('prose'), 300)} · {c.get('smallPrint') or ''}"
         if c.get("kind") == "syllabus" and c.get("sections"):
             done = set(c.get("taught") or [])
             line += " · sections: " + "; ".join(f"{i + 1}. {s}{' (taught)' if i in done else ''}" for i, s in enumerate(c["sections"]))

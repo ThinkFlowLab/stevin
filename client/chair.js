@@ -15,13 +15,13 @@ const ASK = 'Ask the Chair (Enter sends, Shift+Enter a new line; \\forall gives 
 const MIN_WIDTH = 260;                 // CSS px: the narrowest the panel is dragged to; the style sheet bounds it above
 const LEARN_TITLE = 'learn from this: the Chair looks back at what it had to do and proposes lessons; tap Keep on those you want';
 const STUCK = 'Where am I on this page, what keeps failing, and what would get me unstuck?';   // agents/prompts.CHAIR_STUCK
-const REF = /(?<![A-Za-z0-9_/])((?:p[A-Za-z0-9._-]+\/)?[acdqenfoyw][1-9][0-9]*)(?![A-Za-z0-9_])/g;
+const REF = /(?<![A-Za-z0-9_/])((?:p[A-Za-z0-9._-]+\/)?[acdqenfoywm][1-9][0-9]*)(?![A-Za-z0-9_])/g;
 const OPEN_DRAG = 40;                  // CSS px a drag from the grip must travel inward to open the panel
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 const NOT_LINKED = '.katex, pre, a';           // where an identifier is no row link: a typeset formula, a fenced block, a link's own text
-const ROW = /^(?:p[A-Za-z0-9._-]+\/)?[acdqenfoyw][1-9][0-9]*$/;       // REF, alone
+const ROW = /^(?:p[A-Za-z0-9._-]+\/)?[acdqenfoywm][1-9][0-9]*$/;       // REF, alone
 
 /** Whether a text node may hold row links. In a code span it may only when the span's whole text is one row of the
  *  page: `c3` names the row, while the c1 of `Foo.c1` or of `c1 + d1` is part of a name or an expression. */

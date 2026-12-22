@@ -13,6 +13,7 @@ import time
 from contextvars import ContextVar
 
 from agents.views import Out, Section, marked
+from server import report_rows
 from server.marks import axioms_said
 
 LINE = 160          # of a row's prose in the index
@@ -207,7 +208,11 @@ def note_block(claim: dict, claims: list[dict]) -> str:
 
 def assumed(c: dict) -> str:
     """An assumption row's state where a claim's mark stands: it is assumed, never open, since nothing about
-    it is to be proved; "" for any other row."""
+    it is to be proved; a research report's, its verdict in words, since a report has no mark (R-288); "" for any
+    other row."""
+    if c.get("kind") == "report":
+        rep = (c.get("record") or {}).get("report")
+        return "no mark, at work" if rep is None else f"no mark, {report_rows.VERDICT_WORDS.get(c.get('verdict') or '', 'no verdict')}"
     if c.get("kind") != "assumption":
         return ""
     return "assumed" if (((c.get("record") or {}).get("assumption") or {}).get("signed")) else "assumed, not signed"
@@ -437,7 +442,7 @@ def row_out(c: dict, *, page: str | None = None, claims: list[dict] | None = Non
     return Out("\n".join(x.text for x in secs), "row", secs)
 
 
-_ROW_REF = __import__("re").compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])")
+_ROW_REF = __import__("re").compile(r"(?<![A-Za-z0-9_/\\])([acdqenfywm][1-9][0-9]*)(?![A-Za-z0-9_])")
 
 
 def named_rows(c: dict, claims: list[dict]) -> list[str]:

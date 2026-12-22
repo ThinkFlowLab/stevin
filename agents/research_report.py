@@ -54,3 +54,17 @@ def summary_of(report: str) -> str:
     bottom = next((x for h, x in secs if "bottom line" in h.lower()), body[0] if body else "")
     sources = next((x for h, x in secs if _listing(h)), "")
     return "\n\n".join(x.strip() for x in (bottom, sources) if x.strip())
+
+
+_VERDICT_LINE = re.compile(r"^\W*verdict:.*$", re.I | re.M)
+
+
+def bottom_line(report: str) -> str:
+    """The report's answer in its own words, for the title of its row (server/reports.py): the body of its bottom-line
+    section, or of its first section that is not the list of sources, or else its text before any heading; the verdict
+    line, which the row says in words of its own, left out."""
+    lead, secs = _sections(report or "")
+    body = [(h, x) for h, x in secs if not _listing(h)]
+    sec = next(((h, x) for h, x in body if "bottom line" in h.lower()), body[0] if body else None)
+    text = sec[1][len(sec[0]):] if sec else lead
+    return _VERDICT_LINE.sub("", text).strip()

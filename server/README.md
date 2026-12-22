@@ -12,7 +12,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
 - `refs.py`: pure, standard library only. A row's identifier `ref`, a kind letter and a number (c3, d1, q2, e1, n1;
   x computation, f diagram, o other), one counter per kind per page over every `claim` event ever logged, so a
   number is never reused and a re-fold gives the same refs; the fold is the one authority and overwrites any `ref`
-  an event carries. Another page's row is `p<page>/<ref>`. Also `applies_to`, the rule attaching a note (kind
+  an event carries. `m` is a research task's report (`report_rows.py`), counted over Research taps, not `claim` events. Another page's row is `p<page>/<ref>`. Also `applies_to`, the rule attaching a note (kind
   `note`, a brief to the agents) to the rows it is about: the rows it names in `about` or in its prose outside
   formulas, else the other rows of its lasso, else the whole page; the fold puts the result on the note as
   `appliesTo` and on every row it covers as `record.brief` (distinct from `record.notes`, the lanes at work).
@@ -146,6 +146,10 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   each editing note's state, which the fold puts on the note (`editing`: its section, not applied and why, its rows
   in a section written since, or being written) with its small print; where two sections stand on a row after an
   undo, the later written keeps it.
+- `report_rows.py` (R-288): a research task's report as a row of its own, kind `report`, made by the fold from the
+  Research tap and its `literature` event of kind `research`, with no event of its own: `m<n>` per Research tap in log
+  order, titled by the report's bottom line (`agents/research_report.bottom_line`), at work while its task runs, gone
+  when the task was stopped before its report; no mark. The row it was asked on carries `reportRow` on that literature.
 - `reports.py` (R-139 to R-141): the written report's `report` events (requested, stop, go by the
   mathematician or the Chair's tap; running with its stage, asking with the Chair's questions, done, failed, stopped by
   the driver), their fold (`state.reports`) and where a finished one is kept, `<board>/<page>.reports/<id>/`. Routes:
