@@ -207,11 +207,16 @@ rows it names. It MUST be acted on at once, as a question is answered at once, w
 deciding whether to: the Chair writes the section it asks for in one call, and the wait shows on the note. The section
 MUST stand on the note: it keeps the rows and the order it was written with until the note is forgotten or all its
 ink erased, which removes it and leaves its rows unplaced; a row written later is not placed by an older note. A note
-whose section would take a row another section holds, or that asks for nothing the Chair can write as a section, MUST
-NOT be applied, and MUST say why on its row with the warning sign, judged once, when it is read; it stands among the
+whose section would take a row another section holds, that names a row this page does not have, or that asks for
+nothing the Chair can write as a section, MUST NOT be applied, and MUST say why on its row with the warning sign, judged
+once, when it is read; a row it names that is missing is said by name, never left out in silence, and a note that names
+the very section that holds the row is told that a second note does not change a section, not to remove it; it stands among the
 unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
 never an editing note. A section written again in the conversation still stands on the notes it was written from. An
-applied editing note MUST stand, folded, at the foot of the section
+editing note's typed text that is edited MUST be read again at once, without a forget or a lasso by hand: its new note
+takes the old one's place, and one undo of the edit brings the old text, note and section back. A section written from
+a note that takes the place of a fallen one, because the note's text was edited or its ink read again, MUST keep that
+section's identifier; a new identifier is for a new section only. An applied editing note MUST stand, folded, at the foot of the section
 it wrote, and the section's button MUST forget it, which ctrl+z undoes. Where an undo brings a note back after its rows
 were placed in a section written since, the later section MUST keep them and the note MUST say so.
 

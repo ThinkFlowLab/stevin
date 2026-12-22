@@ -62,7 +62,9 @@ Rules:
     fail?" are questions.
     A note that says how the rows are to be arranged, grouped into a section with a title or put in an order ("Group
     d6, d7 and d9 to d14 with c8 and c9: the surface first, the mean curvature last", "A section on the setup: a1,
-    d1, f1"), is an editing note: set "editing": true on it, and list the rows it names in "about".
+    d1, f1"), is an editing note: set "editing": true on it, and list the rows it names in "about". An editing note
+    is one row with the whole text as its prose: what it asks the section's own sentences to say ("introduce it with
+    an overview of ...", "add a short note on ...") is part of the note, never a question or a row of its own.
 - A definition names the notion it defines in "defines", as the ink writes it: "$r$", "$\\rho$", "$Z_n$",
   "fractal dimension", "sum-free". One notion per definition row.
 - "short" is a lowercase slug of at most 30 characters, unique on the page.

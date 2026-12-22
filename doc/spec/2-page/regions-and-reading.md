@@ -84,7 +84,10 @@ rows of the earlier reading are forgotten with their bin. Typed text held whole 
 and a lasso of intact typed text alone is read by the server (R-101 in `2-page/typed-text-and-keys.md`). There is no
 separate recogniser and no question about a disagreement between two readings: one model reads the image and sorts
 what it reads, and the rule that its reading is the record, shown for checking, guards against a model that silently
-corrects what it reads. A reading that fails MUST end the region's wait with its reason.
+corrects what it reads. A reading that fails MUST end the region's wait with its reason. Ink read as an editing note
+(R-282 in `2-page/rows-and-margin.md`) MUST be that one note, its prose the whole reading, whatever else the model
+made of it: what it asks the section's sentences to say is the Chair's to write, never a question, a claim or another
+row over the same ink, and code, not the model, holds to it.
 
 ### R-266 · Recognition is one library, for the page and for other applications
 

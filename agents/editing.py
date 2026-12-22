@@ -12,6 +12,7 @@ import re
 from agents.bus import new_id
 from agents.prompts import SECTION_FROM_NOTE
 from agents.schemas import extract_json
+from server.refs import refs_in
 
 
 def page_lines(state: dict, note: dict) -> str:
@@ -46,11 +47,28 @@ def parts_of(d: dict, by_ref: dict[str, dict]) -> tuple[list[dict], str | None]:
     return body, None
 
 
-def for_the_note(why: str) -> str:
-    """The server's refusal said to the mathematician, who reads it on the note: what to do is theirs, not the Chair's."""
+def missing_rows(state: dict, note: dict) -> str | None:
+    """Why a note that names a row of this page no longer on it cannot be applied as written, or None."""
+    on_page = {c.get("ref") for c in state.get("claims") or []}
+    named = [*refs_in(note.get("prose") or ""), *(x for x in note.get("about") or [] if isinstance(x, str) and "/" not in x)]
+    gone = [x for x in dict.fromkeys(named) if x not in on_page]
+    if not gone:
+        return None
+    return (f"it names {', '.join(gone)}, which {'is not a row' if len(gone) == 1 else 'are not rows'} of this page; "
+            f"write the note again without {'it' if len(gone) == 1 else 'them'}, or lasso the ink of {'that row' if len(gone) == 1 else 'those rows'} first")
+
+
+def for_the_note(why: str, note: dict | None = None) -> str:
+    """The server's refusal said to the mathematician, who reads it on the note: what to do is theirs, not the Chair's.
+    A note that names the very section holding the row (by its identifier or its title) is told how that section
+    changes, not to remove it."""
     m = re.match(r"(\S+) is in (s\d+) \((.*)\) already;", why)
     if m:
         row, sec, title = m.groups()
+        prose = (note or {}).get("prose") or ""
+        if re.search(rf"(?<![A-Za-z0-9]){sec}(?![0-9])", prose) or (title and title.lower() in prose.lower()):
+            return (f"this note names {sec} ({title}), which holds {row} already: a second note does not change a section; "
+                    f"edit the note {sec} was written from, or ask the Chair to write {sec} again")
         return f"{row} is in {sec} ({title}) already, and a row stands in one section: remove {sec} first, or leave {row} out of this note"
     return why
 
@@ -62,10 +80,12 @@ async def write_section(ctx: dict, note: dict) -> str:
     await bus.append({"type": "progress", "id": new_id("pg"), "claimId": note["id"], "author": "chair", "agent": "Chair",
                       "lane": "section", "text": "writing the section this note asks for", "done": False})
     state = await bus.state()
+    base = {"type": "section", "author": "chair", "notes": [note["id"]]}
+    if (why := missing_rows(state, note)):       # said, never dropped in silence, and no call spent on it
+        return await flag(bus, base, note, why, log)
     r = await ctx["llm_for"]("chair").chat([{"role": "system", "content": SECTION_FROM_NOTE},
                                             {"role": "user", "content": page_lines(state, note)}], tag="chair.section", temperature=0.2)
     d = extract_json(r.get("content") or "") if r.get("content") else None
-    base = {"type": "section", "author": "chair", "notes": [note["id"]]}
     if not isinstance(d, dict):
         why = f"the Chair wrote no section ({r.get('error') or 'no reply of the required shape'}); forget the note and write it again"
     elif d.get("cannot"):
@@ -80,11 +100,16 @@ async def write_section(ctx: dict, note: dict) -> str:
             try:
                 ev = await bus.append({**base, "id": new_id("sec"), "title": title, "body": body})
             except RuntimeError as e:            # decided at the write: a row another section holds (invariant 9)
-                why = for_the_note(str(e).split(": ", 1)[-1])
+                why = for_the_note(str(e).split(": ", 1)[-1], note)
             else:
                 made = next((s for s in (await bus.state()).get("sections") or [] if s["id"] == ev.get("id")), None)
                 log(f"{note.get('ref')}: section {made['ref'] if made else '?'} written, {sum('row' in p for p in body)} rows")
                 return f"section {made['ref'] if made else 'written'}"
+    return await flag(bus, base, note, why, log)
+
+
+async def flag(bus, base: dict, note: dict, why: str, log) -> str:
+    """The note flagged with why it was not applied: a `section` event with `refused`, once."""
     try:
         await bus.append({**base, "id": new_id("sec"), "refused": why})
     except RuntimeError as e:                    # the note forgotten while the Chair wrote: nothing to flag; brought back,
