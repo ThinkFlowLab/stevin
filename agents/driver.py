@@ -1223,9 +1223,10 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                     return await work_tree(ctx, claim, statement, next((c for c in now_ if c["id"] == claim["id"]), cur_now), now_,
                                            cands=cands, stubs=[], run_parent=None, beside=True)
                 got, treed = await plan_beside(ctx, claim, lambda after: parent_search(stubs, after_first=after), plan)
-                if got == "conditional" or (isinstance(got, dict) and got.get("type") == "search"):
+                if got == "conditional" or (isinstance(got, dict) and got.get("type") == "search" and not search.is_compiled(got)):
                     return "conditional"        # waits for the steps it used (R-91), or for the adopted rows
-                cert = got if isinstance(got, dict) and got.get("accepted") else None
+                # an accepted certificate, or a compiled file whose certificate is pending (R-272)
+                cert = got if isinstance(got, dict) and search.proved_by(got) else None
                 if treed and not cert:
                     return "search stopped · the tree ended open"
             else:
