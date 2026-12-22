@@ -150,6 +150,13 @@ def test_the_server_extracts_only_what_the_sandbox_checked(tmp_path):
     page_sources.keep(tmp_path / "so-1", packed, made, max_members=10, max_bytes=100)
     assert page_sources.read(tmp_path / "so-1", "a/b.lean") == b"x"
     assert page_sources.read(tmp_path / "so-1", "../so-1/manifest.json") is None, "only a path the manifest lists"
+    d = tmp_path / "so-1"
+    (tmp_path / "secret").write_bytes(b"s")
+    (d / "files" / "link.lean").symlink_to(tmp_path / "secret")
+    (d / "manifest.json").write_text(json.dumps({"files": [{"path": "a/b.lean"}, {"path": "../../secret"}, {"path": "link.lean"}]}))
+    assert page_sources.read(d, "../../secret") is None, "a listed path that leaves the files"
+    assert page_sources.read(d, "link.lean") is None, "a link put among the files after they were kept"
+    assert page_sources.read(d, "a/b.lean") == b"x"
     evil = tar_of([("../out", "file", b"x")])
     with pytest.raises(Exception):
         page_sources.keep(tmp_path / "so-2", evil, made, max_members=10, max_bytes=100)

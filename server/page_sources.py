@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import posixpath
 import re
 import tarfile
@@ -210,14 +211,20 @@ def keep(d: Path, packed: bytes, made: dict, *, max_members: int, max_bytes: int
 
 
 def read(d: Path, path: str) -> bytes | None:
-    """A kept file's bytes, or None: the path must be one the manifest lists."""
-    listed = {f["path"] for f in manifest(d).get("files") or []}
-    if path not in listed:
+    """A kept file's bytes, or None: the path must be one the manifest lists (the manifest's own string is used, never
+    the request's), and it must stay inside the source's files, as written and as the filesystem resolves it."""
+    listed = next((f["path"] for f in manifest(d).get("files") or [] if f.get("path") == path), None)
+    if not isinstance(listed, str):
         return None
-    p = (d / "files" / path).resolve()
-    if not str(p).startswith(str((d / "files").resolve()) + "/") or p.is_symlink() or not p.is_file():
+    base = os.path.normpath(os.path.abspath(d / "files"))
+    full = os.path.normpath(os.path.join(base, listed))
+    if not full.startswith(base + os.sep):
         return None
-    return p.read_bytes()
+    real = os.path.realpath(full)
+    if not real.startswith(os.path.realpath(base) + os.sep) or os.path.islink(full) or not os.path.isfile(real):
+        return None
+    with open(real, "rb") as f:
+        return f.read()
 
 
 def text_of(data: bytes) -> str | None:
