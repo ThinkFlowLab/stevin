@@ -4643,8 +4643,10 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                     if worked(c, r["verb"]) and lane_of(r["verb"]) in LANES_BUILT:
                         dispatch(c, r["verb"], f"requested by {r.get('author', '?')}", r["id"], by=r.get("by"), seen=r.get("seen"))
                         # a research task tapped on a Chair reply's proposal: the Chair follows it up when it ends (R-65)
-                        reply = next((e for e in state.get("thread") or [] if r["verb"] == "research" and r.get("chairId")
-                                      and e.get("type") == "chair" and e.get("id") == r["chairId"]), None)
+                        # (the newest reply whose research proposal on this row the log has a tap on)
+                        reply = next((e for e in reversed(state.get("thread") or []) if r["verb"] == "research" and e.get("type") == "chair"
+                                      and any(p.get("kind") == "research" and p.get("row") == c.get("ref") and p.get("id") in (e.get("taken") or [])
+                                              for p in e.get("proposals") or [])), None)
                         if reply is not None and int(r.get("t0") or 0) >= since:
                             tapped = chair.tapped_research(r, c, reply)
                             watches[tapped["watchKey"]] = tapped
