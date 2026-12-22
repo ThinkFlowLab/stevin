@@ -67,6 +67,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `lesson` | A lesson the Chair proposed, kept by the mathematician's tap; the lesson goes to the installation's store. | page | `via`, `chairId`, `proposal` | — |
 | `literature` | What one Literature tap searched and found. | agents | `claimId`, `requestId`, `searched`, `found` | R-7, R-49 |
 | `lookup` | One search of the Librarian's, with what it found. | agents | `claimId`, `service`, `query`, `hits` | — |
+| `mask` | A stroke of the eraser over a typeset object: what it touches is taken out of the drawing; erased and restored by its id. | page | `target`, `points`, `width` | R-99 |
 | `move` | Ink moved, with the regions that lie wholly in it. | page | `lassoId`, `strokeIds`, `dx`, `dy` | R-34 |
 | `negation` | The negation of a signed statement, derived by code and searched beside it. | agents | `claimId`, `negationOf`, `name`, `lean`, `theorem` | — |
 | `offer` | Lean a program offers as a proof of a row's signed statement, by hash and length; its text is in the certificate. | program | `claimId`, `statementId`, `sha` | R-262 |
@@ -100,10 +101,11 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `stroke` | A stroke of the pen as drawn, with its points, colour and look; a straightened one keeps what was drawn. | page | `points` | R-34 |
 | `subgoal` | A node of the tree of hidden steps under a row, at every change of its state. | agents | `claimId` | R-177, R-180 |
 | `tag` | A name for a commit. | page, agents | — | R-156 |
-| `text` | Typed text, laid out by the server as ink in the page's hand; an agent's only as the Chair's ask, a program's only as its row's ink. | page, agents, server, program | — | R-83, R-101, R-259 |
+| `text` | Typed text, laid out by the server as ink in the page's hand; an agent's (the Chair's ask) and a program's are a row with no ink. | page, agents, server, program | — | R-83, R-101, R-259 |
 | `timing` | The page's own clocks (the pen's latency, a lasso to its reading), kept for the record and not folded. | page | `kind` | R-21 |
 | `told` | What one job was told and pulled, what it cost, and where its calls went. | agents | `claimId`, `lane`, `agent`, `status`, `told`, `pulled`, `calls`, `cost`, `seconds`, `prompt` | R-80 |
 | `toolkit` | The planner's theorems and tactic macros for a plan's prover. | agents | `claimId`, `file`, `entries` | R-197 |
+| `typeset` | Typed text or a copied formula on the sheet, laid out by the page as outlines and logged with its source; the mathematician's only. | page | `source`, `x`, `y`, `size`, `outline`, `engine` | R-99, R-101 |
 | `unforget` | A forgotten row or paper brought back with all its records. | page, server | — | — |
 | `view` | Where the mathematician looks, in page pixels; a figure is placed in the last one. | page | `x0`, `y0`, `x1`, `y1` | — |
 | `withdraw` | The unsigned statements written on a row since its signed one, taken back by a tap. | page | `claimId` | — |

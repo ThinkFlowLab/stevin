@@ -833,7 +833,7 @@ export class Margin {
   }
 
   /** New fold from the server. Rows the mathematician ordered come first, in that order; the rest follow the ink
-   *  from top to bottom. A placeholder row stands for a region that ended without a claim;
+   *  from top to bottom, and rows without ink after them in the order they were written. A placeholder row stands for a region that ended without a claim;
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
   update({ claims, recognitions, regions, order, page }) {
     if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
@@ -843,8 +843,9 @@ export class Margin {
     this.detailNotes = this.fold.claims.filter(inDetail);
     for (const c of this.fold.claims) {
       if (inDetail(c)) continue;
+      // a row whose ink is all erased goes; a row that never had ink (the Chair's, a program's) follows the inked rows
       const y = this.top(c);
-      if (isFinite(y)) rows.push({ key: c.id, claim: c, y });
+      if (isFinite(y) || !(c.strokeIds || []).length) rows.push({ key: c.id, claim: c, y });
     }
     const folded = new Set(this.fold.regions.map(g => g.lassoId));
     for (const g of [...this.fold.regions, ...this.pendingRegions().filter(g => !folded.has(g.lassoId))]) {

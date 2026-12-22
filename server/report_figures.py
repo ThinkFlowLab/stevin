@@ -5,7 +5,8 @@ the PDF's standard fonts, so nothing is embedded).
 
 A placed `figure` event carries its strokes as `[{colour, weight?, points: [[x, y], …]}]` in page units, y pointing down
 (server/figures.py); the PDF keeps the palette's colours and the weights, y flipped, the box fitted to the ink with a
-margin. Text in a figure is Hershey ink already (sandbox/stevindraw), so there is no font to embed."""
+margin. A typeset object comes as `{colour, points, fill, clear}` (server/typeset.py), first: its outline filled by the
+even-odd rule, then the eraser's masks painted in the paper's white, under the handwriting that follows. Text in a figure is Hershey ink already (sandbox/stevindraw), so there is no font to embed."""
 
 from __future__ import annotations
 
@@ -29,6 +30,16 @@ def strokes_pdf(strokes: list[dict]) -> bytes | None:
     ops = ["1 J 1 j"]                                              # round caps and joins, as the pen
     for s in lines:
         r, g, b = PALETTE.get(s.get("colour"), PALETTE["graphite"])
+        if s.get("fill") is not None:          # a typeset object's outline, filled; the eraser's masks in the paper's white
+            at = lambda p: (p[0] - x0 + MARGIN, h - (p[1] - y0 + MARGIN))
+            ops.append(f"{r / 255:.3f} {g / 255:.3f} {b / 255:.3f} rg")
+            ops.append(" ".join(f"{at(poly[0])[0]:.2f} {at(poly[0])[1]:.2f} m " + " ".join(f"{at(q)[0]:.2f} {at(q)[1]:.2f} l" for q in poly[1:]) + " h"
+                                for poly in s["fill"] if len(poly) >= 3) + " f*")
+            for c in s.get("clear") or []:
+                pts = [at(q) for q in c["points"]] + ([at(c["points"][0])] if len(c["points"]) == 1 else [])
+                ops.append(f"1 1 1 RG {float(c['width']):.2f} w {pts[0][0]:.2f} {pts[0][1]:.2f} m "
+                           + " ".join(f"{x + 0.01 * (len(c['points']) == 1):.2f} {y:.2f} l" for x, y in pts[1:]) + " S")
+            continue
         pts = [(p[0] - x0 + MARGIN, h - (p[1] - y0 + MARGIN)) for p in s["points"]]
         if len(pts) == 1:
             pts = pts + [(pts[0][0] + 0.01, pts[0][1])]

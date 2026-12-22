@@ -7,6 +7,7 @@ import base64
 import hashlib
 import io
 import json
+import math
 import os
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from aiohttp import web
 from PIL import Image
 
 from stevin_ink import (MATHEMATICS, Context, Model, Profile, Reading, Row, items, joined, profiles, read,
-                        read_items, reading_profile, strokes_of)
+                        read_items, reading_profile, render, strokes_of)
 from stevin_ink import mathematics
 from stevin_ink.prompts import LANGUAGE, PROMPTS, UNIFIED
 
@@ -401,6 +402,55 @@ async def test_a_language_is_added_to_every_prompt_only_when_one_is_given(endpoi
     assert seen[5][0] == {"role": "system", "content": mathematics.CONJECTURER}
     assert seen[6][0] == {"role": "system", "content": mathematics.CONJECTURER + ZH} and seen[6][1:] == seen[5][1:]
     assert "Simplified Chinese" in ZH and "never translate" in ZH
+
+
+# ---- filled shapes (README, *Filled shapes*) ----
+
+def circle(cx, cy, r, n=64):
+    return [[cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n)] for i in range(n)]
+
+
+def ring(**more):
+    return {"points": [[60, 60], [140, 140]], "fill": [circle(100, 100, 40), circle(100, 100, 25)], **more}
+
+
+def pixel_of(png: bytes, transform: dict):
+    img = Image.open(io.BytesIO(png)).convert("L")
+    return lambda x, y: img.getpixel((int((x - transform["x0"]) * transform["scale"]), int((y - transform["y0"]) * transform["scale"])))
+
+
+def test_the_readmes_ring_is_filled_by_the_even_odd_rule_and_cut_by_its_clear_line():
+    png, tf = render([ring(clear=[{"points": [[100, 50], [100, 150]], "width": 6}])])
+    at = pixel_of(png, tf)
+    assert tf == {"x0": 48.0, "y0": 48.0, "scale": 1.0, "width": 104, "height": 104}
+    assert at(132, 100) < 50 and at(68, 100) < 50               # the ring is inked
+    assert at(100, 100) > 200                                    # the hole, inside both polygons, is not
+    assert at(100, 68) > 200 and at(100, 132) > 200              # the clear line's gap
+    assert at(65, 65) > 200                                      # outside the outer contour
+
+
+def test_a_polygon_of_fewer_than_three_points_is_skipped():
+    png, tf = render([{"points": [[60, 60], [140, 140]], "fill": [[[70, 70], [130, 130]], circle(100, 100, 25)]}])
+    at = pixel_of(png, tf)
+    assert at(100, 100) < 50 and at(70, 100) > 200               # the disc is drawn; the two points draw nothing
+
+
+def test_a_clear_line_takes_out_its_own_shapes_fill_only():
+    pen = {"points": [[50, 100, 0.5], [150, 100, 0.5]]}          # a pen stroke across the ring, under the clear line
+    clear = [{"points": [[132, 90], [132, 110]], "width": 8}]
+    for order in ([pen, ring(clear=clear)], [ring(clear=clear), pen]):
+        at = pixel_of(*render(order))
+        assert at(132, 100) < 50, "the pen's ink under the clear line stays"
+        assert at(132, 94) > 200, "the ring's fill under it goes"
+
+
+def test_a_filled_shapes_points_give_the_image_its_box_and_read_keeps_fill_and_clear():
+    png, tf = render([{"points": [[80, 80], [120, 120]], "fill": [circle(100, 100, 40)]}])
+    assert (tf["x0"], tf["y0"]) == (68.0, 68.0) and tf["scale"] == 1.2                # its box and margin; 48 / 40 high
+    assert (tf["width"], tf["height"]) == (round(64 * 1.2), round(64 * 1.2))          # 40 + 2 · 12 page pixels
+    s = ring(clear=[{"points": [[100, 50]], "width": 6}])
+    (kept,) = strokes_of([s])
+    assert kept["fill"] == s["fill"] and kept["clear"] == s["clear"]
 
 
 async def test_reading_profile_picks_another_prompt_and_its_split():

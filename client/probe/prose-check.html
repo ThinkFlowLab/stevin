@@ -608,7 +608,7 @@ check('a_row_named_in_a_code_span_is_a_link_when_the_span_is_that_row_alone', ()
 await check('a_proposal_shows_what_a_tap_writes_as_it_will_be_typed_and_its_button_holds_no_link', async () => {
   const proposals = [
     { id: 'p1', kind: 'row', rowKind: 'claim', beside: 'c1', text: 'the map f *is* open, the product a*b*c and $x^2$, by `Nat.Prime.two_le`' },
-    { id: 'p2', kind: 'ink', beside: 'c1', text: 'Every *-homomorphism of C*-algebras is **contractive**, see [this](https://a.example/)' },
+    { id: 'p2', kind: 'ink', beside: 'c1', text: 'an older reply proposed ink; no tap writes it any more' },
     { id: 'p3', kind: 'row', rowKind: 'note', beside: 'c1', replaces: 'c2', text: '1. *first* and __second__' },
     { id: 'p4', kind: 'task', text: 'Formalise **c1** with $n = 2$, as [the note](https://a.example/?q=1) and `Nat.Prime.two_le` say' },
     { id: 'p5', kind: 'tutor', subject: 'the *p*-adic numbers, from <https://a.example/p>' },
@@ -617,12 +617,12 @@ await check('a_proposal_shows_what_a_tap_writes_as_it_will_be_typed_and_its_butt
   const { sheet, list, acted } = chairPanel([{ type: 'chair', id: 'h1', role: 'reply', text: 'Some things to do.', proposals }], ['c1', 'c2', 'd1']);
   try {
     const b = [...list.querySelectorAll('button.chair-proposal')];
-    eq(b.length, 8, 'a button each');
-    eq(b.map(x => x.querySelectorAll('a, [href], .md-link-host').length), [0, 0, 0, 0, 0, 0, 0, 0], 'no link in a button, nor where one leads');
+    eq(b.length, 7, 'a button each, and none for ink, which an agent no longer writes (R-104)');
+    b.splice(1, 0, null);           // the ink proposal's place, so that the others keep their numbers
+    eq(b.filter(Boolean).map(x => x.querySelectorAll('a, [href], .md-link-host').length), [0, 0, 0, 0, 0, 0, 0], 'no link in a button, nor where one leads');
     // a row or ink to write: what will be typed, its formulas typeset and its marks kept
     eq([b[0].querySelectorAll('em, strong').length, b[0].querySelectorAll('.math').length, b[0].textContent.startsWith('Write a claim with c1: the map f *is* open, the product a*b*c and '), texts(b[0], 'code.lean-name')],
        [0, 1, true, ['Nat.Prime.two_le']], 'a row to write');
-    eq([b[1].querySelectorAll('em, strong').length, b[1].textContent], [0, 'Put on the page under c1: Every *-homomorphism of C*-algebras is **contractive**, see [this](https://a.example/)'], 'ink to put on the page');
     eq([b[2].querySelectorAll('em, strong').length, b[2].textContent], [0, 'Replace c2 by a note: 1. *first* and __second__'], 'a row that replaces another');
     // the Chair's own sentence: one field of Markdown, a link shown as its words
     eq([texts(b[3], 'strong'), b[3].querySelectorAll('.math').length, texts(b[3], 'code.lean-name'), b[3].textContent.startsWith('Do it: Formalise c1 with '), b[3].textContent.endsWith(', as the note and Nat.Prime.two_le say')],
