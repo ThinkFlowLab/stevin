@@ -97,7 +97,8 @@ R-5 (`3-statements/certificate-and-kernel.md`) like any proof, and the breakdown
 as a hint) MUST NOT be used for the attempt: it credits a lemma that was not used. The attempt MUST run under a wall
 clock shorter than the kernel service's own. When it does not close the statement, a deciding attempt MUST follow once
 per statement: tactics that credit no lemma (`decide`, `decide +kernel`, `omega`, `norm_num`), each tried in a file
-of its own and required to close the goal alone; the file of the first that closes it MUST pass the same certificate check, and the breakdown MUST say
+of its own and required to close the goal alone; the file of the first that closes it MUST pass the same certificate check,
+in the background like the closing's (R-272 in `3-statements/marks.md`), and the breakdown MUST say
 that the statement was decided as signed and by which tactic. A hidden step MUST be tried the same way when it is
 stated, before its attack; one it closes is closed by that file, never attacked or searched.
 

@@ -155,6 +155,21 @@ async def test_a_statement_that_decides_as_stated_is_closed_by_the_tactic_and_ce
     assert last["query"] == "deciding attempt" and last["closing"] == {**last["closing"], "closed": True, "decided": "decide"}
 
 
+async def test_with_the_check_in_the_background_a_decided_statement_is_proved_dashed_at_once():
+    """R-272: the deciding tactic's file is recorded `compiled` with the tactic and the closing says so; the certificate
+    in the background names it and keeps `decided`."""
+    from agents import tentative
+    from agents.search import is_compiled
+    bus, kernel, handed = Bus(), Deciding(closes={"decide"}), []
+    got = await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None,
+                                            later=lambda ev, check: handed.append(check))
+    assert is_compiled(got) and got["decided"] == "decide" and got["axioms"] == ["propext"] and kernel.certified == []
+    closing = bus.events[-1]["closing"]
+    assert closing["closed"] and closing["decided"] == "decide" and closing["note"] == "decided by `decide`, certificate pending"
+    cert = await tentative.certify(bus, kernel, CLAIM2, FINITE, got, check=handed[0], log=lambda *_: None)
+    assert cert["accepted"] and cert["compiledId"] == got["id"] and cert["decided"] == "decide" and len(kernel.certified) == 1
+
+
 async def test_the_first_tactic_that_closes_alone_is_named_and_only_the_compiler_and_the_certificate_close():
     _, proof, axioms = await retriever.decides(Deciding(closes={"omega", "norm_num"}), FINITE["lean"], "claim_fin", log=lambda *_: None)
     assert proof.endswith(":= by\n  omega\n") and axioms == ["propext"]               # in DECIDING's order

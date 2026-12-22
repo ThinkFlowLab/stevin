@@ -305,13 +305,44 @@ async def test_a_search_that_ends_without_a_proof_takes_the_route_s():
     assert await beside_route(None, _after(0.01, "alone")) == "alone"
 
 
-def test_the_route_beside_the_search_has_a_warm_lean_of_its_own():
+def test_the_route_beside_the_search_uses_the_jobs_own_repl():
+    """R-271: the job's REPL takes `repl_threads` files at once, so the route shares it; a second REPL for one job would
+    not fit a machine that has one."""
     from agents.driver import route_kernel
-    from agents.kernel_client import Warmed
-    k = Warmed(object(), "jabc")
-    assert route_kernel(k).session == "jabc-r" and route_kernel(k).kernel is k.kernel
+    from agents.kernel_client import WithRepl
+    k = WithRepl(object(), "jabc", None)
+    assert route_kernel(k) is k
     plain = object()
     assert route_kernel(plain) is plain
+
+
+def test_a_route_beside_the_search_stops_when_its_job_ends():
+    """R-271: the job's end, however it ends, stops the computed proof it started beside its search."""
+    import asyncio
+    from agents import driver
+
+    seen = {}
+
+    async def fake(ctx, claim, **kw):
+        async def forever():
+            await asyncio.sleep(3600)
+        seen["route"] = asyncio.create_task(forever())
+        driver._ROUTES.get().append(seen["route"])
+        raise RuntimeError("the job failed")
+
+    async def run():
+        orig = driver._work_claim
+        driver._work_claim = fake
+        try:
+            try:
+                await driver.work_claim({}, {"id": "c1"}, verb="prove")
+            except RuntimeError:
+                pass
+        finally:
+            driver._work_claim = orig
+        return seen["route"].cancelled() and driver._ROUTES.get() is None
+
+    assert asyncio.run(run())
 
 
 def test_rungs_are_written_for_an_open_step_from_its_hypotheses_by_name():

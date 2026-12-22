@@ -88,8 +88,8 @@ lemma forms, casts, side goals and the order of tactics; a model turn costs 5 to
 warm Lean (R-270) under one, so the trial and error is code's. A model writes the proof's structure once, a computer
 algebra system computes its values, and code closes the routine steps by trying a fixed ladder of tactics on each,
 all of them at once in one compile. A step of the skeleton Lean refuses is code's too: it becomes a `sorry` for the
-ladder before the model is asked again. The attempt runs beside the proof search, in a warm Lean of its own, so that a
-statement it cannot close is proved no later than without it.
+ladder before the model is asked again. The attempt runs beside the proof search, its files in the job's own REPL
+beside the search's, so that a statement it cannot close is proved no later than without it.
 
 ## Requirements
 
@@ -106,8 +106,9 @@ with what follows it in its block, and the skeleton compiled again, a bounded nu
 refuses, or one with steps left open, MAY be asked for again, a bounded number of times, with Lean's errors or the goals of the open
 steps; the skeleton with the fewest open steps is kept. When every step is closed the file goes through the
 certificate check like any proof, and the row is `proved` only by its certificate (invariant 1), or tentatively until
-it answers (R-272 in `3-statements/marks.md`). The attempt MUST run beside the proof search, in a warm Lean of its own
-(R-270): the first proof either finds stops the other, and a search that ends without a proof takes the computed one
+it answers (R-272 in `3-statements/marks.md`). The attempt MUST run beside the proof search, its files in the job's own REPL, which takes
+`repl_threads` files at once (R-270), never a second REPL for the job, which a machine with one would not have: the
+first proof either finds stops the other, and the job's end, however it ends, stops the attempt; and a search that ends without a proof takes the computed one
 when it comes. With `[session] computed_beside` off it runs before the search instead, and a file with steps left
 open, with the values, is the search's starting file and note. The attempt is recorded on a `computed` event whether it closed or not, and a
 statement with one is not tried again.

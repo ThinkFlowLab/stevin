@@ -375,10 +375,12 @@ async def decides(kernel, lean: str, theorem: str, *, log=print) -> tuple[str, s
     return None
 
 
-async def close_by_deciding(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[dict] = (), *, progress=_nop, log=print) -> dict | None:
+async def close_by_deciding(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[dict] = (), *, progress=_nop, log=print,
+                            later=None) -> dict | None:
     """The signed statement decided as stated (`DECIDING`), once per statement after the closing attempt: the accepted
     certificate, or None. The attempt is recorded on a `lemmas` event (`closing`) beside the closing attempt's, with the
-    same candidates (the page shows the newest event's)."""
+    same candidates (the page shows the newest event's). `later` (the driver's `certify_later`): the decided file is
+    proved, dashed, at once, and this is its compiled event; its certificate comes in the background (R-272)."""
     t0 = time.monotonic()
     await progress("Lemma retriever", f"does it decide by computation? · {len(DECIDING)} compiles at once, up to a minute and a half")
     got = await decides(kernel, statement["lean"], statement["theorem"], log=log)
@@ -386,15 +388,17 @@ async def close_by_deciding(bus: PageBus, kernel, claim: dict, statement: dict, 
     tactic = got[0] if got else None
     if got:
         _, proof, axioms = got
-        await progress("Lemma retriever", f"decided by `{tactic}` · certificate check (about a minute)")
-        res = await kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean"))
-        cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"], "author": "kernel",
-                                 "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                                 "axioms": axioms, "sandbox": res.get("sandbox"), "solution": proof,
-                                 "solutionSha": hashlib.sha256(proof.encode()).hexdigest()[:16], "turns": 0, "decided": tactic,
-                                 "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
-        note = f"decided by `{tactic}`" if cert["accepted"] else f"`{tactic}` compiled, but the certificate check refused it"
-    closed = bool(cert and cert.get("accepted"))
+        await progress("Lemma retriever", f"decided by `{tactic}` · certificate check"
+                       + (" in the background" if later is not None else " (about a minute)"))
+        cert = await tentative.certified(
+            later, bus, claim, statement, solution=proof, axioms=axioms,
+            inline=lambda: kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean")),
+            check=lambda background: kernel.certify(statement["name"], proof, [statement["theorem"]],
+                                                    challenge=statement.get("lean"), background=background),
+            extra={"decided": tactic}, note=f"decided by `{tactic}`", log=log)
+        note = (f"decided by `{tactic}`" + (", certificate pending" if is_compiled(cert) else "")
+                if proved_by(cert) else f"`{tactic}` compiled, but the certificate check refused it")
+    closed = proved_by(cert)
     await bus.append({"type": "lemmas", "id": new_id("lm"), "claimId": claim["id"], "author": "retriever", "statementId": statement["id"],
                       "query": "deciding attempt", "candidates": list(cands)[:MAX_CANDIDATES],
                       "closing": {"closed": closed, "decided": tactic if closed else None, "seconds": round(time.monotonic() - t0, 1), "note": note}})
