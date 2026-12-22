@@ -46,7 +46,7 @@ export default async function (stevin) {
       if (!/building the quick report · \d+ s/.test(strip())) throw new Error(`the strip does not count: ${strip()}`);
       await waitFor(() => /report: saved without a PDF \(no sandbox/.test(strip()), `the outcome on the strip (${strip()})`, 15000);
       if (button.classList.contains('working')) throw new Error('still working');
-      if (saved.length !== 1 || !/^t-15-\d-report-\d{8}-\d{6}\.zip$/.test(saved[0])) throw new Error(`saved ${JSON.stringify(saved)}`);
+      if (saved.length !== 1 || !/^t-15-\d+-\d-report-\d{8}-\d{6}\.zip$/.test(saved[0])) throw new Error(`saved ${JSON.stringify(saved)}`);
     }],
     ['a_second_tap_stops_the_quick_report', async () => {
       await choose('Quick report');

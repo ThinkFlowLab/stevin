@@ -4,6 +4,7 @@ presses, drags and types on the page, then reports in the title. Marked `browser
 
 import asyncio
 import html
+import itertools
 import json
 import socket
 import subprocess
@@ -106,11 +107,16 @@ def server(tmp_path_factory):
     t.join(5)
 
 
+CALLS = itertools.count()
+
+
 def drive(port: int, name: str, page: str | None) -> dict:
-    """The page `t/<page>-<attempt>` driven by drive-<name>.js; with no page, the welcome page."""
+    """The page `t/<page>-<call>-<attempt>` driven by drive-<name>.js; with no page, the welcome page. A fresh page for
+    every call and every attempt, so that a test run again against the same server (`--repeat`) starts on an empty page."""
     dom = ""
+    call = next(CALLS)
     for attempt in range(6):     # WSL forwards a new port to Windows a moment after it opens
-        url = (f"http://localhost:{port}/?board=t&page={page}-{attempt}&drive={name}&driverToken={DRIVER_TOKEN}" if page   # a fresh page for every attempt
+        url = (f"http://localhost:{port}/?board=t&page={page}-{call}-{attempt}&drive={name}&driverToken={DRIVER_TOKEN}" if page
                else f"http://localhost:{port}/?drive={name}")
         dom = subprocess.run([*CHROME_ARGS, "--window-size=1600,1000",
                               "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",      # a microphone that beeps
@@ -143,14 +149,14 @@ def test_the_text_tool(server):
     r = drive(server, "text", "2")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 14, r
+    assert len(r) == 15, r
 
 
-def test_typed_ink_erased_read_and_edited(server):
+def test_typeset_objects_erased_read_and_edited(server):
     r = drive(server, "edit", "3")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 11, r
+    assert len(r) == 14, r
 
 
 def test_the_chairs_panel(server):

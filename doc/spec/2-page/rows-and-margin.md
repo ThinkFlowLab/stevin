@@ -101,10 +101,11 @@ region MUST forget the region and its reading; and any job running on a forgotte
 The rows of the margin MUST be reorderable by the mathematician, by a drag handle, a strip the row's full height
 along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
 undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
-on the right for a left hand. A note that stands right after its row (R-78) MUST move with that row and MUST NOT
-carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes. On a page with sections,
-only the rows no section holds MUST carry a handle; a drag orders them among themselves, and the rows a section holds
-keep their places in the page's order (R-280).
+on the right for a left hand. The rows not ordered by a drag follow the top of their ink, and a row with no ink
+(R-9) follows them in the order it was written. A note that stands right after its row (R-78) MUST move with that row
+and MUST NOT carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes.
+On a page with sections, only the rows no section holds MUST carry a handle; a drag orders them among themselves,
+and the rows a section holds keep their places in the page's order (R-280).
 
 ### R-45 · Which rows are formalised, and the kinds settled by rules in code
 

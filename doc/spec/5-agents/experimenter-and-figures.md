@@ -109,13 +109,14 @@ reported view nearest its centre and at or below it before above it, and cut int
 takes only what it touches. The figure MUST be a region at once and a row of its own, of kind `diagram`, that the server
 writes, tied to the row that asked for it; forgetting that row MUST NOT remove the figure, and the ordinary tools edit
 it. A figure MUST NOT carry a mark or count as evidence for one (`8-invariants/invariant-1.md`); the program that drew
-it MUST run confined like any other (R-63) and stay on the record. A raster image MUST NOT be put on the page.
+it MUST run confined like any other (R-63) and stay on the record. A raster image MUST NOT be put on the page; a typeset
+object (R-99 in `2-page/typed-text-and-keys.md`) is vector outlines with its source, not an image.
 
 A figure's labels and markers MUST stay readable on the page: the server MUST scale a figure so that its smallest
 label's capital letters are at least 12 page px high and its smallest marker 6 px wide, beyond the share of the view if
 need be and up to 900 by 900 px, and MUST refuse a figure whose labels cannot reach 12 px within that, with the numbers
-and how to fix them, to the program that drew it. A label's line MUST be as thick as typed text of its height
-(`2-page/typed-text-and-keys.md`, R-99) and a marker's thin enough that it is four of its lines across; a large label's
+and how to fix them, to the program that drew it. A label stays single-stroke glyphs, its line as thick as typed text of
+an older page at its height (`2-page/typed-text-and-keys.md`, R-99), and a marker's thin enough that it is four of its lines across; a large label's
 curves are rounded and its corners kept.
 
 Every model that draws MUST be told the five colours, that no grey or transparency exists, that a line recedes by being

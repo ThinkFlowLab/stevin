@@ -5,6 +5,13 @@ the version before raises MAJOR, and its entry says so first and what to change;
 raises MINOR; a fix raises PATCH. They are independent of Stevin's own release names. Releases are made from Stevin's
 repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
+## 1.3.0
+
+- A stroke can be a filled shape, for printed or typeset text given as glyph outlines or a solid mark: `render`, and
+  so the image `read` and `read_items` send, fills a stroke that has `fill` (closed polygons, by the even-odd rule)
+  instead of drawing a line through its points, and takes the optional `clear` lines out of that fill only. A stroke
+  without `fill` is drawn as before. The README's *Filled shapes* says what each key holds, with an example.
+
 ## 1.2.0
 
 - `read_items`, `read` and `items` take `language`, a language's name such as `"Simplified Chinese"`: the model

@@ -57,8 +57,10 @@ def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
                 line = f"{about} proof search {e.get('status') or ''}".strip()
         elif t in SKIP:
             continue
-        elif t == "text":
+        elif t in ("text", "typeset"):
             line = f"typed: {_clip(e.get('source'), 200)}"
+        elif t == "mask":
+            line = "erased part of typed text"
         elif t == "recognition":
             line = (f"lasso read ({'typed, exact' if e.get('model') == 'typed' else e.get('model') or '?'}): {_clip(e.get('text') or e.get('description'), 200)}"
                     if not e.get("error") else f"lasso not read: {_clip(e.get('error'), 120)}")

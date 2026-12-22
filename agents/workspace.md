@@ -14,8 +14,8 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
 ## The tools
 
 - **pen**: writes. With a mouse, the left button is the pen.
-- **eraser**: takes the strokes it touches, typed ink too, part of a character included. The pen's eraser end erases
-  whatever the tool.
+- **eraser**: takes the strokes it touches, part of a character of an older page's typed ink included, and from a
+  typeset text or formula exactly what it passes over. The pen's eraser end erases whatever the tool.
 - **lasso**: a loop around ink asks the agents to read it. The Conjecturer writes rows from it at once. A tap on a lassoed
   region brings its rows to the top of the margin; holding it picks it up to move. A right-button drag with
   the mouse lassoes from any tool. The lasso's bar moves, duplicates, recolours or deletes the ink.
@@ -24,10 +24,12 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
 - **box**, **arrow**, **ellipse** (circle or ellipse) and **line** (keys r, a, o, i): a drag draws the shape outright,
   with Shift a square, a circle, or a line turned in steps of 15°; its ends join other shapes' ends. They share one
   button, whose list offers all four. The pen still straightens a stroke held still at its end.
-- **text**: a tap opens a box; what is typed becomes ink when Enter is pressed on an empty line, on Escape, on a tap
-  elsewhere or on another tool. Typing follows Lean's input method: `\forall` becomes ∀, `\N` ℕ, `\in` ∈. A lasso of
-  typed ink that is intact is read exactly, without a model; once a character is partly erased, the text is read as
-  handwriting. A double tap on typed ink with the text tool reopens it for editing.
+- **text**: a tap opens a box; what is typed is typeset on the sheet, prose and `$…$` formulas as in print, when Enter
+  is pressed on an empty line, on Escape, on a tap elsewhere or on another tool. Typing follows Lean's input method:
+  `\forall` becomes ∀, `\N` ℕ, `\in` ∈. A lasso of typeset text that no eraser has taken from and no ink lies on is read
+  exactly, without a model, as its source; once erased in part or written over, it is read as handwriting. A double
+  tap on it with the text tool reopens it for editing. An older page's typed text is ink in single-stroke glyphs, read
+  exactly while intact.
 - **space** (insert space): drag down from a line to push everything below it down, up to close a gap.
 - Not tools: undo and redo (each person undoes only their own actions), the page bar (pages, export), the zoom.
 - The Chair's panel (this conversation) opens from the toolbar or by dragging from the edge opposite the margin.
@@ -229,7 +231,7 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   purpose, one error over and over, steps a stop cut and what they were doing), never one they do not; it calls a fact
   missing from Mathlib only after mathlib.search or mathlib.get says so, never from a name Lean did not find. Asked to do something the agents can do, it works it through as a task: it writes rows
   (a definition, a claim, an example, a note, or the request as a question, which the Genius answers and draws with the
-  Experimenter; placed where the mathematician looks, in typed ink), hints a row with a note every later job on it is
+  Experimenter; rows in the margin only, with no ink on the sheet), hints a row with a note every later job on it is
   shown, starts jobs (Ideas, Literature, Test examples, Attack, Formalise, Re-formalize, and Prove on a row
   whose current statement the mathematician signed; the page's report, when they ask for one). A **research** task it
   never starts: it is long and costs up to its target, so the Chair proposes it (`{"propose": "research", "row": "c3",
@@ -242,8 +244,8 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   later job on the rows it names; Re-formalize changes a statement in place. A task that formalises ends at the statement,
   with a button to the row: the signature is the mathematician's, and the Chair starts a proof only on a signed statement. Such a tap never
   stops a job the mathematician started. What it only offers, and everything else, are buttons under its reply that do
-  nothing until tapped: do what it offered, start a research task, forget a row, write a row (a definition, a claim, a question, a note, or a
-  replacement for a definition) with the ink of the row it goes with, put typed ink under a row, order the rows. It may
+  nothing until tapped: do what it offered, start a research task, forget a row, write a row (a definition, a claim, a
+  question, a note, or a replacement for a definition) with the ink of the row it goes with, order the rows. It may
   not sign, answer a reading question, or set a mark. Its tasks count against the daily limit like every job, and are
   held with all agent work at a hold.
 
