@@ -7,12 +7,25 @@
 // Prose is set upright in the text face, a formula as TeX sets it. A formula that does not parse is set as prose, its
 // dollars kept, so that what was typed is what is seen; a character the font cannot draw is drawn as a box.
 
+import { PROOFWIKI, PACKAGES } from './math.js';
+
 export const ENGINE = 'mathjax-4.1.3-newcm';     // the layout's maker, kept in the event
 export const CAP = 0.683;                        // NewCM's capital height, in em: `size` is a capital's height in page px
 const LINE = 1.5;                                // the least distance between base lines, in em
 const GAP = 0.25;                                // between one line's lowest point and the next one's highest, in em
 const TIMEOUT_MS = 8000;                         // a line MathJax does not finish (a font file that is not there) is set as boxes
 const BASE = new URL('./vendor/mathjax/', import.meta.url).href;
+
+/** The macros the margin's KaTeX knows (client/math.js), in MathJax's form, so that a formula copied from a row sets
+ *  on the sheet as it does there: `{name: body}`, or `{name: [body, arguments]}` for one that takes arguments. */
+export function macrosOf(katexMacros) {
+  const out = {};
+  for (const [k, v] of Object.entries(katexMacros)) {
+    const n = Math.max(0, ...[...v.matchAll(/#(\d)/g)].map(m => +m[1]));
+    out[k.replace(/^\\/, '')] = n ? [v, n] : v;
+  }
+  return out;
+}
 
 let ready = null;
 
@@ -23,7 +36,7 @@ export function loadEngine() {
   window.MathJax = {
     loader: { load: [] },
     startup: { typeset: false },
-    tex: { packages: { '[-]': ['require', 'html', 'noundefined', 'noerrors'], '[+]': ['textmacros'] },
+    tex: { packages: { '[-]': ['require', 'html', 'noundefined', 'noerrors'], '[+]': ['textmacros'] }, macros: macrosOf({ ...PROOFWIKI, ...PACKAGES }),
       formatError: (_jax, err) => { throw err; } },
     output: { font: 'mathjax-newcm', fontPath: `${BASE}newcm`, fontCache: 'none', linebreaks: { inline: false } },
     options: { enableMenu: false, enableEnrichment: false, enableSpeech: false, enableBraille: false, enableExplorer: false,

@@ -15,7 +15,8 @@ object is read, and the keys.
 A tap with the text tool opens a box; what is typed there, with Lean's input method (R-100), becomes a typeset object
 the page lays out (R-99), and a lasso of untouched typeset objects is read without a model (R-101). That is also the
 way to put mathematics on a page whose model reads text only (R-222 in `6-runtime/models.md`): type it and lasso the
-typed text alone.
+typed text alone. A formula in a row or in the Chair's conversation is put on the sheet the same way, by a tap on it
+(R-99).
 
 The page lays the source out with MathJax and its New Computer Modern font, vendored in the client, and sends the
 outline it drew as vector paths with the source; the server checks the outline's shape and logs it, and never lays the
@@ -66,6 +67,15 @@ that takes nothing of it leaves no mask, and a mask the server refuses MUST come
 tap on an object with the tool MUST reopen its source for editing; the commit replaces the object, and one undo takes
 the edit back with the masks it had. Typed ink of an older page, laid out in single-stroke glyphs, MUST stay as it is;
 a double tap on it MUST reopen its source as it stands, and the commit replaces it with a typeset object.
+
+A formula the agents wrote, as it is set in a row, a reply or the Chair's conversation, MUST open a small menu on a tap,
+"Put on the sheet" and "Copy LaTeX", in place of what a tap on the row does. Only a formula that set MUST be offered:
+one shown as its source because it did not set, prose, and a formula inside a button or a link are not. "Copy LaTeX"
+puts its source on the clipboard between dollars. "Put on the sheet" MUST be offered only for a formula the sheet's
+engine sets too, a displayed formula or environment written over several lines being set as one displayed formula; it
+MUST wait for the next tap on the sheet, saying
+so, and put there a typeset object of it in the text tool's size and the pen's colour, its source the formula's, the
+margin's macros known; Escape cancels the wait, and one undo takes the object away.
 
 ### R-100 · Typing follows Lean's input method
 

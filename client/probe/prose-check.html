@@ -40,10 +40,11 @@ async function fixture() {
 const cases = await fixture().catch(() => null);
 const stream = (c) => compact(c.mode === 'inline' ? inlineTokens(c.text) : blockTokens(c.text));
 
-// The elements and attributes a build may hold (R-287); what KaTeX typesets is its own and is not walked.
+// The elements and attributes a build may hold (R-287); what KaTeX typesets is its own and is not walked. A formula's
+// span keeps its source in `data-tex` for the copy a tap on it offers (client/formulacopy.js): text, never markup.
 const TAGS = new Set(['p', 'div', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
                       'br', 'em', 'strong', 'a', 'b', 'i', 'u', 'span']);
-const ATTRS = new Set(['class', 'href', 'target', 'rel', 'title', 'role', 'aria-level', 'start', 'data-lang']);
+const ATTRS = new Set(['class', 'href', 'target', 'rel', 'title', 'role', 'aria-level', 'start', 'data-lang', 'data-tex']);
 function allowlisted(root, what) {
   const walk = (e) => {
     const tag = e.tagName.toLowerCase();
