@@ -146,7 +146,7 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 # a `signature` is the mathematician's, and the server's `search ready` follows a signature, not a tap.
 LANES = ("formal", "genius", "experimenter", "librarian", "critic", "chair", "papers", "report", "exercise", "review", "section")   # section: an editing note's section (R-282)   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
-PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
+PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "answer")   # tutor: a tutor page, opened by the tap; answer: the learner's message as their answer to an exercise (R-285)   # what the Chair may propose for the mathematician to tap;
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
@@ -449,6 +449,8 @@ def validate(ev: object) -> str | None:
         if any(p.get("kind") == "offer" and not (isinstance(p.get("claimId"), str) and isinstance(p.get("statementId"), str)
                                                  and isinstance(p.get("offer"), int)) for p in props):
             return "an offer proposal names the claim, its statement and the offer's number"
+        if any(p.get("kind") == "answer" and not (isinstance(p.get("row"), str) and isinstance(p.get("sayId"), str)) for p in props):
+            return "an answer proposal names the exercise (row) and the learner's message (sayId)"
         if ev.get("situation") is not None and not (isinstance(ev["situation"], str) and ev["situation"]):
             return "a chair reply's situation names the choice it was asked about"
         if ev.get("opens") is not None and ev["opens"] is not True:
@@ -1460,8 +1462,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                 seen[st["id"]] = st
                 pen_log.append((n, st))
                 ids.append(st["id"])
-            if ev.get("via") in ("chair-ask", "external") and ids:
-                # the Chair's typed row, or a program's, is a region of its own, read already, so that its ink can be moved: its row is the
+            if (ev.get("via") in ("chair-ask", "external") or ev.get("answers")) and ids:
+                # the Chair's typed row, a program's, or the learner's answer put down from the conversation, is a region of its own, read already, so that its ink can be moved: its row is the
                 # one the server wrote on it, c-<text id>, as a figure's is; binning the row takes the region and leaves the ink
                 pts = [q for st in typed.stroke_events(ev) for q in st["points"]]
                 x0, y0 = min(q[0] for q in pts) - 6, min(q[1] for q in pts) - 6

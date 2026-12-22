@@ -393,6 +393,7 @@ export class ChairPanel {
       : p.kind === 'task' ? `Do it: ${p.text}`
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
       : p.kind === 'forget' ? `Forget ${p.row}`
+      : p.kind === 'answer' ? `Check this as my answer to ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.kind === 'ink' ? `Put on the page under ${p.beside}: ${p.text}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;

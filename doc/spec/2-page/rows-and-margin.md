@@ -30,7 +30,9 @@ called it (R-45). Rows of kinds other than claim are headed by an icon in place 
 | `o` | other | Ink that is none of these. | |
 | `x` | computation | A kind that is withdrawn; rows written with it keep it and their letter. | |
 
-A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`).
+A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`). An exercise's detail
+shows the answer, the Lean, the Critic's comparison step by step and, on an exercise that asks for an object, the
+remarks of a fuller answer after it in a fold, shut, "For a fuller answer" (R-286).
 
 The verbs on a row depend on its kind (R-31):
 

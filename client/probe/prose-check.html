@@ -635,6 +635,16 @@ await check('a_proposal_shows_what_a_tap_writes_as_it_will_be_typed_and_its_butt
     eq([acted, b[3].disabled, b[3].textContent.startsWith('✓ ')], [['p4'], true, true], 'a tap anywhere on the button takes the proposal, once');
   } finally { sheet.remove(); }
 });
+await check('the_tutors_offer_to_check_a_typed_answer_is_one_tap_naming_the_exercise', async () => {
+  const { sheet, list, acted } = chairPanel([{ type: 'chair', id: 'h1', role: 'reply', text: 'Check answer checks it.',
+    proposals: [{ id: 'p1', kind: 'answer', row: 'w1', sayId: 's1' }] }], ['w1']);
+  try {
+    const b = list.querySelector('button.chair-proposal');
+    eq(b && b.textContent, 'Check this as my answer to w1', 'the button says what the tap does');
+    b.click(); await new Promise(r => setTimeout(r, 0));
+    eq([acted, b.disabled], [['p1'], true], 'taken once');
+  } finally { sheet.remove(); }
+});
 check('the_mathematicians_turn_and_a_learners_note_are_shown_as_typed', () => {
   const said = '1. **a** and *b*\n2. # c, see [d](https://example.org) and <https://example.org>\n- e\n> f';
   const { sheet, list } = chairPanel([{ type: 'say', id: 's1', text: said, source: 'keyboard' },

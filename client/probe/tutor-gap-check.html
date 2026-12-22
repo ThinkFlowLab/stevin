@@ -38,6 +38,20 @@ await check('every_step_has_its_verdict_and_place_and_the_note_is_tagged', () =>
   ok(/step by step through your answer/.test(t), t);
 });
 
+await check('on_an_object_exercise_a_remark_is_a_shut_fold_after_the_verdict_and_never_a_gap', () => {
+  const remark = { label: 'remark', where: '', text: 'Say why each outcome is one roll.', improve: 'Name the experiment.' };
+  const holds = { label: 'holds', where: 'so that both are nilpotent', note: 'n4', text: '' };
+  const obj = { ...row([holds, remark]), asks: 'object', marks: ['answered'] };
+  const d = margin().exerciseDetail(document.createElement('div'), obj);
+  const fold = d.querySelector('.fold.fuller');
+  ok(fold && fold.querySelector(':scope > .fold-head').textContent.replace(/^[▸▾] /, '') === 'For a fuller answer' && fold.querySelector(':scope > .fold-body').hidden,
+     fold ? fold.textContent : d.textContent.slice(0, 300));
+  ok(!/Gap/.test(d.textContent) && /Say why each outcome/.test(fold.textContent) && /To add: Name the experiment/.test(fold.textContent), d.textContent);
+  ok(fold.compareDocumentPosition(d.querySelector('.remark.holds')) & Node.DOCUMENT_POSITION_PRECEDING, 'after the verdict');
+  const arg = margin().exerciseDetail(document.createElement('div'), row([holds, remark]));
+  ok(!arg.querySelector('.fold.fuller') && /Gap 1/.test(arg.textContent), 'on an argument exercise it is a gap');
+});
+
 await check('the_exercise_says_in_one_line_how_to_answer_it', () => {
   const d = margin().exerciseDetail(document.createElement('div'), row([]));
   const line = [...d.querySelectorAll('p.small')].map(p => p.textContent);
