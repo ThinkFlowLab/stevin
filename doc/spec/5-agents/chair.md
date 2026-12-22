@@ -101,9 +101,9 @@ and MUST end in a reply, a failure included, and a `told` record (R-80) that kee
 sent while a turn runs MUST stop it, unless the turn has acted and is a task (below), and the next turn answers every message since the last reply.
 
 Asked to do something the agents can do, the Chair MUST do it rather than explain how. Asked to write something, it
-MUST write it at once as the row asked for (a definition, claim, example, note or question), in typed ink placed by
-the server where the mathematician looks (R-83) and wrapped to at most 80% of the view, and a row the server writes,
-stored before the write is acknowledged to the model; a question it writes (`page.ask`, for a request it
+MUST write it at once as the row asked for (a definition, claim, example, note or question): a row in the margin that
+the server writes, stored before the write is acknowledged to the model, with nothing placed on the sheet. The sheet is
+the mathematician's working space, and the margin is where a row is read; only a figure reaches the sheet (R-83); a question it writes (`page.ask`, for a request it
 passes on) is answered by the agents as any question is. A question it writes in answer to a message of the
 mathematician's is the mathematician's own request: the server MUST write beside its row a request to answer it, marked
 as the Chair's, so that the Librarian may look outside for it as for a tap (R-65). It MUST act only on what it is asked, put a mere description nowhere until told how it should be written, and
@@ -126,8 +126,8 @@ Beside the page tools the Chair MUST have `page.python`: a program over a read-o
 counted as a pull.
 
 Everything else that changes the page MUST be a proposal the mathematician taps (R-31): forget a row, write a row in
-its words through the adopt path, put typed ink under a row, placed by the server (R-83), order the rows; and a
-research task, which the tap starts as the mathematician's own request (R-65, R-277 in `5-agents/librarian.md`). A proposal
+its words through the adopt path, order the rows; and a research task, which the tap starts as the mathematician's
+own request (R-65, R-277 in `5-agents/librarian.md`). A proposal
 that replaces a row stands beside it. The tap is the mathematician's event, naming the reply and the proposal, and a
 proposal is taken once.
 

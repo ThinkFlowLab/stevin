@@ -65,6 +65,15 @@ export default async function (stevin) {
       panel.querySelector('.ref-link').click();
       eq(stevin.margin.selected, 'c-x', 'the row selected');
     }],
+    ['a_row_the_chair_writes_stands_in_the_margin_with_no_ink', async () => {     // R-104, R-9
+      eq((await asAgents({ type: 'text', id: 't-w', board: B, page: P, author: 'chair', via: 'chair-ask', chairId: 'ch-1', rowKind: 'definition',
+        source: 'Let $N = 2026$.' })).type, 'ack', 'the write');
+      await waitFor(() => stevin.margin.claims.some(c => c.ref === 'd1'), 'd1 in the margin');
+      eq(stevin.margin.claims.map(c => c.ref), ['c1', 'd1'], 'after the row with ink');
+      if ([...stevin.layers.strokes.values()].some(r => r.ev.typed)) throw new Error('typed ink on the sheet');
+      [...document.querySelectorAll('#claims li')].find(li => li.dataset.id === 'c-t-w').click();
+      eq(stevin.margin.selected, 'c-t-w', 'selected, with no ink to light');
+    }],
     ['a_finger_scrolls_the_thread_and_a_palm_taps_nothing', async () => {
       const list = panel.querySelector('.chair-thread');
       eq(getComputedStyle(list).touchAction, 'pan-y', 'the thread pans with a finger');
@@ -95,7 +104,8 @@ export default async function (stevin) {
     ['a_proposal_does_nothing_until_tapped', async () => {
       const proposals = [{ id: 'p1', kind: 'forget', row: 'c1' }, { id: 'p2', kind: 'ink', text: '∀ n, n² ≥ 0', beside: 'c1' }];
       eq((await asAgents({ type: 'chair', id: 'ch-2', board: B, page: P, author: 'chair', role: 'reply', sayIds: [], text: 'Two things to do.', proposals })).type, 'ack', 'the reply');
-      await waitFor(() => panel.querySelectorAll('.chair-proposal').length === 2, 'two proposals shown');
+      // the ink proposal, as an older reply may carry it, is not offered: the Chair puts no text on the sheet (R-104)
+      await waitFor(() => panel.querySelectorAll('.chair-proposal').length === 1, 'one proposal shown');
       if (!stevin.margin.claims.some(c => c.ref === 'c1')) throw new Error('c1 went before the tap');
     }],
     ['a_tapped_forget_takes_the_row_and_ctrl_z_brings_it_back', async () => {
@@ -104,15 +114,11 @@ export default async function (stevin) {
       key('z', { ctrlKey: true }, document.body);
       await waitFor(() => stevin.margin.claims.some(c => c.ref === 'c1'), 'c1 back');
     }],
-    ['a_tapped_ink_proposal_puts_typed_ink_under_the_row', async () => {
-      const before = [...stevin.layers.strokes.values()].filter(r => r.ev.typed).length;
-      panel.querySelectorAll('.chair-proposal')[1].click();
-      await waitFor(() => [...stevin.layers.strokes.values()].filter(r => r.ev.typed).length > before, 'typed ink');
+    ['an_older_replys_ink_proposal_is_not_offered', async () => {
       await settled();
-      const t = (await serverState()).texts.slice(-1)[0];
-      eq(t.source, '∀ n, n² ≥ 0', 'its source');
+      if ([...stevin.layers.strokes.values()].some(r => r.ev.typed)) throw new Error('typed ink on the sheet');
       const reply = (await thread()).find(e => e.id === 'ch-2');
-      eq(reply.taken, ['p1', 'p2'], 'both taken');
+      eq(reply.taken, ['p1'], 'only the forget taken');
     }],
     ['the_count_comes_live_and_stop_asks_why', async () => {
       input().focus();

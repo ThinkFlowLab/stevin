@@ -68,7 +68,9 @@ A lasso of intact typed text alone makes no call.
 
 ### R-9 · Each claim record links to its strokes
 
-Each claim record MUST link to the strokes it was read from.
+Each claim record MUST link to the strokes it was read from. A row the Chair, the tutor or a program writes was read
+from no ink and has none (R-104 in `5-agents/chair.md`), and so has a row made from it (an adopted step, a Literature
+find, a copy); it stands until it is forgotten (R-39), where a row read from ink also goes when all its ink is erased.
 
 ### R-29 · The Conjecturer reads a lasso from its image alone; its reading is the record
 

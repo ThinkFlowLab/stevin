@@ -59,7 +59,7 @@ from aiohttp import web
 
 from agents.kernel_client import KernelClient
 from server import app as srv
-from server import bearer, consent, history, spending, typed
+from server import bearer, consent, history, spending
 from server import origin as page_origin
 from server.paths import inside
 from server import review as page_review
@@ -482,8 +482,8 @@ def row_names(kind: str, body: dict, state: dict) -> dict | str:
 
 @route()
 async def write_row(request: web.Request, client: str) -> web.Response:
-    """A claim, a definition, an assumption, a question or a note as typed text: the server lays the text out as ink
-    where the page is empty and writes the row on it (R-9), as it does for the Chair's ask; no model reads anything."""
+    """A claim, a definition, an assumption, a question or a note: the server writes the row, with nothing placed on the
+    sheet, as it does for the Chair's ask (R-104); no model reads anything."""
     body = await _body(request)
     if isinstance(body, web.Response):
         return body
@@ -502,7 +502,7 @@ async def write_row(request: web.Request, client: str) -> web.Response:
     placed = srv.chair_ask(store, {"type": "text", "id": _id("tx"), **_base(store, client), "source": text.strip(), "rowKind": kind, **extra})
     if isinstance(placed, str):
         return _bad(placed.replace("an ask needs its question", "a row needs its text"))
-    ev = {**placed, "strokes": []} if placed.get("onCards") else typed.materialise(placed)
+    ev = placed
     state = store.state()
     claim = srv.asked_row(ev, state)
     claim.pop("chairId", None)

@@ -229,7 +229,7 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   purpose, one error over and over, steps a stop cut and what they were doing), never one they do not; it calls a fact
   missing from Mathlib only after mathlib.search or mathlib.get says so, never from a name Lean did not find. Asked to do something the agents can do, it works it through as a task: it writes rows
   (a definition, a claim, an example, a note, or the request as a question, which the Genius answers and draws with the
-  Experimenter; placed where the mathematician looks, in typed ink), hints a row with a note every later job on it is
+  Experimenter; rows in the margin only, with no ink on the sheet), hints a row with a note every later job on it is
   shown, starts jobs (Ideas, Literature, Test examples, Attack, Formalise, Re-formalize, and Prove on a row
   whose current statement the mathematician signed; the page's report, when they ask for one). A **research** task it
   never starts: it is long and costs up to its target, so the Chair proposes it (`{"propose": "research", "row": "c3",
@@ -242,8 +242,8 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   later job on the rows it names; Re-formalize changes a statement in place. A task that formalises ends at the statement,
   with a button to the row: the signature is the mathematician's, and the Chair starts a proof only on a signed statement. Such a tap never
   stops a job the mathematician started. What it only offers, and everything else, are buttons under its reply that do
-  nothing until tapped: do what it offered, start a research task, forget a row, write a row (a definition, a claim, a question, a note, or a
-  replacement for a definition) with the ink of the row it goes with, put typed ink under a row, order the rows. It may
+  nothing until tapped: do what it offered, start a research task, forget a row, write a row (a definition, a claim, a
+  question, a note, or a replacement for a definition) with the ink of the row it goes with, order the rows. It may
   not sign, answer a reading question, or set a mark. Its tasks count against the daily limit like every job, and are
   held with all agent work at a hold.
 

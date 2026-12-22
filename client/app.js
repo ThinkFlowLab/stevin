@@ -418,11 +418,6 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'row') {
     const ack = await link.send({ type: 'adopt', id: newId('ad'), ...base, claimId: '' });      // no row of its own: the proposal names where it goes
     if (ack && (ack.claimIds || []).length) record({ type: 'adopt', ids: ack.claimIds, replaced: ack.replaced || [] });      // ctrl+z takes it back
-  } else if (p.kind === 'ink') {
-    const ack = await link.send({ type: 'text', id: newId('t'), ...base, size: TEXT_SIZES[textSizeName], colour: penColour });
-    const sts = ack.event ? textStrokes(ack.event) : [];
-    for (const st of sts) layers.add(st);
-    if (sts.length) record({ type: 'stroke', ids: sts.map(st => st.id) });
   }
 }
 loadLeanTable().then((t) => { chairPanel.ime = attachLean(chairPanel.input, t); }).catch(() => {});

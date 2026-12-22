@@ -169,6 +169,7 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
 PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
+# `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
@@ -498,7 +499,8 @@ def validate(ev: object) -> str | None:
         else:
             return "timing kind must be pen or lasso"
     if t == "claim":
-        if not ev.get("strokeIds") or not isinstance(ev.get("strokeIds"), list):
+        # the ink it was read from (R-9); a row the Chair or a program writes, and a row made from one, has none
+        if not isinstance(ev.get("strokeIds"), list) or not all(isinstance(i, str) for i in ev["strokeIds"]):
             return "claim without strokeIds (R-9)"
         # a helper claim (R-115) has no words: a lemma of a stuck proof search's skeleton, its Lean only
         helper = isinstance(ev.get("helper"), str) and isinstance(ev.get("lean"), str) and ev["lean"].strip() and ev.get("author") == "server"
@@ -1547,7 +1549,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         if lid:
             lasso_of[r["id"]] = lid
             rec_of[lid] = r
-    claims = [c for c in claims if any(sid in strokes for sid in c.get("strokeIds", []))]
+    # a row whose ink is all erased goes with it (R-39); a row that never had ink stands until it is forgotten
+    claims = [c for c in claims if not c.get("strokeIds") or any(sid in strokes for sid in c["strokeIds"])]
     dropped: set[str] = set()                # recognitions that go with their region
     regions: list[dict] = []
     # the stale test, once per fold: where each pen stroke was logged and its box

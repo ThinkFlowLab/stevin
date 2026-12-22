@@ -67,7 +67,8 @@ page never becomes a tutor page.
 On a tutor page the Chair MUST speak in a textbook register with steps labelled derived, remembered or assumed:
 definitions before use, each with a motivating example and a non-example; results with their hypotheses in full; a
 proof or a sketch labelled as such, as the learning plan asks (R-146); examples computed where they can be, and
-pictures drawn on rows as ink. The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
+pictures drawn on rows as ink. Every row the tutor writes is a row in the margin only, with no ink: on the sheet
+there are only the learner's own ink and the figures (R-104, R-83). The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
 code: at most one definition, one result (a row per part, R-151) and one exercise, and the rows `[tutor]` allows
 (`config/budgets.toml`); a write beyond them is refused to the model with the reason. Such a reply ends with one short
 check question on what it taught, never marked. Once the syllabus is written, a reply's tap choices MUST be at most
