@@ -15,7 +15,7 @@ def w(task, state, t0, job="jb-1", **f):
             "t0": t0, "job": job, **f}
 
 
-# the row stopped on Bla/1: a Genius answer, its negation from the first turn, its plan not started
+# a row stopped while its answer was undecided: a Genius answer, its negation from the first turn, its plan not started
 BLA = [
     w("formalise", "running", 1, job="jb-0", stage="begun"),
     w("formalise", "running", 2, job="jb-0", stage="Sage: round 2 of 5, the Rater"),
