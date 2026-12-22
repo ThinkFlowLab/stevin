@@ -565,7 +565,10 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 /* emphasis in a line that is italic already stands upright, as in print */
 .checked em, .reply .withdrawn em, .detail .remark .instance em, .detail .section.refresher em, .asked em, #chair .turn.cancelled em { font-style: normal; }
 
-.lemmas .tag{font-style:italic;color:#2c6e49}      /* a candidate that concludes exactly what was signed (Loogle, from the goal) */
+/* the Lemma retriever's finds: one declaration a line, its name a link to the Mathlib documentation */
+.lemmas ul.mathlib-links { list-style: none; margin: 2px 0 4px; padding: 0 0 0 14px; }
+.lemmas ul.mathlib-links li { padding: 1px 0; border: 0; display: block; }
+.lemmas a.doc-link code { font-size: 12px; }
 
 /* The warning sign and the log view: a row whose last job failed somewhere in its chain. Not a mark. */
 :root { --warn: #b8570b; --hold: #e0a400; }
