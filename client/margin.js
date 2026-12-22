@@ -39,14 +39,15 @@ export function spentWords(s) {
 
 const MARK_CLASS = { proved: 'p', known: 'k', open: 'o', refuted: 'r', answered: 'a' };     // answered: an exercise's
 // the verbs the agents act on (server/marks.REQUEST_VERBS_WORKED): the Formaliser's, the Genius's "ideas", the Experimenter's,
-// the Librarian's "literature", the Critic's "attack"
-export const WORKED_VERBS = ['formalise', 'prove', 'reformalise', 'ideas', 'try harder', 'test examples', 'check my example', 'more examples', 'literature',
+// the Librarian's "literature" and "research", the Critic's "attack"
+export const WORKED_VERBS = ['formalise', 'prove', 'reformalise', 'ideas', 'try harder', 'test examples', 'check my example', 'more examples', 'literature', 'research',
   'redraw', 'attack', 'answer', 'check', 'hint'];       // check, hint: an exercise's
 // a verb's words on its button, where they are not the verb itself
 const VERB_LABEL = { check: 'Check answer', hint: 'Hints' };
-// on every row, whatever the claim's record offers: "ideas" (R-61) and "literature" (the Librarian
-// searches on a tap, never unasked); claims written before carry their buttons in the record without them
-const EVERY_ROW = ['ideas', 'literature'];
+// on every row, whatever the claim's record offers: "ideas" (R-61), "literature" (the Librarian
+// searches on a tap, never unasked) and "research" (the long search under a budget target, agents/research.py);
+// claims written before carry their buttons in the record without them
+const EVERY_ROW = ['ideas', 'literature', 'research'];
 const DEFAULT_BUTTONS = ['formalise', 'prove'];
 // Claims, worked examples and definitions are formalised (server/marks.FORMALISABLE_KINDS); only claims
 // and examples are proved. A definition row's Lean is signed once and shared by every statement of the page (R-155).
@@ -92,7 +93,7 @@ export function offeredVerbs(claim) {
   // an assumption is formalised and signed, nothing else: the agents act on no other verb there
   // (server/marks.worked)
   const every = claim.kind === 'assumption' ? [] : EVERY_ROW;
-  return [...unanswered, ...own2, ...every.filter(v => !own2.includes(v) && !(v === 'literature' && claim.proposedBy === 'librarian'))];
+  return [...unanswered, ...own2, ...every.filter(v => !own2.includes(v) && !(['literature', 'research'].includes(v) && claim.proposedBy === 'librarian'))];
 }
 // A bin drawn in SVG: an emoji bin depends on the tablet's font and renders faint or not at all.
 const BIN_ICON = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.8 6.5v5M9.2 6.5v5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -218,7 +219,7 @@ export function questionBlock(q, answer) {
 // formalise that ends awaiting a signature never writes a search, and its request stays unanswered for as long as the
 // signature does, and a stop offered then would stop work long finished.
 const LANE_OF = { ideas: 'genius', 'try harder': 'genius', 'test examples': 'experimenter',
-  'check my example': 'experimenter', 'more examples': 'experimenter', literature: 'librarian', redraw: 'genius', attack: 'critic',
+  'check my example': 'experimenter', 'more examples': 'experimenter', literature: 'librarian', research: 'research', redraw: 'genius', attack: 'critic',
   answer: 'genius', hint: 'genius', check: 'exercise' };                    // as server/marks.lane_of has it
 const laneOf = (verb) => LANE_OF[verb] || 'formal';
 const atWork = (record, verb) => ((record && record.notes) || []).some(n => n.lane === laneOf(verb));
@@ -311,6 +312,20 @@ export function outdatedVerbs(claim) {
   return [...new Set(verbs)].filter(v => !(r.requests || []).some(q => q.verb === v && !requestDone(q, r)));
 }
 
+/** A research task's report (agents/research.py), Markdown as its loop writes it: its headings, paragraphs and list items
+ *  kept apart, each typeset (R-277); emphasis marks are dropped, links stay as text. */
+export function reportEl(text) {
+  const box = el('div', 'report');
+  for (const block of String(text).split(/\n\s*\n/)) {
+    for (const line of block.split('\n').filter(l => l.trim())) {
+      const plain = line.replace(/\*\*(.+?)\*\*/g, '$1').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)]|$)/g, '$1$2');
+      const h = plain.match(/^\s*#{1,6}\s+(.*)$/);
+      box.append(h ? mathEl('h6', null, h[1]) : /^\s*([-*]|\d+\.|\[\d+\])\s/.test(plain) ? mathEl('div', 'item', plain.trim().replace(/^[-*]\s+/, '• '))
+        : mathEl('p', null, plain.trim()));
+    }
+  }
+  return box;
+}
 /** A request the agents already acted on: a search or certificate for the claim is newer, a re-formalisation's new statement,
  *  or a `gap` (the Formaliser's word that Mathlib has nothing to state the claim with) newer than any formal tap
  *  (mirrors agents/driver.request_done). */
@@ -318,7 +333,7 @@ function requestDone(r, record) {
   if (r.ended) return true;           // its job left its `told`, whatever came of it
   if (['ideas', 'try harder', 'attack', 'answer'].includes(r.verb)) return Object.values((record && record.replies) || {}).some(rp => rp.requestId === r.id);
   if (['test examples', 'check my example', 'more examples'].includes(r.verb)) return ((record && record.evidence) || []).some(e => e.requestId === r.id);
-  if (r.verb === 'literature') return ((record && record.literature) || []).some(l => l.requestId === r.id);
+  if (r.verb === 'literature' || r.verb === 'research') return ((record && record.literature) || []).some(l => l.requestId === r.id);
   if (r.verb === 'formalise plan' || r.verb === 'check') return ((record && record.told) || []).some(t => t.requestId === r.id);
   if (r.verb === 'hint') return ((record && record.hints) || []).some(h => h.requestId === r.id) || ((record && record.told) || []).some(t => t.requestId === r.id);
   if (r.verb === 'redraw') return ((record && record.figures) || []).some(f => f.requestId === r.id)
@@ -1151,6 +1166,47 @@ export class Margin {
     return box;
   }
 
+  /** A research task's record (agents/research.py): its verdict and counts, and behind a tap its report, its plan and every
+   *  query, the refused ones apart from those that found nothing (R-65, R-276). */
+  researchDetail(lit) {
+    const box = el('div', 'research');
+    const said = { stated: 'the report says a work states it', related: 'related works, none states it', 'not found': 'nothing found' };
+    const n = lit.counts || {};
+    box.append(el('div', 'small', [said[lit.verdict] || (lit.note ? lit.note : 'no report'),
+      `${n.queries || 0} quer${n.queries === 1 ? 'y' : 'ies'}`, n.refused ? `${n.refused} refused` : null,
+      n.fetches ? `${n.fetches} page${n.fetches === 1 ? '' : 's'} read` : null].filter(Boolean).join(' · ')));
+    const show = el('button', 'show', 'report and queries');
+    show.addEventListener('click', async () => {
+      show.disabled = true;
+      try {
+        const ev = await this.fetchEvent(lit.id);
+        const out = el('div', 'research-report');
+        if (ev.plan) { out.append(el('h5', null, 'Plan'), reportEl(ev.plan)); }
+        out.append(el('h5', null, 'Report'), ev.report ? reportEl(ev.report) : el('p', 'small', ev.note || 'no report'));
+        const groups = [['Found something', q => q.outcome === 'answered' && q.found], ['Found nothing', q => q.outcome === 'answered' && !q.found],
+          ['Did not answer', q => q.outcome === 'failed'], ['Refused, not sent', q => q.outcome === 'refused']];
+        for (const [title, keep] of groups) {
+          const qs = (ev.queries || []).filter(keep);
+          if (!qs.length) continue;
+          out.append(el('h5', null, `${title} (${qs.length})`));
+          const ul = el('ul', 'queries');
+          for (const q of qs) ul.append(el('li', 'small', `${q.service}: “${q.query}”${q.found ? ` · ${q.found}` : ''}${q.reason ? ` · ${q.reason}` : ''}`));
+          out.append(ul);
+        }
+        const pages = ev.fetches || [];
+        if (pages.length) {
+          out.append(el('h5', null, `Pages (${pages.length})`));
+          const ul = el('ul', 'queries');
+          for (const f of pages) ul.append(el('li', 'small', `${f.url} · ${f.outcome || '?'}${f.reason ? ` · ${f.reason}` : ''}${f.possibleSearch ? ' · a possible search' : ''}`));
+          out.append(ul);
+        }
+        show.replaceWith(out);
+      } catch (err) { show.disabled = false; console.warn('research event', err); }
+    });
+    box.append(show);
+    return box;
+  }
+
   detail(c) {
     const d = el('div', 'detail');
     const r = c.record || {};
@@ -1212,7 +1268,8 @@ export class Margin {
     }
     // what the Literature taps on this row searched and found; what was found is a row of its own, with its own mark
     for (const lit of (r.literature || []).slice(-1)) {
-      d.append(el('h4', null, 'Literature'));
+      d.append(el('h4', null, lit.kind === 'research' ? 'Research' : 'Literature'));
+      if (lit.kind === 'research') d.append(this.researchDetail(lit));
       for (const row of lit.rows || []) {
         const a = el('div', 'lit-row');
         a.append(swatches(row.marks, true), el('span', 'small', ` ${row.ref || row.short} · ${row.smallPrint}`));
@@ -1220,7 +1277,8 @@ export class Margin {
         a.addEventListener('click', () => this.select(row.claimId));
         d.append(a);
       }
-      const places = { names: 'named theorems', shelf: 'your papers', zbmath: 'zbMATH', crossref: 'Crossref', arxiv: 'arXiv' };
+      const places = { names: 'named theorems', shelf: 'your papers', zbmath: 'zbMATH', crossref: 'Crossref', arxiv: 'arXiv',
+        theorems: 'TheoremSearch', s2: 'Semantic Scholar', web: 'the web', fetch: 'pages read' };
       d.append(el('div', 'small', `searched ${(lit.searched || []).map(s => `${places[s.where] || s.where} (${s.hits})`).join(', ') || 'nothing'}${lit.note ? ` · ${lit.note}` : ''}`));
     }
     // figures an agent drew for this row (server/figures.py): each a row of its own, kind diagram; and a figure's own row

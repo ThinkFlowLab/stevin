@@ -172,3 +172,18 @@ def test_the_model_client_sends_the_form_that_fits_the_call():
     assert llm.prompts[-1] == "Intro. Use the tools offered. End."
     asyncio.run(llm.chat([{"role": "system", "content": system}], tag="t"))
     assert llm.prompts[-1] == "Intro. Type {\"tool\": …}. End."
+
+
+def test_a_prompt_full_of_unclosed_forms_is_read_in_linear_time():
+    """A prompt can carry what a model or a fetched page wrote; the forms are found by str.find (CodeQL py/polynomial-redos)."""
+    import time
+    from agents.prompts import tool_form
+    from agents.views import unreadable_cuts
+    for opening in ("⟦text⟧a", "⟦native⟧a", "⟦edit⟧a"):
+        t0 = time.monotonic()
+        assert tool_form("⟦text⟧" + opening * 50_000, native=True) == "⟦text⟧" + opening * 50_000
+        assert time.monotonic() - t0 < 1
+    assert tool_form("a ⟦text⟧T⟦/text⟧ b ⟦native⟧N⟦/native⟧ c ⟦edit⟧E⟦/edit⟧ ⟦text⟧open", native=False, edit=False) == "a T b  c  ⟦text⟧open"
+    t0 = time.monotonic()
+    unreadable_cuts([{"role": "user", "content": "[cut:\\" * 50_000}], readers=["more"])
+    assert time.monotonic() - t0 < 1

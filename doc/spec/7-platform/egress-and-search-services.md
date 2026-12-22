@@ -79,4 +79,4 @@ Every search of a research task MUST go through one search adapter, which asks s
 ## Not built / open
 
 - OpenAlex as a literature service is postponed: it needs an API key, so one setting more for everyone who installs Stevin.
-- The research task (`5-agents/librarian.md`), which searches through the search adapter (R-276) and reads pages through the research fetch route (R-275). Both are built and nothing asks them yet, nor is the fetch of a URL the mathematician confirmed (R-123).
+- The fetch of a URL the mathematician confirmed (R-123): the route has the server's token, and nothing asks it yet. The research task (R-277 in `5-agents/librarian.md`) asks both the route and the search adapter.

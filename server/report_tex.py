@@ -855,7 +855,7 @@ def longtable(cols: str, head: str, rows: str, caption: str) -> str:
             + rows + "\n" + r"\bottomrule\end{longtable}}")
 
 
-AGENT_OF = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian",
+AGENT_OF = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian", "research": "Librarian",
             "critic": "Critic", "chair": "Chair", "papers": "Librarian", "reading": "Conjecturer"}
 
 
