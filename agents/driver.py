@@ -35,7 +35,7 @@ import tomllib
 from pathlib import Path
 
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
-from agents import assemble, cas_route, contexts, chair, tentative, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
+from agents import assemble, cas_route, contexts, chair, tentative, work, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import editing
 from agents import fix as fix_round
@@ -103,6 +103,8 @@ class JobTicker:
                            "usd": round(float(c.get("usd") or 0), 5), "seconds": round(secs, 1), "rate": round(out / secs),
                            # which call: a row's tree has dozens at once, and the row adds them up
                            "call": f"{tag}@{start:.4f}", **({"final": True} if c.get("final") else {}),
+                           # which of the Formaliser's tasks the call is part of: its line on the row's overview (R-291)
+                           **({"task": work.current()} if work.current() else {}),
                            # a call asked a second time says why ("no answer for 120 s from …; asked elsewhere")
                            **({"note": str(c["note"])} if c.get("note") else {})})
 
@@ -750,6 +752,12 @@ def in_background(ctx: dict, coro) -> asyncio.Task:
 _proved_by = search.proved_by       # for the functions whose parameter is named `search`
 
 
+async def as_task(task: str, coro):
+    """`coro` awaited as part of the Formaliser's `task` (agents/work.py): its notes and its calls go on that task's line."""
+    with work.doing(task):
+        return await coro
+
+
 def route_kernel(kernel):
     """The computed proof's kernel beside the search: the job's own. A job's files go side by side to its REPL, up to
     `repl_threads` at once (kernel/repl.py), so the route's ladders do not hold up the search's compiles, and a second
@@ -805,6 +813,8 @@ async def beside_route(route: asyncio.Task | None, searching) -> dict | None:
         if not s.done():
             s.cancel()
             await asyncio.gather(s, return_exceptions=True)
+            if not asyncio.current_task().cancelling():
+                await work.note("proof", "stopped", reason="the computed proof proved the row first")
 
 
 def certify_later(ctx: dict, claim: dict, statement: dict):
@@ -918,8 +928,8 @@ async def formalise_first(ctx: dict, cur: dict, state: dict, *, kinds: tuple[str
 
             async def told(agent: str, text: str, done_: bool = False, ref=ref):
                 await progress(agent, f"{ref} first · {text}")
-            work = work_definition if now.get("kind") == "definition" else work_assumption
-            status = await work(ctx, now, await ctx["bus"].state(), verb="formalise", rule=rule, signer=signer, progress=told)
+            state_it = work_definition if now.get("kind") == "definition" else work_assumption
+            status = await state_it(ctx, now, await ctx["bus"].state(), verb="formalise", rule=rule, signer=signer, progress=told)
             ctx["log"](f"{name(cur)}: {ref} formalised first: {status}")
             done.append(ref)
     if done:
@@ -933,12 +943,19 @@ async def work_claim(ctx: dict, claim: dict, **kw) -> str:
     proof found, a Stop, a failure): none writes to the page after its job (R-271)."""
     routes: list[asyncio.Task] = []
     token = _ROUTES.set(routes)
+    bound = work.bind(ctx.get("bus"), claim["id"], log=ctx.get("log"))     # the row's overview of the Formaliser's tasks (R-291)
     try:
-        return await _work_claim(ctx, claim, **kw)
+        status = await _work_claim(ctx, claim, **kw)
+        if work.state_of("proof") == "running":     # how the row's proof search ended, when nothing else said (R-291)
+            await work.note("proof", "done", outcome={"proved": "a proof was found", "refuted": "the negation was proved",
+                                                      "conditional": "a proof resting on steps still open"}.get(status, status))
+        await work.never_started()
+        return status
     finally:
         _ROUTES.reset(token)
         for r in routes:
             await stop_route(r)
+        work.unbind(bound)
 
 
 async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = None, signer: str | None = None,
@@ -955,6 +972,10 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
     async def progress(agent: str, text: str, done: bool = False):   # the margin's small print while an agent works
         await bus.append({"type": "progress", "id": new_id("pg"), "claimId": claim["id"], "author": agent, "agent": agent, "lane": "formal",
                           "text": text, "done": done})
+
+    async def formalising(text: str) -> None:   # the Formaliser's stage, also on the row's overview (R-291)
+        await progress("Formaliser", text)
+        await work.note("formalise", "running", stage=text)
     state = await bus.state()
     cur = next((c for c in state["claims"] if c["id"] == claim["id"]), None)
     if not cur:
@@ -973,8 +994,8 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
             cur = next((c for c in state["claims"] if c["id"] == claim["id"]), None)
             if not cur:
                 return "gone"
-            work = work_definition if cur.get("kind") == "definition" else work_assumption
-            return await work(ctx, cur, state, verb=verb, rule=rule, signer=signer, progress=progress)
+            state_it = work_definition if cur.get("kind") == "definition" else work_assumption
+            return await state_it(ctx, cur, state, verb=verb, rule=rule, signer=signer, progress=progress)
     # No Librarian here: it searches on a Literature tap, in its own lane, so a formalise tap never waits on a search
     # whose result the Formaliser does not use.
     if "proved" in cur["marks"] and verb == "prove" and await portable.needs_repair(ctx, cur):
@@ -1038,6 +1059,7 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
     if statement is None:
         # the Lemma retriever first: what Mathlib calls the notions of this claim, so the Formaliser names them from the index
         # and not from memory; recorded as `lemmas`, shown on the read-back, and it sets no mark
+        await work.note("formalise", "running", stage="begun")     # a new formalisation starts the overview again
         await progress("Lemma retriever", "looking for this in Mathlib")
         cands = await retriever.candidates(bus, llm_for("librarian"), cur, record=cur.get("record"), log=log)
         temperature = formaliser.temperature_for(len(earlier) + len(gaps))     # a gap was an attempt too: the next runs warmer
@@ -1072,7 +1094,7 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         reason = "\n".join(x for x in reasons if x)
         statement = await formaliser.formalise(bus, llm_for("formaliser"), kernel, cur, state["claims"], log=log, verifier=llm_for("verifier"),
                                                version=len(earlier) + 1, temperature=temperature, page_calls=int(ctx["budgets"].get("tools", {}).get("page_calls", 8)),
-                                               progress=lambda t: progress("Formaliser", t),
+                                               progress=formalising,
                                                mathlib=retriever.prompt_block(cands, purpose="formalise"),
                                                # Re-formalize: every earlier statement of the row was rejected; shown
                                                # under the claim as rejected, and refused by a gate
@@ -1086,10 +1108,16 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
                           "version": len(earlier) + len(gaps) + 1, "temperature": temperature, "model": statement.get("model"),
                           # what was searched for the gap, what came back, and the Formaliser's reason none fits
                           **{k: statement[k] for k in ("searched", "found", "why", "unchecked") if statement.get(k)}})
+        await work.note("formalise", "done", outcome="Mathlib has nothing to state it with", note=str(statement["gap"])[:300])
         return "gap"
     if not statement:
         await progress("Formaliser", "no statement that compiles; tap formalise or re-formalize to try again")
+        await work.note("formalise", "failed", outcome="no statement that compiles")
         return "no statement"
+    work.statement(statement["id"])
+    if temperature is not None:                 # formalised in this job: its end
+        await work.note("formalise", "done", outcome="the statement awaits signature"
+                        if cur.get("signedStatementId") != statement["id"] and not scripted else "stated")
     if verb == "reformalise":
         log(f"{name(claim)}: formalised again at temperature {statement.get('temperature')}; the read-back is on the page")
         return "awaiting signature"
@@ -1129,11 +1157,20 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         cands = cands or ((cur.get("record") or {}).get("lemmas") or {}).get("candidates") or \
             await retriever.candidates(bus, llm_for("librarian"), cur, statement=statement, record=cur.get("record"), log=log)
         cands = await retriever.by_goal(bus, kernel, claim, statement, cands, progress=progress, log=log)     # what concludes exactly this, from Loogle
+        t_ = time.monotonic()
+        await work.note("closing", "running")
         cert = await retriever.close(bus, kernel, claim, statement, cands, progress=progress, log=log,
                                      later=certify_later(ctx, claim, statement))
+        await work.note("closing", "done", seconds=round(time.monotonic() - t_, 1),
+                        outcome=f"closed by {cert.get('decl')}" if cert else "not closed by a Mathlib declaration")
         if not cert:                            # one that decides by computation as stated: no model, no search (R-70)
+            t_ = time.monotonic()
+            await work.note("deciding", "running")
             cert = await retriever.close_by_deciding(bus, kernel, claim, statement, cands, progress=progress, log=log,
                                                      later=certify_later(ctx, claim, statement))
+            await work.note("deciding", "done", seconds=round(time.monotonic() - t_, 1),
+                            outcome=f"decided by `{cert.get('decided')}`" if cert else
+                            "not decided by `decide`, `decide +kernel`, `omega`, `norm_num`")
     if side is not None:
         if cert:
             side.cancel()
@@ -1145,12 +1182,18 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
                 log(f"{name(claim)}: not compared with the page's closed steps: {e!r}"[:200])
             if cert:
                 log(f"{name(claim)}: proved from a closed step of {cert['fromTree'].get('title')}: no search")
+    if cert and cert.get("fromTree") and side is not None:
+        await work.note("page", "done", outcome=f"follows from a closed step of {cert['fromTree'].get('title') or 'a tree'}")
     if not cert and not oracle and verb == "prove":
         # the page may have proved it already, in other notation: a few seconds before any search
+        t_ = time.monotonic()
+        await work.note("page", "running")
         cert = await search.close_from_page(bus, kernel, claim, statement,
                                             search.proved_on_page(await portable.usable(ctx, (await bus.state())["claims"]),
                                                                   exclude=claim["id"], limit=None),
                                             progress=progress, log=log, later=certify_later(ctx, claim, statement))
+        await work.note("page", "done", seconds=round(time.monotonic() - t_, 1),
+                        outcome="proved from a proved row of the page" if cert else "not proved by the page's proved rows")
     computed = None
     route = None                                # the computed proof running beside the search
     if not cert and not oracle and verb == "prove" and ctx["budgets"].get("session", {}).get("computed_proof", True) \
@@ -1161,11 +1204,11 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         if (ctx.get("budgets") or {}).get("session", {}).get("computed_beside", True):
             # beside the search, so that a statement the route cannot close waits for it not at all: the first proof
             # either finds ends the other
-            route = asyncio.create_task(attempt)
+            route = asyncio.create_task(as_task("computed", attempt))
             if (owned := _ROUTES.get()) is not None:
                 owned.append(route)
         else:
-            got = await attempt
+            got = await as_task("computed", attempt)
             cert, computed = got["cert"], got["lead"]
     if cert:
         pass                                    # Mathlib or the page had it: the breakdown below says whose theorem it is
@@ -1312,7 +1355,11 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
             hidden = [h for h in ((cur_now.get("record") or {}).get("plan") or {}).get("hidden") or [] if h.get("kind") == "claim"]
             if hidden and not whole:
                 # the row's hidden steps: Prove starts the tree; the row's search runs inside it
-                got = await work_tree(ctx, claim, statement, cur_now, now, cands=cands, stubs=stubs, run_parent=parent_search)
+                await work.note("plan", "running", stage="the row's plan: its hidden steps as a tree, the row's search inside it")
+                with work.doing("plan"):
+                    got = await work_tree(ctx, claim, statement, cur_now, now, cands=cands, stubs=stubs, run_parent=parent_search)
+                await work.note("plan", "done", outcome="proved by the plan's steps" if isinstance(got, dict) and _proved_by(got)
+                                else "proved, resting on steps still open" if got == "conditional" else "the plan's tree ended open")
                 treed = True
                 if got == "conditional":
                     await stop_route(route)
@@ -3736,7 +3783,10 @@ async def row_contexts(ctx: dict, claim: dict, statement: dict, one, *, on_turn,
     given = {"sheet": sheet_text, "start": start}
 
     async def run(k: int) -> dict | None:
-        return await one(on_turn, turns=per, sheet_text=given["sheet"], start=given["start"])
+        # the row's overview (R-291): which context, its turns noted by the search itself
+        await work.note("proof", "running", context=k + 1, contexts=n, turn=0, of=per)
+        with work.doing("proof", context=k + 1, contexts=n):
+            return await one(on_turn, turns=per, sheet_text=given["sheet"], start=given["start"])
 
     async def next_(k: int, got: dict | None) -> bool:
         mine = [e for e in await _events(ctx["bus"], "search") if e.get("claimId") == claim["id"] and e.get("statementId") == statement["id"]
@@ -3779,10 +3829,21 @@ async def plan_beside(ctx: dict, claim: dict, search, plan) -> tuple[dict | str 
     side: dict = {}
     started = asyncio.Event()
 
+    async def planning():
+        """The plan as a task of the row's overview (R-291)."""
+        await work.note("plan", "running", stage="the planner writes the proof's steps")
+        with work.doing("plan"):
+            r = await plan()
+        await work.note("plan", "done", outcome="proved by the plan's steps" if isinstance(r, dict) and _proved_by(r)
+                        else "proved, resting on steps still open" if r == "conditional" else "the plan's tree ended open")
+        return r
+
     def after_first() -> None:
         if "plan" not in side:
-            side["plan"] = asyncio.create_task(plan())
+            side["plan"] = asyncio.create_task(planning())
             started.set()
+
+    await work.note("plan", "waiting", until="when the first context of the proof search ends without a proof")
 
     def won_search(r) -> bool:
         return bool(r) and isinstance(r, dict) and bool(r.get("accepted") or r.get("type") == "search")
@@ -3817,6 +3878,11 @@ async def plan_beside(ctx: dict, claim: dict, search, plan) -> tuple[dict | str 
             t.cancel()
         await asyncio.gather(*losing, return_exceptions=True)
         ctx.get("outrun", set()).discard(claim["id"])
+        if not asyncio.current_task().cancelling():
+            if b is not None and b in losing:
+                await work.note("plan", "stopped", reason="the proof search found a proof first")
+            if a in losing:
+                await work.note("proof", "stopped", reason="the plan proved the row first")
 
 
 async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -> dict | None:
@@ -3833,14 +3899,30 @@ async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -
 
     begun = asyncio.Event()                     # wakes the wait below when the negation's search starts
 
-    def start() -> None:
+    async def negating(why: str) -> dict | None:
+        """The negation's search as a task of the row's overview (R-291): why it started, its turns, how it ended."""
+        await work.note("negation", "running", reason=why, turn=0, of=turns)
+        with work.doing("negation"):
+            r = await refute(ctx, claim, statement, turns=turns)
+        await work.note("negation", "done", outcome="the negation is proved: the statement is false" if r and r.get("accepted")
+                        else "the negation was not proved")
+        return r
+
+    def start(why: str) -> None:
         if "task" not in side:
-            side["task"] = asyncio.create_task(refute(ctx, claim, statement, turns=turns))
+            side["task"] = asyncio.create_task(negating(why))
             begun.set()
 
     async def on_turn(turn: int, declined: bool = False) -> None:
         if after and (turn >= after or declined):
-            start()
+            start("the prover said the statement is false" if declined
+                  else "the first context of the proof search ended without a proof" if turn >= 10**9
+                  else "from the first turn: a Genius answer is the statement most likely to be false" if claim.get("answerOf")
+                  else f"after {turn} turns of the proof search")
+
+    if after:
+        await work.note("negation", "waiting", until="from the first turn (a Genius answer)" if claim.get("answerOf")
+                        else f"after {after} turns of the proof search, or when the prover says it is false")
 
     def value(t: asyncio.Task):
         """What a side ended with: a Budget ends that side only. Any other error of the proof search is the job's (it
@@ -3869,7 +3951,7 @@ async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -
             if proof.done():
                 found = value(proof)
                 if after and not found and not other:
-                    start()                     # it ended without a proof before the negation's turn came
+                    start("the proof search ended without a proof")     # before the negation's turn came
                     other = side["task"]
                 if found and (found.get("accepted") or found.get("type") == "search") or not other or other.done():
                     return found
@@ -3881,6 +3963,11 @@ async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -
         for t in losing:
             t.cancel()
         await asyncio.gather(*losing, return_exceptions=True)
+        if not asyncio.current_task().cancelling():
+            if side.get("task") in losing:
+                await work.note("negation", "stopped", reason="the proof search found a proof first")
+            if proof in losing:
+                await work.note("proof", "stopped", reason="the negation was proved first")
 
 
 def reformalise_reason(cur: dict, claims: list[dict], earlier: list[dict]) -> str:

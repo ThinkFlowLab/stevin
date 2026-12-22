@@ -1,0 +1,94 @@
+"""What the Formaliser is doing on a row, task by task: the overview the margin shows while the row's answer is not
+decided (the formalisation, the attempts before the search, the computed proof, the proof search, the search on the
+negation, the proof plan). Each change of a task's state is one `work` event; the fold keeps the newest per task.
+
+A `work` event is not the agent's work but what it was doing, so a Stop does not take it back (`server/store.CANCELS`):
+the overview says afterwards what had run, and the fold calls the tasks still running when the job was stopped
+"stopped". A note never fails the job that writes it: an error is logged and the work goes on.
+
+Which task a model call belongs to (`current`) also goes with the call's live count (`agents/driver.JobTicker`), so the
+margin shows a call's tokens on its task's line: two calls of one row (the proof search's and the negation's) are told
+apart.
+"""
+from __future__ import annotations
+
+import contextlib
+import contextvars
+
+from agents.bus import new_id
+
+TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")
+STATES = ("waiting", "running", "done", "failed", "stopped")
+FIELDS = ("stage", "round", "rounds", "turn", "of", "context", "contexts", "outcome", "note", "seconds", "reason", "until",
+          "asks", "holes", "open", "stubbed", "rungs", "steps", "closed")
+
+_SINK: contextvars.ContextVar[tuple | None] = contextvars.ContextVar("work_sink", default=None)
+_TASK: contextvars.ContextVar[dict | None] = contextvars.ContextVar("work_task", default=None)
+
+
+def bind(bus, claim_id: str, statement_id: str | None = None, log=None):
+    """The job's row: from here on, in this task and the tasks it starts, a note goes to this row. Returns the token."""
+    return _SINK.set((bus, claim_id, statement_id, log, {}))
+
+
+def unbind(token) -> None:
+    _SINK.reset(token)
+
+
+def statement(statement_id: str | None) -> None:
+    """The statement the notes from here on are about (set once it is signed or formalised)."""
+    sink = _SINK.get()
+    if sink is not None:
+        _SINK.set((sink[0], sink[1], statement_id, sink[3], sink[4]))
+
+
+def current() -> str | None:
+    """The task the code running now is part of, or None."""
+    t = _TASK.get()
+    return t["task"] if t else None
+
+
+def where() -> dict:
+    """The current task's standing fields (a proof search's context): what a note from inside it carries."""
+    t = _TASK.get()
+    return {k: v for k, v in (t or {}).items() if k != "task"}
+
+
+@contextlib.contextmanager
+def doing(task: str, **fields):
+    """The code inside, and the tasks it starts, are part of `task` (its calls counted on its line)."""
+    token = _TASK.set({"task": task, **fields})
+    try:
+        yield
+    finally:
+        _TASK.reset(token)
+
+
+async def note(task: str, state: str, **fields) -> dict | None:
+    """One change of `task`'s state on the bound row: the event written, or None (no row bound, or it failed)."""
+    sink = _SINK.get()
+    if sink is None or sink[0] is None or task not in TASKS or state not in STATES:
+        return None
+    bus, claim_id, statement_id, log, last = sink
+    last[task] = state
+    ev = {"type": "work", "id": new_id("wk"), "claimId": claim_id, "author": "formaliser", "task": task, "state": state,
+          **({"statementId": statement_id} if statement_id else {}),
+          **{k: v for k, v in fields.items() if k in FIELDS and v is not None}}
+    try:
+        return await bus.append(ev)
+    except Exception as e:  # noqa: BLE001  (what was being done is said; it never stops the doing)
+        (log or print)(f"work: could not note {task} {state}: {type(e).__name__}: {e}"[:300])
+        return None
+
+
+async def never_started(reason: str = "never started: the job ended before it was needed") -> None:
+    """At a job's end: each task of the bound row still waiting is said never to have started."""
+    sink = _SINK.get()
+    for task in [t for t, st in (sink[4] if sink else {}).items() if st == "waiting"]:
+        await note(task, "stopped", reason=reason)
+
+
+def state_of(task: str) -> str | None:
+    """The last state noted for `task` on the bound row in this job, or None."""
+    sink = _SINK.get()
+    return (sink[4] if sink else {}).get(task)

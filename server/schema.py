@@ -106,6 +106,8 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     _e("lemmas", "Mathlib declarations the Lemma retriever found for a statement, and whether one closed it.",
        A, "candidates:list", row=True),
     _e("computed", "A computed proof tried on a signed statement: its steps, SymPy's values, how many code closed.", A, "statementId:str closed:bool", (271,), row=True),
+    _e("work", "One change of state of a task of the Formaliser on a row (the search, the negation's, the plan): what it was doing, kept through a Stop.",
+       A, "task:str state:str", (291,), row=True),
     _e("offer", "Lean a program offers as a proof of a row's signed statement, by hash and length; its text is in the certificate.",
        X, "statementId:str sha:str", (262,), row=True),
     _e("certificate", "The certificate check's verdict on a proof, part by part, with the environment that graded it.",

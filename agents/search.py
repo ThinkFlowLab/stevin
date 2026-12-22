@@ -10,6 +10,7 @@ import re
 
 import json
 
+from agents import work
 from agents import assemble, edits as edits_mod, leanfile, well_formed, faults, lean_read, lean_tools, lean_uses, page_lean
 from agents.llm import may_edit
 from agents.responses_api import APPLY_PATCH, NOT_APPLIED
@@ -707,11 +708,14 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
         return r, [context[0], {**context[1], "content": context[1]["content"] + "\n\n" + looked}]
 
     async def progress(status: str, turn: int, note: str, **extra) -> dict:
-        return await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
-                                 "author": "formaliser", "status": status, "turn": turn, "maxTurns": max_turns,
-                                 "lastMessage": last_msg, "note": note,
-                                 "tokens": spent["tokens"], "cost": round(spent["cost"], 4),
-                                 **({"leftOut": left_out} if left_out else {}), **extra})
+        ev = await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
+                               "author": "formaliser", "status": status, "turn": turn, "maxTurns": max_turns,
+                               "lastMessage": last_msg, "note": note,
+                               "tokens": spent["tokens"], "cost": round(spent["cost"], 4),
+                               **({"leftOut": left_out} if left_out else {}), **extra})
+        if status == "running" and work.current() in ("proof", "negation"):     # the row's overview (R-291)
+            await work.note(work.current(), "running", turn=turn, of=max_turns, note=note[:200], **work.where())
+        return ev
 
     async def working(text: str) -> None:
         """What the formal lane is waiting for, while it waits (invariant 8: every wait left is on the page, with the

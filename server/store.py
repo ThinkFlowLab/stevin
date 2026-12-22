@@ -178,6 +178,9 @@ PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tu
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
+# the Formaliser's tasks a `work` event names, and their states (agents/work.py keeps the same lists, R-291)
+WORK_TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")
+WORK_STATES = ("waiting", "running", "done", "failed", "stopped")
 CANCELS = {"formal": ("statement", "gap", "search", "lemmas", "agreement", "negation", "reply"), "genius": ("reply", "draft", "hint"),
            "exercise": ("statement", "gap", "search", "check"),
            "experimenter": ("evidence",), "librarian": ("lookup", "literature", "reference"), "research": ("literature",),
@@ -298,6 +301,9 @@ def validate(ev: object) -> str | None:
         return "an event must be plain JSON"
     if not isinstance(ev.get("id"), str) or not ev["id"]:
         return "missing id"
+    if t == "work":                      # the Formaliser's tasks and their states (agents/work.py, R-291)
+        if ev.get("task") not in WORK_TASKS or ev.get("state") not in WORK_STATES:
+            return f"work: unknown task or state ({ev.get('task')!r}, {ev.get('state')!r})"
     if t == "stroke":
         pts = ev.get("points")
         if not isinstance(pts, list) or not pts:
@@ -961,6 +967,37 @@ def evidence_of(events: list[dict], claim_id: str) -> list[dict]:
             and not e.get("node") and e.get("id") not in gone]
 
 
+def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
+    """The Formaliser's tasks on a row, the newest state of each, in the order they come (R-291): from the row's
+    `work` events since its latest formalisation began (a new one starts the overview again). A task still waiting or
+    running when a Stop of the formal lane cancelled its job is "stopped". None when the row has no `work` event (a page
+    recorded before them: the margin shows its search's line as before). Pure."""
+    evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid]
+    if not evs:
+        return None
+    begun = [i for i, e in enumerate(evs) if e.get("task") == "formalise" and e.get("stage") == "begun"]
+    evs = evs[begun[-1]:] if begun else evs
+    stops = [c for c in by_type.get("cancel", []) if c.get("claimId") == cid and c.get("lane") == "formal"]
+    order: list[str] = []
+    newest: dict[str, dict] = {}
+    for e in evs:
+        if e.get("task") not in order:
+            order.append(e.get("task"))
+        newest[e.get("task")] = e
+    out = []
+    for task in order:
+        e = newest[task]
+        w = {k: v for k, v in e.items() if k not in ("type", "claimId", "author", "board", "page", "seq", "ts")}
+        if w.get("state") in ("waiting", "running"):
+            stop = next((c for c in stops if (c.get("job") and c.get("job") == e.get("job"))
+                         or (not c.get("job") and int(c.get("t0") or 0) >= int(e.get("t0") or 0))), None)
+            if stop is not None:
+                w.update(state="stopped", reason="never started: the row was stopped" if e.get("state") == "waiting"
+                         else "stopped by the row's Stop", stoppedAt=stop.get("t0"))
+        out.append(w)
+    return out
+
+
 def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_reports: frozenset[str] | set[str] = frozenset()) -> dict:
     """What the margin shows behind a claim's mark: the latest statement, signature and search,
     the certificate the mark rests on, its breakdown, the verified citations and every request, each
@@ -1020,6 +1057,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
                       **({"stop": True} if r.get("stop") is True else {}), **({"cancels": r["cancels"]} if r.get("cancels") else {}),
                       **({"ended": True} if r.get("id") in ended else {})} for r in mine("request")],
         # what the Lemma retriever attached: the candidates of the newest event, and the closing attempts by statement
+        # what the Formaliser is doing on the row, task by task, kept through a Stop (R-291)
+        **({"work": w} if (w := work_of(cid, by_type)) else {}),
         "lemmas": ({**_pick(mine("lemmas")[-1], ("id", "statementId", "query", "t0")),
                     "candidates": [_pick(c, ("decl", "statement", "doc", "module", "source")) for c in mine("lemmas")[-1].get("candidates") or []],
                     "closings": [{"statementId": l.get("statementId"), **_pick(l["closing"], ("closed", "decl", "seconds", "note")),

@@ -23,6 +23,7 @@ import re
 import time
 from pathlib import Path
 
+from agents import work
 from agents import close_search as cs, lean_read
 from agents.bus import PageBus, new_id
 from agents.schemas import extract_json, forbidden_tokens
@@ -114,9 +115,13 @@ async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: di
     async def say(text):
         if progress:
             await progress("Formaliser", text)
+        # the row's overview: the computed proof's stage, with what it has so far (R-291)
+        await work.note("computed", "running", stage=text, asks=record.get("asks"), holes=record.get("holes"),
+                        stubbed=len(record.get("stubbed") or []) or None, rungs=record.get("aimed"))
     t0 = time.monotonic()
     theorem = statement["theorem"]
     record: dict = {"closed": False}
+    stopped = False
     out: dict = {"cert": None, "lead": None}
     try:
         await lean_read.outlines(kernel, [statement["lean"]], log=log)
@@ -205,11 +210,17 @@ async def attempt(bus: PageBus, llm, kernel, sandbox, claim: dict, statement: di
         return out
     except asyncio.CancelledError:
         record["note"] = "stopped: the proof search beside it ended first"
+        stopped = True
         raise
     finally:
         record["seconds"] = round(time.monotonic() - t0, 1)
         await bus.append({"type": "computed", "id": new_id("cp"), "claimId": claim["id"], "author": "formaliser",
                           "statementId": statement["id"], **record})
+        await work.note("computed", "stopped" if stopped else "done", seconds=record["seconds"], closed=bool(record.get("closed")),
+                        outcome=("proved, dashed: every step closed by code" if record.get("closed") and out.get("cert")
+                                 else record.get("note") or "not closed"),
+                        asks=record.get("asks"), holes=record.get("holes"), open=record.get("open"),
+                        stubbed=len(record.get("stubbed") or []) or None, rungs=record.get("aimed"))
         log(f"computed proof: {claim.get('short') or claim['id']}: {record.get('note') or ('closed' if record.get('closed') else 'not closed')} "
             f"({record['seconds']:.0f} s)")
 
