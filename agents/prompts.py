@@ -947,7 +947,7 @@ lean_try proves nothing on the page⟦edit⟧; to change a compiled file (f1, f2
   {{"tool": "lessons.search", "args": {{"query": "<words>"}}}}   kept lessons that mention the words: what fell short before, and how it was got round
 ⟦/text⟧⟦native⟧lessons_search finds the lessons the mathematician kept from earlier sessions, on every board.
 ⟦/native⟧⟦text⟧To act, reply with ONLY one of these (one call per reply{task_budget}):
-  {{"tool": "page.write", "args": {{"kind": "definition" | "assumption" | "claim" | "example" | "note" | "question", "text": "<the row, LaTeX in dollars>", "about": ["<for a note: the rows it steers>"], "fixes": ["<for an assumption: what it fixes>"]}}}}   written at once where they look, in typed ink; answers with the row's identifier
+  {{"tool": "page.write", "args": {{"kind": "definition" | "assumption" | "claim" | "example" | "note" | "question", "text": "<the row, LaTeX in dollars>", "about": ["<for a note: the rows it steers>"], "fixes": ["<for an assumption: what it fixes>"]}}}}   written at once as a row in the margin; answers with the row's identifier
   {{"tool": "page.ask", "args": {{"text": "<their request as a question, in their words>"}}}}   a question row, which the Genius answers and, with the Experimenter, draws
   {{"tool": "page.hint", "args": {{"rows": ["c6"], "text": "<what a job on these rows must take into account>"}}}}   a note on the rows, shown to every later job on them and to the mathematician
   {{"tool": "page.do", "args": {{"verb": "formalise" | "reformalise" | "ideas" | "literature" | "test examples" | "attack", "row": "c6", "why": "<optional: a few words for the mathematician, e.g. the read-back dropped uniqueness>"}}}}   a job started at once; you follow up when it has ended
@@ -958,9 +958,8 @@ MUST also be in ONE fenced block ```actions at the very end, holding a JSON list
 mathematician can do it with one tap; leave the block out when you propose nothing:
   {{"propose": "forget", "row": "n6"}}                                          the mathematician taps to forget the row
   {{"propose": "row", "kind": "definition" | "assumption" | "claim" | "question" | "note", "text": "<the row, LaTeX in dollars>", \
-"beside": "<the row whose ink it goes with>", "replaces": "<a row it replaces, or omit>", "about": ["<for a note: the rows \
+"beside": "<the row it goes with>", "replaces": "<a row it replaces, or omit>", "about": ["<for a note: the rows \
 it steers>"]}}   a row written in your words when tapped
-  {{"propose": "ink", "text": "<typed text, Lean's Unicode notation>", "beside": "c17"}}   typed ink put beside a row when tapped
   {{"propose": "order", "rows": ["d1", "d2", "c3"]}}                            the margin's rows in this order when tapped
   {{"propose": "task", "text": "<what you offer to do, as their request, e.g. Formalise the whole result as one claim>"}}   a button: when tapped, you do it
   {{"propose": "research", "row": "c3", "question": "<optional: what to find, else the row's words>"}}   a button: when tapped, a research task on the row starts (the long search of the literature; never by page.do)

@@ -1,10 +1,11 @@
 // The text tool's box (doc/spec/2-page/typed-text-and-keys.md). A tap with the text tool opens a box
 // there; what is typed shows in it, in the browser's font, until it is committed: Enter on an empty line, Escape, a tap
-// elsewhere, or another tool. The commit sends a `text` event; the server lays the source out in the Hershey glyphs and
-// the ink that comes back replaces the box (server/typed.py). The box is only a preview: the page holds ink.
+// elsewhere, or another tool. The commit typesets the source (client/typeset.js) and the object replaces the box. The
+// box is only a preview: the page holds the typeset object.
 
 export const TEXT_SIZES = { small: 16, normal: 22, large: 30 };   // page px, a capital's height; normal is an author's handwriting
-const ASCENT = 1.25, LINE = 1.75;      // as the server lays out (sandbox/stevindraw/stevindraw_font.py ASCENT, LINE)
+export const ASCENT = 1.25;            // the first line's base line below the box's top, in capitals' heights: where the
+const LINE = 1.75;                     // typeset object's first base line is put (client/app.js commitText)
 const CAP = 0.7;                       // a sans-serif capital's height, in em
 
 export class TextBox {
@@ -51,7 +52,7 @@ export class TextBox {
     if (edit) ta.value = edit.value;
     this.paper.append(ta);
     this.place();
-    ta.focus();
+    ta.focus({ preventScroll: true });    // the box stands where the tap was: the sheet never scrolls to show it
     if (edit) ta.setSelectionRange(ta.value.length, ta.value.length);
     this.ime = this.onOpen(ta) || null;      // the input method, flushed at the commit
     return ta;

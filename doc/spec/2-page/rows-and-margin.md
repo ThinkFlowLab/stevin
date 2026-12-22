@@ -68,7 +68,8 @@ region MUST forget the region and its reading; and any job running on a forgotte
 The rows of the margin MUST be reorderable by the mathematician, by a drag handle, a strip the row's full height
 along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
 undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
-on the right for a left hand.
+on the right for a left hand. The rows not ordered by a drag follow the top of their ink, and a row with no ink
+(R-9) follows them in the order it was written.
 
 ### R-45 · Which rows are formalised, and the kinds settled by rules in code
 
