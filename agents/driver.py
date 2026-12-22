@@ -34,7 +34,7 @@ import tomllib
 from pathlib import Path
 
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
-from agents import assemble, contexts, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
+from agents import assemble, contexts, chair, tentative, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import editing
 from agents import fix as fix_round
@@ -53,7 +53,7 @@ from search import client as services
 from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render, set_page_sources
 from agents.views import limit as view_limit, marked
 from server.papers import live as page_papers_live, named_results
-from agents.ledger import Ledger
+from agents.ledger import Budget, Ledger
 from server import typed as typed_text
 from agents.told import CostBus, Counting, Told, Via
 from agents.llm import LLM, FakeLLM, Recording, Replaying, seed_hidden
@@ -117,6 +117,7 @@ async def begin_told(ctx: dict, claim: dict, tick=None, lane: str = "formal") ->
     ctx.setdefault("first_locks", {})
     ctx.setdefault("trees", {})
     ctx.setdefault("background", set())
+    ctx.setdefault("certifying", set())          # the tentative proofs' certificate checks (`certify_later`)
     ctx.setdefault("negations", {})
     tree_slots(ctx)
     # a job starts: the installation is in use, so one provider may be probed if none was in the last hour
@@ -144,7 +145,9 @@ async def begin_told(ctx: dict, claim: dict, tick=None, lane: str = "formal") ->
     # of this job's task, as the page's papers are; a tree node sets its own inside its own task
     told.search_token = services.WENT.set(told.went)
     out = {**ctx, "llm_for": lambda role: Counting(llm_for(role), told, role, tick), "llm_with": None, "bus": CostBus(ctx["bus"], told),
-           "told": told}            # the job's own record, for a request it leaves to be charged to it (`forJob`)
+           "told": told,            # the job's own record, for a request it leaves to be charged to it (`forJob`)
+           # the page's own bus and kernel: what a check that outlives the job uses (`certify_later`, R-272)
+           "page_bus": ctx.get("page_bus", ctx["bus"]), "page_kernel": ctx.get("page_kernel", ctx.get("kernel"))}
     dest = ctx.get("dest") or {}               # where the kernel, the sandbox and the gateway are (driver start, invariant 6)
     for key, comp in (("kernel", "kernel"), ("sandbox", "experiments")):
         if ctx.get(key) is not None and comp in dest:
@@ -436,6 +439,9 @@ async def _run(args, report: dict) -> dict:
                 finally:
                     await end_told(ctx, claim, told, lane="formal", verb=verb, status=status, seconds=time.monotonic() - t_claim)
                 report["claims"].append({"ref": claim.get("ref"), "short": claim["short"], "status": status, "seconds": round(time.monotonic() - t_claim, 1)})
+            if ctx.get("certifying"):            # the tentative proofs' certificate checks (R-272): the run ends after them
+                log(f"waiting for {len(ctx['certifying'])} certificate check(s) in the background")
+                await asyncio.gather(*list(ctx["certifying"]), return_exceptions=True)
         state = await bus.state()
     margin = [{"ref": c.get("ref"), "short": c["short"], "prose": c["prose"], "marks": c["marks"], "smallPrint": c["smallPrint"], "complete": c["complete"]}
               for c in state.get("claims", [])]
@@ -623,7 +629,7 @@ async def reprove_parts(ctx: dict, claim: dict, cur: dict, statement: dict, cert
         return "search stopped"
     await progress("Formaliser", f"every step compiles on {tc}: putting the proof together again")
     how, cert, _ = await assembled_certificate(ctx, claim, statement, (await bus.state())["claims"])
-    if not cert or not cert.get("accepted"):
+    if not search.proved_by(cert):
         await progress("Formaliser", f"the proof put together on {tc} was refused ({how}); the {was} proof stands", done=True)
         return "search stopped"
     for attempt in (1, 2):
@@ -737,6 +743,55 @@ def in_background(ctx: dict, coro) -> asyncio.Task:
     tasks.add(task)
     task.add_done_callback(tasks.discard)
     return task
+
+
+_proved_by = search.proved_by       # for the functions whose parameter is named `search`
+
+
+def certify_later(ctx: dict, claim: dict, statement: dict):
+    """What a search or the computed proof is given to end at a clean compile (R-272): a call that certifies the compiled
+    file in the background, on the page's bus and kernel, since the check outlives the job. None when `[session]
+    certify_later` is off: the certificate check runs inline, before the mark, as before."""
+    if not (ctx.get("budgets") or {}).get("session", {}).get("certify_later", True):
+        return None
+    bus, kernel = ctx.get("page_bus", ctx["bus"]), ctx.get("page_kernel", ctx["kernel"])
+    log = ctx.get("log", print)
+
+    def later(compiled: dict, check=None) -> asyncio.Task:
+        task = in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, check=check, log=log))
+        # a scripted run waits for these before it reads the margin (`run`); the interactive loop counts them as busy
+        checks = ctx.setdefault("certifying", set())
+        checks.add(task)
+        task.add_done_callback(checks.discard)
+        return task
+    return later
+
+
+async def certify_unanswered(ctx: dict) -> int:
+    """A driver started again certifies the compiled files no certificate answered (a restart cut their check): each in
+    the background, as when it compiled (R-272). How many."""
+    if not ctx["budgets"].get("session", {}).get("certify_later", True) or ctx.get("kernel") is None:
+        return 0
+    bus = ctx["bus"]
+    state = await bus.state()
+    claims = {c["id"]: c for c in state.get("claims") or []}
+    statements = {e["id"]: e for e in await _events(bus, "statement")}
+    n = 0
+    for ev in tentative.unanswered(await _events(bus, "search"), await _events(bus, "certificate")):
+        claim, statement = claims.get(ev.get("claimId")), statements.get(ev.get("statementId"))
+        if claim is None or statement is None:
+            continue
+        check = None
+        if ev.get("assembled") or ev.get("fromTree") or ev.get("planner") or ev.get("fromPage"):
+            # a file put together: its check has the assembly's clock, as when it compiled
+            kernel, sol = ctx.get("page_kernel", ctx["kernel"]), ev["solution"]
+            check = (lambda k, st, f: lambda background: well_formed.certify_whole(
+                k, st, f, timeout_s=assemble.wall_s(f), background=background))(kernel, statement, sol)
+        certify_later(ctx, claim, statement)(ev, check)
+        n += 1
+    if n:
+        ctx.get("log", print)(f"{n} compiled proof{'s' if n != 1 else ''} without a certificate: certifying again")
+    return n
 
 
 def row_lock(ctx: dict, row_id: str) -> asyncio.Lock:
@@ -858,7 +913,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         if rec.get("certificate") and not rec.get("breakdown"):
             # the kernel's word stands but its reading was never written (a cancel at a hold; a Critic that
             # answered nothing twice): a tap on the row finishes it rather than doing nothing
-            cert = next((e for e in await _events(bus, "certificate") if e.get("id") == rec["certificate"]["id"]), None)
+            # a tentative proof's record names its compiled file (R-272)
+            either = await _events(bus, "certificate") + await _events(bus, "search")
+            cert = next((e for e in either if e.get("id") == rec["certificate"]["id"]), None)
             stmts = {e["id"]: e for e in await _events(bus, "statement")}
             statement = stmts.get(cur.get("statementId")) or (stmts.get(cert.get("statementId")) if cert else None)
             if cert and statement:
@@ -1000,7 +1057,8 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         cands = cands or ((cur.get("record") or {}).get("lemmas") or {}).get("candidates") or \
             await retriever.candidates(bus, llm_for("librarian"), cur, statement=statement, record=cur.get("record"), log=log)
         cands = await retriever.by_goal(bus, kernel, claim, statement, cands, progress=progress, log=log)     # what concludes exactly this, from Loogle
-        cert = await retriever.close(bus, kernel, claim, statement, cands, progress=progress, log=log)
+        cert = await retriever.close(bus, kernel, claim, statement, cands, progress=progress, log=log,
+                                     later=certify_later(ctx, claim, statement))
     if side is not None:
         if cert:
             side.cancel()
@@ -1017,7 +1075,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         cert = await search.close_from_page(bus, kernel, claim, statement,
                                             search.proved_on_page(await portable.usable(ctx, (await bus.state())["claims"]),
                                                                   exclude=claim["id"], limit=None),
-                                            progress=progress, log=log)
+                                            progress=progress, log=log, later=certify_later(ctx, claim, statement))
     if cert:
         pass                                    # Mathlib or the page had it: the breakdown below says whose theorem it is
     elif oracle:
@@ -1080,7 +1138,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                   {e["id"]: e for e in await _events(bus, "statement")})[0], run_parent=None, resume=True)
             if got == "conditional":
                 return "conditional"
-            if isinstance(got, dict) and got.get("accepted"):
+            if isinstance(got, dict) and search.proved_by(got):
                 # the tree's proof stands: no search after it, or the row is searched and certified a second time
                 assembled, how = got, "done"
             else:
@@ -1092,8 +1150,8 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         elif how == "waiting":
             await progress("Formaliser", "conditional proof kept · waiting for the steps it uses to be proved", done=True)
             return "conditional"
-        if assembled and assembled["accepted"]:
-            log(f"{name(claim)}: assembled with {assembled.get('assumes')} and certified")
+        if search.proved_by(assembled):
+            log(f"{name(claim)}: assembled with {assembled.get('assumes')} and " + ("compiled, certificate pending" if search.is_compiled(assembled) else "certified"))
             cert = assembled
         else:
             if assembled:
@@ -1145,7 +1203,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                         stubs=[] if whole else use, own_names=in_plan or bool(use), start=start, on_turn=on_turn,
                         turn_key=f"{claim['id']}#{run}", briefing=prover_briefing(ctx, bus, kernel),
                         left_out=[] if whole else [{"ref": s.get("ref") or s["theorem"], "names": s["names"]} for s in clashing],
-                        sheet=sheet_text, restart=False)
+                        sheet=sheet_text, restart=False, certify_later=certify_later(ctx, claim, statement))
 
                 async def next_sheet(attempt: dict) -> str:
                     sh = await sheet_for(ctx, llm_for("prover"), llm_for("sheet"), statement, step_text=cur_now.get("prose") or "",
@@ -1176,14 +1234,15 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                     return await work_tree(ctx, claim, statement, next((c for c in now_ if c["id"] == claim["id"]), cur_now), now_,
                                            cands=cands, stubs=[], run_parent=None, beside=True)
                 got, treed = await plan_beside(ctx, claim, lambda after: parent_search(stubs, after_first=after), plan)
-                if got == "conditional" or (isinstance(got, dict) and got.get("type") == "search"):
+                if got == "conditional" or (isinstance(got, dict) and got.get("type") == "search" and not search.is_compiled(got)):
                     return "conditional"        # waits for the steps it used (R-91), or for the adopted rows
-                cert = got if isinstance(got, dict) and got.get("accepted") else None
+                # an accepted certificate, or a compiled file whose certificate is pending (R-272)
+                cert = got if isinstance(got, dict) and search.proved_by(got) else None
                 if treed and not cert:
                     return "search stopped · the tree ended open"
             else:
                 cert = await parent_search(stubs)
-                if cert and cert.get("type") == "search":      # conditional: it waits for the steps it used (R-91)
+                if cert and cert.get("type") == "search" and not search.is_compiled(cert):   # conditional: it waits for the steps it used (R-91)
                     return "conditional"
     else:
         await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
@@ -1208,7 +1267,7 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         got = await work_tree(ctx, claim, statement, cur_now, now, cands=cands, stubs=[], run_parent=None)
         if got == "conditional":
             return "conditional"
-        if isinstance(got, dict) and got.get("accepted"):
+        if isinstance(got, dict) and search.proved_by(got):
             for attempt in (1, 2):
                 await progress("Critic", "writing the breakdown" + (" · asking again" if attempt == 2 else ""))
                 if await critic.breakdown(bus, llm_for("critic"), claim, statement, got, log=log) is not None:
@@ -1810,25 +1869,49 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
     if refused is not None:
         ctx["log"](f"{claim.get('short') or claim['id']}: this assembled file was refused before ({refused['id']}): not sent again")
         return "done", refused, whole
+    # this file proved, dashed, already, its certificate pending (R-272): not put through the check a second time
+    answered = {c.get("compiledId") for c in await _events(bus, "certificate")}
+    pending = next((e for e in reversed(await _events(bus, "search")) if e.get("status") == "compiled"
+                    and e.get("claimId") == claim["id"] and e.get("statementId") == statement["id"] and e.get("solutionSha") == sha
+                    and e.get("id") not in answered), None)
+    if pending is not None:
+        return "done", pending, whole
     expected = {nodes[a]["theorem"]: nodes[a].get("typeHash") for a in last.get("assumes") or [] if a in nodes and nodes[a].get("theorem")}
-    c = await well_formed.certify_put_together(kernel, statement, whole, parts=labelled + [("the row's conditional proof", last.get("solution") or "")],
-                                   expected=expected, timeout_s=assemble.wall_s(whole),
-                                   at_page=together[2] if together else None)
-    cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
-                             "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []), "seconds": c.get("seconds", {}),
-                             "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"), "solution": whole,
-                             "solutionSha": sha, "turns": 0, "assembled": True, "conditionalId": last.get("id"),
-                             # what was graded when it was certified as modules
-                             **({"modules": c["modules"], "solutionModule": c["solutionModule"], "structure": c.get("structure")}
-                                if c.get("modules") else {}),
-                             "assumes": list(last.get("assumes") or []), "machine": c.get("machine"), "env": c.get("env"),
-                             "failure": c.get("failure"), "log": (c.get("log") or "")[-3000:], **({"precheck": True} if c.get("precheck") else {}),
-                             **({"part": p.as_dict()} if (p := leanfile.known(whole)) else {}),
-                             # the parts the file holds, in order: what a later assembly relinks the proof from
-                             **({"parts": [q.as_dict() for q in together[1]], "namespaced": True} if together else {})})
-    if differ and not cert.get("accepted"):
+    shown = labelled + [("the row's conditional proof", last.get("solution") or "")]
+    at_page, wall = (together[2] if together else None), assemble.wall_s(whole)
+    measured: set[str] = set()
+
+    async def precheck():
+        bad, axioms = await well_formed.put_together_refusal(kernel, statement, whole, parts=shown, expected=expected,
+                                                            timeout_s=wall, at_page=at_page)
+        measured.update(axioms)
+        return bad
+
+    # a file put together is checked for well-formedness first; then proved, dashed, its certificate in the background
+    # (R-272), or the whole check now when that is off
+    later = certify_later(ctx, claim, statement)
+    if later is not None and (bad := await precheck()) is not None:
+        cert = await bus.append(tentative.certificate_event(claim, statement, bad, solution=whole, axioms=search.PERMITTED,
+                                                            sha=sha, extra=assembled_fields(last, whole, together)))
+    else:
+        cert = await tentative.certified(
+            later, bus, claim, statement, solution=whole, axioms=measured if later is not None else search.PERMITTED,
+            inline=lambda: well_formed.certify_put_together(kernel, statement, whole, parts=shown, expected=expected,
+                                                            timeout_s=wall, at_page=at_page),
+            check=lambda background: well_formed.certify_whole(kernel, statement, whole, timeout_s=wall, background=background),
+            extra=assembled_fields(last, whole, together), note="put together from its steps' proofs", log=ctx["log"])
+    if differ and cert.get("type") == "certificate" and not cert.get("accepted"):
         faults.fault("Formaliser (assembly)", differ)
     return "done", cert, whole
+
+
+def assembled_fields(last: dict, whole: str, together) -> dict:
+    """What an assembled proof's certificate (or its compiled file, R-272) says of it: the conditional proof it was put
+    together from, the steps it assumes, the Part Lean read it as, and the parts a namespaced file holds, in order (what
+    a later assembly relinks the proof from)."""
+    return {"assembled": True, "conditionalId": last.get("id"), "assumes": list(last.get("assumes") or []),
+            **({"part": p.as_dict()} if (p := leanfile.known(whole)) else {}),
+            **({"parts": [q.as_dict() for q in together[1]], "namespaced": True} if together else {})}
 
 
 def proof_files(cert: dict) -> list[str]:
@@ -1947,14 +2030,11 @@ async def work_planning(ctx: dict, claim: dict, statement: dict, cands: list[dic
     base = {"type": "reply", "id": new_id("rp"), "claimId": claim["id"], "author": "formaliser", "mode": "plan", "statementId": statement["id"],
             "further": [], "objections": [], "rounds": int(got.get("turns") or 1), "model": got.get("model")}
     if got.get("proved"):
-        c = await well_formed.certify_put_together(kernel, statement, got["proved"], parts=[("the planner's proof", got["proved"])])
-        cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
-                                 "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []), "seconds": c.get("seconds", {}),
-                                 "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"), "solution": got["proved"],
-                                 "solutionSha": hashlib.sha256(got["proved"].encode()).hexdigest()[:16], "turns": 0, "planner": True,
-                                 "machine": c.get("machine"), "env": c.get("env"), "log": (c.get("log") or "")[-3000:]})
-        await progress("the planner proved it outright; the certificate check " + ("passed" if cert["accepted"] else "refused it"), done=True)
-        if cert["accepted"]:
+        cert = await certify_plan(ctx, claim, statement, got["proved"], label="the planner's proof")
+        await progress("the planner proved it outright; " + (
+            "the certificate check runs in the background" if search.is_compiled(cert) else
+            "the certificate check " + ("passed" if cert["accepted"] else "refused it")), done=True)
+        if search.proved_by(cert):
             await critic.breakdown(bus, llm_for("critic"), claim, statement, cert, log=log)
             return "proved"
         return "search stopped"
@@ -2745,22 +2825,37 @@ async def give_row(ctx: dict, row: dict, st: dict, whole: str, *, source: dict, 
     certificate (a row proved meanwhile gets none); accepted, the row's other attempts stop (unless `stop` is
     off: the row's own Prove asked) and the Critic writes the breakdown. The row's mark is the mark rules' (invariant 1)."""
     bus, kernel, log = ctx["bus"], ctx["kernel"], ctx["log"]
-    c = await well_formed.certify_put_together(kernel, st, whole, parts=[(f"the proof of {node.get('ref') or node.get('theorem')}", whole)],
-                                                timeout_s=assemble.wall_s(whole))
-    now = next((x for x in (await bus.state())["claims"] if x["id"] == row["id"]), row)
-    if c.get("accepted") and "proved" in (now.get("marks") or []):
-        log(f"{name(row)}: proved meanwhile; {node['theorem']}'s proof not written as a second certificate")   # one result per row
-        return None
-    cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": row["id"], "statementId": st["id"],
-                             "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []),
-                             "seconds": c.get("seconds", {}), "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"),
-                             "solution": whole, "solutionSha": hashlib.sha256(whole.encode()).hexdigest()[:16], "turns": 0,
-                             "fromTree": {"claimId": source["id"], "ref": source.get("ref"), "node": node["node"],
-                                          "title": node.get("title") or node["theorem"]},
-                             "machine": c.get("machine"), "env": c.get("env"), "log": (c.get("log") or "")[-3000:]})
+    shown, wall = [(f"the proof of {node.get('ref') or node.get('theorem')}", whole)], assemble.wall_s(whole)
+    fields = {"fromTree": {"claimId": source["id"], "ref": source.get("ref"), "node": node["node"],
+                           "title": node.get("title") or node["theorem"]}}
+
+    async def proved_meanwhile() -> bool:
+        now = next((x for x in (await bus.state())["claims"] if x["id"] == row["id"]), row)
+        if "proved" in (now.get("marks") or []):
+            log(f"{name(row)}: proved meanwhile; {node['theorem']}'s proof not written as a second certificate")   # one result per row
+            return True
+        return False
+
+    later = certify_later(ctx, row, st)
+    bad, measured = (await well_formed.put_together_refusal(kernel, st, whole, parts=shown, timeout_s=wall)) if later is not None else (None, set())
+    if bad is not None:
+        cert = await bus.append(tentative.certificate_event(row, st, bad, solution=whole, axioms=search.PERMITTED, extra=fields))
+    elif later is not None and measured <= search.PERMITTED:
+        # well formed: the row proved, dashed, now, its certificate in the background (R-272)
+        if await proved_meanwhile():
+            return None
+        cert = await tentative.certified(
+            later, bus, row, st, solution=whole, axioms=measured, inline=None,
+            check=lambda background: well_formed.certify_whole(kernel, st, whole, timeout_s=wall, background=background),
+            extra=fields, note=f"given the proof of {node['theorem']} from {source.get('ref')}'s tree", log=log)
+    else:
+        c = await well_formed.certify_put_together(kernel, st, whole, parts=shown, timeout_s=wall)
+        if c.get("accepted") and await proved_meanwhile():
+            return None
+        cert = await bus.append(tentative.certificate_event(row, st, c, solution=whole, axioms=search.PERMITTED, extra=fields))
     log(f"{name(row)}: given the proof of {node['theorem']} from {source.get('ref')}'s tree: "
-        f"{'accepted' if cert.get('accepted') else 'refused'}")
-    if cert.get("accepted"):
+        f"{'compiled, certificate pending' if search.is_compiled(cert) else 'accepted' if cert.get('accepted') else 'refused'}")
+    if search.proved_by(cert):
         if stop:
             # a sound proof stops every other attempt on the claim, whatever its provenance
             await bus.append({"type": "progress", "id": new_id("pg"), "claimId": row["id"], "author": "formaliser", "agent": "Formaliser",
@@ -2791,7 +2886,7 @@ async def close_from_trees(ctx: dict, claim: dict, statement: dict) -> dict | No
     cur = next((c for c in state["claims"] if c["id"] == claim["id"]), claim)
     cert = await give_row(ctx, cur, statement, whole, source=source, node={"node": f["key"], "theorem": f["theorem"], "title": f["ref"]},
                           stop=False, breakdown=False)
-    return cert if cert and cert.get("accepted") else None
+    return cert if search.proved_by(cert) else None
 
 
 # ---- closed work reused ----
@@ -3149,7 +3244,7 @@ async def work_tree(ctx: dict, claim: dict, statement: dict, cur: dict, claims: 
         if t.dead is not None:
             await watch(t, claim)
             return await plan_ended(ctx, t, cur, statement, note)
-        if found and found.get("type") == "certificate" and found.get("accepted"):
+        if search.proved_by(found):       # an accepted certificate, or a compiled file whose certificate is pending (R-272)
             for task in t.tasks:            # proved without needing them: the tree is not needed
                 task.cancel()
             for n in t.nodes.values():
@@ -3170,13 +3265,7 @@ async def work_tree(ctx: dict, claim: dict, statement: dict, cur: dict, claims: 
                 await note(f"no plan: {why[:200]}", done=True)
                 return None
             if got.get("proved"):           # the planner proved the row outright: certified as any proof
-                c = await well_formed.certify_put_together(ctx["kernel"], statement, got["proved"], parts=[("the planner's proof", got["proved"])])
-                return await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
-                                         "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []),
-                                         "seconds": c.get("seconds", {}), "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"),
-                                         "solution": got["proved"], "solutionSha": hashlib.sha256(got["proved"].encode()).hexdigest()[:16],
-                                         "turns": 0, "planner": True, "machine": c.get("machine"), "env": c.get("env"),
-                                         "log": (c.get("log") or "")[-3000:]})
+                return await certify_plan(ctx, claim, statement, got["proved"], label="the planner's proof")
             if got and (got.get("lemmas") or got.get("uses")):
                 kids = [t.new_node(level=1, theorem=l["name"], lean=tree.lemma_lean(statement, l), title=l.get("title") or l["name"],
                                    origin="planner") for l in got.get("lemmas") or []]
@@ -3209,7 +3298,7 @@ async def work_tree(ctx: dict, claim: dict, statement: dict, cur: dict, claims: 
             return None
         await t.settle_all()                    # what follows by use closed before the row is put together
         how, cert, _ = await assembled_certificate(ctx, claim, statement, (await bus.state())["claims"])
-        if how == "done" and cert and cert.get("accepted"):
+        if how == "done" and search.proved_by(cert):
             return cert
         if how == "waiting" and not t.open_leaves():
             await note("the tree is closed · waiting for the adopted steps' proofs", done=True)
@@ -3265,14 +3354,24 @@ async def refused_assembly(cert: dict, note) -> None:
 PLAN_DEAD = "the plan is dead"
 
 
-async def certify_plan(ctx: dict, claim: dict, statement: dict, file: str) -> dict:
-    """A plan's proof that proves the claim without any of its steps: certified as any proof."""
-    c = await well_formed.certify_put_together(ctx["kernel"], statement, file, parts=[("the plan's proof", file)])
-    return await ctx["bus"].append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
-                                    "author": "kernel", "accepted": bool(c.get("accepted")), "steps": c.get("steps", []),
-                                    "seconds": c.get("seconds", {}), "axioms": sorted(search.PERMITTED), "sandbox": c.get("sandbox"),
-                                    "solution": file, "solutionSha": hashlib.sha256(file.encode()).hexdigest()[:16], "turns": 0,
-                                    "planner": True, "machine": c.get("machine"), "env": c.get("env"), "log": (c.get("log") or "")[-3000:]})
+async def certify_plan(ctx: dict, claim: dict, statement: dict, file: str, *, label: str = "the plan's proof") -> dict:
+    """A plan's proof (or the planner's) that proves the claim without any of its steps: certified as any proof, its
+    certificate in the background once Lean has said the file is well formed (R-272); the certificate event, or the
+    compiled one."""
+    kernel = ctx["kernel"]
+    measured: set[str] = set()
+    later = certify_later(ctx, claim, statement)
+    if later is not None:
+        bad, axioms = await well_formed.put_together_refusal(kernel, statement, file, parts=[(label, file)])
+        measured.update(axioms)
+        if bad is not None:
+            return await ctx["bus"].append(tentative.certificate_event(claim, statement, bad, solution=file,
+                                                                       axioms=search.PERMITTED, extra={"planner": True}))
+    return await tentative.certified(
+        later, ctx["bus"], claim, statement, solution=file, axioms=measured if later is not None else search.PERMITTED,
+        inline=lambda: well_formed.certify_put_together(kernel, statement, file, parts=[(label, file)]),
+        check=lambda background: well_formed.certify_whole(kernel, statement, file, background=background),
+        extra={"planner": True}, note="proved by the planner's file", log=ctx["log"])
 
 
 async def plan_failed_before(bus, claim: dict, statement: dict, reply_id: str | None = None) -> bool:
@@ -3317,7 +3416,7 @@ async def make_residue(ctx: dict, t: "tree.Tree", parent: dict, statement: dict,
     bus, kernel, log, llm_for = ctx["bus"], ctx["kernel"], ctx["log"], ctx["llm_for"]
     await t.settle_all()                        # the second chance: what follows by use is closed first
     how, cert, _ = await assembled_certificate(ctx, parent, statement, (await bus.state())["claims"])
-    if how == "done" and cert and cert.get("accepted"):
+    if how == "done" and search.proved_by(cert):
         log(f"{name(parent)}: proved from its tree once what follows by use was closed: no residue")
         return "proved"
     leaves = [n for n in t.open_leaves() if n.get("lean")]
@@ -3581,7 +3680,7 @@ async def plan_beside(ctx: dict, claim: dict, search, plan) -> tuple[dict | str 
         return bool(r) and isinstance(r, dict) and bool(r.get("accepted") or r.get("type") == "search")
 
     def won_plan(r) -> bool:
-        return r == "conditional" or (isinstance(r, dict) and bool(r.get("accepted")))
+        return r == "conditional" or (isinstance(r, dict) and _proved_by(r))
 
     a = asyncio.create_task(search(after_first))
     waiter = asyncio.create_task(started.wait())
@@ -3636,9 +3735,18 @@ async def prove_or_refute(ctx: dict, claim: dict, statement: dict, run_search) -
             start()
 
     def value(t: asyncio.Task):
+        """What a side ended with: a Budget ends that side only. Any other error of the proof search is the job's (it
+        fails, said on the row's warning sign), never "no proof": taken as one, it started the negation's search
+        beside a proof the server had refused to record. The negation's own error is said, and its side ends."""
         try:
             return t.result()
-        except (asyncio.CancelledError, Exception):  # noqa: BLE001  (a Budget on one side ends that side only)
+        except (asyncio.CancelledError, Budget):
+            return None
+        except Exception as e:  # noqa: BLE001
+            if t is proof:
+                raise
+            ctx.get("log", print)(f"{name(claim)}: the search on the negation failed: {type(e).__name__}: {e}"[:300])
+            faults.fault(f"Formaliser ({name(claim)}: the negation)", f"{type(e).__name__}: {e}")
             return None
 
     proof = asyncio.create_task(run_search(on_turn))
@@ -3936,6 +4044,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
     resets_seen: set[str] = set()               # resets of the page this driver has acted on (or that came before it)
     start_seq = int((await bus.state()).get("seq") or 0)
     ctx.setdefault("background", set())
+    await certify_unanswered(ctx)               # a restart cut their check: certified again, in the background (R-272)
     gcfg = ctx["budgets"].get("genius", {})
     since = int(ctx.get("since") or 0)
     ctx.setdefault("genius_slots", asyncio.Semaphore(int(gcfg.get("max_concurrent", 2))))
@@ -4743,6 +4852,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                                    or (m.get("type") == "forget" and m.get("id") not in seen_forgets)
                                    or (m.get("type") == "claim" and m.get("id") not in seen_claims)     # an adopted step, a new question
                                    or (m.get("type") == "certificate" and m.get("accepted") and m.get("id") not in seen_certs)   # a step proved
+                                   or (search.is_compiled(m) and m.get("id") not in seen_certs)          # tentatively (R-272)
                                    or (m.get("type") in ("paper", "paperState") and m.get("id") not in seen_papers
                                        and (m["type"] == "paper" or m.get("state") == "queued"))      # read at the top
                                    or (m.get("type") == "report" and m.get("id") not in seen_reports)     # taken up at the top
@@ -4836,7 +4946,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             if m.get("type") in ("paper", "paperState"):     # a paper to read: the scan at the top takes it up
                 seen_papers.add(m["id"])
                 continue
-            if m.get("type") == "certificate":      # a step proved: the scan at the top puts together what now can be
+            if m.get("type") == "certificate" or search.is_compiled(m):   # a step proved: the scan at the top puts together what now can be
                 seen_certs.add(m["id"])
                 continue
             if m.get("type") == "claim":            # the scan at the top of the loop takes it up

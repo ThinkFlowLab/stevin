@@ -197,6 +197,9 @@ async def scenario(tmp_path, monkeypatch):
             await browser.append({"type": "signature", "id": new_id("sg"), "claimId": claim["id"], "statementId": st["id"], "signer": "author1"})
             bd = await browser.wait_for(lambda m: m.get("type") == "breakdown", 60)
             assert bd
+            # proved, dashed, at the clean compile; the certificate in the background makes it final (R-272)
+            ce = await browser.wait_for(lambda m: m.get("type") == "certificate" and m.get("accepted"), 60)
+            assert ce and ce["compiledId"]
             c = (await browser.state())["claims"][0]
             assert c["marks"] == ["proved"] and c["complete"] and re.fullmatch(r"kernel 0\.6 s( · v[^ ]+)?", c["smallPrint"]), c["smallPrint"]   # and the toolchain
             assert c["record"]["signature"]["signer"] == "author1" and [r["verb"] for r in c["record"]["requests"]] == ["describe", "attack", "prove", "reformalise"]
