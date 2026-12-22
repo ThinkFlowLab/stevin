@@ -3,7 +3,7 @@ papers. A source is one file, a repository or a directory of one at a commit, or
 
     resolve(cfg, url)  the URL read against the repository hosts' entries in config/egress.toml (the code names no host):
                        a file, a directory or a repository, at a ref or a commit; else a page fetched as given
-    describe(r)        what the tap will fetch, in the mathematician's words, on the Chair's card
+    describe(r)        what the tap will fetch, in the mathematician's words, on the Chair's proposal
     fetch(...)         the fetch after the tap: the commit a ref is at, then the file or the archive at that commit through the
                        gateway's /repo route, or the URL through the research fetch route (R-275); an archive unpacked in the
                        sandbox (corpus/parsers/unpack.py) and its checked files kept under `<page>.sources/<id>/`
@@ -84,7 +84,7 @@ def short(commit: str | None) -> str:
 
 
 def describe(r: dict) -> str:
-    """What the tap fetches, said on the Chair's card."""
+    """What the tap fetches, said on the Chair's proposal."""
     if r["route"] == "page":
         return f"the page or file at {urllib.parse.urlsplit(r['url']).hostname}, as the site sends it"
     at = (f"at commit {short(r['ref'])}" if r.get("ref") and COMMIT.match(r["ref"]) else

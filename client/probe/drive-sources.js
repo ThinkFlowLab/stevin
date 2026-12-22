@@ -1,5 +1,5 @@
 // A source on the real page (R-289, client/chair.js, client/papers.js): the Chair's reply proposes fetching a URL (sent
-// here on a second socket as the agents, since the browser may not send one); its card says what a tap fetches and shows
+// here on a second socket as the agents, since the browser may not send one); its button says what a tap fetches and shows
 // the URL; a tap acks and is taken once; the Papers panel's Sources part lists the source with its URL and who asked,
 // and a fetch that fails (no host answers on this test server) shows why and warns on the strip's button.
 import { waitFor, run, eq, driverProtocols } from './drive.js';
@@ -22,7 +22,7 @@ export default async function (stevin) {
     await waitFor(() => acked && acked.id === ev.id, `the ack of ${ev.id}`);
     return acked;
   };
-  const card = () => [...panel.querySelectorAll('.chair-proposal')].find(b => /^(✓ )?Fetch /.test(b.textContent));
+  const button = () => [...panel.querySelectorAll('.chair-proposal')].find(b => /^(✓ )?Fetch /.test(b.textContent));
   const sources = () => [...pop.querySelectorAll('li.source')];
   await run([
     ['the_page_connects', () => waitFor(() => stevin.link.state === 'open', 'the link')],
@@ -32,20 +32,20 @@ export default async function (stevin) {
       if (!/Give the Chair a URL/.test(pop.querySelector('.sources').textContent)) throw new Error(pop.querySelector('.sources').textContent);
       document.getElementById('papers-open').click();
     }],
-    ['the_chairs_card_says_what_a_tap_fetches_and_shows_the_url', async () => {
+    ['the_chairs_button_says_what_a_tap_fetches_and_shows_the_url', async () => {
       const props = [{ kind: 'fetch', id: 'p1', url: URL_, what: 'the page or file at www.papers.example.org, as the site sends it', why: 'to assess it' }];
       const a = await asAgents({ type: 'chair', id: 'ch-src-1', board: B, page: P, author: 'chair', role: 'reply', t0: Date.now(), sayIds: [],
         text: 'I can fetch that file for the page.', proposals: props });
       eq(a.type, 'ack', `the reply: ${a.reason}`);
       document.getElementById('chair-open').click();
-      await waitFor(() => card(), 'the fetch card');
-      const t = card().textContent;
+      await waitFor(() => button(), 'the fetch button');
+      const t = button().textContent;
       if (!t.includes(URL_) || !/Fetch the page or file at www\.papers\.example\.org/.test(t) || !/to assess it/.test(t)) throw new Error(t);
-      if (card().querySelector('.katex')) throw new Error('a URL is never typeset');
+      if (button().querySelector('.katex')) throw new Error('a URL is never typeset');
     }],
     ['a_tap_is_taken_once', async () => {
-      card().click();
-      await waitFor(() => card().classList.contains('done') && card().disabled, 'the card done', 8000);
+      button().click();
+      await waitFor(() => button().classList.contains('done') && button().disabled, 'the button done', 8000);
     }],
     ['the_source_is_listed_with_its_url_and_why_it_failed', async () => {
       document.getElementById('chair-open').click();
