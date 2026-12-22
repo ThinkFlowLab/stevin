@@ -30,6 +30,7 @@ import asyncio
 import contextlib
 import difflib
 import json
+import re
 import time
 
 from agents import faults
@@ -46,6 +47,7 @@ MATHLIB_PACKAGES = frozenset({"mathlib", "batteries", "aesop", "qq", "proofwidge
 LIBRARY_ROOTS = frozenset({"Mathlib", "Batteries", "Aesop", "Qq", "ProofWidgets", "ImportGraph", "LeanSearchClient",
                            "Plausible", "Lean", "Init", "Std", "Lake"})
 HEADER_BATCH = 40                       # texts per header read
+MISSING_MODULE = re.compile(r"of module (\S+) does not exist")
 DIFF_SHOWN = 120                        # lines of the differences in the notice; all of them are kept as an output
 
 
@@ -204,12 +206,15 @@ def theorem_in(own: dict, theorem: str) -> tuple[str, dict] | None:
 async def assemble(llm, kernel, theorem: str, files: list[tuple[str, str]], *, theirs: str | None, ours: str, mathlib: str | None,
                    max_turns: int, max_dollars: float, timeout_s: float, log=print) -> dict:
     """{file, turns, cost, decl (full name), axioms, sorry} once the kernel compiled a file that declares the theorem;
-    raises Off("ceiling") when the turns or dollars run out first."""
+    raises Off("ceiling") when the turns or dollars run out first. A file that compiled resting on `sorry` is asked
+    once to do without it where the source does; if the turns run out after that, the file that compiled is the
+    answer, and the notice says the kernel checked the statement, not the proof. An import of a module our Mathlib
+    does not have (the kernel's `olean`, a run's own failure for the files it builds) is the file's error here."""
     from agents.prompts import REVIEW_ASSEMBLE
     from agents.search import format_errors
     msgs = [{"role": "system", "content": REVIEW_ASSEMBLE.format(theorem=theorem)},
             {"role": "user", "content": assembly_input(theorem, files, theirs, ours, mathlib)}]
-    cost, last, pushed_sorry = 0.0, "", False
+    cost, last, pushed_sorry, best = 0.0, "", False, None
     for turn in range(1, max_turns + 1):
         r = await llm.chat(msgs, tag="review.assemble", cache=False)
         cost += float(r.get("cost") or 0)
@@ -219,14 +224,19 @@ async def assemble(llm, kernel, theorem: str, files: list[tuple[str, str]], *, t
         msgs.append({"role": "assistant", "content": content})
         lean = extract_lean(content)
         c = await kernel.compile(lean, [], timeout_s=timeout_s, own=True)
-        if c.get("infra"):
+        if c.get("infra") and c["infra"] != "olean":
             raise Off("kernel", f"the kernel could not compile the assembled file ({c.get('infra')}): no verdict on it")
         errors = [m for m in c.get("messages") or [] if m.get("severity") == "error"]
+        if c.get("infra") == "olean":
+            gone = sorted(set(MISSING_MODULE.findall(" ".join(str(m.get("text")) for m in errors))))
+            errors = [{"line": 1, "col": 0, "text": f"our Mathlib has no module {', '.join(gone) or 'of that name'}: import Mathlib "
+                                                    "(or the module's name in our version) instead"}]
         found = theorem_in(c.get("own") or {}, theorem) if not errors else None
         log(f"review: turn {turn}: {len(errors)} errors" + (f", {found[0]} declared" if found else "") + f", ${cost:.4f}")
         if found:
             axioms = sorted(found[1].get("axioms") or [])
             sorry = "sorryAx" in axioms
+            best = {"file": lean, "turns": turn, "decl": found[0], "axioms": axioms, "sorry": sorry}
             if sorry and not pushed_sorry and turn < max_turns and cost < max_dollars:
                 pushed_sorry = True
                 msgs.append({"role": "user", "content": "It compiles, but the theorem rests on `sorry`. Where the source's proof "
@@ -243,6 +253,8 @@ async def assemble(llm, kernel, theorem: str, files: list[tuple[str, str]], *, t
         said = format_errors(errors) if errors else (
             f"The file compiles but declares no theorem `{theorem}`: keep the source's name for it, in its namespace.")
         msgs.append({"role": "user", "content": said})
+    if best:
+        return {**best, "turns": turn, "cost": round(cost, 5)}
     raise Off("ceiling", f"the prover did not assemble a file that compiles in {turn} turns ({cost:.2f} USD), the most a review takes")
 
 
@@ -395,7 +407,8 @@ class Review:
             f"from {len(files)} file{'s' if len(files) != 1 else ''} of {lines} lines, compiles on our Lean ({ours}); the source names "
             f"{toolchain or 'no toolchain'}. Whether the source builds as published was not tested.",
             "",
-            ("The theorem rests on `sorry`." if got["sorry"] else "The theorem has no `sorry`.")
+            ("The theorem rests on `sorry`, so the kernel checked its statement, not its proof: the differences show where."
+             if got["sorry"] else "The theorem has no `sorry`.")
             + f" Its axioms: {', '.join(got['axioms']) or 'none'}" + (f" (beyond Lean's usual three: {', '.join(extra)})" if extra else "") + ".",
             {True: "Its statement is the source's as written (both read by Lean's parser).",
              False: "Its statement differs from the source's as written: see the differences below.",

@@ -158,6 +158,25 @@ def test_a_sorry_the_prover_wrote_is_questioned_once_and_then_reported():
     assert "rests on `sorry`" in p.asked[1][1][-1]
 
 
+def test_a_file_that_compiled_on_sorry_is_the_answer_when_the_turns_run_out_after():
+    p, k = Prover([lean("theorem usa1988_p4 : True := sorry")] + [lean("bad")] * 3), Kernel(judged)
+    got = asyncio.run(source_review.assemble(p, k, "usa1988_p4", [("A.lean", "x")], theirs=None, ours="v", mathlib=None,
+                                             max_turns=4, max_dollars=0.5, timeout_s=60, log=lambda *_: None))
+    assert got["sorry"] and got["turns"] == 4 and "sorry" in got["file"], "the statement was checked; the notice says the proof was not"
+
+
+def test_a_module_our_mathlib_lacks_is_the_files_error_not_the_kernels():
+    def judge(src):
+        if "Mathlib.Old.Name" in src:
+            return {"ok": False, "infra": "olean", "own": {}, "messages": [{"severity": "error", "line": 1, "col": 0,
+                    "text": "object file /m/.lake/Mathlib/Old/Name.olean of module Mathlib.Old.Name does not exist"}]}
+        return judged(src)
+    p = Prover(["```lean\nimport Mathlib.Old.Name\ntheorem usa1988_p4 : True := trivial\n```", lean("theorem usa1988_p4 : True := trivial")])
+    got = asyncio.run(source_review.assemble(p, Kernel(judge), "usa1988_p4", [("A.lean", "x")], theirs=None, ours="v", mathlib=None,
+                                             max_turns=4, max_dollars=0.5, timeout_s=60, log=lambda *_: None))
+    assert got["turns"] == 2 and "our Mathlib has no module Mathlib.Old.Name" in p.asked[1][1][-1]
+
+
 def test_the_ceiling_leaves_the_path_and_says_so():
     p, k = Prover([lean("bad")] * 3), Kernel(judged)
     with pytest.raises(Off) as e:
