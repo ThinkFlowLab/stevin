@@ -219,8 +219,104 @@ search_pages = ["google.*/search", "google.*/url", "scholar.google.*", "bing.com
 "theoremsearch.com" = "the search for theorems, by one sentence"
 "crossref.org" = "the Crossref service, by keywords or by the DOI"
 "archive.org" = "the Internet Archive service, by keywords or by the item's identifier"
-"github.com" = "a source: a repository is fetched as one, not read page by page"
-"githubusercontent.com" = "a source: a repository is fetched as one, not read page by page"
+"github.com" = "page.fetch: the Chair proposes the link, and the mathematician's tap fetches the file or the repository as a source"
+"githubusercontent.com" = "page.fetch: the Chair proposes the link, and the mathematician's tap fetches the file or the repository as a source"
+"gitlab.com" = "page.fetch: the Chair proposes the link, and the mathematician's tap fetches the file or the repository as a source"
+"codeberg.org" = "page.fetch: the Chair proposes the link, and the mathematician's tap fetches the file or the repository as a source"
+"gitee.com" = "page.fetch: the Chair proposes the link, and the mathematician's tap fetches the file or the repository as a source"
+
+# Repository hosts (doc/spec/7-platform/egress-and-search-services.md, R-289): a source of a page, fetched by the
+# workspace server only (server_token_file) after the mathematician's tap, under the consent to web research. Each entry
+# names its URLs, and the code names no host (server/page_sources.py reads these):
+#   file       one file at a commit;  archive  the repository at a commit, as one archive;  head  the commit a ref is at
+#   head_sha   where the commit is in head's JSON answer (a list's first item: "0.sha")
+#   web_file / web_tree / web_either   the links a person copies: to a file, to a directory or the repository, or either
+#              (the file is tried first, and a 404 means a directory); {ref} is one path segment, {path} the rest
+# A self-hosted GitLab or Forgejo gets an entry of its own by its host name, with the same patterns.
+[services.github]
+controlled = false
+machine = "GitHub"
+component = "web_research"
+repository = true
+hosts = ["github.com", "api.github.com", "raw.githubusercontent.com", "codeload.github.com"]
+file = "https://raw.githubusercontent.com/{owner}/{repo}/{commit}/{path}"
+archive = "https://codeload.github.com/{owner}/{repo}/tar.gz/{commit}"
+head = "https://api.github.com/repos/{owner}/{repo}/commits/{ref}"
+head_sha = "sha"
+web_file = ["https://github.com/{owner}/{repo}/blob/{ref}/{path}", "https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{path}",
+            "https://github.com/{owner}/{repo}/raw/{ref}/{path}"]
+web_tree = ["https://github.com/{owner}/{repo}/tree/{ref}/{path}", "https://github.com/{owner}/{repo}/tree/{ref}",
+            "https://github.com/{owner}/{repo}"]
+cache_days_head = 0          # a branch moves: its head is asked each time, a file or an archive at a commit is not
+min_interval_s = 1.0
+max_per_day = 200
+breaker_pause_s = 300
+max_bytes = 52_428_800       # 50 MB, as a paper
+content_types = ["text/plain", "application/json", "application/x-gzip", "application/gzip", "application/octet-stream"]
+
+[services.gitlab]
+controlled = false
+machine = "GitLab"
+component = "web_research"
+repository = true
+hosts = ["gitlab.com"]
+file = "https://gitlab.com/{owner}/{repo}/-/raw/{commit}/{path}"
+archive = "https://gitlab.com/{owner}/{repo}/-/archive/{commit}/{repo}-{commit}.tar.gz"
+head = "https://gitlab.com/api/v4/projects/{owner}%2F{repo}/repository/commits/{ref}"
+head_sha = "id"
+web_file = ["https://gitlab.com/{owner}/{repo}/-/blob/{ref}/{path}", "https://gitlab.com/{owner}/{repo}/-/raw/{ref}/{path}"]
+web_tree = ["https://gitlab.com/{owner}/{repo}/-/tree/{ref}/{path}", "https://gitlab.com/{owner}/{repo}/-/tree/{ref}",
+            "https://gitlab.com/{owner}/{repo}"]
+cache_days_head = 0
+min_interval_s = 1.0
+max_per_day = 200
+breaker_pause_s = 300
+max_bytes = 52_428_800
+content_types = ["text/plain", "application/json", "application/x-gzip", "application/gzip", "application/octet-stream"]
+
+[services.codeberg]
+controlled = false
+machine = "Codeberg"
+component = "web_research"
+repository = true
+hosts = ["codeberg.org"]
+file = "https://codeberg.org/{owner}/{repo}/raw/commit/{commit}/{path}"
+archive = "https://codeberg.org/{owner}/{repo}/archive/{commit}.tar.gz"
+head = "https://codeberg.org/api/v1/repos/{owner}/{repo}/commits?sha={ref}&limit=1&stat=false&verification=false&files=false"
+head_sha = "0.sha"
+web_file = ["https://codeberg.org/{owner}/{repo}/raw/branch/{ref}/{path}", "https://codeberg.org/{owner}/{repo}/raw/commit/{ref}/{path}",
+            "https://codeberg.org/{owner}/{repo}/raw/tag/{ref}/{path}"]
+web_either = ["https://codeberg.org/{owner}/{repo}/src/branch/{ref}/{path}", "https://codeberg.org/{owner}/{repo}/src/commit/{ref}/{path}",
+              "https://codeberg.org/{owner}/{repo}/src/tag/{ref}/{path}"]
+web_tree = ["https://codeberg.org/{owner}/{repo}/src/branch/{ref}", "https://codeberg.org/{owner}/{repo}/src/commit/{ref}",
+            "https://codeberg.org/{owner}/{repo}"]
+cache_days_head = 0
+min_interval_s = 1.0
+max_per_day = 200
+breaker_pause_s = 300
+max_bytes = 52_428_800
+content_types = ["text/plain", "application/json", "application/x-gzip", "application/gzip", "application/octet-stream"]
+
+# Gitee serves a repository's archive without a login as a zip only (its .tar.gz did not answer, 2026-12-22).
+[services.gitee]
+controlled = false
+machine = "Gitee"
+component = "web_research"
+repository = true
+hosts = ["gitee.com"]
+file = "https://gitee.com/{owner}/{repo}/raw/{commit}/{path}"
+archive = "https://gitee.com/{owner}/{repo}/repository/archive/{commit}.zip"
+head = "https://gitee.com/api/v5/repos/{owner}/{repo}/commits/{ref}"
+head_sha = "sha"
+web_file = ["https://gitee.com/{owner}/{repo}/blob/{ref}/{path}", "https://gitee.com/{owner}/{repo}/raw/{ref}/{path}"]
+web_tree = ["https://gitee.com/{owner}/{repo}/tree/{ref}/{path}", "https://gitee.com/{owner}/{repo}/tree/{ref}",
+            "https://gitee.com/{owner}/{repo}"]
+cache_days_head = 0
+min_interval_s = 1.0
+max_per_day = 200
+breaker_pause_s = 300
+max_bytes = 52_428_800
+content_types = ["text/plain", "application/json", "application/zip", "application/octet-stream"]
 
 # A page's paper fetched by its URL (doc/spec/5-agents/papers.md): the hosts are the ones the author
 # allowed one by one ([papers] domains in config/consent.toml, the gear's list under Literature search), on top of the

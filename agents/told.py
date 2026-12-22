@@ -33,6 +33,7 @@ class Told:
     consent: str | None = None
     lessons: list[str] = field(default_factory=list)        # the kept lessons the job was given (server/lessons.py)
     papers: list[str] = field(default_factory=list)         # the refs of the page's papers it was told of
+    sources: list[str] = field(default_factory=list)        # the refs of the page's sources it was told of (R-289)
     reasoning: list[str] = field(default_factory=list)      # the files a long or failed call's reasoning was kept in
     runaway: dict = field(default_factory=dict)             # role -> the note a call that only reasoned left for the rest of the job
     pipeline: str | None = None                             # the statement stage the job ran under: standard or sage
@@ -115,6 +116,8 @@ class Told:
             out["told"]["lessons"] = list(dict.fromkeys(self.lessons))[:40]
         if self.papers:
             out["told"]["papers"] = list(dict.fromkeys(self.papers))[:40]
+        if self.sources:
+            out["told"]["sources"] = list(dict.fromkeys(self.sources))[:40]
         if self.reasoning:
             out["reasoning"] = list(dict.fromkeys(self.reasoning))[:16]
         if self.pipeline:

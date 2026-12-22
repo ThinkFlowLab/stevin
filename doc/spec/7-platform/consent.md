@@ -85,4 +85,4 @@ An installation in a network zone that nothing may leave MUST be able to lock co
 ## Not built
 
 - **A telemetry collector.** Telemetry has a check-mark and nothing to send to (R-97).
-- **Parts of web research** (R-166): the sources from the hosts of repositories, and the fetch of a URL the mathematician confirmed (R-123). The component covers today the works out of copyright and the web search for them, and the research task (R-277 in `5-agents/librarian.md`) with the search for a theorem by its meaning (TheoremSearch) and the pages it reads through the research fetch route (R-275).
+

@@ -27,6 +27,12 @@ match some words) and `paper.get` (R-125); a model that reads images may also lo
 for what a text reading loses, a figure, a map, a table (R-267). An identified paper may back `known`; an unidentified one backs none and is
 still read, told and pulled like any other (R-126; `5-agents/librarian.md`).
 
+A page also has sources: what was fetched from a URL the mathematician confirmed with a tap on the Chair's proposal
+(R-289). A source is a file, a directory or a whole repository on a repository host, at a commit, or whatever another
+URL answered. It is kept beside the papers and listed in the same panel, and every job is told one line per source and
+reads its files with `source.list`, `source.get` and `source.grep`. A source is material to read, not a paper: it has no
+outline, no standing, and backs no mark.
+
 ## How it works
 
 - The paper's index (its paragraphs with their pages) lives beside the page's log and is searched by the same code as
@@ -47,6 +53,7 @@ still read, told and pulled like any other (R-126; `5-agents/librarian.md`).
 | Driver → outline call | The first pages of a paper as read (a bounded length) and the results code already found in it. | The page and its rows; a label it gives that is not on its page is dropped by code. |
 | Every job's index → the page's papers | One line per readable paper: its identifier, title, authors, standing and numbered results; `paper.search` and `paper.get` in a pool of their own; a result a note names, in full. | The papers' text, unless pulled; an unreadable or forgotten paper. |
 | A job's model → `paper.look` | The image of the one page it asked for, rendered in the job's sandbox as the reader's is, in the message after the call's result. | Any other page; offered to no model that reads text only. |
+| Every job's index → the page's sources | One line per fetched source: its identifier, where it is from, its commit, its size and its licence files; `source.list`, `source.get` and `source.grep` in a pool of their own. | A source's files, unless pulled; a source that is being fetched or failed. |
 | Librarian → the page's papers | On a Literature tap: the paragraphs of the page's identified papers that the server's search finds for the row, before its own shelf; then the works those papers cite. | An unidentified paper. |
 
 ## Requirements
@@ -84,7 +91,7 @@ identifier fetches arXiv's source, else its PDF.
 
 Under the consent to web research (R-166 in `7-platform/consent.md`), a URL that the mathematician confirmed with a tap
 MAY be fetched from any host, through the research fetch route (R-275 in `7-platform/egress-and-search-services.md`).
-This is how a URL is fetched for the page, to be kept with it. The Chair, or another agent at work on the page, MAY
+This is how a URL is fetched for the page, to be kept with it as a source (R-289). The Chair, or another agent at work on the page, MAY
 propose such a URL and MUST NOT have it fetched: the page shows the URL and what will be fetched, and only the
 mathematician's tap fetches it, because a page an agent has read can tell it to fetch another. The page does not wait
 for the tap (`8-invariants/invariant-8.md`). A research task that the mathematician started reads the pages it finds
@@ -128,6 +135,41 @@ counts in the paper tools' pool (R-125), is offered only when the page has a pap
 a photograph) and the job has a sandbox (the Chair's: the one its Python over the page's records runs in), and is never offered to a model that reads text only. What the model says of
 an image is a reading like any other: it carries no mark.
 
+### R-289 · A URL the mathematician confirmed is kept as a source of the page
+
+The Chair MUST have a tool that proposes fetching a URL (`page.fetch`) and fetches nothing itself: its reply shows
+the URL and, in words, what a tap fetches, and only the mathematician's tap on it fetches it (R-123). The server MUST
+take the URL from the reply's proposal, never from the tap's event, and MUST take a proposal once.
+
+A URL on a host of repositories MUST be read against that host's entry in `config/egress.toml`: the links people copy
+to a file, a directory or a repository, at a branch, a tag or a commit. Code names no host. A link to a file fetches
+that file at a commit; a link to a directory or a repository fetches the repository's archive at a commit and keeps
+the directory's files. A link without a commit takes the commit its branch, or the default branch, points to when it is
+fetched, and the source records that commit. These go through the gateway's route for the hosts of repositories
+(`7-platform/egress-and-search-services.md`), which builds each request from the entry's templates and never takes a
+URL. Any other URL goes through the research fetch route as given (R-275). An HTML answer that is a repository's own
+page on a host without an entry MUST NOT be kept as its files: the Chair's notice asks for the link of its archive
+or of the file instead.
+
+An archive MUST be unpacked in the sandbox (`7-platform/confinement.md`, R-63). The archive MUST be refused whole when
+a member's path leaves the target, when it has more members than a limit, or when its files are larger together than
+a limit. A link, a device or a FIFO MUST NOT be unpacked, and the source names what was left out. The server MUST
+check the files again as it keeps them. Nothing fetched is run: a source is data, and Lean from it is compiled only on
+the kernel.
+
+A source MUST be kept beside the page's papers with its URL, its commit, the time, who asked and through which
+proposal, its files with a checksum each, its size, and the licence files found in it. Its storage counts against the
+storage budget (R-112), it goes to the trash with its page, and a fetch that a restart cut off ends failed. Every
+failure, such as consent being off, the host refusing, the file not being found, the archive being refused or the
+sandbox not running, MUST end on the source with its reason in the Papers panel. Where consent is off, the Chair's
+notice says so too (R-107). Every job but the Conjecturer's and the prover's compile turns MUST be told one line per
+ready source, and the `told` record names them. `source.list`, `source.get` (a text file, from a line) and
+`source.grep` (the lines that contain a text, as plain text, never as a pattern a model wrote) MUST count in a pool of
+their own.
+
 ## Not built
 
-- **The fetch of a URL after a tap, from any host** (R-123): a URL is fetched only as a paper, from an allowed host.
+- **A source asked for in the Papers panel.** A source comes only from the Chair's proposal and the mathematician's tap
+  (R-289); the panel lists sources and adds none.
+- **A branch whose name holds a `/`** (R-289): a link cannot say where such a branch's name ends and the path begins,
+  so it is read as a one-part branch; a link at a commit is fetched as it is.

@@ -45,7 +45,8 @@ const BRANCH = params.get('branch') || 'main';
 // who writes here: the installation's `[instance] author` (a hosted box has one per account), else the author
 let papersPanel = null;                    // client/papers.js, made with the gear's consent below
 let lastPapers = [];
-function showPapers(papers) { lastPapers = papers || []; if (papersPanel) papersPanel.update(lastPapers); }
+let lastSources = [];
+function showPapers(papers, sources) { lastPapers = papers || []; lastSources = sources || []; if (papersPanel) papersPanel.update(lastPapers, lastSources); }
 let reportButton = null;                   // client/report.js, made with the toolbar below
 let exportButton = null;                   // client/download.js, the Export button
 let lastReports = [];
@@ -139,7 +140,7 @@ async function loadPage(again = 2) {
   regions.update(state.regions);
   margin.update(state);
   chairPanel.setThread(state.thread);
-  showPapers(state.papers);
+  showPapers(state.papers, state.sources);
   showReports(state.reports);
   showPageKind(state.page);
   trackAgents(state);
@@ -461,6 +462,8 @@ async function actOnProposal(reply, p) {
     await link.send({ type: 'lesson', id: newId('ls'), ...base });
   } else if (p.kind === 'tutor') {         // a tutor page on a subject (R-144): opened by this tap, linked to this page
     goTo(await openTutor(BOARD, p.subject, { page: PAGE }, via));
+  } else if (p.kind === 'fetch') {         // a URL fetched as a source (R-289): the server takes the URL from the proposal
+    await link.send({ type: 'source', id: newId('so'), ...base });
   } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
     await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
@@ -1563,7 +1566,7 @@ document.addEventListener('pointerdown', (e) => {
 $('pen-settings').addEventListener('click', () => togglePopover($('pen-popover'), $('pen-settings')));
 // The page's papers (client/papers.js): what the agents read besides the page.
 papersPanel = new PapersPanel($('papers'), $('papers-open'), { board: BOARD, page: PAGE, send, consent, author: AUTHOR });
-papersPanel.update(lastPapers);
+papersPanel.update(lastPapers, lastSources);
 $('papers-open').addEventListener('click', () => { if ($('papers').hidden) { consent.load().catch(() => {}); papersPanel.render(); } togglePopover($('papers'), $('papers-open')); });
 // The gear's five tabs: Services, Models, Lessons, Money, Storage; the last one opened, per browser.
 const TAB_KEY = 'stevin.settingsTab';

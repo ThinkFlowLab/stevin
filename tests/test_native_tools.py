@@ -159,7 +159,7 @@ def test_a_prompt_names_its_tools_once_in_the_form_that_fits():
     system = msgs[0]["content"]
     native, text = tool_form(system, True), tool_form(system, False)
     assert "⟦" not in native and "⟦" not in text
-    assert '{"tool": "page.write"' not in native and "page_write, page_ask, page_hint, page_do)" in native
+    assert '{"tool": "page.write"' not in native and "page_write, page_ask, page_hint, page_do, page_fetch)" in native
     assert '{"tool": "page.write"' in text and "page_write, page_ask" not in text and '{"tool": "page.get"' in text
     assert "with the page tools (page_get, page_search, page_proof, page_at_work; more and grep read past a cut)" in native
 

@@ -64,6 +64,7 @@ from server import plans as page_plans
 from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, typeset, updates
 from server import releases, update as release_update
 from server import papers as page_papers
+from server import page_sources
 from server import tutor
 from server import bearer as server_bearer
 from server import origin as page_origin
@@ -521,6 +522,9 @@ async def delete_page(request: web.Request) -> web.Response:
         papers_dir = page_papers.papers_dir(pages.root, board, page)
         if papers_dir.exists():             # the page's papers go with it: a new page of the same number starts without them
             papers_dir.rename(dest.with_suffix(".papers"))
+        sources_dir = page_sources.sources_dir(pages.root, board, page)
+        if sources_dir.exists():            # and its sources
+            sources_dir.rename(dest.with_suffix(".sources"))
     log.info("%s/%s deleted -> %s", board, page, trash)
     return web.json_response({"board": board, "page": page, "trash": trash})
 
@@ -1146,6 +1150,245 @@ async def fail_cut_fetches(app: web.Application) -> None:
                     await append_server(app, board, page, {"type": "paperState", "id": f"ps-{int(time.time() * 1000)}-{random_hex(6)}",
                                                            "paperId": p["id"], "state": "failed",
                                                            "error": "the workspace restarted while it was being fetched; tap Retry"})
+
+
+# ---- a page's sources (server/page_sources.py, R-289) ----
+
+def sources_limits(root: Path = ROOT) -> dict:
+    import tomllib
+    try:
+        got = tomllib.loads((root / "config" / "budgets.toml").read_text()).get("sources", {})
+    except (OSError, ValueError):
+        got = {}
+    return {"max_members": int(got.get("max_members", 20_000)), "max_bytes": int(got.get("unpacked_mb", 200)) * 2**20,
+            "max_packed": int(got.get("packed_mb", 7.5) * 10**6)}
+
+
+class SourceFailed(Exception):
+    def __init__(self, reason: str, words: str):
+        super().__init__(words)
+        self.reason = reason
+
+
+def start_source(app: web.Application, board: str, page: str, ev: dict) -> None:
+    task = asyncio.create_task(fetch_source(app, board, page, ev))
+    app["papers_io"]["fetches"].add(task)
+    task.add_done_callback(app["papers_io"]["fetches"].discard)
+
+
+async def unpack_source(app: web.Application, data: bytes, under: str, limits: dict) -> tuple[bytes, dict]:
+    """The archive unpacked in this installation's own sandbox (corpus/parsers/unpack.py): (its checked files repacked,
+    the manifest), or SourceFailed. Fail closed: no sandbox, no unpacking."""
+    import base64
+    from corpus.parse import program
+    sb = app["papers_io"].get("sandbox") or report_sandbox(app)
+    if sb is None:
+        raise SourceFailed("sandbox", "an archive is unpacked only in this computer's sandbox, and it is not running")
+    job = json.dumps({**limits, "under": under}).encode()
+    rep = await sb.run(program("unpack"), wall_s=180, files={"archive": data, "job.json": job})
+    files = rep.get("files") or {}
+    try:
+        made = json.loads(base64.b64decode(files["manifest.json"])) if files.get("manifest.json") else None
+    except ValueError:
+        made = None
+    if made is None:
+        why = (rep.get("stderr") or rep.get("error") or "").strip().splitlines()
+        raise SourceFailed("unpack", f"the sandbox did not unpack it: exit {rep.get('exit')}, killed {rep.get('killed')}: {(why[-1] if why else '')[-200:]}")
+    if made.get("refused"):
+        raise SourceFailed("refused-archive", f"the archive was refused: {made['refused']}")
+    if not files.get("checked.tar.gz"):
+        raise SourceFailed("unpack", "the sandbox handed back no files")
+    return base64.b64decode(files["checked.tar.gz"]), made
+
+
+async def fetch_source(app: web.Application, board: str, page: str, ev: dict) -> None:
+    """The fetch a tap asked for (R-289): the commit a ref is at, then the file or the archive at that commit from the
+    repository host, or the URL through the research fetch route; an archive unpacked in the sandbox; the files kept
+    under the page's sources. Every failure is said on the source with its reason, never a source without files."""
+    from proxy.egress import load_config as egress_config
+    eg = app["papers_io"].get("egress") or Egress()
+    limits = sources_limits()
+    store = app["pages"].store(board, page)
+    d = page_sources.source_dir(app["pages"].root, board, page, ev["id"])
+
+    def state(**kw):
+        return append_server(app, board, page, {"type": "sourceState", "id": f"ss-{int(time.time() * 1000)}-{random_hex(6)}",
+                                                "sourceId": ev["id"], **kw})
+    commit = None
+    try:
+        cfg = egress_config()
+        r = page_sources.resolve(cfg, ev["url"])
+        if isinstance(r, str):
+            raise SourceFailed("url", r)
+        if r["route"] == "repository":
+            svc = page_sources.repositories(cfg)[r["service"]]
+            what = f"{r['owner']}/{r['repo']} on {r['machine']}"
+            if r.get("ref") and page_sources.COMMIT.match(r["ref"]):
+                commit = r["ref"]
+            else:
+                h = await asyncio.to_thread(eg.repo, r["service"], "head", r["owner"], r["repo"], ref=r.get("ref") or "HEAD")
+                if h.get("status") != 200:
+                    reason, words = page_sources.failure(h, f"the commit of {r.get('ref') or 'the default branch'} of {what}")
+                    if reason == "not-found" and r.get("ref"):
+                        words += "; a branch whose name holds a / is not read from a link: give the link at a commit"
+                    raise SourceFailed(reason, words)
+                commit = page_sources.head_commit(h["body"], svc.get("head_sha", "sha"))
+                if commit is None:
+                    raise SourceFailed("head", f"{r['machine']} did not say which commit {r.get('ref') or 'the default branch'} is at")
+            got, under = None, None
+            if r["kind"] in ("file", "either"):
+                f = await asyncio.to_thread(eg.repo, r["service"], "file", r["owner"], r["repo"], commit=commit, path=r["path"])
+                if f.get("status") == 200:
+                    got = (posixpath_name(r["path"]), f["body"])
+                elif not (f.get("status") == 404 and r["kind"] == "either"):
+                    raise SourceFailed(*page_sources.failure(f, f"the file {r['path']} of {what}"))
+            if got is None:
+                under = r.get("path") or ""
+                await state(state="unpacking", commit=commit)
+                a = await asyncio.to_thread(eg.repo, r["service"], "archive", r["owner"], r["repo"], commit=commit)
+                if a.get("status") != 200:
+                    raise SourceFailed(*page_sources.failure(a, f"the archive of {what}"))
+                packed, made = await unpack_source(app, a["body"], under, limits)
+                await asyncio.to_thread(page_sources.keep, d, packed, made, max_members=limits["max_members"], max_bytes=limits["max_bytes"])
+            else:
+                made = await asyncio.to_thread(keep_one, d, got[0], got[1])
+        else:
+            res = await asyncio.to_thread(eg.fetch_page, ev["url"])
+            if res.get("status") != 200:
+                raise SourceFailed(*page_sources.failure(res, f"the page at {ev['url'][:200]}"))
+            body = res["body"]
+            if page_sources.is_archive(body):
+                await state(state="unpacking")
+                packed, made = await unpack_source(app, body, "", limits)
+                await asyncio.to_thread(page_sources.keep, d, packed, made, max_members=limits["max_members"], max_bytes=limits["max_bytes"])
+            elif (res.get("type") or "").startswith("text/html") and page_sources.GO_IMPORT.search(body[:200_000]):
+                raise SourceFailed("repository-page", "this is a repository's web page on a host the workspace has no entry for: "
+                                   "it would fetch the page, not the files. Ask for the link of its archive (often …/archive/<branch>.tar.gz "
+                                   "or a .zip) or of the file itself")
+            else:
+                made = await asyncio.to_thread(keep_one, d, page_sources.file_name(res.get("url") or ev["url"], res.get("type") or ""), body)
+        files = made.get("files") or []
+        lic = [{"path": x["path"], "line": next((ln.strip() for ln in (x.get("text") or "").splitlines() if ln.strip()), "")[:200]}
+               for x in made.get("licences") or []]
+        await state(state="ready", **({"commit": commit} if commit else {}), files=len(files), bytes=sum(f["bytes"] for f in files),
+                    leftOut=int(made.get("leftOutCount") or 0), **({"licences": lic} if lic else {}))
+    except Exception as e:  # noqa: BLE001
+        reason = e.reason if isinstance(e, SourceFailed) else "error"
+        if not isinstance(e, SourceFailed):
+            log.warning("%s/%s source %s: fetch failed: %s", board, page, ev["id"], e)
+        with contextlib.suppress(Exception):
+            await state(state="failed", reason=reason, error=f"not fetched: {e}"[:600], **({"commit": commit} if commit else {}))
+        if reason in ("consent", "zone"):
+            with contextlib.suppress(Exception):
+                await consent_notice(app, store, ev, "web_research", "A source was not fetched.")
+        elif reason == "repository-page":
+            with contextlib.suppress(Exception):
+                await source_notice(app, store, ev, f"The link {ev['url'][:300]} is a repository's web page on a host the workspace "
+                                    "has no entry for, so it was not fetched: it would have been the page, not the files. Give me the "
+                                    "link of its archive (often ending in /archive/<branch>.tar.gz or .zip), or of the file itself.")
+
+
+def posixpath_name(path: str) -> str:
+    return path.strip("/") or "file"
+
+
+def keep_one(d: Path, name: str, data: bytes) -> dict:
+    """One fetched file kept as a source of one file, with its manifest."""
+    import hashlib
+    f = (d / "files" / name).resolve()
+    if not str(f).startswith(str((d / "files").resolve()) + "/"):
+        raise SourceFailed("url", f"the file's path leaves the source: {name[:100]}")
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(data)
+    made = {"files": [{"path": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}], "leftOut": [], "leftOutCount": 0,
+            "licences": []}
+    (d / "manifest.json").write_text(json.dumps(made))
+    return made
+
+
+async def source_notice(app: web.Application, store, ev: dict, text: str) -> None:
+    """The Chair's notice about a source the workspace did not fetch (R-289): written by code, once per source."""
+    said = {"id": f"notice-source-{ev['id']}", "type": "chair", "author": "chair", "role": "notice", "sourceId": ev["id"], "text": text,
+            "board": ev["board"], "page": ev["page"], "t0": int(time.time() * 1000)}
+    if said["id"] in store.seqs:
+        return
+    seq = store.append(said)
+    await broadcast(app["pages"], ev["board"], ev["page"], dict(said, seq=seq))
+
+
+async def fail_cut_sources(app: web.Application) -> None:
+    """At startup: a source the last server was fetching when it stopped ends failed, as a paper's fetch does."""
+    pages: Pages = app["pages"]
+    for d in sorted(pages.root.glob("*/*.sources")):
+        board, page = d.parent.name, d.name.removesuffix(".sources")
+        if not (valid_name(board) and valid_name(page)) or not (d.parent / f"{page}.jsonl").exists():
+            continue
+        for s in pages.store(board, page).state().get("sources", []):
+            if s.get("state") in ("fetching", "unpacking"):
+                with contextlib.suppress(Exception):
+                    await append_server(app, board, page, {"type": "sourceState", "id": f"ss-{int(time.time() * 1000)}-{random_hex(6)}",
+                                                           "sourceId": s["id"], "state": "failed", "reason": "restart",
+                                                           "error": "the workspace restarted while it was being fetched; ask the Chair again"})
+
+
+def source_of(request: web.Request) -> tuple[str, str, dict, Path] | web.Response:
+    board, page, sid = request.match_info["board"], request.match_info["page"], request.match_info["id"]
+    if not (valid_name(board) and valid_name(page)):
+        return _bad("bad board or page name")
+    src = next((s for s in request.app["pages"].store(board, page).state().get("sources", []) if s["id"] == sid or s.get("ref") == sid), None)
+    if src is None:
+        return _bad("no such source on this page", 404)
+    return board, page, src, page_sources.source_dir(request.app["pages"].root, board, page, src["id"])
+
+
+async def sources_route(request: web.Request) -> web.Response:
+    """GET: the page's sources, as folded."""
+    board, page = request.match_info["board"], request.match_info["page"]
+    if not (valid_name(board) and valid_name(page)):
+        return _bad("bad board or page name")
+    return web.json_response({"sources": request.app["pages"].store(board, page).state().get("sources", [])})
+
+
+async def source_files(request: web.Request) -> web.Response:
+    """GET: a ready source's files (path, bytes, sha256), those under `under` when given, and what was left out."""
+    got = source_of(request)
+    if isinstance(got, web.Response):
+        return got
+    _, _, src, d = got
+    made = page_sources.manifest(d)
+    under = (request.query.get("under") or "").strip("/")
+    files = [f for f in made.get("files") or [] if not under or f["path"] == under or f["path"].startswith(under + "/")]
+    return web.json_response({"source": {k: src.get(k) for k in ("id", "ref", "url", "commit", "state", "error")}, "files": files,
+                              "leftOut": made.get("leftOut") or [], "licences": [x.get("path") for x in made.get("licences") or []]})
+
+
+async def source_file(request: web.Request) -> web.Response:
+    """GET ?path=: one kept file's text (a binary or a file over page_sources.FILE_TEXT_MAX is said, not sent)."""
+    got = source_of(request)
+    if isinstance(got, web.Response):
+        return got
+    _, _, src, d = got
+    data = page_sources.read(d, request.query.get("path", ""))
+    if data is None:
+        return _bad(f"{src['ref']} has no file {request.query.get('path', '')[:200]!r}; source.list names its files", 404)
+    txt = page_sources.text_of(data)
+    if txt is None:
+        return web.json_response({"path": request.query["path"], "bytes": len(data), "text": None,
+                                  "why": "not text, or more than 2 MB: it is listed, not read"})
+    return web.json_response({"path": request.query["path"], "bytes": len(data), "text": txt})
+
+
+async def source_grep(request: web.Request) -> web.Response:
+    """GET ?text=&under=: the lines of a source's text files that contain the text (plain text, any case)."""
+    got = source_of(request)
+    if isinstance(got, web.Response):
+        return got
+    _, _, _, d = got
+    needle = request.query.get("text", "")
+    if not needle.strip() or len(needle) > 200:
+        return _bad("the text to look for: one to 200 characters")
+    lines, n = await asyncio.to_thread(page_sources.grep, d, needle, request.query.get("under", ""))
+    return web.json_response({"lines": lines, "matches": n})
 
 
 def paper_of(request: web.Request) -> tuple[str, str, dict] | web.Response:
@@ -2435,6 +2678,22 @@ def chair_proposal(store: PageStore, ev: dict, kind: str) -> tuple[dict, dict] |
     return reply, prop
 
 
+def source_of_tap(store: PageStore, ev: dict) -> dict | str:
+    """The `source` event a tap on a fetch proposal makes: its id and page from the client, the rest from the proposal."""
+    from proxy.egress import load_config as egress_config
+    if ev.get("via") != "chair":
+        return "a source is fetched on the mathematician's tap on the Chair's proposal"
+    got = chair_proposal(store, ev, "fetch")
+    if isinstance(got, str):
+        return got
+    r = page_sources.resolve(egress_config(), got[1].get("url"))
+    if isinstance(r, str):
+        return r
+    return {"type": "source", "id": ev.get("id"), "board": ev.get("board"), "page": ev.get("page"), "author": ev.get("author") or "mathematician", "via": "chair",
+            "chairId": ev.get("chairId"), "proposal": ev.get("proposal"), "t0": int(time.time() * 1000), "what": page_sources.describe(r),
+            **{k: r[k] for k in ("url", "kind", "service", "owner", "repo", "ref", "path") if r.get(k) not in (None, "")}}
+
+
 def chair_row(store: PageStore, ev: dict) -> dict | str:
     """The row a Chair proposal writes when the mathematician taps it, through the adopt path (R-29): the server
     writes it, in the Chair's words as the reply holds them, with the ink of the row it goes with, open like any."""
@@ -2913,6 +3172,14 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
                     continue
                 ev = placed
+            if isinstance(ev, dict) and ev.get("type") == "source":
+                # a tap on the Chair's proposal to fetch a URL (R-289): the mathematician's only, taken once; the URL and
+                # what it fetches are the proposal's, never the client's, read again against the repository hosts' entries
+                placed = source_of_tap(store, ev) if not is_agent else "a source is fetched on the mathematician's tap on the Chair's proposal"
+                if isinstance(placed, str):
+                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
+                    continue
+                ev = placed
             if isinstance(ev, dict) and ev.get("type") == "claim" and ev.get("kind") == "note" and ev.get("about"):
                 ev = page_plans.bind_note_steps(store.state(), ev)     # a note on c1.3, bound to c1's selected answer
             reason = validate(ev)
@@ -3173,6 +3440,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 asyncio.create_task(on_signature(request.app, store, ev))
             if ev["type"] in ("statement", "review", "signature", "unforget"):
                 await after_append(request.app, store, dict(ev, seq=seq), branch, pending_before)
+            if ev["type"] == "source":
+                start_source(request.app, board, page, dict(ev, seq=seq))
             if ev["type"] == "chair" and ev.get("fix"):
                 await fix_forgets(request.app, store, dict(ev, seq=seq), branch)
             if accepted is not None:
@@ -3319,6 +3588,7 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
         app.on_startup.append(start_orphan_sweep)
     app.on_startup.append(start_hold_watch)
     app.on_startup.append(fail_cut_fetches)
+    app.on_startup.append(fail_cut_sources)
 
     async def keep_first_seen(app_):
         updates.first_seen(app_["run_dir"], app_["commit"])
@@ -3356,6 +3626,10 @@ def make_app(pages_root: Path = PAGES, recogniser: dict | None = None, kernel_ur
     app.router.add_post("/api/pages/{board}/{page}/render", render_route)
     app.router.add_post("/api/pages/{board}/{page}/speech", speech_route)
     app.router.add_route("*", "/api/pages/{board}/{page}/papers", papers_route)
+    app.router.add_get("/api/pages/{board}/{page}/sources", sources_route)
+    app.router.add_get("/api/pages/{board}/{page}/sources/{id}/files", source_files)
+    app.router.add_get("/api/pages/{board}/{page}/sources/{id}/file", source_file)
+    app.router.add_get("/api/pages/{board}/{page}/sources/{id}/grep", source_grep)
     app.router.add_get("/api/pages/{board}/{page}/papers/search", papers_search)
     app.router.add_get("/api/pages/{board}/{page}/papers/{id}/file", paper_file)
     app.router.add_get("/api/pages/{board}/{page}/papers/{id}/at", paper_at)

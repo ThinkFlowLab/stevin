@@ -37,7 +37,9 @@ def test_every_template_points_at_its_own_hosts_over_https():
     for name, svc in CFG["services"].items():
         for kind in ("search", "abstract", "pdf", "file"):
             if kind in svc:
-                assert host_allowed(svc, svc[kind].format(q="x", max=1, id="1")), (name, kind)
+                assert host_allowed(svc, svc[kind].format(q="x", max=1, id="1", owner="o", repo="r", commit="c" * 40, ref="main", path="a")), (name, kind)
+        for kind in ("archive", "head") if svc.get("repository") else ():
+            assert host_allowed(svc, svc[kind].format(owner="o", repo="r", commit="c" * 40, ref="main")), (name, kind)
     arxiv = CFG["services"]["arxiv"]
     for url in ("http://arxiv.org/pdf/1", "https://arxiv.org.evil.example/pdf/1", "https://user@arxiv.org/pdf/1", "https://arxiv.org:8443/x",
                 "https://127.0.0.1/x", "file:///etc/passwd"):

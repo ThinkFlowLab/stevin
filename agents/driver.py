@@ -49,7 +49,7 @@ from agents import report_writer
 from kernel import leanid
 from agents.kernel_client import KernelClient, WithRepl, given_back
 from search import client as services
-from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render
+from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render, set_page_sources
 from agents.views import limit as view_limit, marked
 from server.papers import live as page_papers_live, named_results
 from agents.ledger import Ledger
@@ -191,6 +191,7 @@ async def job_papers(bus, state: dict) -> None:
                         r = {**r, "why": f"the paper could not be read: {type(e).__name__}"}
                 named.setdefault(c["id"], []).append(r)
     set_page_papers(papers, named)
+    set_page_sources(state.get("sources"))
 
 
 async def say_waiting(bus, claim_id: str, lane: str, why: str | None) -> None:
@@ -4519,6 +4520,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         while not stop:
             state = await bus.state()
             set_page_papers(page_papers_live(state.get("papers") or []))    # what a task started now inherits (the Chair's)
+            set_page_sources(state.get("sources"))
             lasso_scan(state)
             paper_scan(state)
             for key in list(queued):            # a job cancelled before its end leaves its lane free with verbs still waiting

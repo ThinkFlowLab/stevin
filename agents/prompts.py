@@ -339,6 +339,15 @@ at most {paper_calls} such calls in all.⟦/text⟧⟦native⟧The papers attach
 {paper_calls} calls.⟦/native⟧ A paper is a source to read, not a fact: say "r1, Lemma 4.1" when you rely on one, quote it as it \
 stands, and never take a paper's statement for a row of the page."""
 
+# The page's sources as tools (R-289): shown with the page tools when the page has a ready source (agents/tools.source_tools).
+TOOLS_SOURCES = """⟦text⟧The sources fetched for this page, read the same way:
+  {{"tool": "source.list", "args": {{"source": "<s1>", "under": "<optional: a directory>"}}}}   its files, with their sizes
+  {{"tool": "source.get", "args": {{"source": "<s1>", "path": "<a file's path>", "at": "<optional: a line number>"}}}}   the file's text from that line
+  {{"tool": "source.grep", "args": {{"source": "<s1>", "text": "<what to look for>", "under": "<optional: a directory or a file>"}}}}   the lines that contain it
+at most {source_calls} such calls in all.⟦/text⟧⟦native⟧The sources fetched for this page: source_list, source_get and source_grep, at \
+most {source_calls} calls.⟦/native⟧ A source is material to read, not a fact: say "s1, Dashboard/Usamo.lean, line 40" when you \
+rely on one, and never take a file's claim for a row of the page."""
+
 CRITIC = """You are the Critic. The kernel has accepted the proof below with the certificate check passed; correctness is
 not in question and you must not reassess it. Write a short readable breakdown for a mathematician, at most
 six sentences, or one sentence per step where the proof's steps are listed (a step's own steps may share its
@@ -830,6 +839,12 @@ at most {page_calls} such calls in all; they cost nothing and count against no o
 def page_tools_block(page_calls: int | None) -> str:
     if not page_calls:
         return ""
+    from agents.context import page_sources
+    sources = "\n" + TOOLS_SOURCES.format(source_calls=SOURCE_CALLS) if page_sources() else ""
+    return page_and_papers_block(page_calls) + sources
+
+
+def page_and_papers_block(page_calls: int) -> str:
     from agents.context import page_papers           # the page's papers as tools too, when it has some
     papers = page_papers()
     if not papers:
@@ -842,6 +857,7 @@ def page_tools_block(page_calls: int | None) -> str:
 
 
 PAPER_CALLS = 8                 # [tools] paper_calls; the default run_with_tools uses (agents/tools.py)
+SOURCE_CALLS = 12               # [tools] source_calls; the default run_with_tools uses (agents/tools.py)
 
 
 # A prompt's tools in two forms: between ⟦text⟧ … ⟦/text⟧ how to type a call as text, the protocol of a model
@@ -950,7 +966,8 @@ lean_try proves nothing on the page⟦edit⟧; to change a compiled file (f1, f2
   {{"tool": "page.hint", "args": {{"rows": ["c6"], "text": "<what a job on these rows must take into account>"}}}}   a note on the rows, shown to every later job on them and to the mathematician
   {{"tool": "page.do", "args": {{"verb": "formalise" | "reformalise" | "ideas" | "literature" | "test examples" | "attack", "row": "c6", "why": "<optional: a few words for the mathematician, e.g. the read-back dropped uniqueness>"}}}}   a job started at once; you follow up when it has ended
   {{"tool": "page.do", "args": {{"verb": "report"}}}}   the whole page written up as a technical report (a PDF with its programs and proofs), only when they ask for one; refused without TeX: tell them ./stevinctl setup tex; "sources": true only if they want it without a PDF
-⟦/text⟧⟦native⟧To act, use the tools offered (page_write, page_ask, page_hint, page_do){task_budget_native}; you follow up when the jobs you start have ended.
+  {{"tool": "page.fetch", "args": {{"url": "<a URL they gave or you found>", "why": "<optional: what you will do with it>"}}}}   proposes fetching it as a source of the page (a file, a directory or a repository on GitHub, GitLab, Codeberg or Gitee at a fixed commit, or any other page or file); nothing is fetched until they tap it
+⟦/text⟧⟦native⟧To act, use the tools offered (page_write, page_ask, page_hint, page_do, page_fetch){task_budget_native}; you follow up when the jobs you start have ended.
 ⟦/native⟧Then reply with your answer as plain text (not JSON): what came of it, rows by identifier. Every proposal you make \
 MUST also be in ONE fenced block ```actions at the very end, holding a JSON list, rows by identifier, so that the \
 mathematician can do it with one tap; leave the block out when you propose nothing:

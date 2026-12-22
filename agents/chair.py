@@ -54,6 +54,7 @@ _REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])
 # a task: limits of shape, like the prover's turns; no money or time of its own
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
+FETCHES = 3                         # page.fetch proposals in one reply (R-289)
 TASK_WRITES = 6                         # rows one task may write
 # a tutor's reply at pace "step" (R-145): one step, held in code; [tutor] in config/budgets.toml sets them. One result
 # may take several rows, one per part (the skill's Register), hence three claims
@@ -238,6 +239,7 @@ class Task:
         # a tutor's reply is being written again on the Critic's objection (R-145): at pace "step" the corrected result
         # rows are counted afresh, neither against the rows nor against the step the first attempt wrote
         self.correcting = False
+        self.fetches: list[dict] = []           # page.fetch's proposals, on the reply for the mathematician to tap (R-289)
 
     def between(self) -> str | None:
         if not self.inbox:
@@ -393,6 +395,27 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
 
     async def ask(args: dict) -> str:
         return await write({"kind": "question", "text": args.get("text")})
+
+    async def fetch(args: dict) -> str:
+        # nothing is fetched here: the reply carries the URL and what a tap fetches, and the mathematician's tap fetches it
+        # (R-289); a page the Chair read cannot make it fetch another unasked. The page never waits for the tap.
+        from proxy.egress import load_config as egress_config
+        from server import page_sources
+        url = str(args.get("url") or "").strip()
+        r = page_sources.resolve(egress_config(), url)
+        if isinstance(r, str):
+            return f"refused: {r}"
+        if any(f["url"] == url for f in task.fetches):
+            return "already proposed in this reply"
+        if len(task.fetches) >= FETCHES:
+            return f"refused: this reply proposes {FETCHES} fetches already, as many as one may; say what else you would fetch"
+        why = " ".join(str(args.get("why") or "").split())[:300]
+        task.fetches.append({"kind": "fetch", "url": url, "what": page_sources.describe(r), **({"why": why} if why else {})})
+        await tick.step(f"proposed fetching {url[:120]}")
+        return (f"proposed: {page_sources.describe(r)}. The mathematician sees it under your reply and taps to fetch it; "
+                "once fetched it is a source of the page, which every job reads with source.list, source.get and source.grep. "
+                "Do not wait for it, and do not try to read it in this reply: say what you will do with it, and that the "
+                "Sources part of the Papers panel shows it once fetched, when they can ask you to go on")
 
     async def hint(args: dict) -> str:
         text = args.get("text")
@@ -612,6 +635,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                                "volume, pages, year, arxiv, doi, zbl}, as many as you know.")} if tutoring else {}))),
             Tool("page.ask", ask, description="Write the mathematician's request on the page as a question row, which the Genius answers "
                  "and, with the Experimenter, draws.", parameters=params(("text",), text=f"The request as a question, in their words, {latex}.")),
+            Tool("page.fetch", fetch, description="Propose fetching a URL as a source of the page: a file, a directory or a "
+                 "whole repository on a repository host (at a fixed commit), an archive, or any other page or file. Nothing is "
+                 "fetched until the mathematician taps it; use it when they point you at material on the web that is not a paper.",
+                 parameters=params(("url",), url="The URL as the mathematician gave it, or as you found it.",
+                                   why="Optional: a few words on what you will do with it.")),
             Tool("page.hint", hint, description="A note on rows, shown to every later job on them and to the mathematician.",
                  parameters=params(("rows", "text"), rows=("array", "The identifiers of the rows."), text="What a job on these rows must take into account.")),
             Tool("page.do", do, description="Start a job on a row at once, as a tap of yours; or write the page up as a report (verb report, no row).",
@@ -724,7 +752,8 @@ def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: li
         now += "\n(They stopped your previous answer; take their reason into account.)"
     from agents.context import papers_block
     from server.papers import live
-    papers = papers_block(live(state.get("papers") or []))
+    from agents.context import sources_block
+    papers = "\n\n".join(x for x in (papers_block(live(state.get("papers") or [])), sources_block(state.get("sources") or [])) if x)
     from server.review import brief
     change = brief(state, events)
     running = "\n".join(at_work_lines(others_only=False)) or "(nothing)"
@@ -1292,6 +1321,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             text = (text + "\n\n" if text else "") + f"I could not {j['verb']} {j['row']}: {str(e).split(': ', 1)[-1]}."
             continue
         started.append({"verb": j["verb"], "row": j["row"], "claimId": j["claimId"], "requestId": req["id"], "t0": int(time.time() * 1000)})
+    props = props + [dict(f) for f in task.fetches if not any(p.get("kind") == "fetch" and p.get("url") == f["url"] for p in props)]
     if task.started or task.followed:      # the statement to sign, under the reply that started it or the follow-up that read it
         props = [p for p in props if p["kind"] != "show"] + [p for p in to_sign(task, await bus.state()) if not any(
             q.get("kind") == "show" and q.get("row") == p["row"] for q in props)]
@@ -1423,6 +1453,8 @@ def proposal_label(p: dict) -> str:
         return f"Forget {p.get('row')}"
     if k == "order":
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
+    if k == "fetch":
+        return f"Fetch {p.get('what')} ({p.get('url')})"
     if k == "row":
         return (f"Replace {p['replaces']} by a {p.get('rowKind')}: {p.get('text')}" if p.get("replaces")
                 else f"Write a {p.get('rowKind')} with {p.get('beside')}: {p.get('text')}")

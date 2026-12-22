@@ -71,6 +71,7 @@ min_mark_px = 6            # a marker's width on the page, at least
 [tools]
 page_calls = 8
 paper_calls = 8              # paper.search and paper.get in one job: a pool of their own
+source_calls = 12            # source.list, source.get and source.grep in one job: a pool of their own (R-289)
 
 # One attack of the Critic on a tap (agents/critic.attack): its programs and the second program that checks a
 # counterexample included. No money or time limit of its own: a second tap on attack stops it.
