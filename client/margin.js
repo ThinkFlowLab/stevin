@@ -1722,7 +1722,7 @@ export class Margin {
   }
 
   /** 3. The Genius's answer: a row's answers are tabs, one shown at a time, and the tabs only show; the selected
-   *  answer is ticked and is the row's plan, and another carries the button "Use as the plan" (R-175). Its unchecked
+   *  answer is ticked and is the row's plan, and another carries the button "Use as proof plan" (R-175). Its unchecked
    *  draft stands above while its checks run (R-233). */
   geniusPart(c) {
     const p = this.partEl('genius');
@@ -1752,7 +1752,7 @@ export class Margin {
       p.append(tabs);
       if (shown === selected) p.append(el('div', 'small plan-of', 'the selected answer: the plan Prove uses'));
       else {
-        const use = el('button', 'use-plan', 'Use as the plan');
+        const use = el('button', 'use-plan', 'Use as proof plan');
         use.title = 'select this answer: Prove follows its steps';
         use.addEventListener('click', (e) => {
           e.stopPropagation(); use.disabled = true;

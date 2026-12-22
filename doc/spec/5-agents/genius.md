@@ -199,11 +199,13 @@ most about five words, bounded by code.
 
 Every answer and Ideas reply of a row MUST be kept and shown, one at a time, as tabs in the row's section
 (R-278 in `2-page/rows-and-margin.md`). A tab only shows; choosing the plan is an action, so the answer shown MUST
-carry the button "Use as the plan" unless it is the selected one, which its tab MUST tick. One is selected: the newest
+carry the button "Use as proof plan" unless it is the selected one, which its tab MUST tick. One is selected: the newest
 until the mathematician selects another, and an answer that arrives later is selected. Under an answer the short
-answer stands as text, the Critic's open objections and suggestions beside it, then *Steps, as asked*, open, each step
-one line with its label that unfolds to its text and its adopt or to the row it became, and *Further, not asked*,
-folded. The
+answer stands as text, directly followed by *Steps, as asked*, open, each step one line with its label that unfolds to
+its text and its adopt or to the row it became, and *Further, not asked*, folded. The remarks on the answer come after
+the steps: the question as read, what an unchecked draft said, the Critic's open objections and suggestions, and
+*Critic feedback applied*, folded, the objections the revision met, then what was done. The Prove forecast stands
+above the short answer as a fold, shut, headed *Proof cost estimate* (R-214 in `4-proof/forecast.md`). The
 selected answer is the row's plan: its adopted claim steps are the row's conditions, its other claim and definition
 steps its hidden steps. A row adopted from Further, an example step, or a step of another answer is neither a condition nor a hidden step:
 Prove on the row does not wait for it.

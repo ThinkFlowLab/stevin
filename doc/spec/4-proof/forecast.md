@@ -60,7 +60,8 @@ the model's provider sets and the half day's end in their own units), the bindin
 like this one, never "certainly", with its range (P10 to P90), the steps it rests on and what the tree can still grow
 to under its three levels; a red cross MUST mean "not today" (even the P10 exceeds what today has left) and the row's
 warning sign in the hold's colour "likely past the hold" (the P50 exceeds what is left before it). It is for this
-claim alone, as if nothing else ran. It is information only: it MUST NOT stop, delay or gate anything and MUST NOT
+claim alone, as if nothing else ran. It is shown as a fold, shut, headed "Proof cost estimate", the red cross or the
+warning sign on its heading so that they show while it is shut, the verdict its content. It is information only: it MUST NOT stop, delay or gate anything and MUST NOT
 carry or touch a mark; nothing is shown under the Prove button.
 
 What a person reads MUST be in plain words; the precise terms (the hold, a split, the percentiles) stay in what
