@@ -556,9 +556,14 @@ const VIEW_KEY = `stevin.view.${BOARD}.${PAGE}`;
 /** Rows with a lane at work: what a collapsed margin still shows. */
 function atWork(state) { return (state.claims || []).filter(busy).length; }
 
+/** Where the paper is on the screen, which the pointer's handlers subtract from every point. The paper moves without
+ *  the sheet changing size when the margin changes sides, and no ResizeObserver reports that: so whatever moves the
+ *  paper calls this, and so does every press, since ink beside the pen is the one fault a page cannot have. */
+function placePaper() { paperRect = paper.getBoundingClientRect(); }
+
 function fit() {
   layers.fit(sheet.clientWidth, sheet.clientHeight);
-  paperRect = paper.getBoundingClientRect();
+  placePaper();
   layers.checkScaling();
   applyView(layers.view);
 }
@@ -797,6 +802,7 @@ function touchNavEnd(e) {
 }
 
 sheet.addEventListener('pointerdown', (e) => {
+  placePaper();
   if (e.pointerType === 'touch') { touchIgnored++; touchNavStart(e); return; }   // fingers navigate, palms do nothing
   if (e.pointerType === 'pen') { notePen(e); penDown = true; }
   // Middle button, or space held, pans with any pointer.
@@ -1622,6 +1628,7 @@ $('settings-open').addEventListener('click', () => openSettings());
 // toolbar; its icon shows the margin where it is.
 function setHand(hand) {
   layout.setHand(hand);
+  placePaper();
   $('handedness').value = layout.hand;
   iconify($('hand-toggle'), layout.hand === 'left' ? 'handLeft' : 'handRight');
   $('hand-toggle').title = layout.hand === 'left' ? 'writing hand: left, the margin on the right; tap for right' : 'writing hand: right, the margin on the left; tap for left';
