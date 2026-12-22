@@ -829,7 +829,12 @@ export class Margin {
     const won = provable(c) ? workWon(tasks) : stated && stated.outcome;
     if (decided && won) head.push(' · ', won);
     else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
-    else if (tasks.some(t => t.state === 'stopped' && /Stop/.test(t.reason || ''))) head.push(' · stopped by the row\'s Stop');
+    else {
+      // what stopped the work: a running task's reason ("stopped by the row's Stop", "stopped: the driver ended")
+      const why = tasks.find(t => t.state === 'stopped' && t.reason && !/^never started/.test(t.reason));
+      const failed = tasks.find(t => t.state === 'failed');
+      if (why) head.push(' · ', why.reason); else if (failed && !decided) head.push(' · failed');
+    }
     head.push(` · ${tasks.length} task${tasks.length === 1 ? '' : 's'}`);
     // the key says decided or not: a fold the mathematician opened stays as they left it until the answer changes
     return this.folds(`${c.id}#work#${decided ? 'decided' : 'open'}`, head, (b) => {
