@@ -970,7 +970,8 @@ def evidence_of(events: list[dict], claim_id: str) -> list[dict]:
 def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
     """The Formaliser's tasks on a row, the newest state of each, in the order of the work (R-291): from the row's
     `work` events since its latest formalisation began (a new one starts the overview again). A task still waiting or
-    running when a Stop of the formal lane cancelled its job is "stopped". None when the row has no `work` event (a page
+    running when a Stop of the formal lane cancelled its job is "stopped"; when the page's driver ended or fell under it
+    (the server's closing note on the lane), "stopped" by that. None when the row has no `work` event (a page
     recorded before them: the margin shows its search's line as before). Pure."""
     evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid]
     if not evs:
@@ -978,6 +979,9 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
     begun = [i for i, e in enumerate(evs) if e.get("task") == "formalise" and e.get("stage") == "begun"]
     evs = evs[begun[-1]:] if begun else evs
     stops = [c for c in by_type.get("cancel", []) if c.get("claimId") == cid and c.get("lane") == "formal"]
+    # the server's note on a lane its driver left open (server/app.py driver_fell): no cancel is written then
+    ended = [g for g in by_type.get("progress", []) if g.get("claimId") == cid and g.get("author") == "server" and g.get("done")
+             and g.get("error") and g.get("lane") in ("formal", "")]
     order: list[str] = []
     newest: dict[str, dict] = {}
     for e in evs:
@@ -991,9 +995,14 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
         if w.get("state") in ("waiting", "running"):
             stop = next((c for c in stops if (c.get("job") and c.get("job") == e.get("job"))
                          or (not c.get("job") and int(c.get("t0") or 0) >= int(e.get("t0") or 0))), None)
+            fell = next((g for g in ended if int(g.get("t0") or 0) >= int(e.get("t0") or 0)), None)
             if stop is not None:
                 w.update(state="stopped", reason="never started: the row was stopped" if e.get("state") == "waiting"
                          else "stopped by the row's Stop", stoppedAt=stop.get("t0"))
+            elif fell is not None:
+                why = (fell.get("text") or "stopped: the driver ended").removeprefix("stopped: ")
+                w.update(state="stopped", reason=f"never started: {why}" if e.get("state") == "waiting" else f"stopped: {why}",
+                         stoppedAt=fell.get("t0"))
         out.append(w)
     return out
 

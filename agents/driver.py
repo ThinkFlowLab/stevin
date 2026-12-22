@@ -979,6 +979,9 @@ async def work_claim(ctx: dict, claim: dict, **kw) -> str:
                                                       "conditional": "a proof resting on steps still open"}.get(status, status))
         await work.never_started()
         return status
+    except Exception as e:                      # a Stop writes its cancel; a failure is said on the tasks here (R-291)
+        await work.failed(f"{type(e).__name__}: {e}")
+        raise
     finally:
         _ROUTES.reset(token)
         for r in routes:

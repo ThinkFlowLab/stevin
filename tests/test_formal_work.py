@@ -248,3 +248,37 @@ async def test_a_definition_stated_first_has_its_own_overview_and_the_claim_says
     on = lambda cid: [(e["state"], e.get("stage") or e.get("outcome")) for e in bus.written if e["claimId"] == cid]
     assert on("c2") == [("running", "begun"), ("running", "stating d1 first, the definition this row uses")]
     assert on("cd") == [("running", "begun"), ("done", "stated; the definition awaits signature")]
+
+
+def test_a_driver_that_ended_under_the_work_stops_it():
+    """A restart or a fallen driver writes no cancel: the server's closing note on the lane says what stopped the tasks."""
+    fell = {"type": "progress", "id": "pg-1", "claimId": CID, "author": "server", "lane": "formal", "done": True,
+            "text": "stopped: the driver ended", "error": "the page's driver ended (exit 0) with work still open", "t0": 30}
+    by = {t["task"]: t for t in work_of(CID, {"work": BLA, "progress": [fell]})}
+    assert by["proof"]["state"] == "stopped" and by["proof"]["reason"] == "stopped: the driver ended"
+    assert by["plan"]["reason"] == "never started: the driver ended"
+    assert by["computed"]["state"] == "done"
+    # an agent's ordinary note does not
+    note = {**fell, "author": "formaliser", "error": None}
+    assert {t["task"]: t for t in work_of(CID, {"work": BLA, "progress": [note]})}["proof"]["state"] == "running"
+
+
+async def test_a_job_that_fails_says_so_on_its_tasks():
+    from agents import driver
+
+    async def broken(ctx, claim, **kw):
+        await work.note("proof", "running", turn=1, of=10)
+        await work.note("plan", "waiting", until="later")
+        raise RuntimeError("the kernel went away")
+
+    bus = PageBus([])
+    orig = driver._work_claim
+    driver._work_claim = broken
+    try:
+        with pytest.raises(RuntimeError):
+            await driver.work_claim({"bus": bus, "log": lambda *a: None}, {"id": CID}, verb="prove")
+    finally:
+        driver._work_claim = orig
+    last = {e["task"]: e for e in bus.written}
+    assert last["proof"]["state"] == "failed" and "the kernel went away" in last["proof"]["outcome"]
+    assert last["plan"]["state"] == "stopped" and last["plan"]["reason"] == "never started: the job failed"

@@ -88,6 +88,16 @@ async def never_started(reason: str = "never started: the job ended before it wa
         await note(task, "stopped", reason=reason)
 
 
+async def failed(error: str) -> None:
+    """A job that failed: each task of the bound row still running failed with it, each still waiting never started."""
+    sink = _SINK.get()
+    for task, st in list((sink[4] if sink else {}).items()):
+        if st == "running":
+            await note(task, "failed", outcome=f"the job failed: {error}"[:300])
+        elif st == "waiting":
+            await note(task, "stopped", reason="never started: the job failed")
+
+
 def live_task() -> str | None:
     """The task a model call made now belongs to, for its live count (R-291): the current one, else the formalisation
     while it runs (its stages are not a `doing` of their own)."""
