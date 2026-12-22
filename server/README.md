@@ -138,7 +138,11 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   (`state.sections`), each row's forgotten rows taken out and named; a `forget` or `unforget` naming `sectionId` removes
   or brings one back. `write_refusal` decides at the write (invariant 9): a row stands in one section, a note, a syllabus
   or an exercise in none, a return refused when a row of it was placed since, none on a tutor page. A section written
-  from editing notes (`notes`, R-282) stands while they do; one with `refused` flags its note, once. `fold_all` gives
+  from editing notes (`notes`, R-282) stands while they do; one with `refused` flags its note, once. `settle` writes a
+  section from notes that take the place of fallen ones (the note's typed text edited, or its ink read again; `_ink`
+  follows a text's `replaces`) as `replaces` of the fallen section, so it keeps its identifier, and the older stands
+  again when an undo brings its notes back; `retyped_note` tells the server (`app.reread_text`) to lasso an edited
+  editing note's new text at once. `fold_all` gives
   each editing note's state, which the fold puts on the note (`editing`: its section, not applied and why, its rows
   in a section written since, or being written) with its small print; where two sections stand on a row after an
   undo, the later written keeps it.

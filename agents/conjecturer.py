@@ -16,7 +16,7 @@ from agents.bus import PageBus, new_id
 from agents.faults import fault
 from agents.llm import sees_images
 from agents.schemas import claims_of, parse_reading
-from server.refs import refs_in
+from server.refs import REF_RE, refs_in
 from server.store import reading
 
 # The mathematics profile with this workspace's gates on a reply (agents/schemas.parse_reading).
@@ -125,10 +125,27 @@ def answers_to(parsed: dict, page_claims: list[dict]) -> list[str]:
     return list(dict.fromkeys(r for r in named if r in exercises))[:8]
 
 
+def editing_whole(parsed: dict) -> list[dict]:
+    """The rows of a reading, with an editing note whole (R-282): ink read as an editing note is that one note, its
+    prose the whole reading. What it says the section's sentences should say ("introduce it with an overview of …",
+    "add a short note on …") is the Chair's to write when it writes the section, never a question, a claim or another
+    row over the same ink; the rows any of the reading's rows named are the note's. Code, not the model, decides it."""
+    rows = parsed.get("claims") or []
+    note = next((c for c in rows if c.get("kind") == "note" and c.get("editing")), None)
+    if note is None or len(rows) == 1:
+        return rows
+    whole = " ".join((parsed.get("reading") or "").split()) or " ".join(c.get("prose") or "" for c in rows)
+    named = [*(note.get("about") or []), *refs_in(whole),
+             *(x for c in rows if c is not note for x in [*(c.get("about") or []), *(c.get("dependsOn") or [])])]
+    return [{**note, "prose": whole, "about": list(dict.fromkeys(x for x in named if REF_RE.match(x)))}]
+
+
 async def _write_rows(bus: PageBus, recognition: dict, parsed: dict, page_claims: list[dict], r: dict, log) -> list[dict]:
     """The claim events of one reading, each on the recognition's ink, with short names unique on the page."""
     seconds, model = r["seconds"], r.get("model", "?")
     answering = answers_to(parsed, page_claims)
+    if not answering:
+        parsed = {**parsed, "claims": editing_whole(parsed)}
     if answering:
         log(f"conjecturer: an answer to {', '.join(answering)}: its rows are notes on {'it' if len(answering) == 1 else 'them'}")
     out = []

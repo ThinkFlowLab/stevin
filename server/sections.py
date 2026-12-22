@@ -115,10 +115,13 @@ def fold_all(events: list[dict], claims: list[dict], refs: dict[str, str] | None
     row of its section (an undo brought the note back after its rows were placed again)."""
     refs = refs or {}
     by_id, first = _chains(events)
-    replaced = {e["replaces"] for e in by_id.values() if e.get("replaces") in by_id}
     removed = _removed(events)
     numbers = _numbers(by_id, first)
     live = {c["id"]: c for c in claims}
+    # a section written again hides the one it replaces while it stands on its notes: an undo that brings the older
+    # notes back and takes the newer away brings the older section back with them
+    replaced = {e["replaces"] for e in by_id.values() if e.get("replaces") in by_id
+                and all(n in live for n in e.get("notes") or [])}
     notes: dict[str, dict] = {}
     out = []
     for eid, e in by_id.items():
@@ -164,6 +167,66 @@ def editing(events: list[dict], claims: list[dict], refs: dict[str, str] | None 
     return fold_all(events, claims, refs)[1]
 
 
+def _ink(events: list[dict], stroke_ids: list[str]) -> set[str]:
+    """The ink a row stands on, and every typed text it was retyped from: a typed stroke `t-X.n` counts as its text
+    `t-X` and each text that text replaced; handwriting counts as its strokes."""
+    retyped = {e["id"]: e["replaces"] for e in events if e.get("type") == "text" and isinstance(e.get("replaces"), str)}
+    out: set[str] = set()
+    for sid in stroke_ids:
+        tid = sid.rsplit(".", 1)[0] if sid.startswith("t-") and "." in sid else None
+        if tid is None:
+            out.add(sid)
+            continue
+        seen = 0
+        while tid and tid not in out and seen < 1000:          # a chain of edits, each replacing the one before
+            out.add(tid)
+            tid, seen = retyped.get(tid), seen + 1
+    return out
+
+
+def predecessor(state: dict, events: list[dict], ev: dict) -> str | None:
+    """The section a section written from editing notes continues, so that it keeps its identifier (R-282): the latest
+    section written from notes that no longer stands, because its notes are gone, whose notes stood on the ink the new
+    notes stand on or on a typed text that ink was retyped from. None for a new section."""
+    claims = {e["id"]: e for e in events if e.get("type") == "claim"}
+    live = {c["id"] for c in state.get("claims") or []}
+    standing = {s["id"] for s in state.get("sections") or []}
+    mine = _ink(events, [sid for n in ev.get("notes") or [] for sid in (claims.get(n) or {}).get("strokeIds") or []])
+    for e in reversed(events):
+        if e.get("type") != "section" or e.get("refused") or not e.get("notes") or e["id"] in standing or e["id"] == ev.get("id"):
+            continue
+        if any(n in live for n in e["notes"]):
+            continue
+        theirs = _ink(events, [sid for n in e["notes"] for sid in (claims.get(n) or {}).get("strokeIds") or []])
+        if mine & theirs:
+            return e["id"]
+    return None
+
+
+def settle(state: dict, events: list[dict], ev: dict) -> dict:
+    """A section event as it is written: one written from editing notes continues the section it takes the place of."""
+    if ev.get("type") == "section" and ev.get("notes") and not ev.get("refused") and not ev.get("replaces"):
+        if (p := predecessor(state, events, ev)) is not None:
+            return {**ev, "replaces": p}
+    return ev
+
+
+def retyped_note(events: list[dict], ev: dict) -> bool:
+    """Whether a typed text retypes the ink of an editing note that was not forgotten: the new text is then read at
+    once (R-282). Read from the events, since the client erases the old ink before it sends the new text."""
+    old = ev.get("replaces") if ev.get("type") == "text" else None
+    if not old:
+        return False
+    forgotten: set[str] = set()
+    for e in events:
+        if e.get("type") == "forget" and e.get("claimId"):
+            forgotten.add(e["claimId"])
+        elif e.get("type") == "unforget" and e.get("claimId"):
+            forgotten.discard(e["claimId"])
+    return any(e.get("type") == "claim" and e.get("kind") == "note" and e.get("editing") and e["id"] not in forgotten
+               and any(sid.rsplit(".", 1)[0] == old for sid in e.get("strokeIds") or []) for e in events)
+
+
 def holder(sections: list[dict], claim_id: str) -> dict | None:
     """The standing section that holds a row, or None."""
     return next((s for s in sections if claim_id in s["rows"]), None)
@@ -185,7 +248,7 @@ def write_refusal(state: dict, events: list[dict], ev: dict) -> str | None:
         if ev.get("refused"):
             return None
         replaces = ev.get("replaces")
-        if replaces and not any(s["id"] == replaces for s in sections):
+        if replaces and not any(s["id"] == replaces for s in sections) and replaces != predecessor(state, events, ev):
             return "the section it writes again no longer stands; write a new one"
         for part in ev["body"]:
             cid = part.get("row")
