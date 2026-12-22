@@ -31,6 +31,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from server import typeset
 from server.marks import axioms_said
 from server.store import fold
 
@@ -289,10 +290,15 @@ class Page:
 
     def ink_strokes(self, ref: str) -> list[dict]:
         """The mathematician's own handwriting of a row still on the page, for `\\ink{ref}`: as strokes_pdf takes them. Not
-        an agent's figure, and not typed text, which is the row's text already."""
+        an agent's figure, and not typed text, which is the row's text already; a typeset object written among the
+        handwriting is drawn with it, as its filled outline (server/typeset.py), and alone it is the row's text too."""
         ids = set(self.by_ref[ref].get("strokeIds") or []) if ref in self.by_ref else set()
-        return [{"colour": s.get("colour"), "weight": float(s.get("size") or 2) / 2, "points": s["points"]}
-                for s in self.state.get("strokes") or [] if s["id"] in ids and not s.get("figureId") and not s.get("typed") and s.get("points")]
+        mine = [s for s in self.state.get("strokes") or [] if s["id"] in ids and not s.get("figureId") and not s.get("typed") and s.get("points")]
+        if not [s for s in mine if not s.get("typeset")]:
+            return []
+        return [{"colour": s.get("colour"), "points": s["points"], "fill": typeset.polygons(s),
+                 "clear": [{"points": m["points"], "width": m["width"]} for m in s.get("masks") or []]} for s in mine if s.get("typeset")] + \
+               [{"colour": s.get("colour"), "weight": float(s.get("size") or 2) / 2, "points": s["points"]} for s in mine if not s.get("typeset")]
 
     def lean_rows(self) -> list[str]:
         """The rows whose signed statement Appendix B lists, in reading order."""

@@ -20,6 +20,7 @@ from kernel import env as grading, leanid
 from kernel.certificate import comparator_config
 from stevin_ink.group import group
 from stevin_ink.render import render
+from server import typeset
 from server.assumptions import is_assumption
 from server.marks import axioms_said, certificate_accepted, read_in_place
 from server.store import fold, reading
@@ -351,7 +352,7 @@ def archive_files(board: str, page: str, events: list[dict], info: dict | None, 
     put("claims.md", claims_markdown(board, page, state, created, names))
     if strokes:
         g = group(list(strokes.values()), list(strokes))
-        png, _ = render([strokes[i] for i in g.ids if i in strokes], g.row_height)
+        png, _ = render(typeset.render_strokes([strokes[i] for i in g.ids if i in strokes]), g.row_height)
         put("ink.png", png)
 
     counts = {"events": len(events), "strokes": len(strokes), "recognitions": len(recognitions), "claims": len(state["claims"])}

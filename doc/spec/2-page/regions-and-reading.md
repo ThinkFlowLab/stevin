@@ -77,8 +77,9 @@ find, a copy); it stands until it is forgotten (R-39), where a row read from ink
 The Conjecturer MUST read a lasso of handwriting from its image alone, in one call, and its reading MUST be the
 record: written as the ink stands, mistakes included, never corrected, and shown as the titles of the rows the region
 produced, for the mathematician to check before anything acts on it; a misreading is corrected in the ink and lassoed again, and the
-rows of the earlier reading are forgotten with their bin. Typed text held whole in the lasso MUST go with it as exact,
-and a lasso of intact typed text alone is read by the server (R-101 in `2-page/typed-text-and-keys.md`). There is no
+rows of the earlier reading are forgotten with their bin. A typeset object or typed text held whole and untouched in the
+lasso MUST go with it as exact, and a lasso of such objects alone is read by the server (R-101 in
+`2-page/typed-text-and-keys.md`). There is no
 separate recogniser and no question about a disagreement between two readings: one model reads the image and sorts
 what it reads, and the rule that its reading is the record, shown for checking, guards against a model that silently
 corrects what it reads. A reading that fails MUST end the region's wait with its reason.

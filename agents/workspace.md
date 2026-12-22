@@ -14,8 +14,8 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
 ## The tools
 
 - **pen**: writes. With a mouse, the left button is the pen.
-- **eraser**: takes the strokes it touches, typed ink too, part of a character included. The pen's eraser end erases
-  whatever the tool.
+- **eraser**: takes the strokes it touches, part of a character of an older page's typed ink included, and from a
+  typeset text or formula exactly what it passes over. The pen's eraser end erases whatever the tool.
 - **lasso**: a loop around ink asks the agents to read it. The Conjecturer writes rows from it at once. A tap on a lassoed
   region brings its rows to the top of the margin; holding it picks it up to move. A right-button drag with
   the mouse lassoes from any tool. The lasso's bar moves, duplicates, recolours or deletes the ink.
@@ -24,10 +24,12 @@ rows in the order of the ink, or in the order the mathematician dragged them to.
 - **box**, **arrow**, **ellipse** (circle or ellipse) and **line** (keys r, a, o, i): a drag draws the shape outright,
   with Shift a square, a circle, or a line turned in steps of 15°; its ends join other shapes' ends. They share one
   button, whose list offers all four. The pen still straightens a stroke held still at its end.
-- **text**: a tap opens a box; what is typed becomes ink when Enter is pressed on an empty line, on Escape, on a tap
-  elsewhere or on another tool. Typing follows Lean's input method: `\forall` becomes ∀, `\N` ℕ, `\in` ∈. A lasso of
-  typed ink that is intact is read exactly, without a model; once a character is partly erased, the text is read as
-  handwriting. A double tap on typed ink with the text tool reopens it for editing.
+- **text**: a tap opens a box; what is typed is typeset on the sheet, prose and `$…$` formulas as in print, when Enter
+  is pressed on an empty line, on Escape, on a tap elsewhere or on another tool. Typing follows Lean's input method:
+  `\forall` becomes ∀, `\N` ℕ, `\in` ∈. A lasso of typeset text that no eraser has taken from and no ink lies on is read
+  exactly, without a model, as its source; once erased in part or written over, it is read as handwriting. A double
+  tap on it with the text tool reopens it for editing. An older page's typed text is ink in single-stroke glyphs, read
+  exactly while intact.
 - **space** (insert space): drag down from a line to push everything below it down, up to close a gap.
 - Not tools: undo and redo (each person undoes only their own actions), the page bar (pages, export), the zoom.
 - The Chair's panel (this conversation) opens from the toolbar or by dragging from the edge opposite the margin.

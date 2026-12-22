@@ -32,6 +32,7 @@ from recog.client import recognise
 from stevin_ink.group import group
 from stevin_ink.prompts import PROMPTS
 from stevin_ink.render import render
+from server import typeset
 from server.store import fold
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -109,7 +110,7 @@ async def bench(events: list[dict], routes: list[dict], *, source: str = "recogn
         raise SystemExit(f"no {source} events with surviving strokes in this record")
     for sel in sels:
         g = group([present[i] for i in sel["strokeIds"]], sel["strokeIds"])
-        png, tf = render([present[i] for i in g.ids], g.row_height)
+        png, tf = render(typeset.render_strokes([present[i] for i in g.ids]), g.row_height)
         sel.update({"kind": g.kind, "rows": len(g.rows), "strokes": len(g.ids), "png": png,
                     "image_bytes": len(png), "pixels": f"{tf['width']}x{tf['height']}"})
         log(f"{sel['from']}: {sel['kind']}, {sel['strokes']} strokes, {sel['rows']} rows, {tf['width']}x{tf['height']} px, {len(png)} bytes")
