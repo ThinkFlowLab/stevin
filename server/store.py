@@ -971,7 +971,7 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                        "label": cite_label(c), **({"ofStep": True} if c in of_step else {})}
                       for c in mine("citation") + of_step if c.get("verified") is True],
         # `ended`: its job left a `told`, so a job that ended without a statement is no longer shown at work
-        "requests": [{**_pick(r, ("id", "verb", "author", "t0", "replyId")), **({"by": r["by"]} if r.get("by") else {}), **({"question": r["question"]} if r.get("question") else {}), **({"seen": r["seen"]} if r.get("seen") else {}),
+        "requests": [{**_pick(r, ("id", "verb", "author", "t0", "replyId", "chairId")), **({"by": r["by"]} if r.get("by") else {}), **({"question": r["question"]} if r.get("question") else {}), **({"seen": r["seen"]} if r.get("seen") else {}),
                       **({"stop": True} if r.get("stop") is True else {}), **({"cancels": r["cancels"]} if r.get("cancels") else {}),
                       **({"ended": True} if r.get("id") in ended else {})} for r in mine("request")],
         # what the Lemma retriever attached: the candidates of the newest event, and the closing attempts by statement

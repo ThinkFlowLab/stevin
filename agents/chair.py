@@ -1342,11 +1342,30 @@ def finished(reply: dict, state: dict) -> bool:
         if c is None or s.get("wrote") or s.get("waited"):     # a row written, or a job the task waited for: nothing to wait for
             continue
         rec = c.get("record") or {}
+        if s.get("verb") == "research" and s.get("requestId"):    # its own record, whatever else runs on the row
+            if not any(x.get("requestId") == s["requestId"] for x in rec.get("told") or []):
+                return False
+            continue
         if rec.get("notes"):
             return False
         if not any(int(x.get("t0") or 0) >= t for x in rec.get("told") or []):
             return False
     return True
+
+
+def tapped_research(tap: dict, row: dict, reply: dict) -> dict:
+    """A research task started by the mathematician's tap on a Chair reply's proposal, as a reply whose work the Chair
+    follows up when it ends (R-65): the Chair says once that the report is ready, whenever it ends."""
+    return {"id": reply["id"], "t0": int(tap.get("t0") or 0), "followsTap": tap["id"], "watchKey": f"{reply['id']}#{tap['id']}",
+            "started": [{"verb": "research", "row": row.get("ref"), "claimId": row["id"], "requestId": tap["id"], "t0": int(tap.get("t0") or 0)}]}
+
+
+def report_where(s: dict, row: dict, state: dict) -> str:
+    """Where a research task's report is on the page, for the follow-up to name rather than restate."""
+    lit = next((x for x in (row.get("record") or {}).get("literature") or [] if x.get("requestId") == s.get("requestId")), None)
+    if lit is None:
+        return "no report was written"
+    return f"its report is on the page, under {row.get('ref')}'s sources (verdict: {lit.get('verdict') or 'none'}); name it, do not restate it"
 
 
 def outcomes(reply: dict, state: dict) -> str:
@@ -1372,7 +1391,9 @@ def outcomes(reply: dict, state: dict) -> str:
             if x.get("verb") in ("formalise", "reformalise") and (rec.get("statement") or {}).get("id") == s.get("statementId"):
                 line += " (no new statement was written: the one below, if any, is the earlier one)"
             said.append(line)
-        if rec.get("notes"):
+        if s["verb"] == "research":
+            said.append(report_where(s, c, state))
+        elif rec.get("notes"):
             said.append("still at work: " + "; ".join(f"{n.get('agent')}, {n.get('text')}" for n in rec["notes"][:2]))
         out.append(f"- {s['verb']} on {r}" + (f" ({s['text']})" if s.get("text") else "") + ": " + ("; ".join(said) or "nothing recorded")
                    + "\n" + marked(row_text(c, claims=claims), 1500, f"page.get {r} reads it whole"))
@@ -1385,7 +1406,7 @@ async def follow_up(bus, llm, reply: dict, *, budget: dict | None = None, log=pr
     started = outcomes(reply, await bus.state())
     task = task if task is not None else Task()
     task.followed = list(reply.get("started") or [])
-    say = {"id": f"followup-{reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
+    say = {"id": f"followup-{reply.get('followsTap') or reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
     return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, **kw)
 
 
