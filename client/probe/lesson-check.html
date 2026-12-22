@@ -56,7 +56,7 @@ await check('a_stopped_or_failed_reply_is_no_lesson_text_and_a_forget_offer_show
     thread.push({ type: 'say', id: 'sy-1', text: 'Teach me groups' },
       { type: 'chair', id: 'ch-1', role: 'reply', sayIds: ['sy-1'], text: 'Here is the syllabus.' },
       { type: 'chair', id: 'ch-2', role: 'reply', sayIds: [], text: '**Proposition 1.1** (c1).\n\nProof by uniqueness.',
-        proposals: [{ id: 'p1', kind: 'forget', row: 'c9' }, { id: 'p2', kind: 'task', text: 'Go on' }] },
+        proposals: [{ id: 'p1', kind: 'forget', row: 'c9' }, { id: 'p2', kind: 'task', text: 'Go on' }, { id: 'p3', kind: 'answer', row: 'w1', sayId: 'sy-1' }] },
       { type: 'say', id: 'sy-2', text: 'Go on' },
       { type: 'chair', id: 'ch-3', role: 'reply', sayIds: ['sy-2'], text: 'I could not answer: the model failed.', error: 'the model failed' });
     mg.update({ claims: [syl, c1], recognitions: [], regions: [], order: [], page: { kind: 'tutor' } });
@@ -66,6 +66,10 @@ await check('a_stopped_or_failed_reply_is_no_lesson_text_and_a_forget_offer_show
     ok(offer, 'the forget offer shows');
     offer.click();
     eq(acted, ['p1'], 'and is taken by a tap');
+    const answer = [...sec.querySelectorAll('.sec-items .chair-proposal')].find(b => b.textContent === 'Check this as my answer to w1');
+    ok(answer, 'the offer to check a typed answer shows in the lesson');
+    answer.click();
+    eq(acted, ['p1', 'p3'], 'and is taken by a tap');
     ok(!/set in by code|written by the tutor/.test(sec.textContent), 'no line says who wrote the text');
     eq([...sec.querySelectorAll('.sec-foot > .fold > .fold-head')].map(h => h.textContent.replace(/^[▸▾] /, '')).filter(t => /reply/.test(t)),
       ['the tutor’s reply and the Critic’s reading'], 'the record of the replies keeps its fold');

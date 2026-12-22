@@ -1032,14 +1032,16 @@ export class Margin {
             li2.append(checkedBlock(e.checked));
             ul.append(li2);
           }
-          // what a reply offers besides its next step: a result row it no longer states, to forget (R-151)
+          // what a reply offers besides its next step: a result row it no longer states, to forget (R-151); the
+          // learner's message put down as their answer to an exercise, and Check answer started (R-285)
           const taken = new Set(e.taken || []);
-          const offers = (e.proposals || []).filter(p => p.kind === 'forget');
+          const offers = (e.proposals || []).filter(p => p.kind === 'forget' || p.kind === 'answer');
           if (offers.length) {
             const li3 = el('li', 'sec-text offers');
             for (const p of offers) {
-              const b3 = el('button', 'chair-proposal', `Forget ${p.row}`);
-              b3.title = 'a result this step no longer states';
+              const b3 = el('button', 'chair-proposal', p.kind === 'answer' ? `Check this as my answer to ${p.row}` : `Forget ${p.row}`);
+              b3.title = p.kind === 'answer' ? 'your message, word for word, as a note on the exercise; Check answer checks it'
+                : 'a result this step no longer states';
               if (taken.has(p.id)) { b3.disabled = true; b3.classList.add('done'); }
               b3.addEventListener('click', (ev) => { ev.stopPropagation(); b3.disabled = true; Promise.resolve(this.onProposal(e, p)).catch(() => { b3.disabled = false; }); });
               li3.append(b3);
