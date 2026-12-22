@@ -435,7 +435,7 @@ def test_the_number_of_repls_is_the_configured_one_or_the_memorys(tmp_path, monk
     k = service.Kernel(on, tmp_path)
     assert (k.repls.size, k.repl_memory_mb, k.total_memory_mb, k.certify_alone) == (2, 9216, 30 * 1024, False)
     assert service.Kernel({**on, "repls": 5}, tmp_path).repls.size == 5
-    assert service.Kernel(on, tmp_path).repls.files_at_once == 4 and service.Kernel({**on, "repl_files": 2}, tmp_path).repls.files_at_once == 2
+    assert service.Kernel(on, tmp_path).repls.files_at_once == 4 and service.Kernel({**on, "repl_threads": 2}, tmp_path).repls.files_at_once == 2
     monkeypatch.setattr(service, "visible_memory_gib", lambda slice_=None: 247.0)
     shared = {**on, "pool_dir": str(tmp_path / "pool"), "pool_size": 4}
     assert (service.Kernel(on, tmp_path).repls.size, service.Kernel(shared, tmp_path).repls.size) == (15, 2)
@@ -448,3 +448,45 @@ def test_the_number_of_repls_is_the_configured_one_or_the_memorys(tmp_path, monk
     monkeypatch.setattr(service, "visible_memory_gib", lambda slice_=None: 7.7)
     small = service.Kernel(on, tmp_path)
     assert small.certify_alone and small.repl_memory_mb == small.total_memory_mb < 7 * 1024, "never more than the machine has"
+
+
+async def test_a_jobs_file_takes_no_slot_of_the_kernel(tmp_path):
+    """The kernel's slots are its cold runs': at one slot a search's file waited 224 s behind a certificate check when
+    its files took a slot too. They take the machine's token only, where several kernels share it."""
+    from tests.test_kernel_slots import kernel
+    k = kernel(tmp_path, 1)
+    p = k.repls = made(tmp_path, gate=k.token)
+    async with k.lock:                              # every slot held by a cold run
+        assert (await asyncio.wait_for(ask(p, "a"), 5))[3] == "repl"
+    await p.close()
+
+
+async def test_on_a_small_machine_every_cold_run_has_the_machine_alone(tmp_path, monkeypatch):
+    """At 7 GiB a challenge's `lake build` beside a REPL that was priming took 300 s for its 12: under 16 GB a cold run
+    waits until no other job has a REPL, stops the idle ones, and the next job waits with the reason; its own job's REPL
+    is given back to it, never waited for."""
+    from tests.test_kernel_slots import kernel
+    monkeypatch.setattr(repl, "CERTIFYING_S", 0.05)
+    k = kernel(tmp_path, 3)
+    p = k.repls = made(tmp_path, gate=k.token)
+    k.certify_alone = True
+    await ask(p, "other")
+    built = asyncio.Event()
+
+    async def freeze():                             # a signed statement's build, no job of its own
+        async with k.slot(None, "a signed statement's build"):
+            assert not p.repls, "the idle REPLs stopped for it"
+            assert (await ask(p, "next", patience=0.05))[1] == "a signed statement's build needs the machine's memory"
+            built.set()
+    t = asyncio.create_task(freeze())
+    await asyncio.sleep(0.1)
+    assert not built.is_set(), "it waits while another job has a REPL"
+    await p.release("other")
+    await asyncio.wait_for(t, 5)
+    assert p.stopped["for a signed statement's build"] >= 1
+
+    await ask(p, "a")
+    async with asyncio.timeout(5):                  # a job's own cold run: its REPL goes back, nothing deadlocks
+        async with k.slot("a", "a cold compile"):
+            assert not p.repls
+    await p.close()

@@ -57,10 +57,11 @@ compile (R-63), its standard input and output the kernel's. Its answers are as u
 is accepted on them; a certification stays cold, in a project of its own (R-5).
 
 **Whose turn it is.** A job (the work one tap started, with every step of its plan) takes a REPL at its first file and
-keeps it to its end. Its files MAY be elaborated side by side in it, up to `[kernel] repl_files` at once, each from
-the imported environment alone and unseen by the others. While every REPL is in use the next job waits, first come,
-first served; the wait MUST be shown on its row with its reason (R-49), MUST end when the job is stopped, and MUST
-hold no slot of the kernel. While another job waits, a job MUST give its REPL back early when it has sent no file for
+keeps it to its end. Its files MAY be elaborated side by side in it, up to `[kernel] repl_threads` at once, each from
+the imported environment alone and unseen by the others. A file in a REPL MUST NOT take a slot of the kernel, whose
+slots are its cold runs': a search's file never waits behind a certificate check. While every REPL is in use the next
+job waits, first come, first served; the wait MUST be shown on its row with its reason (R-49), MUST end when the job
+is stopped, and MUST hold no slot of the kernel. While another job waits, a job MUST give its REPL back early when it has sent no file for
 160 s, when its certificate check has begun, or when it has a second one, which a job whose REPL is full MAY borrow
 while nobody waits. It queues again at its next file.
 
@@ -74,7 +75,9 @@ is not known. A step that is stopped leaves its file to be answered and dropped;
 
 **Memory.** The pool's size is `[kernel] repls`; setup proposes it from the memory the machine has and asks. Without
 it the kernel keeps one REPL on a machine of up to 31 GB, two from 32 GB and one more for every further 16 GB, but at
-most two on a machine it shares with other kernels. Below 16 GB the certificate check MUST run alone: it waits until
-no job has a REPL, its own job's given back first, and the idle ones are stopped for it. The pool lives while a page's
+most two on a machine it shares with other kernels. Below 16 GB every cold Lean run (a certificate check, a signed
+statement's build, a cold compile, a build of a file's modules) MUST run alone: it waits until no other job has a REPL,
+its own job's given back first, and the idle ones are stopped for it; a job that comes meanwhile waits, with that
+reason. At 7 GiB a statement's `lake build` beside a REPL that was starting took 300 s where it takes 12. The pool lives while a page's
 driver runs, and is stopped when none does. A REPL has a memory cap of its own (`repl_memory_max_mb`), and all of a
 kernel's Leans together one that leaves the machine 1 GiB (`total_memory_mb`).
