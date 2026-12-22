@@ -704,9 +704,6 @@ ul.papers li.failed .warn, #papers .warn { color: var(--refuted); }
 .detail .research-verbs summary { cursor: pointer; margin-top: 4px; }
 /* a research task's record (client/margin.js researchDetail): its report as blocks, its queries as lists */
 .detail .research-report h5 { margin: 10px 0 2px; font-size: 12px; }
-.detail .research-report .report h6 { margin: 8px 0 2px; font-size: 12.5px; }
-.detail .research-report .report p { margin: 0 0 6px; }
-.detail .research-report .report .item { margin: 0 0 3px 10px; }
 .detail .research-report ul.queries { margin: 0 0 4px; padding-left: 16px; }
 .detail .research-report ul.queries li { overflow-wrap: anywhere; }
 .detail .remark.gap { border-left: 3px solid var(--refuted); padding-left: 6px; }

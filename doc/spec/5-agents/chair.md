@@ -189,7 +189,11 @@ needless is retired by that change, naming its commit.
 The Chair MAY start Prove on a row whose current statement the mathematician signed; it never signs, and never starts
 Prove on a statement nobody signed. The Chair MUST NOT wait on a job it started: it replies once the work is handed
 over, and when that work has ended, or after a set time as the work then stands, a follow-up turn starts by itself,
-reporting what came of it as fully as the request asked and doing the next step of the request.
+reporting what came of it as fully as the request asked and doing the next step of the request. What a row holds is
+read there: a follow-up MUST NOT restate or rewrite a research task's report or the Genius's answer to a question row
+in the conversation; it says once that it is ready, names its row and gives at most its bottom line. A research task
+started by the mathematician's tap on a Chair reply's proposal MUST be followed up in the same way when it ends,
+whatever else runs on its row.
 
 ### R-135 · The Critic's reading of a Chair reply sees its proposals; Replace replaces
 
