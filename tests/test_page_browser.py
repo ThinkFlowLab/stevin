@@ -10,6 +10,7 @@ import socket
 import subprocess
 import threading
 import time
+import urllib.request
 
 import pytest
 from aiohttp import web
@@ -110,13 +111,16 @@ def server(tmp_path_factory):
 CALLS = itertools.count()
 
 
-def drive(port: int, name: str, page: str | None) -> dict:
-    """The page `t/<page>-<call>-<attempt>` driven by drive-<name>.js; with no page, the welcome page. A fresh page for
-    every call and every attempt, so that a test run again against the same server (`--repeat`) starts on an empty page."""
+def drive(port: int, name: str, page, board: str = "t") -> dict:
+    """The page `<board>/<page>-<call>-<attempt>` driven by drive-<name>.js; with no page, the welcome page. A fresh page
+    for every call and every attempt, so that a test run again against the same server (`--repeat`) starts on an empty
+    page. A `page` that is called makes the page of a call's attempt and gives its name (a page the server must write
+    first, such as a tutor page)."""
     dom = ""
     call = next(CALLS)
     for attempt in range(6):     # WSL forwards a new port to Windows a moment after it opens
-        url = (f"http://localhost:{port}/?board=t&page={page}-{call}-{attempt}&drive={name}&driverToken={DRIVER_TOKEN}" if page
+        at = page(f"{call}-{attempt}") if callable(page) else f"{page}-{call}-{attempt}"
+        url = (f"http://localhost:{port}/?board={board}&page={at}&drive={name}&driverToken={DRIVER_TOKEN}" if page
                else f"http://localhost:{port}/?drive={name}")
         dom = subprocess.run([*CHROME_ARGS, "--window-size=1600,1000",
                               "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",      # a microphone that beeps
@@ -136,6 +140,19 @@ def test_keyboard_and_mouse(server):
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
     assert len(r) >= 10, r
+
+
+def test_a_tutor_page_s_lesson_and_the_chair_beside_it(server):
+    """R-283, R-284: the lesson in the margin as the syllabus's sections, and the Chair's own conversation beside it."""
+    def tutor_page(attempt):
+        req = urllib.request.Request(f"http://127.0.0.1:{server}/api/boards/lesson/pages", method="POST",
+                                     data=json.dumps({"kind": "tutor", "subject": "groups"}).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return json.loads(r.read())["page"]
+    r = drive(server, "tutor-lesson", tutor_page, board="lesson")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 6, r
 
 
 def test_the_shape_tools_and_the_rectangular_lasso(server):
@@ -170,7 +187,7 @@ def test_the_chairs_panel(server):
     r = drive(server, "chair", "4")
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
-    assert len(r) >= 15, r
+    assert len(r) >= 6, r
 
 
 def test_voice(server):

@@ -55,9 +55,11 @@ let lastPageKind = null, tutorOpened = false;
 /** The page's kind (state.page): on a tutor page the Tutor button goes and the Chair's panel opens once. */
 function showPageKind(page) {
   lastPageKind = page || null;
+  chairPanel.setBeside(onTutorPage());     // on a tutor page the Chair's panel is the conversation beside the lesson (R-284)
   if (!tutorButton) return;
-  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; chairPanel.setOpen(true); }
+  if (tutorButton.update(lastPageKind) && !tutorOpened) { tutorOpened = true; layout.setCollapsed(false); }   // the lesson is the margin's (R-283)
 }
+const onTutorPage = () => (lastPageKind || {}).kind === 'tutor';
 const AUTHOR = await fetch('api/me').then(r => r.json()).then(d => d.author || 'mathematician').catch(() => 'mathematician');
 const ERASER_RADIUS = 6;           // screen px; divided by the zoom in page space
 // The page is unbounded in every direction (a large sheet); coordinates may be negative.
@@ -188,7 +190,7 @@ function applyRemote(ev) {
   else if (ev.type === 'typeset') { layers.add(typesetStroke(ev)); margin.refresh(); }                   // the same, typeset
   else if (ev.type === 'mask') layers.addMask(ev);                                                          // the eraser over it
   else if (ev.type === 'say' || ev.type === 'chair' || ev.type === 'stop') chairPanel.add(ev);   // the conversation: another tab's message, a reply
-  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : chairPanel.ticker(ev));   // a job's or the Chair's live count, never logged
+  else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : onTutorPage() && !ev.aside ? margin.lessonTick(ev) : chairPanel.ticker(ev));   // a job's or a turn's live count, never logged
   else if (ev.type === 'hold') showHold(ev.hold, ev.storage);                    // all agent work held or released (doc/spec/6-runtime/money-and-storage.md), never logged
   else if (ev.type === 'erase') { for (const id of ev.strokeIds) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); } layers.remove(ev.strokeIds); margin.refresh(); }
   else if (ev.type === 'restore') { for (const st of [...ev.strokes || [], ...ev.masks || []]) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
@@ -419,7 +421,10 @@ const margin = new Margin($('claims'), $('questions'), {
   onSection: (sectionId, notes) => record({ type: 'section', sectionId, ...(notes ? { notes } : {}) }),   // ctrl+z brings a removed section back
   onCopy: (c) => copyDialog(c, { board: BOARD, page: PAGE, branch: BRANCH, commit: COMMIT, author: AUTHOR,     // server/copy.py
     open: (page, branch) => { leaving = true; location.search = `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(page)}${branch && branch !== 'main' ? `&branch=${encodeURIComponent(branch)}` : ''}`; } }),
-  onSay: (text, extra) => chairPanel.say(text, 'keyboard', null, extra),   // a syllabus section tapped
+  onSay: (text, extra) => chairPanel.sayLesson(text, 'keyboard', extra),   // a syllabus section tapped, or the learner's line: the lesson's
+  thread: () => chairPanel.thread,                     // on a tutor page the lesson stands in the margin (R-283)
+  onProposal: (reply, p) => actOnProposal(reply, p),
+  onStop: (open) => chairPanel.stop(open),
 });
 // the margin's width and its collapse: per browser, like the pen's width; the handle ignores the palm while the pen is near
 const layout = initMargin({ main: document.querySelector('main'), handle: $('margin-handle'), collapse: $('margin-collapse'),
@@ -432,6 +437,7 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   onRef: (ref) => { const c = margin.claims.find(k => k.ref === ref); if (c) { layout.setCollapsed(false); margin.select(c.id); } },
   act: actOnProposal,
   penNear: () => penNear(),             // a touch while the pen is near is the palm (the paper's rule)
+  onThread: () => { if (onTutorPage()) margin.render(); },
   openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
@@ -470,7 +476,7 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
     await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
-    await chairPanel.say(p.text, 'keyboard', null, via);
+    await (onTutorPage() && !reply.aside ? chairPanel.sayLesson(p.text, 'keyboard', via) : chairPanel.say(p.text, 'keyboard', null, via));   // in the reply's conversation
   } else if (p.kind === 'order') {
     const before = [...margin.fold.order], rows = p.rows.map(idOf);
     await link.send({ type: 'order', id: newId('o'), ...base, rows });
