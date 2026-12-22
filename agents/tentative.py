@@ -24,7 +24,8 @@ async def certify(bus, kernel, claim: dict, statement: dict, compiled: dict, *, 
     """The certificate check of one compiled file: the `certificate` event, naming it (`compiledId`). A refusal is said on
     the row (a stopped search) and by the Chair."""
     sol = compiled["solution"]
-    res = await kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"))
+    # nobody waits for it: on a small machine it waits for the page to be idle, and holds no job back meanwhile
+    res = await kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"), background=True)
     ev = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"],
                            "author": "kernel", "accepted": bool(res.get("accepted")), "steps": res.get("steps", []),
                            "seconds": res.get("seconds", {}), "axioms": list(compiled.get("axioms") or []),

@@ -115,7 +115,8 @@ def test_the_search_ends_at_a_clean_compile_and_hands_the_file_on():
 # ---- the check in the background ----
 
 class Refusing(FakeKernel):
-    async def certify(self, name, solution, theorem_names, challenge=None):
+    async def certify(self, name, solution, theorem_names, challenge=None, background=False):
+        assert background, "nobody waits for it: on a small machine it waits for the page to be idle"
         self.calls.append(("certify", name))
         return {"accepted": False, "steps": [{"name": "statement_match", "ok": False, "detail": "the statement differs"}],
                 "seconds": {}, "log": ""}
