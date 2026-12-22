@@ -89,5 +89,23 @@ await check('a_row_recorded_before_the_overview_shows_its_search_line', () => {
   ok(!part.querySelector('.fold.work') && /Not proved\. The search is running, turn 3 of 40/.test(part.textContent), part.textContent.slice(0, 200));
 });
 
+await check('a_definition_shows_its_formalisation_open_until_its_lean_is_stated', () => {
+  const def = (w) => ({ id: 'd1', ref: 'd1', short: 'a notion', kind: 'definition', marks: [], record: { requests: [], work: w } });
+  const mg = margin();
+  const running = mg.formalisingPart(def([{ task: 'formalise', state: 'running', stage: 'Sage: the Formalizer' }]));
+  const w = running.querySelector('.fold.work');
+  ok(w && w.classList.contains('open') && /^running Formalisation Sage: the Formalizer/.test(w.querySelector('.work-task').textContent), running.innerHTML.slice(0, 300));
+  const failed = mg.formalisingPart(def([{ task: 'formalise', state: 'failed', outcome: 'no definition that compiles; Formalise or Re-formalize tries again' }]));
+  ok(failed.querySelector('.fold.work').classList.contains('open'), 'open when it failed');
+  const done = mg.formalisingPart(def([{ task: 'formalise', state: 'done', outcome: 'stated; the definition awaits signature' }]));
+  const f = done.querySelector('.fold.work');
+  ok(!f.classList.contains('open') && /stated; the definition awaits signature · 1 task$/.test(f.querySelector('.fold-head').textContent), f.querySelector('.fold-head').textContent);
+  // an assumption the same; a note none
+  ok(mg.formalisingPart({ ...def([{ task: 'formalise', state: 'running' }]), kind: 'assumption' }).querySelector('.fold.work'), 'an assumption has it');
+  ok(!mg.formalisingPart({ ...def([{ task: 'formalise', state: 'running' }]), kind: 'note' }).querySelector('.fold.work'), 'a note has none');
+  // in the row's detail, after its statement
+  ok(mg.detail(def([{ task: 'formalise', state: 'running', stage: 'begun' }])).querySelector('.part.formalising .fold.work'), 'in the detail');
+});
+
 document.title = JSON.stringify(out);
 </script>

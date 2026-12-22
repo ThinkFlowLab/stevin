@@ -161,3 +161,90 @@ async def test_the_plan_waits_for_the_first_context_and_says_how_it_ended(winner
     else:
         assert ("plan", "running") in seen and ("plan", "done") in seen and ("proof", "stopped") in seen
         assert next(e for e in bus.events if e["state"] == "done")["outcome"] == "proved by the plan's steps"
+
+
+class PageBus:
+    """A bus with a page: the claims `state` gives, the events appended, and `events()` that gives them back."""
+
+    def __init__(self, claims):
+        self.claims, self.written = claims, []
+
+    async def append(self, ev):
+        self.written.append(ev)
+        return ev
+
+    async def events(self):
+        return list(self.written)
+
+    async def state(self):
+        return {"claims": self.claims, "definitions": []}
+
+
+def definition_ctx(bus):
+    return {"bus": bus, "llm_for": lambda r: None, "kernel": None, "log": lambda *a: None, "budgets": {}}
+
+
+@pytest.mark.parametrize("compiles", [True, False])
+async def test_a_definition_s_formalisation_is_on_its_own_overview(monkeypatch, compiles):
+    """A definition row is stated, never proved: its overview has the formalisation alone, its stages, then stated or
+    failed (R-291)."""
+    from agents import driver, formaliser
+
+    async def formalise_definition(bus, llm, kernel, cur, state, *, progress, **kw):
+        await progress("the Distiller")
+        return {"id": "st-d", "definition": True} if compiles else None
+
+    monkeypatch.setattr(formaliser, "formalise_definition", formalise_definition)
+    d1 = {"id": "cd", "ref": "d1", "short": "one", "kind": "definition", "record": {}}
+    bus = PageBus([d1])
+
+    async def progress(*a, **k):
+        pass
+    token = work.bind(bus, "cd", log=lambda *_: None)
+    try:
+        got = await driver.work_definition(definition_ctx(bus), d1, await bus.state(), verb="formalise", rule={}, signer=None,
+                                           progress=progress)
+    finally:
+        work.unbind(token)
+    seen = [(e["task"], e["state"], e.get("stage") or e.get("outcome")) for e in bus.written if e["type"] == "work"]
+    assert seen[:2] == [("formalise", "running", "begun"), ("formalise", "running", "the Distiller")]
+    if compiles:
+        assert got == "awaiting signature" and seen[-1] == ("formalise", "done", "stated; the definition awaits signature")
+        assert bus.written[-1]["statementId"] == "st-d"
+    else:
+        assert got == "no statement" and seen[-1][:2] == ("formalise", "failed")
+    assert {e["claimId"] for e in bus.written} == {"cd"}
+
+
+async def test_a_definition_stated_first_has_its_own_overview_and_the_claim_says_so(monkeypatch):
+    """A claim's job states the definitions it uses first: their tasks go on their own rows, and the claim's
+    formalisation says which row it is stating."""
+    from agents import driver
+
+    seen_on = []
+
+    async def work_definition(ctx, cur, state, **kw):
+        await work.note("formalise", "running", stage="begun")
+        seen_on.append(work.state_of("formalise"))
+        await work.note("formalise", "done", outcome="stated; the definition awaits signature")
+        return "awaiting signature"
+
+    monkeypatch.setattr(driver, "work_definition", work_definition)
+    d1 = {"id": "cd", "ref": "d1", "short": "one", "kind": "definition", "place": 1, "record": {}}
+    c2 = {"id": "c2", "ref": "c2", "short": "claim", "kind": "claim", "place": 2, "record": {}}
+    bus = PageBus([d1, c2])
+
+    async def progress(*a, **k):
+        pass
+    token = work.bind(bus, "c2", log=lambda *_: None)
+    try:
+        await work.note("formalise", "running", stage="begun")
+        done = await driver.formalise_first(definition_ctx(bus), c2, await bus.state(), kinds=("definition",), rule={}, signer=None,
+                                            progress=progress)
+        assert work.state_of("formalise") == "running"      # the claim's own, untouched by d1's
+    finally:
+        work.unbind(token)
+    assert done == ["d1"] and seen_on == ["running"]
+    on = lambda cid: [(e["state"], e.get("stage") or e.get("outcome")) for e in bus.written if e["claimId"] == cid]
+    assert on("c2") == [("running", "begun"), ("running", "stating d1 first, the definition this row uses")]
+    assert on("cd") == [("running", "begun"), ("done", "stated; the definition awaits signature")]

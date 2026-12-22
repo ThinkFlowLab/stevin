@@ -806,16 +806,27 @@ export class Margin {
     return ` · the model is writing: ${k(out)} tokens in ${time}${calls.length > 1 ? ` (${calls.length} calls)` : ''}`;
   }
 
+  /** A definition's or an assumption's formalisation, task by task (R-291): what a claim's proof part shows, for a row
+   *  that is stated and never proved. */
+  formalisingPart(c) {
+    const p = this.partEl('formalising');
+    if ((c.record || {}).work && (c.kind === 'definition' || c.kind === 'assumption')) p.append(this.workBlock(c));
+    return p;
+  }
+
   /** The Formaliser's work on a row (R-291): one line a task, in the order they began, saying whether it waits (for what),
    *  runs, ended (how), failed or was stopped (by what); a running task's model call live on its line. Open while the row
-   *  is neither proved nor refuted, a Stop included; folded once it is, drawn dashed included. */
+   *  is neither proved nor refuted, a Stop included; folded once it is, drawn dashed included. A definition or an
+   *  assumption: open until its Lean is stated. */
   workBlock(c) {
     const r = c.record || {};
     const tasks = r.work || [];
     const marks = c.marks || [];
-    const decided = marks.includes('proved') || marks.includes('refuted');
+    // a claim's answer is its proof or refutation; a definition's or an assumption's is its Lean, stated
+    const stated = tasks.find(t => t.task === 'formalise' && t.state === 'done');
+    const decided = provable(c) ? marks.includes('proved') || marks.includes('refuted') : !!stated;
     const head = [el('b', 'lh', "The Formaliser's work")];
-    const won = workWon(tasks);
+    const won = provable(c) ? workWon(tasks) : stated && stated.outcome;
     if (decided && won) head.push(' · ', won);
     else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
     else if (tasks.some(t => t.state === 'stopped' && /Stop/.test(t.reason || ''))) head.push(' · stopped by the row\'s Stop');
@@ -1733,7 +1744,7 @@ export class Margin {
       return c.kind === 'syllabus' ? this.syllabusDetail(d, c) : this.exerciseDetail(d, c);
     }
     if (c.kind === 'report') return this.reportDetail(d, c);
-    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : null,
+    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : this.formalisingPart(c),
       this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
       if (p && p.childNodes.length) d.append(p);
     }

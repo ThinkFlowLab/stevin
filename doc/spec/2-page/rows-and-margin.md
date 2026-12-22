@@ -277,6 +277,11 @@ overview MUST be open while the row is neither proved nor refuted, and folded to
 included (R-272 in `3-statements/marks.md`); a refusal that takes the mark back opens it again. A row without `work`
 events (a page recorded before them) MUST show its search's line as before.
 
+A definition's or an assumption's row, stated and never proved, MUST show the same overview after its Lean, with the
+formalisation alone: open while it runs, failed or was stopped, folded once its Lean is stated. A definition or an
+assumption that a claim's job states first has its tasks on its own row; the claim's formalisation says which row it
+is stating.
+
 ## Not built / open
 
 - Two verbs are specified and not offered: "compute" on an integral, a limit or an ODE

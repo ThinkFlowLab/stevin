@@ -88,6 +88,12 @@ async def never_started(reason: str = "never started: the job ended before it wa
         await note(task, "stopped", reason=reason)
 
 
+def live_task() -> str | None:
+    """The task a model call made now belongs to, for its live count (R-291): the current one, else the formalisation
+    while it runs (its stages are not a `doing` of their own)."""
+    return current() or ("formalise" if state_of("formalise") == "running" else None)
+
+
 def state_of(task: str) -> str | None:
     """The last state noted for `task` on the bound row in this job, or None."""
     sink = _SINK.get()

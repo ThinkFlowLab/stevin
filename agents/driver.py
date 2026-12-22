@@ -104,7 +104,7 @@ class JobTicker:
                            # which call: a row's tree has dozens at once, and the row adds them up
                            "call": f"{tag}@{start:.4f}", **({"final": True} if c.get("final") else {}),
                            # which of the Formaliser's tasks the call is part of: its line on the row's overview (R-291)
-                           **({"task": work.current()} if work.current() else {}),
+                           **({"task": t} if (t := work.live_task()) else {}),
                            # a call asked a second time says why ("no answer for 120 s from …; asked elsewhere")
                            **({"note": str(c["note"])} if c.get("note") else {})})
 
@@ -659,6 +659,15 @@ async def certify_copied(ctx: dict, claim: dict, statement_id: str) -> None:
     log(f"{name(claim)}: the copied proof " + ("goes through" if res.get("accepted") else "does not go through") + " against its new statement")
 
 
+def stating(progress):
+    """A row's progress, the Formaliser's stages also on its overview (R-291)."""
+    async def both(agent: str, text: str, done: bool = False):
+        await progress(agent, text, done)
+        if agent == "Formaliser" and not done:
+            await work.note("formalise", "running", stage=text)
+    return both
+
+
 async def work_definition(ctx: dict, cur: dict, state: dict, *, verb: str, rule: dict, signer: str | None, progress) -> str:
     """Formalise or Re-formalize on a definition row (R-155): its declarations, read back, to be signed. Never
     a proof search: a definition asserts nothing."""
@@ -680,6 +689,8 @@ async def work_definition(ctx: dict, cur: dict, state: dict, *, verb: str, rule:
         faults.outcome(why)
         await progress("Formaliser", why, done=True)
         return "name taken"
+    await work.note("formalise", "running", stage="begun")     # the row's overview (R-291)
+    progress = stating(progress)
     gaps = [e for e in await _events(bus, "gap") if e.get("claimId") == cur["id"]]
     stale = ((cur.get("record") or {}).get("stale") or []) if verb == "reformalise" else []
     rejected = [e.get("decl") or "" for e in earlier] if verb == "reformalise" and not stale else []
@@ -691,17 +702,23 @@ async def work_definition(ctx: dict, cur: dict, state: dict, *, verb: str, rule:
                                                lookup=int(ctx["budgets"].get("session", {}).get("briefing_calls", 6)))
     if not st:
         await progress("Formaliser", "no definition that compiles; tap formalise or re-formalize to try again")
+        await work.note("formalise", "failed", outcome="no definition that compiles; Formalise or Re-formalize tries again")
         return "no statement"
+    work.statement(st["id"])
     if tutoring:                                # read by the Critic in place of a signature
         await progress("Critic", "reading the definition's Lean against its words")
         got = await exercise.read_definition(llm_for("verifier"), cur.get("prose") or "", st)
         await bus.append({"type": "check", "id": new_id("ck"), "claimId": cur["id"], "author": "critic", "stage": "definition",
                           "statementId": st["id"], "agree": got["agree"], "why": got["why"], "model": got.get("model")})
+        await work.note("formalise", "done" if got["agree"] else "failed",
+                        outcome="stated; the Critic reads it as its words" if got["agree"] else f"the Critic refused it: {got['why']}"[:300])
         return "read" if got["agree"] else "definition refused"
     if signer is not None and rule.get("sign", False):
         await bus.append({"type": "signature", "id": new_id("sg"), "claimId": cur["id"], "statementId": st["id"],
                           "signer": signer, "author": signer})
+        await work.note("formalise", "done", outcome="stated and signed")
         return "signed"
+    await work.note("formalise", "done", outcome="stated; the definition awaits signature")
     log(f"{name(cur)}: the definition's Lean and read-back are on the page, to be signed")
     return "awaiting signature"
 
@@ -721,6 +738,8 @@ async def work_assumption(ctx: dict, cur: dict, state: dict, *, verb: str, rule:
     if await formalise_first(ctx, cur, state, kinds=("definition",), rule=rule, signer=signer, progress=progress):
         state = await bus.state()
         cur = next((c for c in state["claims"] if c["id"] == cur["id"]), cur)
+    await work.note("formalise", "running", stage="begun")     # the row's overview (R-291)
+    progress = stating(progress)
     gaps = [e for e in await _events(bus, "gap") if e.get("claimId") == cur["id"]]
     rejected = [e.get("binders") or "" for e in earlier] if verb == "reformalise" else []
     reason = "\n".join(x for x in ([reformalise_reason(cur, state["claims"], earlier)] if verb == "reformalise" else []) if x)
@@ -731,11 +750,15 @@ async def work_assumption(ctx: dict, cur: dict, state: dict, *, verb: str, rule:
                                                lookup=int(ctx["budgets"].get("session", {}).get("briefing_calls", 6)))
     if not st:
         await progress("Formaliser", "no binders that compile; tap formalise or re-formalize to try again")
+        await work.note("formalise", "failed", outcome="no binders that compile; Formalise or Re-formalize tries again")
         return "no statement"
+    work.statement(st["id"])
     if signer is not None and rule.get("sign", False):
         await bus.append({"type": "signature", "id": new_id("sg"), "claimId": cur["id"], "statementId": st["id"],
                           "signer": signer, "author": signer})
+        await work.note("formalise", "done", outcome="stated and signed")
         return "signed"
+    await work.note("formalise", "done", outcome="stated; the assumption awaits signature")
     log(f"{name(cur)}: the assumption's Lean and read-back are on the page, to be signed")
     return "awaiting signature"
 
@@ -929,7 +952,12 @@ async def formalise_first(ctx: dict, cur: dict, state: dict, *, kinds: tuple[str
             async def told(agent: str, text: str, done_: bool = False, ref=ref):
                 await progress(agent, f"{ref} first · {text}")
             state_it = work_definition if now.get("kind") == "definition" else work_assumption
-            status = await state_it(ctx, now, await ctx["bus"].state(), verb="formalise", rule=rule, signer=signer, progress=told)
+            await work.note("formalise", "running", stage=f"stating {ref} first, the {now.get('kind')} this row uses")
+            bound = work.bind(ctx.get("bus"), row["id"], log=ctx.get("log"))     # that row's own overview (R-291)
+            try:
+                status = await state_it(ctx, now, await ctx["bus"].state(), verb="formalise", rule=rule, signer=signer, progress=told)
+            finally:
+                work.unbind(bound)
             ctx["log"](f"{name(cur)}: {ref} formalised first: {status}")
             done.append(ref)
     if done:
@@ -1052,6 +1080,8 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         return "waits"
     cands: list[dict] = []
     temperature: float | None = None
+    if statement is None:
+        await work.note("formalise", "running", stage="begun")     # a new formalisation starts the overview again (R-291)
     if statement is None and await formalise_first(ctx, cur, state, kinds=("definition", "assumption"), rule=rule, signer=signer,
                                                    progress=progress):
         state = await bus.state()
@@ -1059,7 +1089,6 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
     if statement is None:
         # the Lemma retriever first: what Mathlib calls the notions of this claim, so the Formaliser names them from the index
         # and not from memory; recorded as `lemmas`, shown on the read-back, and it sets no mark
-        await work.note("formalise", "running", stage="begun")     # a new formalisation starts the overview again
         await progress("Lemma retriever", "looking for this in Mathlib")
         cands = await retriever.candidates(bus, llm_for("librarian"), cur, record=cur.get("record"), log=log)
         temperature = formaliser.temperature_for(len(earlier) + len(gaps))     # a gap was an attempt too: the next runs warmer
@@ -4556,6 +4585,9 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                     await asyncio.wait_for(forecast_live.end(ctx_job, claim["id"], told.forecast["replyId"], told, status=status,
                                                              first=told.forecast.get("first")), 15)
         log(f"{name(claim)}: {status}")
+        # in the report before anything more is awaited: a page closed while the closing notes are written cancels the job
+        # there, and its status is known already
+        report["claims"].append({"ref": claim.get("ref"), "short": claim["short"], "verb": verb, "status": status, "seconds": round(time.monotonic() - t_claim, 1)})
         try:                                    # a lane's note must not outlive its job, whichever way the job ended
             cur = next((c for c in (await bus.state())["claims"] if c["id"] == claim["id"]), None)
             mine = [f for f in failed if f.get("kind") != "degraded"]
@@ -4563,7 +4595,6 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 await bus.append(ev)
         except Exception as e:  # noqa: BLE001
             log(f"{name(claim)}: closing the {key[1]} note failed: {type(e).__name__}: {e}")
-        report["claims"].append({"ref": claim.get("ref"), "short": claim["short"], "verb": verb, "status": status, "seconds": round(time.monotonic() - t_claim, 1)})
         job_request.pop(key, None)
         job_ids.pop(key, None)
         next_up(key)
