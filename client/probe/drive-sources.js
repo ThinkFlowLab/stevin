@@ -1,7 +1,9 @@
 // A source on the real page (R-289, client/chair.js, client/papers.js): the Chair's reply proposes fetching a URL (sent
 // here on a second socket as the agents, since the browser may not send one); its button says what a tap fetches and shows
 // the URL; a tap acks and is taken once; the Papers panel's Sources part lists the source with its URL and who asked,
-// and a fetch that fails (no host answers on this test server) shows why and warns on the strip's button.
+// and a fetch that fails (no host answers on this test server) shows why and warns on the strip's button. A review of a
+// theorem of a source (R-290): its button names the theorem, the source and the file, never typeset; a hand-off notice
+// shows its brief whole, with a button that copies it, and nothing else is sent.
 import { waitFor, run, eq, driverProtocols } from './drive.js';
 
 const URL_ = 'https://www.papers.example.org/sources/Usamo.lean';
@@ -57,6 +59,29 @@ export default async function (stevin) {
       eq(sources()[0].querySelector('a.source-url').href, URL_, 'the link');
       if (!document.getElementById('papers-open').classList.contains('warn')) throw new Error('the button does not warn');
       eq(pop.querySelectorAll('li.paper').length, 0, 'a source is not a paper');
+      document.getElementById('papers-open').click();
+    }],
+    ['a_review_button_names_the_theorem_the_source_and_the_file', async () => {
+      const props = [{ kind: 'review', id: 'p1', sourceId: 'so-1-aaaaaa', source: 's1', path: 'Compfiles/Usa2011P1.lean', theorem: 'Usa2011P1.usa2011_p1' }];
+      const a = await asAgents({ type: 'chair', id: 'ch-src-2', board: B, page: P, author: 'chair', role: 'reply', t0: Date.now(), sayIds: [],
+        text: 'I can check it on the kernel.', proposals: props });
+      eq(a.type, 'ack', `the reply: ${a.reason}`);
+      document.getElementById('chair-open').click();
+      const review = () => [...panel.querySelectorAll('.chair-proposal')].find(b => /Review Usa2011P1\.usa2011_p1 of s1/.test(b.textContent));
+      await waitFor(() => review(), 'the review button');
+      if (!/Compfiles\/Usa2011P1\.lean/.test(review().textContent) || review().querySelector('.katex')) throw new Error(review().innerHTML);
+    }],
+    ['a_hand_off_shows_its_brief_and_a_button_that_copies_it', async () => {
+      const brief = 'Review a theorem of a Lean source and bring back one Lean file that compiles on Stevin\'s kernel.\nTheorem: Foo.bar';
+      const a = await asAgents({ type: 'chair', id: 'notice-review-sr-1-aaaaaa', board: B, page: P, author: 'chair', role: 'notice', t0: Date.now(),
+        reviewId: 'sr-1-aaaaaa', text: 'I cannot review `Foo.bar` of s1 here: it is Lean 3.', handoff: brief });
+      eq(a.type, 'ack', `the notice: ${a.reason}`);
+      await waitFor(() => panel.querySelector('pre.chair-handoff'), 'the brief');
+      eq(panel.querySelector('pre.chair-handoff').textContent, brief, 'the brief, whole');
+      const copy = [...panel.querySelectorAll('.turn.notice button')].find(b => b.textContent === 'Copy the brief');
+      if (!copy) throw new Error('no copy button');
+      const body = panel.querySelector('pre.chair-handoff').closest('.turn').querySelector('.body');
+      if (/`/.test(body.textContent) || !body.querySelector('code')) throw new Error(`a review's notice is written like a reply: ${body.innerHTML}`);
     }],
   ]);
 }

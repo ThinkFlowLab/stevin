@@ -286,6 +286,7 @@ async def test_a_review_on_the_path_is_checked_by_the_kernel_and_the_notice_says
     assert "Whether the source builds as published was not tested" in n["text"] and "no `sorry`" in n["text"]
     assert "Read back: For every natural number $n$" in n["text"] and "```diff" in n["text"] and "$0" not in n["text"]
     assert "-problem usa1988_p4 : True := by" in n["text"], "the differences from the source's files"
+    assert "-- the problem command" not in n["text"], "the notice shows the theorem's own file's; the rest are kept"
     assert len(k.compiled) == 1 and "--- ProblemExtraction.lean ---" in p.asked[0][1][1], "the file it imports, given to the prover"
 
 

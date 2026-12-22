@@ -276,7 +276,7 @@ def brief(src: dict, review: dict, why: str, toolchain: str | None, ours: str, b
 
 
 HANDOFF = ("I cannot review `{theorem}` of {ref} here: {why}.\n\n"
-           "Your own coding agent can, on this computer (Claude Code, Codex or OpenCode, for instance): turn on **MCP** in the "
+           "Your own coding agent can, on this computer (Claude Code, Codex or OpenCode, for instance): turn on MCP in the "
            "Services tab, give the agent `stevin-mcp`'s address and token (Settings, or `./stevinctl mcp url` and "
            "`./stevinctl mcp token`), and give it the brief below. Stevin sends it nothing; the file it brings back is "
            "judged by our kernel.")
@@ -361,19 +361,20 @@ class Review:
         if rv.get("against"):
             cmp = await formaliser.compare(llm, f"```lean\n{statement.strip()}\n```", rv["against"], readback_text=read_back)
             verdict = cmp.get("verdict")
-            cmp_line = f"\n\nCompared with the statement asked about: **{verdict}**. {cmp.get('why') or ''}".rstrip()
+            cmp_line = f"\n\nCompared with the statement asked about: {verdict}. {cmp.get('why') or ''}".rstrip()
         else:
             cmp_line = ""
         diff = differences(files, got["file"])
+        own = differences(files[-1:], got["file"])         # the theorem's own file: what the notice shows first
         kept_file = output_event(got["file"], "proof", tool="review", args=f"{rv['theorem']} assembled")
         kept_diff = output_event(diff or "(no differences)", "other", tool="review", args=f"{rv['theorem']} differences")
         for ev in (kept_file, kept_diff):
             await self.bus.append({**ev, "author": "formaliser"})
         extra = sorted(set(got["axioms"]) - PERMITTED - {"sorryAx"})
-        shown = diff.splitlines()[:DIFF_SHOWN]
-        more = f"\n… {len(diff.splitlines()) - DIFF_SHOWN} more lines in {kept_diff['id']}" if len(diff.splitlines()) > DIFF_SHOWN else ""
+        shown = own.splitlines()[:DIFF_SHOWN]
+        more = f"\n… {len(own.splitlines()) - DIFF_SHOWN} more lines" if len(own.splitlines()) > DIFF_SHOWN else ""
         text = "\n".join([
-            f"**Review of `{rv['theorem']}`** ({src.get('ref')}, {rv['path']}"
+            f"Review of `{rv['theorem']}` ({src.get('ref')}, {rv['path']}"
             + (f", at commit {str(src['commit'])[:10]}" if src.get("commit") else "") + ")",
             "",
             f"A single-file version, edited by the prover in {got['turns']} turn{'s' if got['turns'] != 1 else ''} ({got['cost']:.2f} USD) "
@@ -389,7 +390,8 @@ class Review:
             "",
             f"Read back: {read_back}" + cmp_line,
             "",
-            f"The assembled file is kept as {kept_file['id']}, its differences from the source's files as {kept_diff['id']}:",
+            f"The assembled file is kept as {kept_file['id']}, and its differences from all {len(files)} of the source's files "
+            f"as {kept_diff['id']}. Its differences from the theorem's own file, {rv['path']}:",
             "```diff\n" + ("\n".join(shown) or "(no differences)") + more + "\n```",
         ])
         await self.state(state="checked", files=len(files), lines=lines, turns=got["turns"], cost=got["cost"], compiled=True,
