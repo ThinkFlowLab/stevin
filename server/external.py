@@ -59,7 +59,7 @@ from aiohttp import web
 
 from agents.kernel_client import KernelClient
 from server import app as srv
-from server import bearer, consent, history, spending, typed
+from server import bearer, consent, history, spending
 from server import origin as page_origin
 from server.paths import inside
 from server import review as page_review
@@ -261,7 +261,7 @@ def summary(ev: dict, refs: dict[str, str]) -> dict:
             "reply": ("mode", "outcome", "short"), "evidence": ("purpose", "status", "text"), "gap": ("text",),
             "cancel": ("lane", "requestIds"), "claim": ("kind", "prose"), "told": ("lane", "verb", "status", "cost", "seconds"),
             "adopt": ("replyId", "item"), "citation": ("verified", "polarity"), "breakdown": ("certificateId",),
-            "offer": ("statementId", "sha")}
+            "offer": ("statementId", "sha"), "text": ("source",), "typeset": ("source",)}
     out = {"seq": ev.get("seq"), "ts": ev.get("ts"), "type": ev.get("type"), "id": ev.get("id"), "author": ev.get("author")}
     cid = ev["id"] if ev.get("type") == "claim" else ev.get("claimId")
     if cid in refs:
@@ -277,12 +277,12 @@ def summary(ev: dict, refs: dict[str, str]) -> dict:
 
 
 def changes(store: PageStore, since: int, address: str = "") -> dict:
-    """What the record holds after `since`: its events in a few words (ink, the page's clocks and the agents' kept
-    outputs left out), and the record of every row one of them touched. `seq` is where to ask from next."""
+    """What the record holds after `since`: its events in a few words (ink and the eraser's work, the page's clocks and the
+    agents' kept outputs left out; typed text, laid out as glyphs or typeset, as its source), and the record of every row one of them touched. `seq` is where to ask from next."""
     state = store.state()
     refs = {c["id"]: c["ref"] for c in state["claims"]}
     news = [e for e in history.visible(store.events, history.MAIN) if int(e.get("seq") or 0) > since
-            and e.get("type") not in ("stroke", "erase", "restore", "move", "recolour", "view", "timing", "output", "lasso", "order")]
+            and e.get("type") not in ("stroke", "erase", "restore", "move", "recolour", "mask", "view", "timing", "output", "lasso", "order")]
     more = len(news) > CHANGES_MAX
     news = news[:CHANGES_MAX]
     upto = int(news[-1]["seq"]) if more else store.seq
@@ -482,8 +482,8 @@ def row_names(kind: str, body: dict, state: dict) -> dict | str:
 
 @route()
 async def write_row(request: web.Request, client: str) -> web.Response:
-    """A claim, a definition, an assumption, a question or a note as typed text: the server lays the text out as ink
-    where the page is empty and writes the row on it (R-9), as it does for the Chair's ask; no model reads anything."""
+    """A claim, a definition, an assumption, a question or a note: the server writes the row, with nothing placed on the
+    sheet, as it does for the Chair's ask (R-104); no model reads anything."""
     body = await _body(request)
     if isinstance(body, web.Response):
         return body
@@ -502,7 +502,7 @@ async def write_row(request: web.Request, client: str) -> web.Response:
     placed = srv.chair_ask(store, {"type": "text", "id": _id("tx"), **_base(store, client), "source": text.strip(), "rowKind": kind, **extra})
     if isinstance(placed, str):
         return _bad(placed.replace("an ask needs its question", "a row needs its text"))
-    ev = {**placed, "strokes": []} if placed.get("onCards") else typed.materialise(placed)
+    ev = placed
     state = store.state()
     claim = srv.asked_row(ev, state)
     claim.pop("chairId", None)

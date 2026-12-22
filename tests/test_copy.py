@@ -97,3 +97,14 @@ async def test_the_copy_route_between_two_pages(aiohttp_client, tmp_path):
     st = await (await client.get("/api/pages/t/2")).json()
     names = sorted(d["name"] or "" for d in st["definitions"])
     assert len(st["definitions"]) == 2 and any(c.get("copiedFrom") for c in st["claims"])
+
+
+def test_a_row_without_ink_is_copied_as_a_row_without_ink():
+    """A row the Chair or a program wrote has no ink (R-104): it is copied as a row with none, and stands on the target."""
+    src = [ev(1, type="claim", id="cw", author="server", strokeIds=[], short="chair-claim", prose="Every prime above 2 is odd.",
+              kind="claim", proposedBy="chair")]
+    got = page_copy.plan(fold(src), src, fold([]), ["cw"], at=(100.0, 200.0), origin={"page": "1"}, new_id=ids())
+    rows = [e for e in got["events"] if e["type"] == "claim"]
+    assert [e["strokeIds"] for e in rows] == [[]] and not [e for e in got["events"] if e["type"] == "stroke"]
+    after = fold([{**e, "seq": i + 1} for i, e in enumerate(got["events"])])
+    assert [c["prose"] for c in after["claims"]] == ["Every prime above 2 is odd."]

@@ -121,6 +121,15 @@ def plan(source: dict, source_events: list[dict], target: dict, rows: list[str],
     stroke_map: dict[str, str] = {}
     for sid in dict.fromkeys(sids):
         s = strokes[sid]
+        if s.get("typeset"):             # a typeset object comes as one, with the eraser's masks on it (server/typeset.py)
+            nid = new_id("ty")
+            stroke_map[sid] = nid
+            out.append({"type": "typeset", "id": nid, "author": s.get("author"), "x": s["x"] + dx, "y": s["y"] + dy, "size": s["size"],
+                        "colour": s.get("colour"), "source": s["source"], "engine": s.get("engine") or "unknown", "outline": s["outline"],
+                        "copiedFrom": {**origin, "stroke": sid}})
+            out += [{"type": "mask", "id": new_id("mk"), "author": s.get("author"), "target": nid, "width": m["width"],
+                     "points": [[q[0] + dx, q[1] + dy] for q in m["points"]]} for m in s.get("masks") or []]
+            continue
         nid = new_id("s")
         stroke_map[sid] = nid
         out.append({k: v for k, v in s.items() if k not in ("seq", "ts", "branch", "id", "points")}

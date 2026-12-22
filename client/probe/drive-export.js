@@ -27,9 +27,9 @@ export default async function (stevin) {
       button.click();
       if (!button.classList.contains('working')) throw new Error('the button does not show the wait');
       if (!/archive: building · \d+ s · tap again to stop/.test(strip())) throw new Error(`the strip does not count: ${strip()}`);
-      await waitFor(() => /archive: saved t-33-\d-\d{8}-\d{6}\.zip · \d+ kB/.test(strip()), `the outcome on the strip (${strip()})`, 15000);
+      await waitFor(() => /archive: saved t-33-\d+-\d-\d{8}-\d{6}\.zip · \d+ kB/.test(strip()), `the outcome on the strip (${strip()})`, 15000);
       if (button.classList.contains('working')) throw new Error('still working');
-      if (saved.length !== 1 || !/^t-33-\d-\d{8}-\d{6}\.zip$/.test(saved[0])) throw new Error(`saved ${JSON.stringify(saved)}`);
+      if (saved.length !== 1 || !/^t-33-\d+-\d-\d{8}-\d{6}\.zip$/.test(saved[0])) throw new Error(`saved ${JSON.stringify(saved)}`);
     }],
     ['a_second_tap_stops_it', async () => {
       button.click();

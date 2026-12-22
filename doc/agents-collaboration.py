@@ -102,7 +102,7 @@ box(X[0], TY, BW, TH, "Mathematician · the page", "browser on the tablet or lap
 box(X[1], TY, 710, TH, "Server · the page's record, the fold, the mark rules", "server/store.py, server/marks.py, server/app.py · where the workspace runs",
     [("p", "An append-only log per page, folded to claims with marks and pushed to every socket. server/marks.py is the only source of a mark; an event that "
            "carries one is refused. The server itself freezes a signed statement as a kernel challenge, verifies every cited passage verbatim and says what kind "
-           "of source it is, and WRITES claims of its own: an adopted step of the Genius, a row the Chair was asked to write (typed ink it places), and a row for "
+           "of source it is, and WRITES claims of its own: an adopted step of the Genius, a row the Chair was asked to write (a row only, no ink), and a row for "
            "what the Librarian found on a Literature tap, with its own copy of the citation, so that row is `known` and the tapped row only points to it. An "
            "agent's figure it places in the mathematician's last view, cuts into short strokes and gives a `diagram` row of its own. The page's timeline, its "
            "whole history, is a pure function of the log.")], fill="#f5f7fa", wrap=122)
@@ -194,7 +194,7 @@ box(X[4], R1, BW, AH, "Chair", "the model set in the page's settings · mark: no
     [("p", "The page's conversation, one turn at a time. Given the timeline (the whole history), the rows, the thread and how the workspace works. "
            "Asked to do something, works it as a task: tools write rows, ask, hint, start jobs as a tap of its own, and it follows up when they have ended, never waiting. "
            "Offers and the rest are taps. Streams with live counts and steps; Stop ends a task and its jobs."),
-     ("appends", "chair (reply), typed ink, its taps, sections")], chips=[("H", "chair")])
+     ("appends", "chair (reply), its rows, its taps, sections")], chips=[("H", "chair")])
 box(X[4], R2, BW, 150, "Page tools", "agents/tools.py · page.get, .search, .proof, more, grep; paper.search, paper.get",
     [("p", "Every agent pulls the rows and the page's papers it needs instead of being fed them (papers in a pool of their own). A long reply is kept "
            "whole in the page's log and read cut, the cut naming a handle for more and grep. Every job leaves a `told` record.")], fill="#f5f7fa")
@@ -311,8 +311,8 @@ cols = [("read", "Reading", ["C1  a lasso: the server cuts the ink out as an ima
         ("chair", "Chair lane · a message or ?", ["V1  the talk button: the recording → the server's speech endpoint → V2  its text, a say",
                                                  "H0  a say or ? → one turn: the timeline, the rows, the thread, how the workspace works",
                                                  "H1  page tools as it needs; page.costs: a row's jobs, money and errors; page.python: a program over a read-only copy of the records, in the sandbox on the workspace's machine; lean.try and mathlib.* on the kernel and the index",
-                                                 "H2  writes the rows asked for (typed ink the server places); starts jobs as a tap of its own: ideas, literature, test examples, attack, formalise",
-                                                 "H3  proposes the rest as taps: forget, a row, ink under a row, an order; asked, writes a section (page.section)",
+                                                 "H2  writes the rows asked for (rows only, nothing on the sheet); starts jobs as a tap of its own: ideas, literature, test examples, attack, formalise",
+                                                 "H3  proposes the rest as taps: forget, a row, an order; asked, writes a section (page.section)",
                                                  "H6  an editing note read by the Conjecturer → one call: the section it asks for, its rows set in by code; a row in another section → not applied, why",
                                                  "H4  the Critic button → the Critic reads the reply, another family, fresh context",
                                                  "it follows up when the work it started has ended; no mark",
