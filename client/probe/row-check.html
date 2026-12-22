@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>running</title>
 <!-- Checks of a margin row folded and unfolded (client/margin.js, client/reply.js, client/fold.js; R-278): one line
      folded, the parts of its section in a fixed order, folds for what only shows, the Genius's answers as tabs with
-     "Use as the plan", and a note right after its row. Run in headless Chrome by tests/test_row_browser.py. The
+     "Use as proof plan", and a note right after its row. Run in headless Chrome by tests/test_row_browser.py. The
      result is the page's title. -->
 <link rel="stylesheet" href="../vendor/katex/katex.min.css">
 <link rel="stylesheet" href="../style.css">
@@ -159,6 +159,27 @@ await check('what_only_shows_is_a_fold_never_a_button', async () => {
   eq([d.querySelector('.fold.prompt pre') && d.querySelector('.fold.prompt pre').textContent, fetched], ['the whole prompt', 1], 'kept open and not fetched again');
 });
 
+await check('an_answer_reads_its_text_then_its_steps_then_the_remarks_on_it', () => {
+  const r = answer('r1', 1, { mode: 'ideas', earlier: true, drafted: { short: 'draft', outcome: 'answered' },
+    forecast: { line: 'likely finishes unattended: 9 of 10 runs', sign: null, stage: 'plan' },
+    objections: [{ text: 'an objection' }], suggestions: [{ text: 'an easier route' }], resolved: [{ text: 'one met' }, { text: 'two met' }],
+    steps: [{ item: 's1', kind: 'claim', label: 'derived', text: 'a step' }], further: [{ item: 'f1', kind: 'claim', text: 'an idea' }] });
+  const { mg } = page();
+  const c = row('k1', 'c1', 'claim', { record: { requests: [], answers: [r], selected: 'r1' } });
+  mg.claims = [c];
+  const rep = mg.detail(c).querySelector('.genius .reply');
+  const kind = (x) => x.matches('.forecast') ? 'estimate' : x.matches('p.short') ? 'text' : x.matches('.steps') ? 'steps' : x.matches('.further') ? 'further'
+    : x.matches('.resolved') ? 'feedback' : x.matches('.objection') ? 'critic' : x.matches('.withdrawn') ? 'draft' : x.matches('.stale-def') ? 'earlier' : null;
+  const order = [...rep.children].map(kind).filter(Boolean);
+  eq(order, ['estimate', 'text', 'steps', 'further', 'earlier', 'draft', 'critic', 'critic', 'feedback'], 'the text, the steps right under it, then the remarks');
+  const shut = (sel) => rep.querySelector(sel).querySelector(':scope > .fold-body').hidden;
+  const head = (sel) => rep.querySelector(sel).querySelector(':scope > .fold-head').textContent.replace(/^[▸▾] /, '');
+  eq([head('.forecast'), shut('.forecast'), head('.resolved'), shut('.resolved')], ['Proof cost estimate', true, 'Critic feedback applied · 2', true], 'the estimate and the feedback applied are folds, shut');
+  eq([...rep.querySelectorAll('.resolved .fold-body .small')].map(x => x.textContent), ['one met', 'two met'], 'each objection met, a line');
+  eq(rep.querySelector('.forecast .fold-body').textContent, 'likely finishes unattended: 9 of 10 runs', 'the estimate without a verb before it');
+  ok(!/met in revision|Prove: /.test(rep.textContent), rep.textContent.slice(0, 200));
+});
+
 await check('the_answers_are_tabs_the_selected_one_ticked_and_another_offers_use_as_the_plan', async () => {
   const { host, list, mg } = page();
   try {
@@ -170,11 +191,12 @@ await check('the_answers_are_tabs_the_selected_one_ticked_and_another_offers_use
     ok(!list.querySelector('button.use-plan') && /Short answer r1/.test(list.querySelector('.genius p.short').textContent), 'the selected answer shown, nothing to use');
     tabs[1].click();
     tabs = [...list.querySelectorAll('.answer-tab')];
+    eq(list.querySelector('button.use-plan').textContent, 'Use as proof plan', 'the button says what the answer becomes');
     ok(tabs[1].classList.contains('on') && /Short answer r2/.test(list.querySelector('.genius p.short').textContent), 'a tab only shows');
     eq(sent.filter(e => e.type === 'select').length, 0, 'showing selects nothing');
     list.querySelector('button.use-plan').click(); await tick();
     const sel = sent.filter(e => e.type === 'select');
-    eq([sel.length, sel[0].replyId, sel[0].claimId], [1, 'r2', 'k1'], 'Use as the plan selects it');
+    eq([sel.length, sel[0].replyId, sel[0].claimId], [1, 'r2', 'k1'], 'Use as proof plan selects it');
   } finally { host.remove(); }
 });
 
@@ -195,7 +217,7 @@ await check('under_an_answer_the_steps_asked_are_open_one_line_each_and_further_
   const d2 = mg.detail(c); d2.querySelector('.fold.step .fold-head a.ref-link').click();
   eq(chosen, ['k7'], 'and leads to it');
   ok(lines[1].querySelector('.fold-body button.adopt'), 'a step not adopted unfolds to its adopt');
-  ok(d.querySelector('.genius .objection') && d.querySelector('.genius .objection').compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING, 'the objection before the steps');
+  ok(d.querySelector('.genius .objection') && d.querySelector('.genius .objection').compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_PRECEDING, 'the objection after the steps');
 });
 
 await check('a_note_stands_right_after_its_row_and_three_fold_into_one_line', () => {
