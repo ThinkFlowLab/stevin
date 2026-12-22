@@ -326,19 +326,10 @@ export function outdatedVerbs(claim) {
   return [...new Set(verbs)].filter(v => !(r.requests || []).some(q => q.verb === v && !requestDone(q, r)));
 }
 
-/** A research task's report (agents/research.py), Markdown as its loop writes it: its headings, paragraphs and list items
- *  kept apart, each typeset (R-277); emphasis marks are dropped, links stay as text. */
+/** A research task's report (agents/research.py), Markdown as its loop writes it: read by the prose renderer every agent's
+ *  prose goes through (R-287), the Chair's included, so that it reads the same wherever it is shown. */
 export function reportEl(text) {
-  const box = el('div', 'report');
-  for (const block of String(text).split(/\n\s*\n/)) {
-    for (const line of block.split('\n').filter(l => l.trim())) {
-      const plain = line.replace(/\*\*(.+?)\*\*/g, '$1').replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)]|$)/g, '$1$2');
-      const h = plain.match(/^\s*#{1,6}\s+(.*)$/);
-      box.append(h ? mathEl('h6', null, h[1]) : /^\s*([-*]|\d+\.|\[\d+\])\s/.test(plain) ? mathEl('div', 'item', plain.trim().replace(/^[-*]\s+/, '• '))
-        : mathEl('p', null, plain.trim()));
-    }
-  }
-  return box;
+  return proseEl('div', 'report', String(text ?? ''));
 }
 /** A request the agents already acted on: a search or certificate for the claim is newer, a re-formalisation's new statement,
  *  or a `gap` (the Formaliser's word that Mathlib has nothing to state the claim with) newer than any formal tap
