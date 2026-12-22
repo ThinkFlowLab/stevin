@@ -166,5 +166,21 @@ await check('at_work_a_report_shows_its_question_its_stop_and_its_cost', () => {
   } finally { host.remove(); }
 });
 
+await check('its_sources_link_their_addresses_and_only_a_delimited_formula_is_offered_for_the_sheet', async () => {     // R-287, R-288
+  const text = 'Verdict: stated\n\n## Bottom line\n\nOn the lattice Z^d a local rule f:A^N→A gives F(x)_i=f((x_{i+n})_{n∈N}) on $A^{\\mathbb{Z}^d}$ [1].\n\n'
+    + '## Sources\n\n[1] *Universality*, M. Cook, 2004, DOI:10.25088/ComplexSystems.15.1.1: https://www.complex-systems.com/abstracts/v15_i01_a01/ .';
+  const { host, list, mg } = page({ lt1: { ...EVENT.lt1, report: text } });
+  try {
+    mg.update({ claims: [asked(), report({ record: { ...report().record, report: { ...report().record.report, chars: text.length } } })], recognitions: [], regions: [], order: [] });
+    mg.select('rq-1');
+    const d = list.querySelector('li[data-id="rq-1"] .detail');
+    await until(() => d.querySelector('.report-sec a'), 'the report fetched');
+    eq([...d.querySelectorAll('.report-sec a, .report-lead a')].map(a => [a.getAttribute('href'), a.target]),
+       [['https://www.complex-systems.com/abstracts/v15_i01_a01/', '_blank']], 'the source\'s address a link');
+    eq([...d.querySelectorAll('.report-sec .math[data-tex], .report-lead .math[data-tex]')].map(m => m.dataset.tex), ['A^{\\mathbb{Z}^d}'], 'only the formula between dollars');
+    ok(d.querySelector('.report-sec .prose, .report-sec.prose'), 'the prose renderer, as the Chair\'s');
+  } finally { host.remove(); }
+});
+
 document.title = JSON.stringify(out);
 </script>
