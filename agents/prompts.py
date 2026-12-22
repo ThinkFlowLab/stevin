@@ -1397,7 +1397,7 @@ Note what the texts do not say: not "use the binomial theorem", not "take the ex
 
 Notation, order and the Lean's own bookkeeping are not steps. An answer whose every step holds: only "holds" items.
 
-The learner, and what they have been taught on this page (their learning plan): judge "this exercise's level" by it. \
+{asks}The learner, and what they have been taught on this page (their learning plan): judge "this exercise's level" by it. \
 A step that uses only what was taught, or what the plan calls solid, may be short; a step that rests on something \
 the plan calls rusty or new, or on a result not yet taught, needs its argument:
 {plan}
@@ -1411,8 +1411,18 @@ The learner's answer, note by note in order, each note headed by its name:
 {proof}
 
 Reply with ONLY the JSON object:
-{{"items": [{{"label": "holds" | "nitpick" | "gap", "where": "<their exact words>", "text": "<the kind of fault>", \
+{{"items": [{{"label": {labels}, "where": "<their exact words>", "text": "<the kind of fault>", \
 "counterexample": "<an instance, or empty>", "step": "<gap: the missing step>", "improve": "<how to mend>"}}]}}"""
+
+# What an exercise that asks for an object or a value adds to EXERCISE_COMPARE (R-286): the answer is judged against what
+# the exercise asks, so a justification it did not ask for is a remark, which withholds nothing.
+EXERCISE_COMPARE_OBJECT = """This exercise asks for an object or a value (a set, a number, an example, a formula), not for \
+an argument. Judge the answer against that. The object the learner gives is what is checked: when it is wrong, or a step \
+the learner did write is false, that is a "gap" as above. A justification the learner did not give, which the exercise \
+did not ask for, is not a gap: write it as one "remark" item, its "text" what a fuller answer would add, in one \
+sentence, and "improve" how to add it. A remark is shown to the learner folded under "For a fuller answer".
+
+"""
 
 # EXERCISE_COMPARE's two bases: the proof the kernel accepted, or, when the prover wrote none, the statement alone.
 EXERCISE_COMPARE_PROVED = ("The Lean proof under it was written from their answer and the kernel accepted it; it shows what a "

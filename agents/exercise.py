@@ -31,7 +31,7 @@ import asyncio
 from agents import critic, faults, formaliser, search
 from agents.bus import new_id
 from agents.context import notes_for, page_context
-from agents.prompts import (EXERCISE_COMPARE, EXERCISE_COMPARE_PROVED, EXERCISE_COMPARE_UNPROVED, EXERCISE_STATEMENT, GENIUS_HINT,
+from agents.prompts import (EXERCISE_COMPARE, EXERCISE_COMPARE_OBJECT, EXERCISE_COMPARE_PROVED, EXERCISE_COMPARE_UNPROVED, EXERCISE_STATEMENT, GENIUS_HINT,
                            TUTOR_DEFINITION, TUTOR_RESULT_STATEMENT)
 from agents.schemas import extract_json
 from server import pipeline, tutor
@@ -70,11 +70,15 @@ def locate(where: str, notes: list[tuple[str, str]]) -> str | None:
     return next((ref for ref, words in notes if q in _plain(words)), None)
 
 
-def comparison_item(i: dict, notes: list[tuple[str, str]]) -> dict | None:
+def comparison_item(i: dict, notes: list[tuple[str, str]], asks_object: bool = False) -> dict | None:
     """One of the Critic's items as the record keeps it, or None when it is not one: a label, its text, its place only
-    when a note holds it, and the parts held back until a reveal (`step`, `improve`; server/tutor.redacted)."""
-    if not isinstance(i, dict) or i.get("label") not in ("gap", "nitpick", "holds"):
+    when a note holds it, and the parts held back until a reveal (`step`, `improve`; server/tutor.redacted). A `remark`
+    (what a fuller answer would add, R-286) is offered to the Critic only on an exercise that asks for an object; on any
+    other it is recorded as the gap it would be there."""
+    if not isinstance(i, dict) or i.get("label") not in tutor.CHECK_LABELS:
         return None
+    if i["label"] == "remark" and not asks_object:
+        i = {**i, "label": "gap"}
     text = str(i.get("text") or "").strip()
     where = str(i.get("where") or "").strip()
     note = locate(where, notes) if where else None
@@ -155,28 +159,34 @@ async def read_definitions(ctx: dict, statement: dict, *, request_id: str | None
     return None
 
 
-def compare_prompt(exercise: str, answer: str, statement: dict, cert: dict | None, plan: str | None = None) -> str:
+def compare_prompt(exercise: str, answer: str, statement: dict, cert: dict | None, plan: str | None = None,
+                   asks_object: bool = False) -> str:
     """The comparison's prompt: against the proof the kernel accepted, or, with no certificate, the statement alone;
-    `plan` the learner's plan and what was taught (server/tutor.plan_context), the defaults when not given."""
+    `plan` the learner's plan and what was taught (server/tutor.plan_context), the defaults when not given; on an
+    exercise that asks for an object or a value, what the exercise asks and the label `remark` (R-286)."""
     plan = plan or tutor.plan_lines(None)
+    asks, labels = (EXERCISE_COMPARE_OBJECT, '"holds" | "nitpick" | "gap" | "remark"') if asks_object else ("", '"holds" | "nitpick" | "gap"')
     if cert is not None:
         proof = (f"The Lean statement and the proof the kernel accepted:\n{statement.get('lean') or ''}\n\n"
                  f"-- the proof the kernel accepted:\n{cert.get('solution') or ''}")
-        return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_PROVED, exercise=exercise, answer=answer, proof=proof, plan=plan)
+        return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_PROVED, exercise=exercise, answer=answer, proof=proof, plan=plan,
+                                       asks=asks, labels=labels)
     proof = f"The Lean statement (no Lean proof of it was written):\n{statement.get('lean') or ''}"
-    return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_UNPROVED, exercise=exercise, answer=answer, proof=proof, plan=plan)
+    return EXERCISE_COMPARE.format(basis=EXERCISE_COMPARE_UNPROVED, exercise=exercise, answer=answer, proof=proof, plan=plan,
+                                   asks=asks, labels=labels)
 
 
-async def compare(llm, exercise: str, notes: list[tuple[str, str]], statement: dict, cert: dict | None, plan: str | None = None) -> dict:
+async def compare(llm, exercise: str, notes: list[tuple[str, str]], statement: dict, cert: dict | None, plan: str | None = None,
+                  asks_object: bool = False) -> dict:
     """The Critic's comparison of the answer with the accepted proof, or with the statement alone when there is none:
     {items, model}, each step of the answer judged and quoted, then the missing ones. No reading is no comparison
     (items None)."""
-    r = await llm.chat([{"role": "user", "content": compare_prompt(exercise, notes_text(notes), statement, cert, plan)}],
+    r = await llm.chat([{"role": "user", "content": compare_prompt(exercise, notes_text(notes), statement, cert, plan, asks_object)}],
                        tag="critic.exercise-compare", temperature=0.1, cache=False)
     d = extract_json(r.get("content") or "") if r.get("content") else None
     if not isinstance(d, dict) or not isinstance(d.get("items"), list):
         return {"items": None, "model": r.get("model"), "error": r.get("error") or "no items in its reply"}
-    items = [x for x in (comparison_item(i, notes) for i in d["items"]) if x is not None][:tutor.ITEMS_MAX]
+    items = [x for x in (comparison_item(i, notes, asks_object) for i in d["items"]) if x is not None][:tutor.ITEMS_MAX]
     return {"items": items, "model": r.get("model")}
 
 
@@ -293,7 +303,8 @@ async def check(ctx: dict, claim: dict, *, request_id: str | None = None, briefi
     # record says the comparison is not backed by Lean
     await progress("Critic", "comparing your answer with the proof" if cert else
                    "comparing your answer with the exercise (the prover could not write the proof in Lean)")
-    got = await compare(llm_for("verifier"), cur.get("prose") or "", notes, statement, cert, tutor.plan_context(claims))
+    got = await compare(llm_for("verifier"), cur.get("prose") or "", notes, statement, cert, tutor.plan_context(claims),
+                        tutor.asks_object(cur))
     if got["items"] is None:
         faults.outcome(("proved from your answer, but" if cert else "the prover could not write the proof in Lean, and")
                        + f" the Critic's comparison did not come ({got.get('error')}); Check answer again")
@@ -302,7 +313,7 @@ async def check(ctx: dict, claim: dict, *, request_id: str | None = None, briefi
     await bus.append({"type": "check", "id": new_id("ck"), "claimId": cur["id"], "author": "critic", "stage": "comparison",
                       **basis, "items": got["items"], "model": got.get("model"),
                       **({"requestId": request_id} if request_id else {})})
-    gaps = sum(1 for i in got["items"] if i["label"] == "gap")
+    gaps = sum(1 for i in got["items"] if tutor.withholds(i, cur))
     if not cert:
         return f"a gap in the answer ({gaps}), unproved" if gaps else "no gap found, not proved"
     return f"a gap in the answer ({gaps})" if gaps else "answered"

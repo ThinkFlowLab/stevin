@@ -484,6 +484,17 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'row') {
     const ack = await link.send({ type: 'adopt', id: newId('ad'), ...base, claimId: '' });      // no row of its own: the proposal names where it goes
     if (ack && (ack.claimIds || []).length) record({ type: 'adopt', ids: ack.claimIds, replaced: ack.replaced || [] });      // ctrl+z takes it back
+  } else if (p.kind === 'answer') {
+    // the learner's own message as their answer (R-285): typeset as the text tool does it and sent in their name; the
+    // server checks the words against the log, puts the object under the exercise or where the view is empty, and
+    // writes the note on the exercise with Check answer started, whose wait shows on the exercise's row
+    const say = chairPanel.thread.find(e => e.type === 'say' && e.id === p.sayId);
+    const source = String((say || {}).text || '').trim(), size = TEXT_SIZES[textSizeName];
+    if (!source) throw new Error('the message is no longer in the conversation');
+    const outline = await typesetLayout(source, size);
+    const ack = await link.send({ type: 'typeset', id: newId('ty'), ...base, x: 0, y: 0, size, colour: penColour, source,
+      engine: TYPESET_ENGINE, outline });
+    if (ack && ack.event) { layers.add(typesetStroke(ack.event)); record({ type: 'stroke', ids: [ack.event.id] }); margin.refresh(); }
   }
 }
 loadLeanTable().then((t) => { chairPanel.ime = attachLean(chairPanel.input, t); }).catch(() => {});

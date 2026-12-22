@@ -444,6 +444,7 @@ export class ChairPanel {
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
       : p.kind === 'research' ? `Research ${p.row} in the literature${p.question ? `: ${p.question}` : ''}`
       : p.kind === 'forget' ? `Forget ${p.row}`
+      : p.kind === 'answer' ? `Check this as my answer to ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');

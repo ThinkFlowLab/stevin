@@ -1039,14 +1039,16 @@ export class Margin {
             li2.append(checkedBlock(e.checked));
             ul.append(li2);
           }
-          // what a reply offers besides its next step: a result row it no longer states, to forget (R-151)
+          // what a reply offers besides its next step: a result row it no longer states, to forget (R-151); the
+          // learner's message put down as their answer to an exercise, and Check answer started (R-285)
           const taken = new Set(e.taken || []);
-          const offers = (e.proposals || []).filter(p => p.kind === 'forget');
+          const offers = (e.proposals || []).filter(p => p.kind === 'forget' || p.kind === 'answer');
           if (offers.length) {
             const li3 = el('li', 'sec-text offers');
             for (const p of offers) {
-              const b3 = el('button', 'chair-proposal', `Forget ${p.row}`);
-              b3.title = 'a result this step no longer states';
+              const b3 = el('button', 'chair-proposal', p.kind === 'answer' ? `Check this as my answer to ${p.row}` : `Forget ${p.row}`);
+              b3.title = p.kind === 'answer' ? 'your message, word for word, as a note on the exercise; Check answer checks it'
+                : 'a result this step no longer states';
               if (taken.has(p.id)) { b3.disabled = true; b3.classList.add('done'); }
               b3.addEventListener('click', (ev) => { ev.stopPropagation(); b3.disabled = true; Promise.resolve(this.onProposal(e, p)).catch(() => { b3.disabled = false; }); });
               li3.append(b3);
@@ -1324,10 +1326,14 @@ export class Margin {
     const notes = r.brief || [];
     const comps = (r.checks || []).filter(k => k.stage === 'comparison');
     const last = comps.length ? comps[comps.length - 1] : null;
+    // a remark (what a fuller answer would add) withholds nothing only on an exercise that asks for an object (R-286);
+    // on any other it is a gap, as the mark's rule reads it
+    const object = c.asks === 'object';
+    const label = (it) => (it.label === 'remark' && !object ? 'gap' : it.label);
     const gapAt = {};                   // a note's name -> the numbers of the newest comparison's gaps in it
     let g = 0;
     for (const it of (last && last.items) || []) {
-      if (it.label !== 'gap') continue;
+      if (label(it) !== 'gap') continue;
       g += 1;
       if (it.note) (gapAt[it.note] = gapAt[it.note] || []).push(g);
     }
@@ -1349,13 +1355,25 @@ export class Margin {
       if (ck.stage === 'statement') {
         d.append(inlineEl('div', `small check ${ck.agree ? 'agrees' : 'objects'}`, `${ck.agree ? 'The Critic agrees the Lean says what the exercise says' : 'The Critic refused the Lean'}: ${ck.why || ''}`));
       } else {
-        const items = ck.items || [];
+        const all = (ck.items || []).map(it => ({ ...it, label: label(it) }));
+        const items = all.filter(it => it.label !== 'remark'), fuller = all.filter(it => it.label === 'remark');
         const bad = items.filter(it => it.label !== 'holds').length;
         d.append(el('h4', null, bad ? 'The Critic, step by step through your answer' : ck.unproved ? 'The Critic finds no gap in your answer'
           : 'The Critic finds every step of the proof in your answer'));
         if (ck.unproved) d.append(el('p', 'small', 'Not backed by a Lean proof: the prover could not write one, which says nothing against your answer. Check answer again may find one.'));
         let n = 0;
-        items.forEach((it, k) => { if (it.label === 'gap') n += 1; d.append(this.comparisonItem(c, ck, it, k, n)); });
+        all.forEach((it, k) => { if (it.label === 'remark') return; if (it.label === 'gap') n += 1; d.append(this.comparisonItem(c, ck, it, k, n)); });
+        if (fuller.length && ck === last) {     // after the verdict, shut: what the exercise did not ask for
+          d.append(this.folds(`${c.id}#fuller`, [el('b', 'lh', 'For a fuller answer'), fuller.length > 1 ? ` · ${fuller.length}` : ''], (b) => {
+            for (const it of fuller) {
+              const box = el('div', 'remark fuller');
+              if (it.where) box.append(mathEl('p', 'where', `${it.note ? `In your note ${it.note}` : 'In your answer'}: “${it.where}”`));
+              box.append(inlineEl('p', null, it.text));
+              if (it.improve) box.append(inlineEl('p', 'small', `To add: ${it.improve}`));
+              b.append(box);
+            }
+          }, { cls: 'list fuller' }));
+        }
       }
     }
     if ((c.marks || []).includes('answered') && r.certificate && r.certificate.solution) {

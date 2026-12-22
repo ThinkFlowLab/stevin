@@ -8,7 +8,8 @@ exercises, the events that carry them, their schema and their fold. Pure, standa
             Lean against its words (`statementId`, `agree`, `why`); `stage: "comparison"`, the Critic's comparison of the
             mathematician's answer with the proof the kernel accepted (`certificateId`), or, when the prover wrote no proof,
             with the exercise and its statement alone (`unproved: true`, `statementId`; never `answered`), and `items`: each step of the answer in
-            its order, `holds`, `nitpick` or `gap`, then any step missing altogether, a `gap`). An item quotes the place in
+            its order, `holds`, `nitpick` or `gap`, then any step missing altogether, a `gap`; on an exercise that asks for
+            an object or a value, a justification the learner did not give is a `remark`, which withholds nothing there). An item quotes the place in
             the answer (`where`, kept only when a note holds it, `note` that note's name), says the kind of fault (`text`),
             may give an instance on which the inference fails (`counterexample`), and holds back the missing step itself
             (`step`) and how to mend the answer (`improve`) until a `reveal` (R-227). From these, the certificate and
@@ -34,7 +35,21 @@ import re
 PAGE_KINDS = ("tutor",)
 SUBJECT_MAX = 300
 CHECK_STAGES = ("statement", "comparison", "definition")    # definition: a tutor's definition row read
-CHECK_LABELS = ("gap", "nitpick", "holds")      # holds: a step of the answer that stands as written
+CHECK_LABELS = ("gap", "nitpick", "holds", "remark")   # holds: a step of the answer that stands as written; remark: R-286
+EXERCISE_ASKS = ("object", "argument")           # what an exercise asks for (R-286); a row without it asks for an argument
+
+
+def asks_object(claim: dict) -> bool:
+    """An exercise that asks for an object or a value ("give", "compute", "which"), as the tutor said when it wrote it;
+    every other one, a row written without the field included, asks for an argument (R-286)."""
+    return claim.get("asks") == "object"
+
+
+def withholds(item: dict, claim: dict) -> bool:
+    """Whether a comparison's item withholds `answered` (R-148, R-286), by a fixed rule: a gap always; a remark, what a
+    fuller answer would add, only on an exercise that asks for an argument, where nothing the argument needs is a mere
+    remark; a nitpick or a step that holds never."""
+    return item.get("label") == "gap" or (item.get("label") == "remark" and not asks_object(claim))
 ITEMS_MAX = 40                                   # a comparison's items: every step of the answer, then the missing ones
 ITEM_FIELDS = ("where", "note", "counterexample", "step", "improve")
 HIDDEN_FIELDS = ("step", "improve")              # a gap's solution, held back until a reveal

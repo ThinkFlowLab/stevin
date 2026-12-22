@@ -636,7 +636,10 @@
 <text x="1212" y="2131" font-size="10.8" fill="#1d1d1f" xml:space="preserve">H5  tutor page: each stated result</text>
 <text x="1212" y="2145" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      a row; remembered → the</text>
 <text x="1212" y="2159" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      Librarian, before the Critic</text>
-<text x="1212" y="2173" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads; derived → verify</text>
+<text x="1212" y="2173" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      reads; derived → verify; an</text>
+<text x="1212" y="2187" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      answer typed to it → no</text>
+<text x="1212" y="2201" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      verdict, the tap Check this</text>
+<text x="1212" y="2215" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      as my answer</text>
 <rect x="1408" y="1474" width="181" height="4" fill="#37474f"/>
 <text x="1407.8" y="1498" font-size="12.5" font-weight="bold" fill="#37474f" text-anchor="start">Report lane · the Report button</text>
 <text x="1408" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">R1  the Chair outlines it from the</text>
@@ -675,16 +678,17 @@
 <text x="1603" y="1662" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the answer as its notes →</text>
 <text x="1603" y="1676" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      certificate</text>
 <text x="1603" y="1693" font-size="10.8" fill="#1d1d1f" xml:space="preserve">X4  the Critic compares the answer</text>
-<text x="1603" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      with the proof: gaps and</text>
-<text x="1603" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nitpicks → check; no gap →</text>
-<text x="1603" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      answered</text>
-<text x="1603" y="1752" font-size="10.8" fill="#1d1d1f" xml:space="preserve">Hints: the Genius&#x27;s next nudge →</text>
-<text x="1603" y="1766" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hint, never the solution</text>
-<text x="1603" y="1783" font-size="10.8" fill="#1d1d1f" xml:space="preserve">verify: a tutor&#x27;s derived result →</text>
-<text x="1603" y="1797" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      X1, X2, then Prove as F4 to</text>
-<text x="1603" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      F9, the tutor&#x27;s proof as its</text>
-<text x="1603" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      notes → proved or refuted,</text>
-<text x="1603" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      read not signed</text>
+<text x="1603" y="1707" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      with the proof, told what</text>
+<text x="1603" y="1721" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      the exercise asks: gaps,</text>
+<text x="1603" y="1735" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      nitpicks, remarks → check;</text>
+<text x="1603" y="1749" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      no gap → answered</text>
+<text x="1603" y="1766" font-size="10.8" fill="#1d1d1f" xml:space="preserve">Hints: the Genius&#x27;s next nudge →</text>
+<text x="1603" y="1780" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      hint, never the solution</text>
+<text x="1603" y="1797" font-size="10.8" fill="#1d1d1f" xml:space="preserve">verify: a tutor&#x27;s derived result →</text>
+<text x="1603" y="1811" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      X1, X2, then Prove as F4 to</text>
+<text x="1603" y="1825" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      F9, the tutor&#x27;s proof as its</text>
+<text x="1603" y="1839" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      notes → proved or refuted,</text>
+<text x="1603" y="1853" font-size="10.8" fill="#1d1d1f" xml:space="preserve">      read not signed</text>
 <rect x="1799" y="1474" width="181" height="4" fill="#8a5a00"/>
 <text x="1798.6000000000001" y="1498" font-size="12.5" font-weight="bold" fill="#8a5a00" text-anchor="start">Review lane · Revise</text>
 <text x="1799" y="1516" font-size="10.8" fill="#1d1d1f" xml:space="preserve">W1  each changed definition</text>

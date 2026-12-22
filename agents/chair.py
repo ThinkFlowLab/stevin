@@ -162,12 +162,17 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
                           "body": str(a.get("body") or "").strip(), "agent": a["agent"], "lessonKind": a["kind"],
                           "mathematics": a.get("mathematics") is True,
                           "seqs": [int(x) for x in (a.get("seqs") or []) if isinstance(x, int) or (isinstance(x, str) and x.isdigit())]})
+        elif a.get("propose") == "answer" and row(a.get("row")) and row(a["row"]).get("kind") == "exercise":
+            # the learner's message as their answer to an exercise (R-285): a tap puts their own words down as a note on
+            # it and starts Check answer; which message is the turn's, set by code (turn)
+            if not any(p.get("kind") == "answer" for p in props):
+                props.append({"kind": "answer", "row": row(a["row"])["ref"]})
         elif a.get("propose") == "order" and isinstance(a.get("rows"), list) and a["rows"] and all(row(r) for r in a["rows"]):
             props.append({"kind": "order", "rows": [row(r)["ref"] for r in a["rows"]]})
         else:                                   # said so in the reply, in plain words, never a silent "On it"
             what = a.get("do") or a.get("propose") or ("write" if "write" in a else "ask" if "ask" in a else "")
             target = a.get("row") or a.get("beside") or a.get("replaces")
-            phrase = {"row": "propose that row", "forget": "propose forgetting it", "research": "propose that research task", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "put text on the sheet", "order": "propose that order",
+            phrase = {"row": "propose that row", "forget": "propose forgetting it", "research": "propose that research task", "answer": "offer to check that as the answer", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "put text on the sheet", "order": "propose that order",
                       "task": "offer that",
                       "write": "write that on the page", "ask": "put that question on the page", "sign": "sign it"}.get(what, f"{what}" if what else "do that")
             why = (f"{target} is not on the page" if target and not row(target) else "it does not say which row it goes with" if what == "row"
@@ -335,7 +340,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             if isinstance(sec, str) and sec.strip().isdigit():
                 sec = int(sec)
             extra = {**({"section": sec} if isinstance(sec, int) and 1 <= sec <= tutor_page.SECTIONS_MAX else {}),
-                     **({"level": level} if level in tutor_page.LEVELS else {})}
+                     **({"level": level} if level in tutor_page.LEVELS else {}),
+                     # what it asks for (R-286): the Critic judges the answer against it
+                     **({"asks": args["asks"]} if args.get("asks") in tutor_page.EXERCISE_ASKS else {})}
         if kind == "definition" and isinstance(args.get("defines"), str) and args["defines"].strip():
             extra = {"defines": " ".join(args["defines"].split())}           # the notion's name: its Lean name by rule (R-155)
             if why := name_too_long("defines", extra["defines"]):           # a name is refused, never cut (R-111)
@@ -645,6 +652,8 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                                   "claim or note: the number of the syllabus section it belongs to, from 1; "
                                                   "\"none\" for a row outside the syllabus.",
                                        "level": "For an exercise: easy, medium or hard.",
+                                       "asks": "For an exercise: object when it asks for an object or a value (give, compute, "
+                                               "which, find), argument when it asks for an argument (show, prove, explain why).",
                                        "label": "For a claim, a result you state: derived (you prove it in the reply), remembered "
                                                 "(a standard result) or assumed.",
                                        "source": "For a remembered result: the book or paper and where in it, e.g. Ireland-Rosen, Ch. 3, Prop. 3.4.1.",
@@ -1337,6 +1346,11 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
                 props.append({"kind": "forget", "row": c["ref"]})
     if on_tutor:                            # a tutor page offers no tutor page (R-144)
         props = [p for p in props if p.get("kind") != "tutor"]
+    # the learner's answer to an exercise, typed in the conversation (R-285): the message it puts down is this turn's own
+    # message of theirs, named by code, never one a model chose or rewrote; elsewhere, or with none, there is no such tap
+    mine = [s for s in says if not s.get("followup") and s.get("author") != "chair" and str(s.get("text") or "").strip()]
+    props = [({**p, "sayId": mine[-1]["id"]} if p.get("kind") == "answer" else p) for p in props
+             if p.get("kind") != "answer" or (tutoring and mine)]
     if tutoring:
         if any(c.get("kind") == "syllabus" for c in (await bus.state()).get("claims") or []):
             # once it teaches, the tutor leads: its next step and at most two alternatives (R-145); the intake's
@@ -1522,6 +1536,8 @@ def proposal_label(p: dict) -> str:
         return f"Do it: {p.get('text')}"
     if k == "forget":
         return f"Forget {p.get('row')}"
+    if k == "answer":
+        return f"Check this as my answer to {p.get('row')}"
     if k == "order":
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
     if k == "row":

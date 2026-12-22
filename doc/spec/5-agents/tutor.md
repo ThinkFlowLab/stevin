@@ -53,7 +53,7 @@ names, the reply that wrote it, and the "Teach me this" a reply answers. No mode
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Chair · on a tutor page | What a Chair turn is told, with its register and scope replaced by the two sections of `agents/skills/tutor.md`, the page's subject and the page it was opened from; the learning plan on the syllabus row (R-146), as `server/tutor.plan_lines` writes it; besides its tools, `page.syllabus` with the plan, `page.plan`, `page.write` of kind exercise, `named.search` and `named.get`, `draw` and `experimenter.plot`; the limits of `[tutor]`. | Recorded: a reply in a textbook register, one step a reply at pace "step" (R-145), tap choices as proposals, the syllabus and exercises as rows, the plan and each change of it. It can never open a tutor page of its own. |
+| Chair · on a tutor page | What a Chair turn is told, with its register and scope replaced by the two sections of `agents/skills/tutor.md`, the page's subject and the page it was opened from; the learning plan on the syllabus row (R-146), as `server/tutor.plan_lines` writes it; besides its tools, `page.syllabus` with the plan, `page.plan`, `page.write` of kind exercise, `named.search` and `named.get`, `draw` and `experimenter.plot`; the limits of `[tutor]`. | Recorded: a reply in a textbook register, one step a reply at pace "step" (R-145), tap choices as proposals, the syllabus and exercises as rows (each with what it asks, R-286), the plan and each change of it; on an answer typed to it, the tap "Check this as my answer" and no verdict (R-285). It can never open a tutor page of its own. |
 | Chair · beside the lesson | What a Chair turn on a research page is told, register and scope its own, with one paragraph more (`agents/prompts.CHAIR_ASIDE`): that the lesson is the tutor's, that it teaches no next step and changes neither syllabus nor plan, and that it gives no exercise's solution and no step a check holds back; the lesson so far as the tutor's conversation with the mathematician, and its own conversation beside it. Its tools are a research page's. | The tutor's skill, tools and limits; the Critic's reading before the reply is shown. Recorded: a reply that says `aside` (R-284). |
 | Critic · a tutor reply before it is shown | The subject and the reply, when code finds a Theorem, Proposition, Lemma or Corollary in it; each result row it names with its label; for a remembered one what the Librarian found; each heading that names no row. Another model family, a fresh context, no tools. | The tutor's reasoning and the conversation. Recorded: a verdict and objections, each fatal, gap or minor; on a fatal one or a gap the tutor revises once and the Critic reads again. |
 | Critic · an exercise's statement | The exercise's words, its Lean statement and read-back. | The answer. Recorded: agree or not, and why, in place of a signature (R-148). |
@@ -61,7 +61,7 @@ names, the reply that wrote it, and the "Teach me this" a reply answers. No mode
 | Critic · a tutor's definition | The tutor's words, the Lean and its read-back, on the verifier's family. | The exercises that use it. |
 | Formaliser (statement stage, prover, planner) · verify | The statement and the Critic's reading as in Check answer, but the row has no notes; then the calls of a Prove tap (`4-proof/proof-search.md`): the Lemma retriever, the prover, the search on the negation, the planner. The prover's and the planner's notes are what the tutor's reply says under the result's heading. | Recorded: a frozen statement, unsigned; a certificate, a refutation or none; the plan's hidden steps; then the Critic's breakdown. |
 | Formaliser (statement stage, prover) · Check answer | The statement stage as for any claim, given the exercise without its notes; the prover as for Prove, with the answer as its notes and the compile turns of `[tutor]`. | The answer, until the statement is frozen. Recorded: a frozen statement, unsigned; a certificate or none. |
-| Critic · an exercise's answer | The learning plan and the sections taught (`server/tutor.plan_context`), the exercise, the mathematician's answer note by note, each headed by its name, and the proof the kernel accepted from it; when the prover wrote none, the frozen Lean statement instead, with the word that its failure says nothing against the answer. | Recorded: each step of the answer in order, quoted, holds, nitpick or gap ("trivial" accepted only within reason), then each missing step a gap; each with the kind of fault and, for a false inference, an instance; a gap's missing step and remedy written apart and held back until the mathematician reveals them (R-227). A quote no note holds is dropped. A gap withholds `answered`; a comparison without a proof is recorded `unproved` and never makes it. |
+| Critic · an exercise's answer | The learning plan and the sections taught (`server/tutor.plan_context`), the exercise, the mathematician's answer note by note, each headed by its name, and the proof the kernel accepted from it; when the prover wrote none, the frozen Lean statement instead, with the word that its failure says nothing against the answer; on an exercise that asks for an object, that it does, and the label `remark` for a justification it did not ask for (`agents/prompts.EXERCISE_COMPARE_OBJECT`, R-286). | Recorded: each step of the answer in order, quoted, holds, nitpick or gap ("trivial" accepted only within reason), then each missing step a gap; each with the kind of fault and, for a false inference, an instance; a gap's missing step and remedy written apart and held back until the mathematician reveals them (R-227). A quote no note holds is dropped. A gap withholds `answered`, a remark only on an exercise that asks for an argument; a comparison without a proof is recorded `unproved` and never makes it. |
 | Chair · a round of Fix | What a Chair turn on a tutor page is told, with the Fix's goal in place of a message from the mathematician: the round and the most there are, the page's problems now (each row with the warning sign or outdated, with its small print; each name with two definitions), and how to settle them; besides its tools, `page.do` verb `verify` on a derived result, and no count of rows, steps or jobs. | Recorded: a reply to the learner saying what was wrong and what changed, the rows it wrote, the rows it forgot (written by the server at once), the re-checks it started; the Fix's end and its summary are code's. |
 | Genius · a hint | The learning plan and the sections taught, the exercise, the answer so far, the hints already given, where the last Check answer found gaps (the quoted place and the kind of fault, from the redacted record) and the page's index without the answer's notes; reasoning off. | Recorded: one nudge, aimed at the first such place, never the solution. |
 
@@ -120,7 +120,8 @@ learner led by taps.
 ### R-147 · Exercise rows and Hints
 
 An exercise MUST be a row of its own (identifier letter `w`), written by the tutor and never answered by the Genius; the mathematician's
-answer is the notes attached to it, in ink or typed. Hints MUST write one new nudge per tap from the exercise, its
+answer is the notes attached to it, in ink or typed. The tutor says, when it writes one, what it asks for: an object or
+a value, or an argument (R-286). Hints MUST write one new nudge per tap from the exercise, its
 notes and the hints given, never a solution; nothing about an exercise is written in advance to be withheld.
 
 ### R-148 · Check answer on a lane of its own; the mark `answered`
@@ -136,7 +137,8 @@ and its frozen statement alone, told that a proof Lean could not write is no evi
 comparison is recorded `unproved`, names no certificate, never counts towards `answered`, and the row MUST say it is
 not backed by a Lean proof. The feedback follows the answer, not how hard the exercise is to write in Lean, and the
 row MUST NOT say that the answer failed when only the Lean did. The fold MUST compute `answered` by the rule of `3-statements/marks.md` (a gap withholds it; nitpicks never do, and are
-shown under it; a step that holds is no remark), and otherwise the row's small print MUST say which part failed, where
+shown under it; a step that holds is no remark; a remark withholds it only on an exercise that asks for an argument,
+R-286), and otherwise the row's small print MUST say which part failed, where
 in the answer, and offer Hints. Before the first Check answer it says "Write a note and tap Check answer to answer this
 exercise".
 
@@ -286,3 +288,36 @@ of the lesson nor waits for it, and Stop ends the turn of the conversation it wa
 shows where its conversation is, the lesson's in the section being taught. The fixed question "Where am I on this
 page…" (R-102) is asked of the Chair, beside the lesson; "learn from this" (R-116) is not offered on a tutor page. A learning report
 (R-149) gives both conversations in order, the asides said as such.
+
+### R-285 · An answer typed in the conversation is checked, never judged there
+
+When the learner's message in the tutor's conversation answers an open exercise of the page, the tutor MUST NOT say
+that it is right or wrong, in whole or in part: only Check answer judges an answer (R-148). It says that Check answer
+checks it and offers one tap, the button "Check this as my answer to w1" (the exercise's identifier). It may still
+answer questions about an exercise and give hints. That the reply judges nothing rests on the tutor's instructions
+(`agents/skills/tutor.md`), since no rule in code reads a verdict in prose reliably; the tap's effect is code's.
+
+The tap is the learner's (R-104): the server takes the words of the message the proposal names, which code sets to
+the learner's own message of that turn and never to a model's choice or rewording, and puts them on the sheet as typed
+text in the learner's name, a typeset object as the text tool writes one (`2-page/typed-text-and-keys.md`), whose
+words the server checks against the log, under the exercise's ink, or where the view is empty when the exercise has none; on it a note about the exercise, the learner's words as they
+typed them; and the learner's Check answer on the exercise, as their tap on its button would. No model is called
+between the tap and the check other than those Check answer makes. The tap returns at once, and the wait shows on the
+exercise's row as Check answer's does (invariant 8). A proposal is taken once; a reply that answers no message of the
+learner's offers no such tap.
+
+### R-286 · Check answer judges an answer against what the exercise asks
+
+The tutor MUST say, when it writes an exercise, what it asks for (`asks` on the row): `object`, an object or a value
+("give", "compute", "which", "find"), or `argument`, an argument ("show", "prove", "explain why"). A row without it
+asks for an argument, so pages recorded before this requirement fold as they did.
+
+On an exercise that asks for an object, the Critic's comparison (R-148, R-227) is told so, and a justification the
+learner did not give, which the exercise did not ask for, is a `remark`: what a fuller answer would add, with how to
+add it. A wrong object, or a false step the learner did write, stays a gap. Whether an item withholds `answered` is a
+fixed rule in code (`server/tutor.withholds`): a gap always; a remark only on an exercise that asks for an argument,
+where the Critic is not offered the label and a remark is recorded as the gap it would be. So a remark gives the
+Critic no power it lacked: as before, it may withhold the mark by a gap and never grant it. On the row the remarks
+stand after the comparison's verdict, in a fold, shut, headed "For a fuller answer" (with the count when there are
+more), and the small print of an `answered` exercise points to it. On an exercise that asks for an argument nothing
+changes.

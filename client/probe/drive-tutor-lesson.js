@@ -110,5 +110,25 @@ export default async function (stevin) {
       localStorage.removeItem('stevin.panel.chair.width');
       chair.style.width = '';
     }],
+    ['an_answer_typed_in_the_lesson_goes_on_the_sheet_as_a_typeset_object_with_check_answer', async () => {     // R-285
+      await row('t-w1', 'ch-4', 'exercise', 'Give a subgroup of the integers under addition.', { section: 2 });
+      await waitFor(() => stevin.margin.claims.some(c => c.kind === 'exercise'), 'the exercise in the margin');
+      const w1 = stevin.margin.claims.find(c => c.kind === 'exercise');
+      type(section(2).querySelector('.lesson-input'), 'the even integers $2\\mathbb{Z}$');
+      await settled();
+      const said = (await thread()).slice(-1)[0];
+      await reply('ch-5', [said.id], 'Check answer checks it.', { proposals: [{ id: 'p5', kind: 'answer', row: w1.ref, sayId: said.id }] });
+      const tap = () => [...claims.querySelectorAll('.chair-proposal')].find(b => b.textContent === `Check this as my answer to ${w1.ref}`);
+      await waitFor(tap, 'the tap');
+      tap().click();
+      const answer = () => [...stevin.layers.strokes.values()].map(r => r.ev).find(e => e.typeset && e.source === said.text);
+      await waitFor(answer, 'the typeset answer on the sheet', 15000);
+      const obj = answer();
+      await settled();
+      const st = await serverState();
+      const note = st.claims.find(c => c.kind === 'note' && (c.strokeIds || []).includes(obj.id));
+      eq([obj.author, note && note.prose, note && note.about], [said.author, said.text, [w1.ref]], 'in the learner\'s name, the note on the exercise word for word');
+      eq(st.claims.find(c => c.id === w1.id).record.requests.map(r => r.verb), ['check'], 'Check answer started');
+    }],
   ]);
 }
