@@ -727,3 +727,31 @@ def test_a_report_without_tex_is_refused_to_the_chair_and_the_sources_go_when_as
     assert "started: the report is written" in results[1]
     reports = [e for e in bus.log if e["type"] == "report"]
     assert len(reports) == 1 and reports[0]["sources"] is True
+
+
+def own_row_turn(final):
+    """A turn whose model writes a question with page.write and then, in its reply, names the new row (q2) in an action."""
+    llm = FakeLLM([call("page.write", kind="question", text="Which works state that every finite group has a unique identity?"),
+                   {"tag": "chair", "match": "", "reply": final}], Ledger())
+
+    async def go():
+        bus = Bus()
+        bus.log.append(dict(say("Find out what the literature says about the identity of a finite group"), seq=len(bus.log) + 1,
+                            ts=5000, board="t", page="1"))
+        return bus, await chair.turn(bus, llm, [bus.log[-1]], log=lambda *a: None)
+    return asyncio.run(go())
+
+
+def test_a_proposal_on_a_row_the_turn_wrote_is_kept():
+    """The actions of a reply are checked against the page as it stands after the reply, rows the turn wrote included."""
+    bus, out = own_row_turn('I wrote the question as q2; a research task on it reads the literature.\n\n```actions\n'
+                            '[{"propose": "research", "row": "q2", "question": "Is uniqueness stated in a textbook?"}]\n```')
+    assert "is not on the page" not in out["text"], out["text"]
+    assert [(p["kind"], p["row"]) for p in out["proposals"]] == [("research", "q2")]
+
+
+def test_a_job_on_a_row_the_turn_wrote_is_started():
+    bus, out = own_row_turn('I wrote the question as q2 and look in the literature.\n\n```actions\n[{"do": "literature", "row": "q2"}]\n```')
+    assert "is not on the page" not in out["text"] and "I could not" not in out["text"], out["text"]
+    q2 = next(c for c in fold(bus.log)["claims"] if c["ref"] == "q2")
+    assert [(r["claimId"], r["by"]) for r in bus.log if r["type"] == "request" and r["verb"] == "literature"] == [(q2["id"], "chair")]
