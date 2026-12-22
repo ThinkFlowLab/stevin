@@ -78,6 +78,8 @@ it the kernel keeps one REPL on a machine of up to 31 GB, two from 32 GB and one
 most two on a machine it shares with other kernels. Below 16 GB every cold Lean run (a certificate check, a signed
 statement's build, a cold compile, a build of a file's modules) MUST run alone: it waits until no other job has a REPL,
 its own job's given back first, and the idle ones are stopped for it; a job that comes meanwhile waits, with that
-reason. At 7 GiB a statement's `lake build` beside a REPL that was starting took 300 s where it takes 12. The pool lives while a page's
+reason. A compiled proof's certificate check, which nobody waits for (R-272 in `3-statements/marks.md`), MUST instead
+wait until the page is idle, no job with a REPL and none waiting for one, and MUST NOT hold back a job that comes while
+it waits. At 7 GiB a statement's `lake build` beside a REPL that was starting took 300 s where it takes 12. The pool lives while a page's
 driver runs, and is stopped when none does. A REPL has a memory cap of its own (`repl_memory_max_mb`), and all of a
 kernel's Leans together one that leaves the machine 1 GiB (`total_memory_mb`).

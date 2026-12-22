@@ -29,7 +29,7 @@ class Kernel:
             return {"messages": [], "axioms": {"claim_h6": ["propext"] + (["sorryAx"] if "sorry" in source else [])}}
         return {"messages": [{"severity": "error", "line": 9, "text": "apply failed"}], "axioms": {"claim_h6": ["sorryAx"]}}
 
-    async def certify(self, name, solution, names, challenge=None):
+    async def certify(self, name, solution, names, challenge=None, **kw):
         self.certified.append(solution)
         return {"accepted": True, "steps": [{"name": "build_solution", "ok": True}], "env": {"toolchain": "leanprover/lean4:v4.33.0-rc2", "mathlib": "fake"}}
 
@@ -53,6 +53,20 @@ def test_the_statement_closes_from_the_row_that_fits_and_the_certified_file_carr
     assert "sorry" not in whole and "  rfl" in whole and whole.index("theorem claim_h7") < whole.index("theorem claim_h6 ")
     assert whole.startswith("import Mathlib\n") and whole.count("import Mathlib") == 1
     assert validate({"board": "t", "page": "1", "t0": 1, **cert}) is None
+
+
+def test_with_the_check_in_the_background_the_row_is_proved_dashed_at_once_and_certified_after():
+    """R-272: the file that fits, well formed, is recorded `compiled` (the row proved, dashed), its certificate in the
+    background names it and says it came from the page."""
+    from agents import tentative
+    k, bus, handed = Kernel(), Bus(), []
+    got = asyncio.run(search.close_from_page(bus, k, {"id": "c37", "short": "h6"}, ST, [OTHER, C31], log=lambda *_: None,
+                                             later=lambda ev, check: handed.append((ev, check))))
+    assert search.is_compiled(got) and got["fromPage"] == "c31" and got["axioms"] == ["propext"] and "sorry" not in got["solution"]
+    assert k.certified == [] and handed == [(got, handed[0][1])], "nothing certified yet: handed to the background"
+    assert validate({"board": "t", "page": "1", "t0": 1, **got}) is None
+    cert = asyncio.run(tentative.certify(bus, k, {"id": "c37", "short": "h6"}, ST, got, check=handed[0][1], log=lambda *_: None))
+    assert cert["accepted"] and cert["compiledId"] == got["id"] and cert["fromPage"] == "c31" and k.certified == [got["solution"]]
 
 
 def test_nothing_fits_nothing_is_written_and_a_row_never_closes_from_itself():

@@ -195,11 +195,14 @@ def page_closing(statement: dict, proved: dict, *, whole: bool) -> str:
                          header + "\n  " + page_tactic(proved["theorem"])]) + "\n\nend Page\n"
 
 
-async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, proved: list[dict], *, progress=None, log=print) -> dict | None:
+async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, proved: list[dict], *, progress=None, log=print,
+                          later=None) -> dict | None:
     """Is the signed statement one the page has proved already, up to notation? Each proved statement is tried at once
     as a stub; the first that fits is compiled again with its accepted proof above, and that file goes through the whole
     certificate check against this row's signed statement (invariants 1 and 4: nothing of the other row is trusted).
-    The accepted certificate, or None."""
+    The accepted certificate, or None; with `later` (the driver's `certify_later`), its compiled event, the certificate
+    in the background (R-272)."""
+    from agents import tentative
     proved = [d for d in proved if d.get("lean") and d["theorem"] != statement["theorem"]
               and leanid.namespaced(d["lean"]) and leanid.namespaced(d.get("solution") or "")]
     if not proved or not leanid.namespaced(statement["lean"]):
@@ -221,15 +224,25 @@ async def close_from_page(bus: PageBus, kernel, claim: dict, statement: dict, pr
             log(f"{claim['short']}: fits {d['short']}, but with its proof above it does not compile clean")
             continue
         if progress:
-            await progress("Formaliser", f"proved on this page already as {d.get('ref') or d['short']} · certificate check")
-        res = await well_formed.certify_put_together(kernel, statement, source, parts=[(d.get("short") or d["theorem"], d.get("solution") or d["lean"])])
-        cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"], "author": "kernel",
-                                 "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                                 "axioms": sorted(axioms), "sandbox": res.get("sandbox"), "solution": source,
-                                 "solutionSha": hashlib.sha256(source.encode()).hexdigest()[:16], "turns": 0, "fromPage": d.get("ref") or d["short"],
-                                 "machine": res.get("machine"), "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
-        log(f"{claim['short']}: proved on this page already as {d['short']}; the certificate check " + ("passed" if cert["accepted"] else "refused it"))
-        if cert["accepted"]:
+            await progress("Formaliser", f"proved on this page already as {d.get('ref') or d['short']} · certificate check"
+                           + (" in the background" if later is not None else ""))
+        shown = [(d.get("short") or d["theorem"], d.get("solution") or d["lean"])]
+        bad = None
+        if later is not None:
+            bad, _ = await well_formed.put_together_refusal(kernel, statement, source, parts=shown)
+        if bad is not None:
+            cert = await bus.append(tentative.certificate_event(claim, statement, bad, solution=source, axioms=axioms,
+                                                                extra={"fromPage": d.get("ref") or d["short"]}))
+        else:
+            cert = await tentative.certified(
+                later, bus, claim, statement, solution=source, axioms=axioms,
+                inline=lambda: well_formed.certify_put_together(kernel, statement, source, parts=shown),
+                check=lambda background: well_formed.certify_whole(kernel, statement, source, background=background),
+                extra={"fromPage": d.get("ref") or d["short"]}, note=f"proved on this page already as {d.get('ref') or d['short']}",
+                log=log)
+        if not is_compiled(cert):
+            log(f"{claim['short']}: proved on this page already as {d['short']}; the certificate check " + ("passed" if cert["accepted"] else "refused it"))
+        if proved_by(cert):
             return cert
     return None
 
@@ -345,6 +358,17 @@ def stubs_note(stubs: list[dict], theorem: str) -> str:
 
 
 DECLINED = ", declined"      # the end of the `tool` of a prover's reply in words, kept as an output (`is_decline`)
+
+
+def is_compiled(ev: dict | None) -> bool:
+    """A search that ended in a file the kernel compiled clean, its certificate pending (R-272)."""
+    return bool(ev) and ev.get("type") == "search" and ev.get("status") == "compiled"
+
+
+def proved_by(ev: dict | None) -> bool:
+    """What a search or a closing stage returned proves the statement: an accepted certificate, or a compiled file whose
+    certificate is pending (R-272)."""
+    return bool(ev) and (ev.get("type") == "certificate" and bool(ev.get("accepted")) or is_compiled(ev))
 
 
 def is_decline(ev: dict | None) -> bool:
@@ -570,7 +594,7 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                  route: str = "", briefing: dict | None = None, repair=None, negation: bool = False,
                  left_out: list[dict] | None = None, certify: bool = True, sheet: str = "", ask=None, asks: int = 0,
                  prover_asks: bool = False, edits: bool = True, whole_after_refusal: bool = False,
-                 decline_ends: bool = False, restart: bool = True) -> dict | None:
+                 decline_ends: bool = False, restart: bool = True, certify_later=None) -> dict | None:
     """Returns the certificate event if the kernel accepted a proof; the `search` event of a conditional proof when
     `stubs` were given and the proof used some (R-91); else None (a stopped search event is appended). `own_names`:
     the file may not restate a stub or take another step's name (a row of a plan, whose proof is put together with
@@ -598,7 +622,10 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
     turn with a current file may send edits to it instead of the whole file (EDIT_TOOL, or apply_patch on the Responses
     API); a refused edit is a spent turn, nothing compiled; the whole file stays allowed.
     `restart` false: one context, as a row's and a step's search run now (`agents/contexts.py`): IDLE_RESTART turns
-    without progress stop it ("no progress in … turns") instead of restarting it, and the caller opens the next context."""
+    without progress stop it ("no progress in … turns") instead of restarting it, and the caller opens the next context.
+    `certify_later(event)`: a clean compile with the permitted axioms ends the search at once with a `search` event of
+    status "compiled" carrying the file (a tentative proof, R-272), which the caller certifies in the background;
+    without it, the certificate check runs here and a refusal is told to the prover."""
     if repair is None:
         from agents.lean_tools import repair_names as repair
     theorem = statement["theorem"]
@@ -988,6 +1015,16 @@ async def search(bus: PageBus, llm, kernel, ledger: Ledger, claim: dict, stateme
                         known = leanfile.known(whole)
                         return await progress("closed", turn, last_msg, file=kept["id"], solution=whole,
                                               **({"part": known.as_dict()} if known else {}))
+                    elif axioms <= PERMITTED and certify_later is not None:
+                        # a tentative proof (R-272): the row is proved, dashed, now; the certificate check runs in the
+                        # background and makes it final, or takes it back
+                        last_msg = "compiled; the certificate check runs in the background"
+                        ev = await progress("compiled", turn, f"compiled clean at turn {turn}, axioms {sorted(axioms)} · certificate pending",
+                                            file=kept["id"], solution=sol, axioms=sorted(axioms),
+                                            solutionSha=hashlib.sha256(sol.encode()).hexdigest()[:16], **glued)
+                        log(f"search: {claim['short']} compiled at turn {turn}; certificate pending")
+                        certify_later(ev)
+                        return ev
                     elif axioms <= PERMITTED:
                         last_msg = "compiled; sending to the certificate check"
                         await progress("running", turn, f"clean compile, axioms {sorted(axioms)}")

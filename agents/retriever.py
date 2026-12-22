@@ -25,8 +25,8 @@ from agents.views import marked
 from agents.bus import PageBus, new_id
 from agents.faults import fault
 from agents.schemas import forbidden_tokens
-from agents import lean_read
-from agents.search import PERMITTED, theorem_parts
+from agents import lean_read, tentative
+from agents.search import PERMITTED, is_compiled, proved_by, theorem_parts
 from corpus import names
 from kernel import mathlib_index as mi
 from search import client as services
@@ -296,9 +296,12 @@ def closed_by(tactic: str) -> str | None:
     return None
 
 
-async def close(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[dict], *, progress=_nop, log=print) -> dict | None:
+async def close(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[dict], *, progress=_nop, log=print,
+                later=None) -> dict | None:
     """The signed statement against Mathlib, once per statement: the accepted certificate, or None. Every attempt is recorded
-    on a `lemmas` event (`closing`), so a later tap does not try again."""
+    on a `lemmas` event (`closing`), so a later tap does not try again. `later` (the driver's `certify_later`): the
+    file Mathlib's term closes is proved, dashed, at once, and this is its compiled event; its certificate comes in
+    the background (R-272)."""
     await lean_read.outlines(kernel, [statement["lean"]], log=log)
     source = closing_source(statement, cands)
     if source is None or forbidden_tokens(source):
@@ -315,17 +318,19 @@ async def close(bus: PageBus, kernel, claim: dict, statement: dict, cands: list[
         again = await kernel.compile(proof, [statement["theorem"]])
         axioms = set((again.get("axioms") or {}).get(statement["theorem"], []))
         if again.get("ok") and axioms <= PERMITTED and not forbidden_tokens(proof):
-            await progress("Lemma retriever", f"Mathlib has it: {decl or tactic[:60]} · certificate check (about a minute)")
-            res = await kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean"))
-            cert = await bus.append({"type": "certificate", "id": new_id("ce"), "claimId": claim["id"], "statementId": statement["id"], "author": "kernel",
-                                     "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
-                                     "axioms": sorted(axioms), "sandbox": res.get("sandbox"), "solution": proof,
-                                     "solutionSha": hashlib.sha256(proof.encode()).hexdigest()[:16], "turns": 0, "retriever": True, "decl": decl, "machine": res.get("machine"), "env": res.get("env"),
-                                     "log": (res.get("log") or "")[-3000:]})
-            note = f"closed by {decl or 'a term of Mathlib'}" if cert["accepted"] else "Mathlib's term compiled, but the certificate check refused it"
+            await progress("Lemma retriever", f"Mathlib has it: {decl or tactic[:60]} · certificate check"
+                           + (" in the background" if later is not None else " (about a minute)"))
+            cert = await tentative.certified(
+                later, bus, claim, statement, solution=proof, axioms=axioms,
+                inline=lambda: kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean")),
+                check=lambda background: kernel.certify(statement["name"], proof, [statement["theorem"]],
+                                                        challenge=statement.get("lean"), background=background),
+                extra={"retriever": True, "decl": decl}, note=f"closed by {decl or 'a term of Mathlib'}", log=log)
+            note = (f"closed by {decl or 'a term of Mathlib'}" + (", certificate pending" if is_compiled(cert) else "")
+                    if proved_by(cert) else "Mathlib's term compiled, but the certificate check refused it")
         else:
             note = "Lean's suggestion did not compile by itself"
-    closed = bool(cert and cert.get("accepted"))
+    closed = proved_by(cert)
     await bus.append({"type": "lemmas", "id": new_id("lm"), "claimId": claim["id"], "author": "retriever", "statementId": statement["id"],
                       "query": "closing attempt", "candidates": cands[:MAX_CANDIDATES],
                       "closing": {"closed": closed, "decl": decl if closed else None, "seconds": round(time.monotonic() - t0, 1), "note": note}})

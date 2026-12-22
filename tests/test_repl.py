@@ -490,3 +490,27 @@ async def test_on_a_small_machine_every_cold_run_has_the_machine_alone(tmp_path,
         async with k.slot("a", "a cold compile"):
             assert not p.repls
     await p.close()
+
+
+async def test_a_background_check_waits_for_the_page_to_be_idle_and_holds_no_job_back(tmp_path):
+    """A compiled proof's certificate (R-272) is waited for by nobody: on a machine where a check runs alone it waits
+    until no job has a REPL and none waits for one, and a job that comes meanwhile still gets one."""
+    p = made(tmp_path)
+    p.here("driver")
+    await ask(p, "a")
+    began = asyncio.Event()
+
+    async def certify():
+        async with p.certifying(None, alone=True, background=True):
+            assert not p.repls, "alone once it runs"
+            began.set()
+    t = asyncio.create_task(certify())
+    await asyncio.sleep(0.1)
+    assert not began.is_set() and p.checks == 0, "it waits without counting as a check"
+    await p.release("a")
+    assert (await ask(p, "b", patience=1.0))[3] == "repl", "a job that comes meanwhile gets a REPL"
+    await asyncio.sleep(0.1)
+    assert not began.is_set()
+    await p.release("b")
+    await asyncio.wait_for(t, 5)
+    await p.close()

@@ -44,7 +44,7 @@ class Kernel:
         ok = True if searching else self.explicit_ok
         return {"ok": ok, "messages": msgs, "axioms": {names[0]: ["propext", "Classical.choice"]} if names else {}, "seconds": 0.1}
 
-    async def certify(self, name, solution, theorems, challenge=None):
+    async def certify(self, name, solution, theorems, challenge=None, **kw):
         self.certified.append((name, solution, theorems))
         return {"accepted": self.certify_ok, "steps": [{"name": s, "ok": self.certify_ok} for s in ("build_solution", "statement_match", "axioms")], "seconds": {"comparator": 1.0}, "env": {"toolchain": "leanprover/lean4:v4.33.0-rc2", "mathlib": "fake"}}
 
@@ -92,6 +92,22 @@ async def test_a_signed_statement_that_is_mathlibs_theorem_is_closed_through_the
     assert retriever.tried({"lemmas": {"closings": [{"statementId": "st-1", **closing["closing"]}]}}, "st-1") and not retriever.tried({}, "st-1")
     # an unwritable name never enters Lean source, whatever a candidate list says
     assert "#eval" not in retriever.closing_source(STATEMENT, cands)
+
+
+async def test_with_the_check_in_the_background_mathlibs_theorem_proves_the_row_dashed_at_once(index):
+    """R-272: the explicit term compiled clean is recorded `compiled` and the closing says so; the certificate in the
+    background names it and the Mathlib declaration."""
+    from agents import tentative
+    from agents.search import is_compiled
+    bus, kernel, handed = Bus(), Kernel(try_this="exact exists_deriv_eq_slope hab"), []
+    cands = [{"decl": "exists_deriv_eq_slope", "statement": "…", "doc": "", "module": "M", "source": "named"}]
+    got = await retriever.close(bus, kernel, CLAIM, STATEMENT, cands, log=lambda *_: None,
+                                later=lambda ev, check: handed.append(check))
+    assert is_compiled(got) and got["retriever"] is True and got["decl"] == "exists_deriv_eq_slope" and kernel.certified == []
+    closing = bus.events[-1]["closing"]
+    assert closing["closed"] and closing["note"] == "closed by exists_deriv_eq_slope, certificate pending"
+    cert = await tentative.certify(bus, kernel, CLAIM, STATEMENT, got, check=handed[0], log=lambda *_: None)
+    assert cert["accepted"] and cert["compiledId"] == got["id"] and cert["decl"] == "exists_deriv_eq_slope" and len(kernel.certified) == 1
 
 
 async def test_only_leans_own_suggestion_and_the_certificate_close_a_claim(index):

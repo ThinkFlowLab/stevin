@@ -45,7 +45,7 @@ A `proved` mark MUST be derived from a certificate check with five parts, the go
 4. *the axioms*: the proof MUST contain no `sorry` and use no axiom beyond `propext`, `Classical.choice` and `Quot.sound`;
 5. *the replay*: the exported environment MUST be replayed by the Lean kernel and by external checkers, which rebuild every declaration the proof reaches from the export alone, so that a declaration added without the kernel is refused.
 
-A model's output MUST NOT set the mark.
+A model's output MUST NOT set the mark. Until the check answers, a file the kernel compiled clean against the signed statement is a tentative proof, `proved` drawn dashed, which the check makes final or takes back (R-272 in `3-statements/marks.md`).
 
 From Lean v4.35.0 the check MUST be Lean's own `lake comparator`, run with `--paranoid`, so that besides the Lean kernel the export is replayed by five external kernels, nanoda, Lean's paranoid checker (leanchecker-paranoid), lean4lean, con-leche and con-ron; the five run at once, each its own run of the check taking a slot of its own of the kernel service, the certification's clock is 1.75 times that of one run (the five at once measured 1.38 times one run, and the rest
 is margin), and each MUST accept. A certificate graded on v4.34.1 is re-checked with `leanprover/comparator`, `lean4export` and nanoda, built at pinned commits, which grade nothing else. An environment that graded a certificate MUST NOT be dropped: a certificate can always be re-checked in the environment that graded it (R-20).
