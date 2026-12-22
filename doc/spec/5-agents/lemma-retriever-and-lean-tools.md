@@ -18,8 +18,10 @@ never by the retriever's word.
 
 The Lemma retriever has no verb and no lane of its own and volunteers nothing: it works inside a Formalise or a Prove
 (`3-statements/sign-off.md`, `4-proof/proof-search.md`; R-70). The declarations it attaches, each with its statement,
-go to the statement stage before it writes the statement, are shown on the read-back under "In Mathlib", and go to the
-proof search as lemmas that exist.
+go to the statement stage before it writes the statement, are shown on the read-back and in the proof under "In
+Mathlib", folded, one name a line, each a link to its page in the Mathlib documentation, and go to the proof search as
+lemmas that exist. Their statements stay in the record. A link is the mathematician's own tap in their own browser,
+not traffic of the workspace, so no consent applies to it (`7-platform/consent.md`).
 
 A model first names the notions the claim involves, in plain words, given the claim and the page's definitions. Those
 notions and names are then looked up, with no model, in three places:
@@ -80,7 +82,8 @@ argument order, again.
 
 The Lemma retriever MUST return only declarations that exist at the pinned revision, by Lean's own list of them and not
 by the sources alone, which do not show what Lean generates. What it attaches MUST be on the record, MUST be shown with
-the read-back, and sets no mark. It MUST run only inside a job the mathematician started (a tap, or a question they wrote) or the Chair started as its own tap (R-104). On every signed statement,
+the read-back as the declarations' names, each a link to its documentation, and sets no mark. A closing that found the
+statement in the library MUST be said in one line naming the declaration; one that found nothing is not shown. It MUST run only inside a job the mathematician started (a tap, or a question they wrote) or the Chair started as its own tap (R-104). On every signed statement,
 as the first stage of Prove (R-10), it MUST try once whether the statement already is a theorem of the library; only
 Lean's own suggestion of an exact term ("Try this: exact …") MAY count as closing it, the term MUST then pass the certificate check of
 R-5 (`3-statements/certificate-and-kernel.md`) like any proof, and the breakdown of R-8 MUST name the library's theorem
