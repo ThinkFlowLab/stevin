@@ -135,6 +135,9 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
        A, "given:dict exists:bool queries:list", (150,), row=True),
     _e("paper", "A paper attached to the page, with its file stored beside it.", S),
     _e("paperState", "How a paper's reading goes.", A + S),
+    _e("source", "A URL the mathematician confirmed with a tap on the Chair's proposal, fetched as a source of the page.",
+       B, "url:str kind:str", (289,)),
+    _e("sourceState", "How a source's fetch goes, and the files kept from it.", S, "sourceId:str state:str", (289,)),
     # --- the conversation and the report -----------------------------------------------------------------------------
     _e("say", "A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's.",
        B + S, "text:str", (102, 284)),

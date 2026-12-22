@@ -443,17 +443,24 @@ export class ChairPanel {
       : p.kind === 'task' ? `Do it: ${p.text}`
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
       : p.kind === 'research' ? `Research ${p.row} in the literature${p.question ? `: ${p.question}` : ''}`
+      : p.kind === 'fetch' ? `Fetch ${p.what}`
       : p.kind === 'forget' ? `Forget ${p.row}`
       : p.kind === 'answer' ? `Check this as my answer to ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.replaces ? `Replace ${p.replaces} by a ${p.rowKind}: ${p.text}` : `Write a ${p.rowKind} with ${p.beside}: ${p.text}`;
     const b = el('button', 'chair-proposal');
-    const words = (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
+    const words = p.kind === 'fetch' ? el('span', null, label) : (p.kind === 'row' || p.kind === 'ink' ? mathEl : inlineEl)('span', null, label);
     for (const host of words.querySelectorAll('.md-link-host')) host.remove();
     for (const a of words.querySelectorAll('a')) a.replaceWith(...a.childNodes);
     b.append(words);
     // the research task's target, as plain text: a dollar sign is no formula's (agents/research.py, config/budgets.toml)
     if (p.kind === 'research') b.append(el('span', 'small', ` · its target: $${Number(p.usd ?? 2).toFixed(2)} and ${p.minutes ?? 20} minutes`));
+    // the URL itself, as text: what a tap fetches is the proposal's, and the mathematician sees where it comes from (R-289)
+    if (p.kind === 'fetch') {
+      const u = el('span', 'small chair-fetch-url', ` · ${p.url}`);
+      b.append(u);
+      if (p.why) b.append(el('span', 'small', ` · ${p.why}`));
+    }
     b.title = done ? 'done' : 'tap to do this; the Chair only proposes';
     if (done) { b.disabled = true; b.classList.add('done'); b.prepend('✓ '); }
     b.addEventListener('click', async (ev) => {

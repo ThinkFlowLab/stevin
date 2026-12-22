@@ -97,6 +97,8 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `select` | One of a row's answers selected as its plan. | page | `claimId` | — |
 | `setting` | One of the page's standing settings: the models its agents run on and their effort; a new page's copied from its origin. | page, server | `key`, `value` | R-94 |
 | `signature` | The mathematician signs a statement, which freezes it; a scripted run signs from the agents' socket. | page, agents, server | `claimId`, `statementId`, `signer` | R-13, R-14 |
+| `source` | A URL the mathematician confirmed with a tap on the Chair's proposal, fetched as a source of the page. | page | `url`, `kind` | R-289 |
+| `sourceState` | How a source's fetch goes, and the files kept from it. | server | `sourceId`, `state` | R-289 |
 | `statement` | A row's Lean statement with its read-back, or a definition's or an assumption's Lean; frozen by a signature. | agents, server | `claimId` | R-10, R-11, R-12, R-13, R-14 |
 | `stop` | The mathematician stops the Chair's turn on these messages. | page | — | R-110, R-284 |
 | `stroke` | A stroke of the pen as drawn, with its points, colour and look; a straightened one keeps what was drawn. | page | `points` | R-34 |

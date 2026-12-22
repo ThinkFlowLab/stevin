@@ -54,6 +54,7 @@ _REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfywm][1-9][0-9]*)(?![A-Za-z0-9_]
 # a task: limits of shape, like the prover's turns; no money or time of its own
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
+FETCHES = 3                         # page.fetch proposals in one reply (R-289)
 TASK_WRITES = 6                         # rows one task may write
 # a tutor's reply at pace "step" (R-145): one step, held in code; [tutor] in config/budgets.toml sets them. One result
 # may take several rows, one per part (the skill's Register), hence three claims
@@ -244,6 +245,7 @@ class Task:
         # a tutor's reply is being written again on the Critic's objection (R-145): at pace "step" the corrected result
         # rows are counted afresh, neither against the rows nor against the step the first attempt wrote
         self.correcting = False
+        self.fetches: list[dict] = []           # page.fetch's proposals, on the reply for the mathematician to tap (R-289)
 
     def between(self) -> str | None:
         if not self.inbox:
@@ -401,6 +403,27 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
 
     async def ask(args: dict) -> str:
         return await write({"kind": "question", "text": args.get("text")})
+
+    async def fetch(args: dict) -> str:
+        # nothing is fetched here: the reply carries the URL and what a tap fetches, and the mathematician's tap fetches it
+        # (R-289); a page the Chair read cannot make it fetch another unasked. The page never waits for the tap.
+        from proxy.egress import load_config as egress_config
+        from server import page_sources
+        url = str(args.get("url") or "").strip()
+        r = page_sources.resolve(egress_config(), url)
+        if isinstance(r, str):
+            return f"refused: {r}"
+        if any(f["url"] == url for f in task.fetches):
+            return "already proposed in this reply"
+        if len(task.fetches) >= FETCHES:
+            return f"refused: this reply proposes {FETCHES} fetches already, as many as one may; say what else you would fetch"
+        why = " ".join(str(args.get("why") or "").split())[:300]
+        task.fetches.append({"kind": "fetch", "url": url, "what": page_sources.describe(r), **({"why": why} if why else {})})
+        await tick.step(f"proposed fetching {url[:120]}")
+        return (f"proposed: {page_sources.describe(r)}. The mathematician sees it under your reply and taps to fetch it; "
+                "once fetched it is a source of the page, which every job reads with source.list, source.get and source.grep. "
+                "Do not wait for it, and do not try to read it in this reply: say in a sentence what you will do with it. "
+                "Once it is fetched, or fails, you are given a turn of your own to go on; they need not ask")
 
     async def hint(args: dict) -> str:
         text = args.get("text")
@@ -661,6 +684,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                                "volume, pages, year, arxiv, doi, zbl}, as many as you know.")} if tutoring else {}))),
             Tool("page.ask", ask, description="Write the mathematician's request on the page as a question row, which the Genius answers "
                  "and, with the Experimenter, draws.", parameters=params(("text",), text=f"The request as a question, in their words, {latex}.")),
+            Tool("page.fetch", fetch, description="Propose fetching a URL as a source of the page: a file, a directory or a "
+                 "whole repository on a repository host (at a fixed commit), an archive, or any other page or file. Nothing is "
+                 "fetched until the mathematician taps it; use it when they point you at material on the web that is not a paper.",
+                 parameters=params(("url",), url="The URL as the mathematician gave it, or as you found it.",
+                                   why="Optional: a few words on what you will do with it.")),
             Tool("page.hint", hint, description="A note on rows, shown to every later job on them and to the mathematician.",
                  parameters=params(("rows", "text"), rows=("array", "The identifiers of the rows."), text="What a job on these rows must take into account.")),
             Tool("page.section", section, description="Group rows of the margin into a section, when the mathematician "
@@ -800,7 +828,8 @@ def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: li
         now += "\n(They stopped your previous answer; take their reason into account.)"
     from agents.context import papers_block
     from server.papers import live
-    papers = papers_block(live(state.get("papers") or []))
+    from agents.context import sources_block
+    papers = "\n\n".join(x for x in (papers_block(live(state.get("papers") or [])), sources_block(state.get("sources") or [])) if x)
     from server.review import brief
     change = brief(state, events)
     running = "\n".join(at_work_lines(others_only=False)) or "(nothing)"
@@ -1383,6 +1412,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             text = (text + "\n\n" if text else "") + f"I could not {j['verb']} {j['row']}: {str(e).split(': ', 1)[-1]}."
             continue
         started.append({"verb": j["verb"], "row": j["row"], "claimId": j["claimId"], "requestId": req["id"], "t0": int(time.time() * 1000)})
+    props = props + [dict(f) for f in task.fetches if not any(p.get("kind") == "fetch" and p.get("url") == f["url"] for p in props)]
     if task.started or task.followed:      # the statement to sign, under the reply that started it or the follow-up that read it
         props = [p for p in props if p["kind"] != "show"] + [p for p in to_sign(task, await bus.state()) if not any(
             q.get("kind") == "show" and q.get("row") == p["row"] for q in props)]
@@ -1506,6 +1536,35 @@ async def follow_up(bus, llm, reply: dict, *, budget: dict | None = None, log=pr
     return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, aside=bool(reply.get("aside")), **kw)
 
 
+def sources_to_follow(state: dict, since: int = 0) -> list[tuple[str, list[dict]]]:
+    """[(reply id, its sources)]: the fetches a Chair reply proposed, tapped, and ended (fetched or failed) at or after
+    `since`, that no turn of the Chair's has gone on from since (R-289). A turn that does carries `followUp` = the reply."""
+    gone_on = {}
+    for e in state.get("thread") or []:
+        if e.get("type") == "chair" and e.get("followUp") and not e.get("cancelled"):
+            gone_on[e["followUp"]] = max(gone_on.get(e["followUp"], 0), int(e.get("ts") or 0))
+    out: dict[str, list[dict]] = {}
+    for src in state.get("sources") or []:
+        upd = int(src.get("updated") or 0)
+        if (src.get("via") == "chair" and src.get("chairId") and src.get("state") in ("ready", "failed") and upd >= since
+                and gone_on.get(src["chairId"], 0) < upd):
+            out.setdefault(src["chairId"], []).append(src)
+    return list(out.items())
+
+
+async def sources_follow_up(bus, llm, reply_id: str, sources: list[dict], *, budget: dict | None = None, log=print,
+                            task: Task | None = None, **kw) -> dict:
+    """A turn of the Chair's own when fetches it proposed and the mathematician tapped have ended: it reads what came
+    and goes on with the request, as a follow-up of the reply that proposed them (R-289)."""
+    from agents.prompts import CHAIR_SOURCES
+    from server.page_sources import line
+    lines = [f"- {line(src)}: fetched" if src.get("state") == "ready"
+             else f"- {src.get('ref')} {src.get('url')}: not fetched: {src.get('error') or src.get('reason') or 'failed'}" for src in sources]
+    mark = max(int(src.get("updated") or 0) for src in sources)
+    say = {"id": f"sources-{reply_id}-{mark}", "text": CHAIR_SOURCES.format(sources="\n".join(lines)), "seq": 10**12, "followup": True}
+    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply_id, task=task if task is not None else Task(), **kw)
+
+
 async def offer_choice(bus, llm, choice: dict, *, budget: dict | None = None, log=print, task: Task | None = None, **kw) -> dict:
     """A turn of the Chair's own when two or more statements offer different replacements of one signed definition
     (doc/spec/3-statements/definitions-and-assumptions.md): the conversation opens, and its first message says what
@@ -1542,6 +1601,8 @@ def proposal_label(p: dict) -> str:
         return f"Check this as my answer to {p.get('row')}"
     if k == "order":
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
+    if k == "fetch":
+        return f"Fetch {p.get('what')} ({p.get('url')})"
     if k == "row":
         return (f"Replace {p['replaces']} by a {p.get('rowKind')}: {p.get('text')}" if p.get("replaces")
                 else f"Write a {p.get('rowKind')} with {p.get('beside')}: {p.get('text')}")

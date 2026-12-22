@@ -88,6 +88,12 @@ def server(tmp_path_factory):
 
         def paper(self, *a):
             return {"status": 404, "error": "not found"}
+
+        def fetch_page(self, url, timeout=0):      # a page's source (R-289)
+            return {"status": 404, "error": "not found"}
+
+        def repo(self, *a, **k):
+            return {"status": 404, "error": "not found"}
     app["papers_io"]["egress"] = NoGateway()
     # a stevin-mcp that answers its open /info, on a port of its own: the gear's MCP section shows it running (R-263)
     info = web.Application()
@@ -401,6 +407,13 @@ def test_the_papers_panel(server):
     failed = {k: v for k, v in r.items() if v is not None}
     assert not failed, failed
     assert len(r) >= 7, r
+
+
+def test_a_source_proposed_tapped_and_listed(server):
+    r = drive(server, "sources", "15")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) >= 5, r
 
 
 def test_the_tutor_button_opens_a_tutor_page(server):

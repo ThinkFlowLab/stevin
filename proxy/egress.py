@@ -111,6 +111,42 @@ def build_url(cfg: dict, service: str, kind: str, *, q: str | None = None, ident
     return url, None
 
 
+REPO_PART = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")       # an owner or a repository's name
+COMMIT = re.compile(r"^[0-9a-f]{40}$")                    # a whole commit: what a source records and fetches at
+REF = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")              # a branch or a tag as one path segment, or HEAD
+REPO_KINDS = ("file", "archive", "head")
+
+
+def repo_url(cfg: dict, service: str, kind: str, *, owner: object, repo: object, commit: object = None, ref: object = None,
+             path: object = None) -> tuple[str | None, str | None]:
+    """(url, None) or (None, reason): a repository host's URL (R-289), from its entry's template and parts each checked
+    here, so that no caller makes a URL. `file` and `archive` are at a whole commit, `head` asks where a ref is."""
+    svc = (cfg.get("services") or {}).get(service)
+    if not svc or not svc.get("repository") or kind not in REPO_KINDS or not svc.get(kind):
+        return None, f"no {kind} on a repository host {service!r}"
+    if not (isinstance(owner, str) and REPO_PART.match(owner) and isinstance(repo, str) and REPO_PART.match(repo)) \
+            or owner in (".", "..") or repo in (".", ".."):
+        return None, "an owner and a repository of letters, digits, _ . - only"
+    parts = {"owner": owner, "repo": repo, "commit": "", "ref": "", "path": ""}
+    if kind in ("file", "archive"):
+        if not (isinstance(commit, str) and COMMIT.match(commit)):
+            return None, "a file or an archive is fetched at a whole commit (40 hexadecimal digits)"
+        parts["commit"] = commit
+    if kind == "file":
+        segs = path.split("/") if isinstance(path, str) else []
+        if not segs or len(path) > 1000 or any(not x or x in (".", "..") or any(ord(c) < 32 for c in x) for x in segs):
+            return None, "a file's path of at most 1000 characters, without empty, . or .. parts"
+        parts["path"] = "/".join(urllib.parse.quote(x, safe="") for x in segs)
+    if kind == "head":
+        if not (isinstance(ref, str) and REF.match(ref)) or ref in (".", ".."):
+            return None, "a branch or a tag of letters, digits, _ . - only, or HEAD"
+        parts["ref"] = urllib.parse.quote(ref, safe="")
+    url = svc[kind].format(**parts)
+    if not host_allowed(svc, url):
+        return None, "the template's host is not on the service's list"      # a configuration error, caught here
+    return url, None
+
+
 def results(svc: dict, n: int) -> int:
     """How many results are asked for: at most 10, or the service's `max_results`."""
     return max(1, min(int(n), int(svc.get("max_results", 10))))
@@ -263,7 +299,8 @@ class Gateway:
         return self.cache_dir / service / (hashlib.sha256(f"{kind}|{url}".encode()).hexdigest()[:32] + ".json")
 
     def _cached(self, service: str, kind: str, url: str, svc: dict) -> tuple[int, str, bytes] | None:
-        days = float(svc.get("cache_days", self.gw.get("cache_days", 30))) if kind == "search" else float(svc.get("cache_days_by_id", 36500))
+        days = float(svc.get("cache_days", self.gw.get("cache_days", 30))) if kind == "search" else \
+            float(svc.get(f"cache_days_{kind}", svc.get("cache_days_by_id", 36500)))      # a repository's head: 0, asked each time
         p = self._cache_file(service, kind, url)
         try:
             d = json.loads(p.read_text())
@@ -475,8 +512,16 @@ def handler_for(gw: Gateway):
                 url, why = build_url(gw.cfg, p.get("service", ""), kind, ident=p.get("id"), n=int(p["max"]) if p.get("max", "").isdigit() else 5)
             elif u.path == "/fetch":
                 return self.fetch_url(p)
+            elif u.path == "/repo":
+                # a source from a repository host (R-289): the workspace server's, after the mathematician's tap
+                if not gw.server_token or self.headers.get("X-Server-Token") != gw.server_token:
+                    return self.refuse(401, "a repository is fetched for the workspace server only (proxy/.egress-server-token)")
+                kind = p.get("kind", "")
+                url, why = repo_url(gw.cfg, p.get("service", ""), kind, owner=p.get("owner"), repo=p.get("repo"),
+                                    commit=p.get("commit"), ref=p.get("ref"), path=p.get("path"))
+                shown = "/".join(x for x in (p.get("owner", ""), p.get("repo", ""), p.get("commit") or p.get("ref") or "", p.get("path") or "") if x)
             else:
-                return self.refuse(404, "routes: /search, /paper, /fetch, /stats")
+                return self.refuse(404, "routes: /search, /paper, /fetch, /repo, /stats")
             if why:
                 return self.refuse(400, why)
             status, ctype, answer = gw.fetch(p["service"], kind, url, shown, body)

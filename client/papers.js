@@ -8,6 +8,7 @@ import { mathEl } from './math.js';
 import { newId } from './ids.js';
 
 const ACCEPT = '.pdf,.ps,.html,.htm,.docx,.tex,.gz,.tgz,.tar,image/jpeg,image/png,image/*';
+const SOURCE_WORDS = { fetching: 'being fetched', unpacking: 'being unpacked in the sandbox', ready: 'fetched', failed: 'not fetched' };
 const STATE_WORDS = { fetching: 'being fetched', queued: 'waiting to be read', reading: 'being read', ready: 'read', failed: 'not read' };
 
 function size(n) {
@@ -29,15 +30,17 @@ export class PapersPanel {
   constructor(pop, button, { board, page, send, consent, maxMb = 50, author = 'browser' }) {
     Object.assign(this, { pop, button, board, page, send, consent, maxMb, author });
     this.papers = [];
+    this.sources = [];
     this.message = '';
     this.base = `api/pages/${encodeURIComponent(board)}/${encodeURIComponent(page)}/papers`;
   }
 
-  update(papers) {
+  update(papers, sources) {
     this.papers = papers || [];
+    this.sources = sources || [];
     const live = this.papers.filter(p => !p.forgotten);
     this.button.dataset.count = live.length ? String(live.length) : '';
-    this.button.classList.toggle('warn', live.some(p => p.state === 'failed'));
+    this.button.classList.toggle('warn', live.some(p => p.state === 'failed') || this.sources.some(s => s.state === 'failed'));
     this.button.title = live.length ? `papers on this page: ${live.length}` : 'papers on this page: attach a paper for the agents to read';
     if (!this.pop.hidden) this.render();
   }
@@ -92,6 +95,7 @@ export class PapersPanel {
     for (const p of live) list.append(this.item(p));
     if (!live.length) list.append(el('li', 'small', 'No paper yet.'));
     pop.append(list);
+    pop.append(this.sourcesPart());
     if (gone.length) {
       const d = el('details', 'small');
       d.append(el('summary', null, `forgotten (${gone.length}): their files stay, ${size(gone.reduce((a, p) => a + (p.bytes || 0), 0))} in all`));
@@ -151,6 +155,42 @@ export class PapersPanel {
     f.addEventListener('click', () => this.event('forget', p));
     acts.append(f);
     li.append(acts);
+    return li;
+  }
+
+  /** The page's sources (R-289): what a tap on the Chair's proposal fetched from a URL, kept beside the papers. Asked
+   *  for through the Chair only, so this part lists them and adds none. */
+  sourcesPart() {
+    const part = el('div', 'sources');
+    part.append(el('h3', null, 'Sources'));
+    if (!this.sources.length) {
+      part.append(el('p', 'small', 'None yet. Give the Chair a URL (a file or a repository on GitHub, GitLab or Codeberg, a file on Gitee, or any page) and tap its proposal to fetch it; every agent then reads it.'));
+      return part;
+    }
+    const list = el('ul', 'papers');
+    for (const s of this.sources) list.append(this.sourceItem(s));
+    part.append(list);
+    return part;
+  }
+
+  sourceItem(s) {
+    const li = el('li', `source ${s.state || ''}`);
+    const head = el('div', 'row');
+    head.append(el('b', null, s.ref || '?'), el('span', 'paper-title', s.what || s.url));
+    li.append(head);
+    const a = el('a', 'small source-url', s.url);
+    a.href = s.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    li.append(a);
+    const when = s.t0 ? new Date(s.t0).toLocaleString() : '';
+    const st = SOURCE_WORDS[s.state] || s.state || '';
+    li.append(el('div', 'small', [st, s.commit ? `commit ${s.commit.slice(0, 10)}` : '', s.state === 'ready' ? `${s.files || 0} files` : '',
+      size(s.bytes), when, s.askedBy ? `asked by ${s.askedBy} on the Chair's proposal` : ''].filter(Boolean).join(' · ')));
+    if ((s.licences || []).length) li.append(el('div', 'small', `licence: ${s.licences.map(l => `${l.path}${l.line ? ` (${l.line})` : ''}`).join('; ')}`));
+    else if (s.state === 'ready' && (s.files || 0) > 1) li.append(el('div', 'small warn', 'no licence file found'));
+    if (s.leftOut) li.append(el('div', 'small', `${s.leftOut} links or special files left out`));
+    if (s.state === 'failed') li.append(el('div', 'small warn', `⚠ ${s.error || 'failed'}`));
     return li;
   }
 

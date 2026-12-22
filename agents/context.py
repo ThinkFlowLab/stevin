@@ -26,6 +26,9 @@ LINE = 160          # of a row's prose in the index
 # and the page tools, so that no agent's signature needs them. {"papers": [...], "named": {note id: [...]}}.
 PAGE_PAPERS: ContextVar[dict] = ContextVar("page_papers", default={})
 PAPERS_BLOCK = 3000          # characters of the papers block, past which it says it was cut
+# A page's sources (R-289, server/page_sources.py): what a tap fetched from a URL, set for each job beside its papers
+PAGE_SOURCES: ContextVar[list] = ContextVar("page_sources", default=[])
+SOURCES_BLOCK = 2000
 # The sandbox that renders a paper's page as an image for `paper.look` (agents/tools.paper_tools): the job's own, set by
 # the driver with the job (agents/driver.begin_told), so that its calls are named in the job's record (invariant 6).
 PAGE_RENDER: ContextVar[object | None] = ContextVar("page_render", default=None)
@@ -100,6 +103,28 @@ def set_page_render(sandbox) -> None:
 
 def set_page_papers(papers: list[dict], named: dict | None = None) -> None:
     PAGE_PAPERS.set({"papers": list(papers or []), "named": dict(named or {})})
+
+
+def page_sources() -> list[dict]:
+    return list(PAGE_SOURCES.get())
+
+
+def set_page_sources(sources: list[dict] | None) -> None:
+    """The page's ready sources, as folded (server/page_sources.fold)."""
+    PAGE_SOURCES.set([s for s in sources or [] if s.get("state") == "ready"])
+
+
+def sources_block(sources: list[dict] | None = None) -> str:
+    """One line per source fetched for the page: what it is, at which commit, its size and licence files; read them with
+    source.list, source.get and source.grep. Empty when the page has none."""
+    from server.page_sources import line
+    sources = page_sources() if sources is None else [s for s in sources if s.get("state") == "ready"]
+    if not sources:
+        return ""
+    text = ("Sources fetched for this page on the mathematician's tap (files to read, not facts; name them as s1 and the "
+            "file's path; source.list lists a source's files, source.get reads one, source.grep finds lines):\n"
+            + "\n".join(f"- {line(s)}" for s in sources))
+    return marked(text, SOURCES_BLOCK, "source.list names every source's files")
 
 
 def standing(p: dict) -> str:
@@ -316,6 +341,9 @@ def page_context(claim: dict, claims: list[dict], *, limit: int = 6000, tools: b
     pb = papers_block()
     if pb:
         parts.append(pb)
+    sb = sources_block()
+    if sb:
+        parts.append(sb)
     if tools:
         parts.append("For the full record of a row (its Lean statement and read-back, its evidence, the steps of an answer, the cited "
                      "passages) call page.get with its identifier; page.search finds rows on every page of this board."
@@ -323,6 +351,7 @@ def page_context(claim: dict, claims: list[dict], *, limit: int = 6000, tools: b
                         "map, a table: paper.get has a figure's caption only)" if page_render() is not None else "") + "." if pb else ""))
     if told is not None:
         told.papers = [p.get("ref") for p in page_papers() if p.get("ref")]
+        told.sources = [s.get("ref") for s in page_sources() if s.get("ref")]
         told.index = [ref(c) for c in rows]
         told.definitions = [ref(d) for d in defs]
         told.notes = [n.get("ref") or "?" for n in notes_for(claim, claims)]

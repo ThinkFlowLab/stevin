@@ -48,6 +48,12 @@ Every job but the Conjecturer's and the prover's compile turns is told of the pa
 paper.search, paper.get and paper.look (a page's image, figures too); a note such as "use Lemma 4.1 of r1 for c3" hands that result in full to the jobs on c3. A paper is a source, never a row and never a fact: only an identified paper's verbatim passage, found on a Literature tap,
 can make a row known. The archive names the papers and their hashes, not their files.
 
+A **source** is what was fetched for the page from a URL: a file, a directory or a repository on GitHub, GitLab or
+Codeberg (a file only on Gitee) at a commit it records, or what another URL answers. The Chair only proposes one
+(page.fetch); the mathematician's tap fetches it, under **Web research**, and the Chair goes on once it is fetched.
+Sources are s1, s2, in the Papers panel; every job is told one line each and reads them with source.list, source.get
+and source.grep. A source is material to read, never a fact or a row; nothing in it is run.
+
 ## The page as a report
 
 The **report** button on the toolbar (or the Chair's `page.do report`, when the mathematician asks for one) writes the

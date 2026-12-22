@@ -49,6 +49,7 @@ NO_CALLS_LEFT = "No calls of that tool's kind are left. Go on without it, and gi
 NO_LEAN_LEFT = "No Lean or Mathlib calls are left. Go on without them, and give the final answer when you can."
 NO_PAGE_LEFT = "No page lookups are left. Go on without them, and give the final answer when you can."
 NO_PAPER_LEFT = "No paper lookups are left. Go on without them, and give the final answer when you can."
+NO_SOURCE_LEFT = "No source lookups are left. Go on without them, and give the final answer when you can."
 # said after the pool's own sentence when no pool has a call left
 NO_TOOLS_LEFT = "No tool calls of any kind are left: reply with the final answer now."
 # replies in a row that only ask for what is no longer left before the loop gives up (a model may ask for a row again
@@ -68,7 +69,8 @@ class Tool:
                                                   # of a kept output (more, grep), neither kept again nor cut
     keep: Callable | None = None                  # async (event) -> None: appends an `output` event to the page (page tools)
     pool: str = ""                                # a cap of its own instead ("lean", `lean_calls`, the Lean tools;
-                                                  # "paper", `paper_calls`, the page's papers)
+                                                  # "paper", `paper_calls`, the page's papers;
+                                                  # "source", `source_calls`, the page's sources)
     responses_spec: dict | None = None            # offered in its place on the Responses API (lean.edit as
     responses_name: str = ""                      # OpenRouter's apply_patch), whose calls come back under this name
 
@@ -261,7 +263,7 @@ async def deliver(tool: Tool, name: str, args: dict, out, *, keep=None, told=Non
 
 
 async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: str, tool_calls: int = 0, page_calls: int = 8,
-                         lean_calls: int = 12, paper_calls: int = 8, spent=None, used: list[dict] | None = None, log=print, retries: int = 1, between=None, unread: list | None = None,
+                         lean_calls: int = 12, paper_calls: int = 8, source_calls: int = 12, spent=None, used: list[dict] | None = None, log=print, retries: int = 1, between=None, unread: list | None = None,
                          **chat_kw) -> tuple[dict | None, str | None]:
     """Model turns until a reply that is not a tool call. Returns (that reply, as `llm.chat` gave it, None) or (None, why).
     `messages` grows with every call and result, so the caller goes on in the same conversation. `spent`, when given, is
@@ -281,7 +283,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
         tools = [t for t in tools if t.name not in IMAGE_TOOLS]
     by_name = {t.name: t for t in tools}
     bad = 0
-    caps = {"tool": tool_calls, "page": page_calls, "lean": lean_calls, "paper": paper_calls}
+    caps = {"tool": tool_calls, "page": page_calls, "lean": lean_calls, "paper": paper_calls, "source": source_calls}
     made = dict.fromkeys(caps, 0)
 
     def pool(tool: Tool) -> str:
@@ -291,7 +293,7 @@ async def run_with_tools(llm, messages: list[dict], tools: list[Tool], *, tag: s
         return made[pool(tool)] < caps[pool(tool)]
 
     def none_left(tool: Tool) -> str:
-        own = {"page": NO_PAGE_LEFT, "paper": NO_PAPER_LEFT, "lean": NO_LEAN_LEFT}.get(pool(tool), NO_CALLS_LEFT)
+        own = {"page": NO_PAGE_LEFT, "paper": NO_PAPER_LEFT, "lean": NO_LEAN_LEFT, "source": NO_SOURCE_LEFT}.get(pool(tool), NO_CALLS_LEFT)
         return own if any(left(t) for t in tools) else f"{own} {NO_TOOLS_LEFT}"
     told = getattr(llm, "told", None)
     keep = next((t.keep for t in tools if t.keep is not None), None)     # the page's log, through the page tools' bus
@@ -566,7 +568,7 @@ def page_tools(bus, *, page: str | None = None) -> list[Tool]:
         await bus.append(ev)
 
     ref_param = params(("ref",), ref="A row's identifier, such as c3; p1/d2 for a row of page 1.")
-    return page_list(get, search, more, grep_, proof, keep, ref_param) + paper_tools(bus, keep=keep)
+    return page_list(get, search, more, grep_, proof, keep, ref_param) + paper_tools(bus, keep=keep) + source_tools(bus, keep=keep)
 
 
 def paper_tools(bus, *, keep=None) -> list[Tool]:
@@ -649,6 +651,80 @@ def paper_tools(bus, *, keep=None) -> list[Tool]:
                                       "has only a caption or [illegible].",
                           parameters=params(("paper", "at"), paper="The paper, such as r1.", at="p. 7, or the result or section whose page it is.")))
     return tools
+
+
+SOURCE_GET_LINES = 400           # lines of a file source.get gives from `at`; a call names the line to read on from
+
+
+def source_tools(bus, *, keep=None) -> list[Tool]:
+    """`source.list {source, under?}`, `source.get {source, path, at?}` and `source.grep {source, text, under?}` over the
+    page's sources (R-289), through the server, which keeps their files; offered only when the page has a ready source,
+    counted in a pool of their own (`source_calls`). A source is data: nothing here runs it."""
+    from agents.context import page_sources
+    if not page_sources() or not hasattr(bus, "session"):
+        return []
+    base = f"{bus.http}/api/pages/{bus.board}/{bus.page}/sources"
+
+    async def asked(path: str, query: dict) -> tuple[int, dict]:
+        try:
+            async with bus.session.get(base + path, params=query) as r:
+                return r.status, await r.json()
+        except Exception as e:  # noqa: BLE001
+            return 0, {"error": f"the page's sources could not be read: {type(e).__name__}: {e}"}
+
+    async def listed(args: dict):
+        src, under = one_arg(args, "source"), str(args.get("under") or "").strip()
+        status, d = await asked(f"/{src}/files", {"under": under} if under else {})
+        if status != 200:
+            return d.get("error") or f"{src} could not be listed ({status})."
+        s = d.get("source") or {}
+        files = d.get("files") or []
+        head = (f"{s.get('ref') or src}: {s.get('url')}" + (f" at commit {s['commit']}" if s.get("commit") else "")
+                + f", {len(files)} file{'s' if len(files) != 1 else ''}" + (f" under {under}" if under else "")
+                + (f"; licence files: {', '.join(d['licences'])}" if d.get("licences") else ""))
+        left = d.get("leftOut") or []
+        tail = ("\nLeft out when unpacked (links and special files are never kept): " + ", ".join(f"{x['path']} ({x['why']})" for x in left[:20])) if left else ""
+        return Out(head + "\n" + "\n".join(f"{f['path']}  {f['bytes']} bytes" for f in files) + tail, "search")
+
+    async def get(args: dict):
+        src, path = one_arg(args, "source"), one_arg(args, "path")
+        status, d = await asked(f"/{src}/file", {"path": path})
+        if status != 200:
+            return d.get("error") or f"{src} {path} could not be read ({status})."
+        if d.get("text") is None:
+            return f"{src} {path}: {d.get('bytes')} bytes, {d.get('why')}."
+        lines = d["text"].split("\n")
+        try:
+            at = max(1, int(str(args.get("at") or 1).strip()))
+        except ValueError:
+            at = 1
+        part = lines[at - 1:at - 1 + SOURCE_GET_LINES]
+        more = (f"\n[lines {at}–{at + len(part) - 1} of {len(lines)}; source.get with at={at + len(part)} reads on]"
+                if at > 1 or at - 1 + len(part) < len(lines) else "")
+        return Out(f"{src} {path}:\n" + "\n".join(part) + more, "paper")
+
+    async def grep(args: dict):
+        src, text, under = one_arg(args, "source"), one_arg(args, "text"), str(args.get("under") or "").strip()
+        status, d = await asked(f"/{src}/grep", {"text": text, **({"under": under} if under else {})})
+        if status != 200:
+            return d.get("error") or f"{src} could not be searched ({status})."
+        if not d.get("lines"):
+            return f"No line of {src}'s text files contains “{text}”."
+        n, shown = d.get("matches") or 0, d["lines"]
+        return Out("\n".join(shown) + (f"\n[{n - len(shown)} more matches; narrow it with under or a longer text]" if n > len(shown) else ""), "search")
+
+    src_doc = "The source, such as s1."
+    return [Tool("source.list", listed, pool="source", kind="search", keep=keep,
+                 description="The files of a source fetched for this page (a repository, a directory or one file), with their sizes and licence files.",
+                 parameters=params(("source",), source=src_doc, under="Optional: only the files under this directory.")),
+            Tool("source.get", get, pool="source", kind="paper", keep=keep,
+                 description=f"A text file of a source, {SOURCE_GET_LINES} lines from line `at` (1 if not given).",
+                 parameters=params(("source", "path"), source=src_doc, path="The file's path as source.list gives it.",
+                                   at="Optional: the line to start at.")),
+            Tool("source.grep", grep, pool="source", kind="search", keep=keep,
+                 description="The lines of a source's text files that contain the text (plain text, any case), as path:line: text.",
+                 parameters=params(("source", "text"), source=src_doc, text="The text to look for.",
+                                   under="Optional: only the files under this directory, or one file."))]
 
 
 async def at_work(args: dict) -> str:

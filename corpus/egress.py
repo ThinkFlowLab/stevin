@@ -89,6 +89,22 @@ class Egress:
         token = f.read_text().strip() if f.exists() else ""
         return self.get("/fetch", {"service": "research", "url": url}, timeout=timeout, headers={"X-Research-Token": token, "X-Job": job})
 
+    def _server_token(self) -> str:
+        f = ROOT / tomllib.loads((ROOT / "config" / "egress.toml").read_text())["gateway"].get("server_token_file", "proxy/.egress-server-token")
+        return f.read_text().strip() if f.exists() else ""
+
+    def fetch_page(self, url: str, timeout: float = 400) -> dict:
+        """A source of a page at a URL on no repository host (R-289): the research fetch route (R-275) with the workspace
+        server's token, after the mathematician's tap. A refusal comes back with its `reason` and what to use instead."""
+        return self.get("/fetch", {"service": "research", "url": url}, timeout=timeout, headers={"X-Server-Token": self._server_token()})
+
+    def repo(self, service: str, kind: str, owner: str, repo: str, *, commit: str | None = None, ref: str | None = None,
+             path: str | None = None, timeout: float = 600) -> dict:
+        """A repository host's file or archive at a commit, or the commit a ref is at (R-289): the workspace server only."""
+        params = {"service": service, "kind": kind, "owner": owner, "repo": repo,
+                  **{k: v for k, v in (("commit", commit), ("ref", ref), ("path", path)) if v}}
+        return self.get("/repo", params, timeout=timeout, headers={"X-Server-Token": self._server_token()})
+
     def stats(self) -> dict:
         r = self.get("/stats", {}, timeout=3)
         try:

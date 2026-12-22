@@ -699,7 +699,8 @@ label.consent.pointed { outline: 2px solid var(--warn); outline-offset: 2px; bor
 .paper-drop.over { border-color: var(--known); color: var(--known); }
 #papers form.row input { flex: 1; min-width: 0; font: inherit; height: 30px; padding: 0 6px; }
 ul.papers { list-style: none; padding: 0; margin: 6px 0 0; }
-ul.papers li.paper { border-top: 1px solid var(--rule); padding: 6px 0; }
+ul.papers li.paper, ul.papers li.source { border-top: 1px solid var(--rule); padding: 6px 0; }
+.sources .source-url { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ul.papers .paper-title { overflow: hidden; text-overflow: ellipsis; }
 ul.papers li.failed .warn, #papers .warn { color: var(--refuted); }
 .paper-msg { color: var(--text); }

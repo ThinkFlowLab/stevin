@@ -50,7 +50,7 @@ from agents import report_writer
 from kernel import leanid
 from agents.kernel_client import KernelClient, WithRepl, given_back
 from search import client as services
-from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render
+from agents.context import AT_WORK, MY_WORK, TAP_ANSWERS, working_on, named_rows, note_block, notes_for, outcome_block, page_context, papers_block, route_block, set_page_papers, set_page_render, set_page_sources
 from agents.views import limit as view_limit, marked
 from server.papers import live as page_papers_live, named_results
 from agents.ledger import Budget, Ledger
@@ -195,6 +195,7 @@ async def job_papers(bus, state: dict) -> None:
                         r = {**r, "why": f"the paper could not be read: {type(e).__name__}"}
                 named.setdefault(c["id"], []).append(r)
     set_page_papers(papers, named)
+    set_page_sources(state.get("sources"))
 
 
 async def say_waiting(bus, claim_id: str, lane: str, why: str | None) -> None:
@@ -4089,6 +4090,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
 
     watches: dict[str, dict] = {}               # a Chair reply that started work, until that work has ended and it has followed up
     offers_asked: set[str] = set()              # the choices of definitions the Chair was asked about in this run
+    sources_gone_on: set = set()                # (reply, last fetch's end) the Chair was given a turn on in this run (R-289)
     stopping = False                            # the turn running was stopped by the mathematician's button
     seen_stops: set[str] = set()
     seen_halts: set[str] = set()                # "cancel all" at a hold (R-108): every job here, as a second tap
@@ -4148,6 +4150,21 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             raise
         except Exception as e:  # noqa: BLE001
             faults.fault("Chair (following up)", f"{type(e).__name__}: {e}")
+
+    async def sources_job(reply_id: str, srcs: list[dict], key) -> None:
+        """Fetches a Chair reply proposed have ended: the Chair goes on with the request, unasked (R-289)."""
+        try:
+            task = chair_task[0] = chair.Task()
+            set_page_render(ctx.get("records_sandbox"))
+            out = await chair.sources_follow_up(bus, chair_llm("chair"), reply_id, srcs, log=log, task=task, **(await chair_kw()))
+            watch(out)
+            leftovers(task)
+        except asyncio.CancelledError:
+            if not stopping:                         # the mathematician wrote meanwhile: it goes on after that turn
+                sources_gone_on.discard(key)
+            raise
+        except Exception as e:  # noqa: BLE001
+            faults.fault("Chair (going on from a fetch)", f"{type(e).__name__}: {e}")
 
     async def offers_job(choice: dict) -> None:
         """Two or more offers to replace one signed definition: the Chair explains the choice, unasked."""
@@ -4238,6 +4255,12 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             elif not reply.get("aside") and idle:
                 del watches[rid]
                 chair_turn[0] = asyncio.create_task(followup_job(reply))
+                idle = False
+        for rid, srcs in chair.sources_to_follow(state, since):    # fetches it proposed have ended: it goes on, one at a time
+            key = (rid, max(int(x.get("updated") or 0) for x in srcs))
+            if idle and key not in sources_gone_on:
+                sources_gone_on.add(key)
+                chair_turn[0] = asyncio.create_task(sources_job(rid, srcs, key))
                 idle = False
         fresh = [e for e in thread if e["type"] == "say" and e["id"] not in chair_seen and int(e.get("ts") or 0) >= since]
         if not fresh:
@@ -4665,6 +4688,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         while not stop:
             state = await bus.state()
             set_page_papers(page_papers_live(state.get("papers") or []))    # what a task started now inherits (the Chair's)
+            set_page_sources(state.get("sources"))
             lasso_scan(state)
             paper_scan(state)
             for key in list(queued):            # a job cancelled before its end leaves its lane free with verbs still waiting

@@ -37,6 +37,7 @@ from corpus import reference
 from server.marks import (ANSWER_VERBS, lane_of, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
+from server import page_sources
 from server import reports as page_reports
 from server import report_rows
 from server import sections as page_sections
@@ -171,7 +172,7 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 # a `signature` is the mathematician's, and the server's `search ready` follows a signature, not a tap.
 LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review", "section")   # section: an editing note's section (R-282)   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
-PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research", "answer")   # tutor: a tutor page, opened by the tap; answer: the learner's message as their answer to an exercise (R-285)   # what the Chair may propose for the mathematician to tap;
+PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research", "answer", "fetch")   # fetch: a URL fetched as a source (R-289)   # tutor: a tutor page, opened by the tap; answer: the learner's message as their answer to an exercise (R-285)   # what the Chair may propose for the mathematician to tap;
 # `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
@@ -359,6 +360,14 @@ def validate(ev: object) -> str | None:
         why = page_papers.validate_state(ev)
         if why:
             return why
+    if t == "source":
+        why = page_sources.validate_source(ev)
+        if why:
+            return why
+    if t == "sourceState":
+        why = page_sources.validate_state(ev)
+        if why:
+            return why
     if t == "report":
         why = page_reports.validate(ev)
         if why:
@@ -465,7 +474,8 @@ def validate(ev: object) -> str | None:
         if ev.get("role", "reply") not in ("reply", "critic", "notice"):
             return "chair role is reply, critic or notice"
         if ev.get("role") == "notice" and not (ev.get("component") in CONSENT_COMPONENTS and ev.get("locked") in (None, True)
-                                               or ev.get("install") in INSTALLS and ev.get("component") is None):
+                                               or ev.get("install") in INSTALLS and ev.get("component") is None
+                                               or isinstance(ev.get("sourceId"), str) and page_sources.ID.match(ev["sourceId"]) and ev.get("component") is None):
             return "a notice names the component that is off, and locked is true or absent"      # R-107, server/consent.notice
         if not isinstance(ev.get("sayIds", []), list) or not all(isinstance(i, str) for i in ev.get("sayIds", [])):
             return "chair sayIds must list say ids"
@@ -480,6 +490,9 @@ def validate(ev: object) -> str | None:
         if any(p.get("kind") == "tutor" and not (isinstance(p.get("subject"), str) and 0 < len(p["subject"].strip()) <= tutor.SUBJECT_MAX)
                for p in props):
             return "a tutor proposal names its subject"
+        if any(p.get("kind") == "fetch" and not (isinstance(p.get("url"), str) and 0 < len(p["url"]) <= page_sources.URL_MAX
+                                                 and isinstance(p.get("what"), str) and len(p["what"]) <= 400) for p in props):
+            return "a fetch proposal names its URL and what the tap fetches"
         if any(p.get("kind") == "offer" and not (isinstance(p.get("claimId"), str) and isinstance(p.get("statementId"), str)
                                                  and isinstance(p.get("offer"), int)) for p in props):
             return "an offer proposal names the claim, its statement and the offer's number"
@@ -1920,7 +1933,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     thread = [{**_pick(e, ("type", "id", "text", "source", "critic", "transcript", "condensed", "audio", "role", "replyTo", "verdict", "sayIds", "stopReason",
                            "model", "seconds", "cost", "error", "seq", "ts", "author", "proposals", "started", "steps", "followUp", "cancelled", "reportId",
                            "syllabus", "checked", "opens")),
-               **({"component": e.get("component"), "locked": e.get("locked") is True, **({"install": e["install"]} if e.get("install") else {})} if e.get("role") == "notice" else {}),
+               **({"component": e.get("component"), "locked": e.get("locked") is True, **({"install": e["install"]} if e.get("install") else {}),
+                                                                    **({"sourceId": e["sourceId"]} if e.get("sourceId") else {})} if e.get("role") == "notice" else {}),
                **({"taken": taken[e["id"]]} if e.get("id") in taken else {}),
                # which of a tutor page's two conversations (R-284): said only where it is the Chair's beside the lesson
                **({"aside": True} if e.get("aside") else {})}
@@ -1958,6 +1972,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
             "texts": text_rows,
             "thread": thread,
             "papers": page_papers.fold(events, paper_refs(events)),
+            # a page's sources (R-289), only where it has one: an older page's state stays as it was (server/migrate.py)
+            **({"sources": got} if (got := page_sources.fold(events)) else {}),
             "reports": page_reports.fold(events),
             "page": (kind := tutor.fold(events)),
             # a tutor page's Fix (R-265); no key on any other page

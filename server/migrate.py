@@ -317,11 +317,13 @@ def check(old: list[dict], new: list[dict], version: int = 0, to: int = CURRENT)
 # --- the logs -----------------------------------------------------------------------------------------------------
 
 def page_logs(root: Path) -> list[Path]:
-    """Every page's log under the pages directory, deleted and archived pages included, the kept originals not."""
+    """Every page's log under the pages directory, deleted and archived pages included, the kept originals not, nor
+    the files of a page's sources: a fetched repository's `.jsonl` is its own, never a page (R-289)."""
     if not root.is_dir():
         return []
     return sorted(p for p in root.rglob("*.jsonl")
-                  if FORMATS_DIR not in p.relative_to(root).parts and p.name not in NOT_PAGES and len(p.relative_to(root).parts) >= 2)
+                  if FORMATS_DIR not in (parts := p.relative_to(root).parts) and p.name not in NOT_PAGES and len(parts) >= 2
+                  and not any(x.endswith(".sources") for x in parts[:-1]))
 
 
 def outdated(root: Path) -> list[Path]:
