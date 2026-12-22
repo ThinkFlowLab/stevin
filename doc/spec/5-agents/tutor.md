@@ -270,7 +270,8 @@ only that conversation.
 
 A message sent there, the reply to it and a Stop tapped there MUST say `aside` in the record; the server refuses
 `aside` on a page that is not a tutor page, and a tap on a reply's offer is a message of the conversation that reply is
-in, whatever the tap says. The Critic's reading of such a reply, and the message that asked for it, belong with it.
+in, whatever the tap says. The Critic's reading of such a reply, and the message that asked for it, belong with it, as
+does a notice of the workspace's (R-107), which is about the installation and not the lesson.
 Every other message, reply and stop is the lesson's, so a page recorded before this requirement is one lesson.
 
 A turn on an aside is the Chair's own (`5-agents/chair.md`): its register, its scope (R-104) and its tools, without the

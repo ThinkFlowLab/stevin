@@ -133,6 +133,27 @@ await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it'
   eq([found && found.textContent, found && found.querySelector('a').href], ['Already in Mathlib: Nat.le_refl', `${docs}Nat.le_refl#doc`], 'a closing that found it, said plainly');
 });
 
+await check('a_research_tasks_report_is_a_fold_in_the_sources_not_a_button', async () => {
+  // what only shows is a fold (R-278): the report and its queries open in place, fetched from the record once
+  const { mg } = page();
+  let fetched = 0;
+  mg.fetchEvent = async () => { fetched += 1; return { plan: 'Search zbMATH.', report: '## Bottom line\nNothing states it.', queries: [{ service: 'zbmath', query: 'q', outcome: 'answered', found: '' }] }; };
+  const c = row('k1', 'c1', 'claim', { record: { requests: [],
+    literature: [{ id: 'lit1', kind: 'research', verdict: 'not found', counts: { queries: 1 }, rows: [], searched: [{ where: 'zbmath', hits: 0 }] }] } });
+  mg.claims = [c];
+  const d = mg.detail(c);
+  const src = d.querySelector('.part.sources');
+  ok(src && /^Research\./.test(src.querySelector('.short').textContent), src ? src.textContent : 'no sources part');
+  eq(src.querySelector('.research .small').textContent, 'nothing found · 1 query', 'its verdict and counts in one line');
+  eq(src.querySelectorAll('.research button').length, 0, 'no button that only shows');
+  const fold = src.querySelector('[data-fold="k1#research-lit1"]');
+  eq([fold && fold.querySelector(':scope > .fold-body').hidden, fetched], [true, 0], 'shut, and nothing fetched while shut');
+  fold.querySelector('.fold-head').click();
+  for (let i = 0; i < 50 && !fold.querySelector('h5'); i++) await new Promise(r => setTimeout(r, 10));
+  eq([...fold.querySelectorAll('h5')].map(h => h.textContent), ['Plan', 'Report', 'Found nothing (1)'], 'its plan, report and queries');
+  eq(fetched, 1, 'fetched once');
+});
+
 await check('no_proof_part_on_a_row_that_is_never_proved', () => {
   const { mg } = page();
   for (const kind of ['definition', 'assumption', 'question', 'note', 'diagram']) {

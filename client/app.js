@@ -402,6 +402,7 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   act: actOnProposal,
   penNear: () => penNear(),             // a touch while the pen is near is the palm (the paper's rule)
   onThread: () => { if (onTutorPage()) margin.render(); },
+  openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
 async function actOnProposal(reply, p) {
@@ -418,6 +419,8 @@ async function actOnProposal(reply, p) {
     await link.send({ type: 'lesson', id: newId('ls'), ...base });
   } else if (p.kind === 'tutor') {         // a tutor page on a subject (R-144): opened by this tap, linked to this page
     goTo(await openTutor(BOARD, p.subject, { page: PAGE }, via));
+  } else if (p.kind === 'research') {      // a research task the Chair proposed (R-65): this tap is the mathematician's request
+    await link.send({ type: 'request', id: newId('rq'), ...base, claimId: idOf(p.row), verb: 'research' });
   } else if (p.kind === 'task') {          // an offer of the Chair's, tapped: a message with its words, which starts the task
     await (onTutorPage() && !reply.aside ? chairPanel.sayLesson(p.text, 'keyboard', via) : chairPanel.say(p.text, 'keyboard', null, via));   // in the reply's conversation
   } else if (p.kind === 'order') {
@@ -1320,6 +1323,7 @@ const pollStatus = startStatus({ services: $('services'), servicesDot: $('servic
   modelChoice.setChoice(d && d.choice);
   if (d && d.off) showOff(d.off, d.verbsOff || {});
   if (d) showHold(d.hold, d.storage);
+  if (d && d.consent) chairPanel.setMarks(d.consent.marks);
   consent.follow(d && d.consent);       // a consent changed or asked for elsewhere (R-231)
 }, `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(PAGE)}`);
 
@@ -1490,6 +1494,12 @@ function showTab(name) {
 }
 for (const t of document.querySelectorAll('#settings .tabs [data-tab]')) t.addEventListener('click', () => showTab(t.dataset.tab));
 try { showTab(localStorage.getItem(TAB_KEY) || 'services'); } catch (_) { showTab('services'); }
+/** The gear at one check-mark of Services, from a notice in the Chair's conversation (R-107). */
+function openConsent(component) {
+  if ($('settings').hidden) openSettings('services');
+  else showTab('services');
+  consent.point(component).catch(() => {});
+}
 function openSettings(tab) {
   if (tab) showTab(tab);
   pollStatus(); consent.load().catch(() => {}); spendingPanel.load().catch(() => {}); storagePanel.load().catch(() => {}); providersPanel.load().catch(() => {});

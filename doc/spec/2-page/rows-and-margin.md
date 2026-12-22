@@ -59,7 +59,8 @@ set in the formulas' serif face, its parts in a fixed order, each saying whose i
    and a figure have no such part;
 5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
    Critic's attack;
-6. the sources: the passage a `known` row rests on; what Literature found and searched;
+6. the sources: the passage a `known` row rests on; what Literature found and searched; a research task's verdict and
+   counts in one line, its plan, report and queries in a fold (R-277 in `5-agents/librarian.md`);
 7. the record, folded last: where the row came from in one line ("a step of the Genius's answer to c2", "found for
    c6"), the row's small print (what evidence stands behind it, why a job ended), the certificate check's steps with
    their verdicts in a fold of their own ("Certificate check: 6 of 6 steps passed"), what each job

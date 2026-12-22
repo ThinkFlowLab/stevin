@@ -142,8 +142,8 @@ def test_a_page_a_web_search_found_is_fetched_with_the_agents_token_under_the_we
     for bad in ("http://x.org/a.pdf", "https://10.0.0.1/a", "https://u:p@x.org/a"):
         status, _ = get(base, "/fetch?service=web&url=" + urllib.request.quote(bad, safe=""))
         assert status == 400, bad
-    consent.save({"web": False})
+    consent.save({"web_research": False})
     status, body = get(base, path.replace("Statique", "Autre"))
-    assert status == 403 and "Web search and downloads" in json.loads(body)["error"] and len(up.sent) == 1
+    assert status == 403 and "web research" in json.loads(body)["error"] and len(up.sent) == 1
     svc = CFG["services"]["web"]
     assert egress.host_allowed(svc, "https://upload.wikimedia.org/a.pdf") and not egress.host_allowed(svc, "http://upload.wikimedia.org/a.pdf")

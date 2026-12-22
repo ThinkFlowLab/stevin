@@ -80,7 +80,7 @@ def _n(x: int) -> str:
 # The tools the model call now being made can read past a cut with (R-111): set by agents/tools.run_with_tools around
 # each call; empty for a call made without tools.
 READERS: ContextVar[frozenset] = ContextVar("stevin_readers", default=frozenset())
-_CUT = re.compile(r"\[cut:([^\]]*)\]")
+_CUT = re.compile(r"\[cut:([^\][]*)\]")       # not "[" either: a scan stops at the next marker, so a text of many "[cut:" is read in linear time
 PAGE_HOLDS_MORE = "(the page holds more)"
 
 

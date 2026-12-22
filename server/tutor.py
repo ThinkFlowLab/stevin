@@ -316,9 +316,10 @@ def is_tutor(state: dict) -> bool:
 
 def aside(e: dict, thread: list[dict]) -> bool:
     """Whether an item of a tutor page's thread belongs to the conversation with the Chair beside the lesson (R-284)
-    and not to the lesson: a message, a reply or a stop that says so, and the Critic's reading of such a reply, with the
-    message that asked for it."""
-    if e.get("aside"):
+    and not to the lesson: a message, a reply or a stop that says so, the Critic's reading of such a reply, with the
+    message that asked for it, and a notice of the workspace's (R-107), which is about the installation and not the
+    lesson."""
+    if e.get("aside") or e.get("role") == "notice":
         return True
     of = e.get("replyTo") if e.get("role") == "critic" else e.get("critic") if e.get("type") == "say" else None
     return bool(of) and any(r.get("id") == of and r.get("aside") for r in thread)
