@@ -212,9 +212,10 @@ def settle(state: dict, events: list[dict], ev: dict) -> dict:
 
 
 def retyped_note(events: list[dict], ev: dict) -> bool:
-    """Whether a typed text retypes the ink of an editing note that was not forgotten: the new text is then read at
-    once (R-282). Read from the events, since the client erases the old ink before it sends the new text."""
-    old = ev.get("replaces") if ev.get("type") == "text" else None
+    """Whether a typed text (a typeset object, or a `text` event of the older glyph strokes) retypes the ink of an
+    editing note that was not forgotten: the new text is then read at once (R-282). Read from the events, since the
+    client erases the old ink before it sends the new text. A typeset object is one stroke, its id the event's."""
+    old = ev.get("replaces") if ev.get("type") in ("text", "typeset") else None
     if not old:
         return False
     forgotten: set[str] = set()

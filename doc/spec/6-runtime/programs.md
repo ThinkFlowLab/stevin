@@ -20,8 +20,8 @@ nothing a mark is computed from, and it cannot sign: a statement is read back an
 proof a program found by its own means is offered, and the server asks the kernel about it as about any prover's
 file (R-262).
 
-The mathematician sees a program's work on the page as any other: its rows stand on typed ink in the page's own
-hand, their small print says which program wrote them, and its requests run as jobs with their notes, costs and
+The mathematician sees a program's work on the page as any other: its rows stand in the margin, with nothing on the
+sheet, their small print says which program wrote them, and its requests run as jobs with their notes, costs and
 Stop. What a program starts is paid for under the installation's daily limit and stops at the hold, which only the
 mathematician lifts (`6-runtime/money-and-storage.md`).
 
@@ -55,9 +55,8 @@ are called in, and the server's parts (`server/schema.py`, `RESERVED_AUTHORS`).
 | `GET …/claims.md`, `…/archive`, `…/report.zip` | the claims as Markdown; the archive and the quick report as the page gives them |
 
 A row is named by its identifier on the page (`c3`) or its claim id. A typed row goes the way of the Chair's ask
-(`5-agents/chair.md`): the server places the text where the page is empty, lays it out as typed ink
-(`2-page/typed-text-and-keys.md`) and writes the row on that ink, so no model reads anything and every row still
-names ink (R-9). What a row names besides its text is its kind's alone, as the Chair's own write takes it: a
+(`5-agents/chair.md`): the server writes the row from the text, with no ink (R-9, R-104), so no model reads
+anything. What a row names besides its text is its kind's alone, as the Chair's own write takes it: a
 definition's `defines` (the name of the notion, R-155), an assumption's `fixes` (the objects it fixes, as written),
 a note's `about` (rows of the page, or a step of a row's answer, `c1.3`). A request is the page's own `request` event and the page's driver works it as it works a tap; the
 job is that event. A Stop names the request it cancels, as the page's Stop does.

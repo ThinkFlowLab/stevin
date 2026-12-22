@@ -23,7 +23,9 @@ import { TutorButton, openTutor } from './tutor.js';
 import { ModelChoice } from './models.js';
 import { initMargin } from './layout.js';
 import { keyAction, KEYMAP, TOOL_KEYS } from './keys.js';
-import { TextBox, TEXT_SIZES } from './textbox.js';
+import { TextBox, TEXT_SIZES, ASCENT } from './textbox.js';
+import { layout as typesetLayout, typesetStroke, ENGINE as TYPESET_ENGINE } from './typeset.js';
+import { FormulaCopy } from './formulacopy.js';
 import { attach as attachLean, loadTable as loadLeanTable } from './leaninput.js';
 import { ChairPanel } from './chair.js';
 import { Voice } from './voice.js';
@@ -76,6 +78,9 @@ const PALM_GRACE_MS = 400;
 
 const $ = (id) => document.getElementById(id);
 const sheet = $('sheet'), paper = $('paper');
+// The sheet is a viewport over the page (R-32): pan and zoom move the view, never a scroll of the element, which would
+// move the ink away from where the pen maps. A focus or a caret that scrolls it is taken back at once.
+sheet.addEventListener('scroll', () => { if (sheet.scrollTop || sheet.scrollLeft) { sheet.scrollTop = 0; sheet.scrollLeft = 0; } });
 const layers = new InkLayers($('ink'), $('live'));
 const regions = new Regions(layers);
 layers.underlay = regions;
@@ -182,11 +187,13 @@ function applyRemote(ev) {
   if (ev.type === 'stroke') layers.add(ev);
   else if (ev.type === 'figure') { for (const st of figureStrokes(ev)) layers.add(st); }        // an agent's plot or diagram, placed by the server
   else if (ev.type === 'text') { for (const st of textStrokes(ev)) layers.add(st); margin.refresh(); }   // typed in another tab
+  else if (ev.type === 'typeset') { layers.add(typesetStroke(ev)); margin.refresh(); }                   // the same, typeset
+  else if (ev.type === 'mask') layers.addMask(ev);                                                          // the eraser over it
   else if (ev.type === 'say' || ev.type === 'chair' || ev.type === 'stop') chairPanel.add(ev);   // the conversation: another tab's message, a reply
   else if (ev.type === 'ticker') (ev.reportId ? reportButton && reportButton.ticker(ev) : ev.claimId ? margin.ticker(ev) : onTutorPage() && !ev.aside ? margin.lessonTick(ev) : chairPanel.ticker(ev));   // a job's or a turn's live count, never logged
   else if (ev.type === 'hold') showHold(ev.hold, ev.storage);                    // all agent work held or released (doc/spec/6-runtime/money-and-storage.md), never logged
   else if (ev.type === 'erase') { for (const id of ev.strokeIds) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); } layers.remove(ev.strokeIds); margin.refresh(); }
-  else if (ev.type === 'restore') { for (const st of ev.strokes || []) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
+  else if (ev.type === 'restore') { for (const st of [...ev.strokes || [], ...ev.masks || []]) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
   else if (ev.type === 'move') { layers.moveStrokes(ev.strokeIds || [], ev.dx, ev.dy); margin.refresh(); }
   else if (ev.type === 'recolour') layers.recolour(ev.strokeIds || [], ev.colour);
   else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers); showReports(ev.reports); showPageKind(ev.page); }
@@ -209,13 +216,15 @@ function updateHistoryButtons() {
 }
 
 function eraseIds(ids, extra = {}) {
-  for (const id of ids) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); }
+  if (!ids.length) return;
+  for (const id of ids) { const rec = layers.strokes.get(id), m = !rec && layers.maskOf(id); if (rec || m) erased.set(id, rec ? rec.ev : m); }
   layers.remove(ids);
   margin.refresh();
   send({ type: 'erase', id: newId('e'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), strokeIds: ids, ...extra });
 }
 
 function restoreIds(ids) {
+  if (!ids.length) return;
   for (const id of ids) { const ev = erased.get(id); if (ev) { layers.add(ev); erased.delete(id); } }
   margin.refresh();
   send({ type: 'restore', id: newId('u'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), strokeIds: ids });
@@ -266,6 +275,7 @@ function undo() {
   else if (a.type === 'space') shiftSpace(a.ids, a.lassoIds, -a.dy);
   else if (a.type === 'recolour') { const by = {}; for (const [id, c] of Object.entries(a.before)) (by[c] = by[c] || []).push(id); for (const [c, ids] of Object.entries(by)) recolourIds(ids, c); }
   else if (a.type === 'retype') { eraseIds(a.ids); restoreIds(a.oldIds); }
+  else if (a.type === 'eraser') { restoreIds(a.ids); eraseIds(a.masks); }      // what it took back, its masks taken off
   else if (a.type === 'forget') margin.unforget(a.claimId).catch((err) => console.warn('unforget refused', err.message));
   else if (a.type === 'section') (a.notes ? Promise.all(a.notes.map(id => margin.unforget(id))) : margin.restoreSection(a.sectionId))
     .catch((err) => margin.refuse(`The section could not come back: ${err.message}`));   // R-281
@@ -284,6 +294,7 @@ function redo() {
   else if (a.type === 'space') shiftSpace(a.ids, a.lassoIds, a.dy);
   else if (a.type === 'recolour') recolourIds(a.ids, a.colour);
   else if (a.type === 'retype') { eraseIds(a.oldIds); restoreIds(a.ids); }
+  else if (a.type === 'eraser') { eraseIds(a.ids); restoreIds(a.masks); }
   else if (a.type === 'forget') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId });
   else if (a.type === 'section') (a.notes ? margin.forgetIds(a.notes)
     : margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), sectionId: a.sectionId }))
@@ -308,28 +319,47 @@ let leanTable = null;
 loadLeanTable().then((t) => { leanTable = t; }).catch((err) => console.warn('no Lean abbreviations:', err));
 const textBox = new TextBox(paper, { toScreen: (x, y) => layers.toScreen(x, y), zoom: () => layers.view.zoom, commit: commitText,
   onOpen: (ta) => (leanTable ? attachLean(ta, leanTable) : null) });
-function commitText({ x, y, size, colour, source, replaces, wrap }) {
-  // a retyped text: its old ink goes first, and one undo brings it back in place of the new
-  const oldIds = replaces ? [...layers.strokes.values()].filter(r => r.ev.typed === replaces).map(r => r.ev.id) : [];
-  if (oldIds.length) eraseIds(oldIds);
-  if (!source) { if (oldIds.length) record({ type: 'erase', ids: oldIds }); return Promise.resolve(); }   // emptied: deleted
-  const ev = { type: 'text', id: newId('t'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), x, y, size, colour, source,
-    ...(replaces ? { replaces } : {}), ...(wrap ? { wrap } : {}) };
-  return link.send(ev).then((ack) => {
-    const sts = ack.event ? textStrokes(ack.event) : [];
-    for (const st of sts) layers.add(st);
-    const ids = sts.map(st => st.id);
-    if (oldIds.length) record({ type: 'retype', ids, oldIds });
-    else if (ids.length) record({ type: 'stroke', ids });
-    margin.refresh();
-  }).catch((err) => console.warn(`text ${ev.id} refused:`, err.message));
+/** The ink a retyped text or object stands on: a typed text's glyph strokes, or the typeset object itself. */
+function inkOfText(tid) {
+  if (layers.strokes.has(tid) && layers.strokes.get(tid).ev.typeset) return [tid];
+  return [...layers.strokes.values()].filter(r => r.ev.typed === tid).map(r => r.ev.id);
 }
 
-/** The typed text under a page point: the newest whose ink's box (padded a little) holds it. */
+/** The text box committed: the source typeset (client/typeset.js), drawn at once and sent as a `typeset` event with its
+ *  outline; the first line's base line where the box's was. A retyped text's old ink goes, and one undo brings it back. */
+async function commitText({ x, y, size, colour, source, replaces }) {
+  const oldIds = replaces ? inkOfText(replaces) : [];
+  if (!source) { if (oldIds.length) { eraseIds(oldIds); record({ type: 'erase', ids: oldIds }); } return; }   // emptied: deleted
+  return sendTypeset({ source, size, colour, replaces, oldIds, at: (outline) => [x, Math.round((y + ASCENT * size - outline.base) * 100) / 100] });
+}
+
+/** A source typeset and put on the sheet: drawn at once and sent, one undo taking it back (and bringing back what it
+ *  replaces); `at(outline)` is the object's top left corner. */
+async function sendTypeset({ source, size, colour, replaces, oldIds = [], at }) {
+  let outline;
+  try { outline = await typesetLayout(source, size); } catch (err) { console.warn('not typeset:', err.message); return; }
+  if (!outline.paths.length) return;
+  if (oldIds.length) eraseIds(oldIds);
+  const [x, y] = at(outline);
+  const ev = { type: 'typeset', id: newId('ty'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), x, y,
+    size, colour, source, engine: TYPESET_ENGINE, outline, ...(replaces ? { replaces } : {}) };
+  layers.add(typesetStroke(ev));
+  if (oldIds.length) record({ type: 'retype', ids: [ev.id], oldIds });
+  else record({ type: 'stroke', ids: [ev.id] });
+  margin.refresh();
+  return link.send(ev).catch((err) => {            // refused: it goes from the page again, and the strip says why
+    layers.remove([ev.id]);
+    if (oldIds.length) restoreIds(oldIds);
+    margin.refresh();
+    refusedOnSheet('the text', err.message);
+  });
+}
+
+/** The typed text or typeset object under a page point: the newest whose box (padded a little) holds it. */
 function typedAt(x, y) {
   const boxes = new Map();
   for (const r of layers.strokes.values()) {
-    const t = r.ev.typed;
+    const t = r.ev.typeset ? r.ev.id : r.ev.typed;
     if (!t) continue;
     const b = boxes.get(t), q = r.bbox;
     boxes.set(t, b ? { x0: Math.min(b.x0, q.x0), y0: Math.min(b.y0, q.y0), x1: Math.max(b.x1, q.x1), y1: Math.max(b.y1, q.y1), seq: Math.max(b.seq, r.ev.seq || 0) }
@@ -341,13 +371,19 @@ function typedAt(x, y) {
   return best && best.t;
 }
 
-/** A double tap on typed ink with the text tool: its source as it stands (the fold's, glyphs erased taken out) back in
- *  the box where the text now lies; the commit replaces the old ink. */
+/** A double tap with the text tool: the source back in the box where the text now lies, the commit replacing it. A
+ *  typeset object's source is its own, whatever the eraser took; typed ink's is the fold's, glyphs erased taken out. */
 async function editText(tid) {
+  const rec = layers.strokes.get(tid);
+  if (rec && rec.ev.typeset) {
+    const e = rec.ev, base = (e.outline && e.outline.base) || ASCENT * e.size;
+    textBox.openAt(e.x, e.y + base - ASCENT * e.size, e.size, e.colour || 'graphite', PALETTE[e.colour] || PALETTE.graphite, { value: e.source, replaces: tid });
+    return;
+  }
   let t = null;
   try { t = ((await (await fetch(`api/pages/${BOARD}/${PAGE}`)).json()).texts || []).find(x => x.id === tid); } catch (_) { /* server down */ }
   if (!t) return;
-  textBox.openAt(t.x + t.dx, t.y + t.dy, t.size, t.colour || 'graphite', PALETTE[t.colour] || PALETTE.graphite, { value: t.current, replaces: tid, wrap: t.wrap });
+  textBox.openAt(t.x + t.dx, t.y + t.dy, t.size, t.colour || 'graphite', PALETTE[t.colour] || PALETTE.graphite, { value: t.current, replaces: tid });
 }
 let lastTextTap = null;                        // { t, x, y } of the last tap with the text tool, for the double tap
 
@@ -405,6 +441,24 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
+// ---- a formula copied from a row, a reply or the Chair's conversation onto the sheet (client/formulacopy.js) ----
+let placing = null;                       // the source waiting for the pen's next tap on the sheet
+const placeHint = document.createElement('div');
+placeHint.id = 'place-hint'; placeHint.hidden = true;
+placeHint.textContent = 'Tap the sheet where the formula goes · Escape to cancel';
+paper.append(placeHint);
+function setPlacing(source) {
+  placing = source;
+  placeHint.hidden = !source;
+  sheet.classList.toggle('placing', !!source);
+}
+function placeAt([x, y]) {
+  const source = placing;
+  setPlacing(null);
+  if (source) sendTypeset({ source, size: TEXT_SIZES[textSizeName], colour: penColour, at: () => [Math.round(x * 100) / 100, Math.round(y * 100) / 100] });
+}
+const formulaCopy = new FormulaCopy([$('margin'), $('chair')], { place: (source) => { textBox.commit(); hideLassoBar(); setPlacing(source); } });
+
 async function actOnProposal(reply, p) {
   const via = { via: 'chair', chairId: reply.id, proposal: p.id };
   const base = { board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), ...via };
@@ -430,11 +484,6 @@ async function actOnProposal(reply, p) {
   } else if (p.kind === 'row') {
     const ack = await link.send({ type: 'adopt', id: newId('ad'), ...base, claimId: '' });      // no row of its own: the proposal names where it goes
     if (ack && (ack.claimIds || []).length) record({ type: 'adopt', ids: ack.claimIds, replaced: ack.replaced || [] });      // ctrl+z takes it back
-  } else if (p.kind === 'ink') {
-    const ack = await link.send({ type: 'text', id: newId('t'), ...base, size: TEXT_SIZES[textSizeName], colour: penColour });
-    const sts = ack.event ? textStrokes(ack.event) : [];
-    for (const st of sts) layers.add(st);
-    if (sts.length) record({ type: 'stroke', ids: sts.map(st => st.id) });
   }
 }
 loadLeanTable().then((t) => { chairPanel.ime = attachLean(chairPanel.input, t); }).catch(() => {});
@@ -661,12 +710,16 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ' && spaceHeld) { sp
  *  interaction under way (a lasso, a drag) is cancelled as a pointercancel would. */
 function escapeAll() {
   if (voice.recording) { voice.cancel(); return; }            // Escape throws a recording away first
+  if (placing) { setPlacing(null); return; }                  // then a formula waiting for its place
   if (active && active.kind !== 'pen') {
     const a = active; active = null;
     clearTimeout(a.timer);
     if (a.kind === 'drag') { regions.endDrag(); if (a.fromBar && selection) selection.moving = false; }
     layers.setOffset(null);
-    if (a.kind === 'eraser') { for (const id of a.ids) { const ev = erased.get(id); if (ev) { layers.add(ev); erased.delete(id); } } }
+    if (a.kind === 'eraser') {
+      for (const id of a.ids) { const ev = erased.get(id); if (ev) { layers.add(ev); erased.delete(id); } }
+      layers.remove([...a.masks.values()].map(m => m.id));      // the masks drawn so far go
+    }
     if (a.kind === 'pan') sheet.classList.remove('panning');
     if (a.kind === 'shapedrag') layers.cancelLive();
     try { sheet.releasePointerCapture(a.pointerId); } catch (_) { /* fine */ }
@@ -755,6 +808,11 @@ sheet.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     return;
   }
+  if (placing && !rightLasso && e.button === 0) {          // a copied formula waits for this tap (client/formulacopy.js)
+    active = { kind: 'place', pointerId: e.pointerId, x: e.clientX, y: e.clientY, at: toPage(e) };
+    e.preventDefault();
+    return;
+  }
   hideLassoBar();                              // any other pointerdown on the page closes the lasso's bar
   layers.setOverlay(null);                     // any pointerdown clears a standing lasso loop
   layers.setHighlight([]);                     // and the lit ink or region of a margin row
@@ -777,7 +835,7 @@ sheet.addEventListener('pointerdown', (e) => {
     active = { kind: 'shapedrag', pointerId: e.pointerId, ev, use, from: at, x: e.clientX, y: e.clientY, raw: [rawPoint(e, ev, at)], anchors: shapeAnchors(ev.id) };
     layers.beginLive(ev);
   } else if (use === 'eraser') {
-    active = { kind: 'eraser', pointerId: e.pointerId, ids: new Set(), base };
+    active = { kind: 'eraser', pointerId: e.pointerId, ids: new Set(), masks: new Map(), base };
     erasePoints(e);
   } else if (use === 'space') {
     // Insert space: everything wholly below the line where the pen came down moves with the drag, across
@@ -876,12 +934,19 @@ function finish(e) {
     if (e.type === 'pointerup' && a.shape && Math.hypot(e.clientX - a.x, e.clientY - a.y) >= MIN_LASSO) commitStroke(a);
     else layers.cancelLive();
   } else if (a.kind === 'eraser') {
-    if (a.ids.size) {
-      const ids = [...a.ids];
-      send({ type: 'erase', id: newId('e'), ...a.base, strokeIds: ids });
-      record({ type: 'erase', ids });
-      margin.refresh();
+    const ids = [...a.ids], all = [...a.masks.values()];
+    const masks = all.filter(m => layers.maskTakes(m));          // a pass beside an object, taking none of it, is no mask
+    layers.remove(all.filter(m => !masks.includes(m)).map(m => m.id));
+    if (ids.length) send({ type: 'erase', id: newId('e'), ...a.base, strokeIds: ids });
+    for (const m of masks) {
+      link.send({ ...m, ...a.base, id: m.id, type: 'mask' }).catch((err) => {    // refused: the object is drawn whole again
+        layers.remove([m.id]);
+        refusedOnSheet('the eraser', err.message);
+      });
     }
+    if (ids.length && !masks.length) record({ type: 'erase', ids });
+    else if (masks.length) record({ type: 'eraser', ids, masks: masks.map(m => m.id) });      // one undo for the gesture
+    if (ids.length || masks.length) margin.refresh();
   } else if (a.kind === 'space') {
     layers.setOffset(null);
     layers.setOverlay(null);
@@ -890,6 +955,8 @@ function finish(e) {
       shiftSpace(a.ids, a.lassoIds, dy);
       record({ type: 'space', ids: a.ids, lassoIds: a.lassoIds, dy });
     }
+  } else if (a.kind === 'place') {             // a tap puts the formula there; a drag leaves it waiting
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= HOLD_SLOP) placeAt(a.at);
   } else if (a.kind === 'texttap') {           // a tap, not a drag, opens the text box; a double tap on typed ink edits it
     if (e.type === 'pointerup' && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= HOLD_SLOP) {
       const now = performance.now(), prev = lastTextTap;
@@ -1042,10 +1109,18 @@ function commitStroke(a) {
 }
 
 function erasePoints(e) {
+  const r = ERASER_RADIUS / layers.view.zoom;
   for (const c of coalesced(e)) {
     const [x, y] = toPage(c);
-    for (const id of layers.hitTest(x, y, ERASER_RADIUS / layers.view.zoom)) active.ids.add(id);
+    for (const id of layers.hitTest(x, y, r)) active.ids.add(id);
+    // over a typeset object the eraser takes what it touches: a mask of the eraser's width on it, from where it came in
+    for (const tid of layers.typesetAt(x, y, r)) {
+      let m = active.masks.get(tid);
+      if (!m) { m = { type: 'mask', id: newId('mk'), target: tid, points: [], width: Math.round(2 * r * 100) / 100 }; active.masks.set(tid, m); }
+      m.points.push([Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+    }
   }
+  for (const m of active.masks.values()) layers.addMask({ ...m, points: [...m.points] });
   if (active.ids.size) {                                 // hide at once; the event goes on pointerup
     for (const id of active.ids) { const rec = layers.strokes.get(id); if (rec) erased.set(id, rec.ev); }
     layers.remove([...active.ids]);
@@ -1054,6 +1129,16 @@ function erasePoints(e) {
 
 function send(ev) {
   link.send(ev).catch((err) => console.warn(`${ev.type} ${ev.id} refused:`, err.message));
+}
+
+/** What the server refused on the sheet, said on the status strip for a while, so that the page does not show what the
+ *  record does not hold without a word. */
+let refusedTimer = null;
+function refusedOnSheet(what, why) {
+  console.warn(`${what} refused:`, why);
+  setOwnWork({ warn: true, text: `${what} was not kept: ${why}` });
+  clearTimeout(refusedTimer);
+  refusedTimer = setTimeout(() => setOwnWork(null), 10000);
 }
 
 // ---- the page's history: commits, tags, branches; a commit opened read-only ----
@@ -1388,11 +1473,22 @@ lassoBar.addEventListener('click', (e) => {
   } else if (b.dataset.act === 'duplicate' && ids.length) {
     // the copy goes just below the ink; it is ink of its own (new strokes), not read until it is lassoed
     const box = selectionBox(), dy = Math.round((box.y1 - box.y0 + 24) * 10) / 10;
-    const copies = ids.map((id) => {
-      const { seq, ts, figureId, pointerId, typed, g, line, span, ...ev } = layers.strokes.get(id).ev;     // eslint-disable-line no-unused-vars
-      return { ...shiftStroke(ev, 0, dy), id: newId('s'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), type: 'stroke', tool: 'pen' };
-    });
-    for (const c of copies) { layers.add(c); send(c); }
+    const copies = [], masks = [];
+    for (const id of ids) {
+      const src = layers.strokes.get(id).ev;
+      if (src.typeset) {               // a typeset object is copied as one, with what the eraser took from it
+        const c = { type: 'typeset', id: newId('ty'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), x: src.x, y: src.y + dy,
+          size: src.size, colour: src.colour, source: src.source, engine: src.engine || TYPESET_ENGINE, outline: src.outline };
+        copies.push(c);
+        for (const m of src.masks || []) masks.push({ type: 'mask', id: newId('mk'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), target: c.id,
+          width: m.width, points: m.points.map(q => [q[0], q[1] + dy]) });
+        continue;
+      }
+      const { seq, ts, figureId, pointerId, typed, g, line, span, ...ev } = src;     // eslint-disable-line no-unused-vars
+      copies.push({ ...shiftStroke(ev, 0, dy), id: newId('s'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), type: 'stroke', tool: 'pen' });
+    }
+    for (const c of copies) { layers.add(c.type === 'typeset' ? typesetStroke(c) : c); send(c); }
+    for (const m of masks) { layers.addMask(m); send(m); }
     record({ type: 'stroke', ids: copies.map(c => c.id) });
     showLassoBar({ lassoId: newId('sel'), ids: copies.map(c => c.id) });       // the copy is what the bar now acts on
   }
@@ -1642,7 +1738,7 @@ if (!navigator.webdriver) announceRelease();   // a release after this installat
 window.stevin = { reportButton, exportButton, tutorButton, layers, link, margin, regions, layout, pollStatus, undo, redo, undoStack, redoStack, revealRow, openRegion, papersPanel, consent,
   get touchIgnored() { return touchIgnored; }, get palmsRejected() { return palmsRejected; }, setPenWidth, setPenThinning, setColour,
   get penColour() { return penColour; }, get tool() { return tool; }, get selection() { return selection; },
-  textBox, typedAt, chairPanel, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
+  textBox, typedAt, chairPanel, formulaCopy, get placing() { return placing; }, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
   modelChoice, get pageSettings() { return pageSettings; } };   // for the console during checks, and for the page's drivers
 // ?drive=<name>: client/probe/drive-<name>.js runs against this page with real input events (tests/test_page_browser.py)
 const DRIVE = params.get('drive');
