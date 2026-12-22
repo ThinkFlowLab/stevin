@@ -77,7 +77,7 @@ async def test_a_certificate_check_that_runs_alone_is_not_blocked_by_its_own_job
 
 async def test_a_jobs_files_side_by_side_in_its_repl_say_what_a_cold_lean_says(aiohttp_client):
     """The parallel steps of a plan send their files at once: each is answered as alone, unseen by the others."""
-    app = make_app({**load_config(), "repls": 1, "slots": 8, "repl_files": 4})
+    app = make_app({**load_config(), "repls": 1, "slots": 8, "repl_threads": 4})
     c = await aiohttp_client(app, headers=bearer.headers(load_config()))
 
     async def ask(body: dict) -> dict:

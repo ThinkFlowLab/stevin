@@ -627,14 +627,14 @@ class Worker:
         self._mark = (0.0, 0.0, 0.0)
 
     def env(self) -> dict:
-        """The kernel's environment: its slice; on a machine, its own copies (`machine_files`) and its pool of REPLs,
-        which a kernel without a pool ignores."""
+        """The kernel's environment: its slice; on a machine, its own copies (`machine_files`), and the kernel's numbers
+        (slots, REPLs, threads) from that machine alone (kernel/repl.machine_settings), never the account's."""
         env = {**os.environ, "STEVIN_KERNEL_SLICE": self.meter.name}
         if self.files:
             env.update(STEVIN_KERNEL_PROJECT=str(self.files["lean"]), STEVIN_MATHLIB_PROJECT=str(self.files["mathlib"]),
                        ELAN_HOME=str(self.files["elan"]))
         if self.machine:
-            env["STEVIN_KERNEL_REPLS"] = str(self.machine["repls"])
+            env["STEVIN_KERNEL_DERIVE"] = "1"
         return env
 
     def start(self) -> None:
@@ -728,8 +728,18 @@ def header(bench: str, args) -> dict:
             "plan_early": _plan_early(),
             "at_once": args.at_once, "cap_usd": args.cap_usd, "cap_cpu_min": args.cap_cpu_min,
             "cap_wall_min": args.cap_wall_min, "alongside": getattr(args, "alongside", []), "models": roles,
-            "lean_threads": (cfg.get("kernel") or {}).get("lean_threads", 2),
+            **kernel_numbers(MACHINES.get(getattr(args, "machine", None) or ""), cfg.get("kernel") or {}),
             "budgets_toml": (ROOT / "config" / "budgets.toml").read_text()}
+
+
+def kernel_numbers(machine: dict | None, kcfg: dict) -> dict:
+    """The kernel's slots and threads for the header: a simulated machine's from the machine alone, as its kernel derives
+    them (`Worker.env`); without one the server's, its configuration winning."""
+    from kernel.repl import machine_settings, visible_cores, visible_memory_gib
+    if machine:
+        return {k: v for k, v in machine_settings(machine["memory_gib"], machine["cores"]).items() if k != "repls"}
+    own = machine_settings(visible_memory_gib(), visible_cores(), shared=bool(kcfg.get("pool_dir")))
+    return {k: kcfg.get(k, v) for k, v in own.items() if k != "repls"}
 
 
 def stop_reason(spent_usd: float, cpu_s: float, inflight: int, mean_usd: float, mean_cpu: float, usd: float,
@@ -1165,7 +1175,9 @@ def report_text(dirs: list[Path], usd: float | None = None, cpu_h: float | None 
               f"Commit {hdr['commit'][:10]}{' (with changes not committed)' if hdr.get('dirty') else ''}, started {hdr['started']}; "
               f"budget {budget_text(hdr)}; {hdr['at_once']} at once, each on a kernel of its own, {machine_text(hdr)}, "
               + (f"Lean on {hdr['lean_threads']} threads" if hdr.get("lean_threads")
-                 else "Lean on every hardware thread (a run from before `[kernel] lean_threads`)") + "; per statement "
+                 else "Lean on every hardware thread (a run from before `[kernel] lean_threads`)")
+              + (f", {hdr['slots']} cold Lean runs at once (a REPL's files beside them)" if hdr.get("slots") else "")
+              + "; per statement "
               f"${hdr['cap_usd']}, " + (f"{hdr['cap_cpu_min']} CPU-min and " if hdr.get("cap_cpu_min") is not None else "")
               + f"{hdr.get('cap_wall_min')} min; "
               f"stopped: {hdr.get('stop') or 'not recorded (still running, or cut)'}.", "",

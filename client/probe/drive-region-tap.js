@@ -78,10 +78,10 @@ export default async function (stevin) {
         .catch(() => { throw new Error(`the first row ${off()} px below the margin's top (scrollTop ${sc.scrollTop} of ${sc.scrollHeight - sc.clientHeight}, ${sc.id || sc.className})`); });
     }],
     ['every_row_of_the_region_flickers', () => eq(['c-r1', 'c-r2'].map(id => li(id).classList.contains('flicker')), [true, true], 'flicker')],
-    ['a_figures_row_shows_its_program_in_its_detail', () => {
+    ['a_figures_row_shows_its_program_in_a_fold_of_its_detail', () => {
       const d = stevin.margin.detail({ id: 'f-x', ref: 'f1', kind: 'diagram', figureId: 'fg-x', from: 'c-r1', proposedBy: 'experimenter', marks: [], record: {} });
-      const b = [...d.querySelectorAll('.figure-program button')].map(x => x.textContent);
-      eq(b, ['program'], 'the program button');
+      const f = d.querySelector('.fold.figure-program');
+      eq([f && f.querySelector('.fold-head').textContent, f && f.querySelectorAll('button').length, f && f.querySelector('.fold-body').hidden], ['▸ the program that drew it', 0, true], 'the program, folded');
     }],
   ]);
 }

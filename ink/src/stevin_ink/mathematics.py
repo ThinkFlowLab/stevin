@@ -60,6 +60,11 @@ Rules:
     Ink that asks for an answer is a question even when it names a row, and the rows it names go in "depends_on":
     "How do I repair c16?", "Please propose a reformulation of c16", "Reformulate c17 using sets", "Why does c4
     fail?" are questions.
+    A note that says how the rows are to be arranged, grouped into a section with a title or put in an order ("Group
+    d6, d7 and d9 to d14 with c8 and c9: the surface first, the mean curvature last", "A section on the setup: a1,
+    d1, f1"), is an editing note: set "editing": true on it, and list the rows it names in "about". An editing note
+    is one row with the whole text as its prose: what it asks the section's own sentences to say ("introduce it with
+    an overview of ...", "add a short note on ...") is part of the note, never a question or a row of its own.
 - A definition names the notion it defines in "defines", as the ink writes it: "$r$", "$\\rho$", "$Z_n$",
   "fractal dimension", "sum-free". One notion per definition row.
 - "short" is a lowercase slug of at most 30 characters, unique on the page.
@@ -69,7 +74,7 @@ Rules:
 Reply with JSON only:
 {"reading": "<what the ink says, one or two sentences>", "agrees_with_record": true|false,
  "disagreement": null|"<where and how>",
- "claims": [{"short": "...", "prose": "...", "symbols": {"...": "..."}, "depends_on": [], "kind": "claim", "about": [],
+ "claims": [{"short": "...", "prose": "...", "symbols": {"...": "..."}, "depends_on": [], "kind": "claim", "about": [], "editing": false,
              "defines": "<for a definition only>", "fixes": ["<for an assumption only>"]}]}"""
 
 READ_INK = ("Kind of ink: handwriting.\nThere is no transcription: read the image yourself. Your \"reading\" is the record that the "
@@ -167,7 +172,7 @@ def _any_ref(text: str) -> bool:
 def parse(text: str, *, is_ref: Callable[[str], bool] | None = None,
           check_name: Callable[[str, str], str | None] | None = None) -> Parsed:
     """A reply to CONJECTURER: {"reading": str, "agrees_with_record": bool, "disagreement": str|null,
-    "claims": [{"short", "prose", "symbols": {..}, "depends_on": [shorts], "kind", "defines"?, "fixes"?, "about"?}]}.
+    "claims": [{"short", "prose", "symbols": {..}, "depends_on": [shorts], "kind", "defines"?, "fixes"?, "about"?, "editing"?}]}.
     Each row becomes an Item: `name` the short name as a slug, `text` the prose, `kind` settled by settle_kind, and in
     `fields` its symbols and depends_on, the notion a definition defines, the objects an assumption fixes, and the rows a
     note is about. `is_ref` says which strings name a row (every non-blank one, unless given); `check_name(field, name)`
@@ -205,6 +210,9 @@ def parse(text: str, *, is_ref: Callable[[str], bool] | None = None,
         # the rows a note names, by identifier; anything else the model wrote here is dropped
         if kind == "note":
             fields["about"] = [x.strip() for x in (c.get("about") or []) if isinstance(x, str) and is_ref(x)]
+            # a note on how the rows are arranged (a section, an order): the writer's to act on, not a brief to its jobs
+            if c.get("editing") is True:
+                fields["editing"] = True
         items.append(Item(kind=kind, text=text_field(c, "prose"), name=short, fields=fields))
     return Parsed(reading=text_field(d, "reading", False) or "", items=items,
                   agrees=bool(d.get("agrees_with_record", True)), disagreement=text_field(d, "disagreement", False))

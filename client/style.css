@@ -315,8 +315,8 @@ main.collapsed #margin-strip button { margin: 0; }
 .preprint-tag { font-size: 10px; color: var(--known); margin-right: .3em; white-space: nowrap; }
 
 /* Claim rows: swatches | prose, small print under the prose; tap opens the detail and lights the ink (R-9). */
-#claims li.claim { position: relative; display: grid; grid-template-columns: auto 1fr auto; column-gap: 6px; padding: 7px 4px 7px 22px; border-bottom: 1px solid var(--rule); cursor: pointer; font-size: 13px; }
-#claims .bin-box { grid-column: 3; grid-row: 1; display: flex; align-items: flex-start; gap: 2px; }
+#claims li.claim { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: 6px; padding: 7px 4px 7px 22px; border-bottom: 1px solid var(--rule); cursor: pointer; font-size: 13px; }
+#claims .bin-box { grid-column: 4; grid-row: 1; display: flex; align-items: flex-start; gap: 2px; }
 /* the handle: a strip the row's full height along its left edge, a row's width from the bin at its right, in either
    hand (not mirrored for a left hand) */
 #claims .handle { position: absolute; top: 0; bottom: 0; left: 0; width: 20px; display: flex; align-items: center; justify-content: center;
@@ -337,7 +337,7 @@ main.collapsed #margin-strip button { margin: 0; }
 /* an output written with definitions changed since: folded, greyed when opened */
 #claims details.outdated > summary { color: #8a5a00; cursor: pointer; font-size: .85em; margin: .3em 0; }
 #claims details.outdated[open] > :not(summary), #claims .run.outdated > :not(.stale-def) { opacity: .55; }
-#claims .up-to-date { font-size: .85em; }
+#claims .up-to-date { font-size: 12px; }
 #claims li.working .marks > * { animation: blink 1.1s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
   #claims li.working .marks > * { animation: none; outline: 2px dotted var(--open); outline-offset: 1px; }
@@ -354,14 +354,30 @@ main.collapsed #margin-strip button { margin: 0; }
 #claims .marks { padding-top: 3px; white-space: nowrap; display: flex; align-items: center; align-self: start; }
 /* div.text, the row's own text: KaTeX writes \\text{…} as a span of class text, which this clamp and block would break
    into lines in every formula of the row and its answer */
-#claims div.text { color: var(--text); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-#claims li.selected div.text { display: block; }
+#claims div.text { color: var(--text); overflow: hidden; white-space: nowrap; min-width: 0;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+/* unfolded, the row's statement heads its section, whole, in the formulas' serif face */
+/* folded, a displayed formula stands in the line, so that the row stays one line */
+#claims li:not(.selected):not(.in-section) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
+#claims li:not(.selected):not(.in-section) > div.text .katex-display { margin: 0; }
+#claims li.selected > div.text, #claims li.in-section > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
+#claims li.selected > div.text .ref-name, #claims li.in-section > div.text .ref-name { font-weight: 700; }
+#claims li.selected > div.text .lab { margin: 0 2px 0 6px; }
+/* one short phrase on where the row stands, at the right of its line */
+#claims .state { grid-column: 3; grid-row: 1; align-self: start; padding-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
+#claims li.failed > .state { color: var(--warn); }
+.live-slot .spent { color: var(--muted); }
+/* three or more notes on one row: one line */
+#claims li.note-group { padding: 4px 4px 4px 22px; border-bottom: 1px solid var(--rule); font-size: 12px; }
+#claims li.note-group ul.notes { margin: 0; }
 #claims .kind { color: var(--muted); font-size: 11px; margin-left: 4px; }
 .ref { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); font-weight: 600; }
-#claims .small, .detail .small, #questions .small { grid-column: 2; color: var(--muted); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+#claims .small, .detail .small, #questions .small { grid-column: 2 / 4; color: var(--muted); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .detail { grid-column: 1 / -1; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); cursor: default; font-size: 12.5px; }
 .detail h4 { margin: 8px 0 3px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .detail p { margin: 2px 0 4px; }
+/* a read-back and the Critic's breakdown are free prose (client/prose.js) in a div, with a paragraph's place in the detail */
+.detail .readback-text, .detail .breakdown { margin: 2px 0 4px; }
 .detail .pending { color: var(--open); }
 /* a literature row's source words under its text, in the text's column: placed by the grid alone, the passage widens
    the marker's column and squeezes the row's text beside it */
@@ -379,8 +395,11 @@ main.collapsed #margin-strip button { margin: 0; }
 pre.lean { margin: 2px 0 4px; padding: 6px 8px; background: #fff; border: 1px solid var(--rule); border-radius: 4px; font-size: 11px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; max-height: 220px; overflow: auto; }
 .actions { display: flex; gap: 8px; margin: 6px 0; }
 .choices, .verbs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+/* the verbs line: every button one height, Copy to…'s, on one baseline; a glyph (✓, 🛑) never makes one taller */
+.verbs { align-items: baseline; }
+.verbs > button { line-height: 16px; }
 .choices button, .verbs button, .actions button { font: inherit; font-size: 12px; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 14px; background: #fff; color: var(--text); cursor: pointer; text-align: left; }
-.choices button { border-radius: 8px; }
+.choices button { border-radius: 8px; white-space: pre-line; }      /* an option is a reading of the ink: its lines are kept */
 .choices button:hover, .verbs button:hover, .actions button:hover { border-color: var(--accent); }
 .choices button:disabled, .verbs button:disabled, .actions button:disabled { color: #aaa; cursor: default; border-color: var(--rule); }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -428,8 +447,53 @@ button.primary:hover { border-color: var(--accent); }
 code.lean-name { font-family: ui-monospace, Consolas, monospace; font-size: .88em; overflow-wrap: anywhere; }
 a.mathlib { color: inherit; text-decoration: underline dotted; }
 a.mathlib:hover code.lean-name { color: var(--accent, #1f5fa8); }
-p.breakdown { white-space: pre-line; }
 #claims .text .math .katex { font-size: 1em; }
+
+/* ---- Rendered prose (client/prose.js) ----
+   An agent's Markdown, built into the element of class prose: in the Chair's panel, the margin's detail, a popover.
+   Sizes are in em, so the prose takes its container's. A container that keeps line breaks (white-space: pre-wrap)
+   does not pass that on: the blocks say their own. */
+.prose, .prose > * { white-space: normal; }
+.prose p { margin: .5em 0; }
+.prose ul, .prose ol { margin: .4em 0; padding-left: 1.5em; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose ul ul { list-style: circle; }
+/* the margin's rule for its own lists is an id's (#margin ul): a list of prose says its bullets and indent again */
+#margin .prose ul { list-style: disc; margin: .4em 0; padding: 0 0 0 1.5em; flex: initial; }
+#margin .prose ul ul { list-style: circle; }
+.prose li { margin: .15em 0; }
+.prose li > p { margin: .3em 0; }
+.prose li > ul, .prose li > ol, #margin .prose li > ul { margin: .15em 0; }
+.prose .md-h { margin: .8em 0 .3em; font-weight: 600; line-height: 1.3; }
+.prose .md-h1 { font-size: 1.15em; }
+.prose .md-h2 { font-size: 1.08em; }
+.prose .md-h3, .prose .md-h4, .prose .md-h5, .prose .md-h6 { font-size: 1em; }
+.prose .md-h5, .prose .md-h6 { color: var(--muted); }
+.prose .md-quote { margin: .5em 0; padding: 1px 0 1px 10px; border-left: 3px solid var(--rule); }
+.prose .md-code { margin: .5em 0; padding: 6px 8px; background: #fff; border: 1px solid var(--rule); border-radius: 4px;
+  font-family: ui-monospace, Menlo, Consolas, monospace; font-size: max(11px, .85em); line-height: 1.35;
+  white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; max-height: 320px; overflow: auto; }
+.prose .md-code code { font: inherit; background: none; padding: 0; }
+/* a table wider than its panel scrolls sideways; its words do not break to make it fit */
+.prose .md-table { display: block; width: max-content; max-width: 100%; overflow-x: auto; margin: .5em 0; border-collapse: collapse; font-size: .95em; }
+.prose .md-table th, .prose .md-table td { padding: 2px 8px; border: 1px solid var(--rule); vertical-align: top; text-align: left;
+  overflow-wrap: normal; word-break: normal; }
+.prose .md-table .math:not(.display) { white-space: nowrap; }
+.prose .md-table code.lean-name { overflow-wrap: normal; }
+.prose .md-table th { font-weight: 600; background: rgba(0, 0, 0, .03); }
+.prose .md-table .md-center { text-align: center; }
+.prose .md-table .md-right { text-align: right; }
+.prose .md-rule { margin: .7em 0; border: 0; border-top: 1px solid var(--rule); }
+a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; }
+/* where a link leads, after a link whose words are not its address (client/prose.js) */
+.md-link-host { color: var(--muted); font-size: .9em; overflow-wrap: anywhere; }
+/* the first block has no space above it and the last none below: prose of one paragraph sits as plain text does */
+.prose > :first-child, .prose li > :first-child, .prose .md-quote > :first-child,
+#margin .prose > ul:first-child, #margin .prose :is(li, .md-quote) > ul:first-child { margin-top: 0; }
+.prose > :last-child, .prose li > :last-child, .prose .md-quote > :last-child,
+#margin .prose > ul:last-child, #margin .prose :is(li, .md-quote) > ul:last-child { margin-bottom: 0; }
+/* ---- end of rendered prose ---- */
 
 /* the Genius's reply, the Experimenter's evidence, the Librarian's lookups (Figure 8 of doc/spec/5-agents/genius.md): all open */
 .reply { border-left: 2px solid var(--open, #b07d14); padding-left: 8px; margin: 8px 0; }
@@ -438,12 +502,22 @@ p.breakdown { white-space: pre-line; }
 .reply .witness.ok { color: #a0321a; }
 .reply .witness.no { color: #666; text-decoration: line-through; }
 /* the number as wide as it is: a plan's "q1.1" breaks into lines in a column 1.1em wide */
-.reply .step { display: grid; grid-template-columns: minmax(1.1em, max-content) auto minmax(0, 1fr) auto; gap: 2px 6px; align-items: baseline; margin: 4px 0; }
-.reply .step > * { min-width: 0; overflow-wrap: anywhere; }
-.reply .step > b { font-weight: 500; color: #666; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
-.reply .tag { font-size: 10px; letter-spacing: .04em; text-transform: uppercase; border: 1px solid #bbb; border-radius: 2px; padding: 0 3px; text-align: center; color: #555; }
-.reply .tag.remembered { border-color: #b07d14; color: #8a6210; }
-.reply .tag.assumed { border-color: #a0321a; color: #a0321a; }
+.reply .fold.step { border-top: 1px solid #eeebe3; }
+.reply .fold.step > .fold-head { display: flex; align-items: baseline; gap: 6px; padding: 3px 0; }
+.reply .fold.step > .fold-head > b.num { flex: none; min-width: 2.6em; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: var(--muted); }
+.reply .fold.step > .fold-head > .step-title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; font: 14px/1.45 KaTeX_Main, Georgia, serif;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.reply .fold.step.open > .fold-head > .step-title { white-space: normal; -webkit-mask-image: none; mask-image: none; font-weight: 600; }
+.reply .fold.step > .fold-body { margin: 0 0 8px 3.4em; font: 14px/1.5 KaTeX_Main, Georgia, serif; }
+.reply .fold.step > .fold-body > .step-title { display: none; }     /* the open line shows it whole */
+.reply .fold.step .adopted { color: var(--muted); font-size: 11.5px; }
+.reply .step-end .adopted .mk { font-size: 11px; }
+.reply .tag, #claims .lab { flex: none; font: 10.5px/1.5 system-ui, "Segoe UI", sans-serif; border: 1px solid var(--rule); border-radius: 8px; padding: 0 6px; text-align: center; color: var(--muted); }
+.reply .tag.derived, #claims .lab.derived { color: #157a52; border-color: #cfe3d9; }
+#claims .lab.remembered { color: #2e5c87; border-color: #c9d8e6; }
+#claims .lab.assumed { color: #b07d14; border-color: #ead9b0; }
+.reply .tag.remembered { color: #2e5c87; border-color: #c9d8e6; }
+.reply .tag.assumed { color: #b07d14; border-color: #ead9b0; }
 .reply .tag.idea { border-style: dashed; }
 /* the kind a step or an idea becomes when adopted, the margin's icon, inside its label */
 .reply .tag .kd { text-transform: none; letter-spacing: 0; min-width: 0; border: none; padding: 0; margin: 0 4px 0 0; font-size: 10px; }
@@ -455,7 +529,8 @@ p.breakdown { white-space: pre-line; }
 .reply .step .hard { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #fbeee0; color: #8a4b0f; border: 1px solid #e6c39b; }
 .reply .step .costly { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #fde8e4; color: #8f2a17; border: 1px solid #eab1a6; }  /* the Prove forecast */
 .reply .step .costly.predicted { border-style: dashed; }
-.reply .forecast { display: flex; align-items: flex-start; gap: 4px; margin: 2px 0 4px; }
+.reply .forecast { margin: 2px 0 4px; }
+.reply .forecast > .fold-head { display: flex; align-items: center; gap: 4px; }
 .reply .forecast .fc-cross, .reply .forecast .fc-warn { display: inline-flex; flex: none; width: 1.15em; height: 1.15em; font-style: normal; }
 .reply .forecast .fc-cross { color: #c62828; }
 .reply .forecast .fc-warn { color: var(--hold); }
@@ -488,8 +563,13 @@ p.breakdown { white-space: pre-line; }
 .sense { color: #555; margin-top: 2px; }
 .sense.disputed { color: #a0321a; }
 .checked { color: #555; margin-top: 2px; font-style: italic; }
+/* emphasis in a line that is italic already stands upright, as in print */
+.checked em, .reply .withdrawn em, .detail .remark .instance em, .detail .section.refresher em, .asked em, #chair .turn.cancelled em { font-style: normal; }
 
-.lemmas .tag{font-style:italic;color:#2c6e49}      /* a candidate that concludes exactly what was signed (Loogle, from the goal) */
+/* the Lemma retriever's finds: one declaration a line, its name a link to the Mathlib documentation */
+.lemmas ul.mathlib-links { list-style: none; margin: 2px 0 4px; padding: 0 0 0 14px; }
+.lemmas ul.mathlib-links li { padding: 1px 0; border: 0; display: block; }
+.lemmas a.doc-link code { font-size: 12px; }
 
 /* The warning sign and the log view: a row whose last job failed somewhere in its chain. Not a mark. */
 :root { --warn: #b8570b; --hold: #e0a400; }
@@ -518,9 +598,22 @@ p.breakdown { white-space: pre-line; }
 @media (max-width: 700px) { .logview { inset: 2vh 2vw; } .lv-lines .ln { grid-template-columns: 4.6em 1fr; } .lv-lines .ln .proc { display: none; } }
 
 /* The Chair's panel (client/chair.js): on the side away from the margin, over the paper; no touch at all. */
-#chair { position: absolute; z-index: 5; top: 0; bottom: 0; right: 0; width: min(400px, 46%); display: flex; flex-direction: column;
+#chair { position: absolute; z-index: 5; top: 0; bottom: 0; right: 0; width: min(400px, 46%); max-width: 80%; display: flex; flex-direction: column;
   background: #fff; border-left: 1px solid var(--rule); box-shadow: -2px 0 8px rgba(0, 0, 0, 0.06); touch-action: none; cursor: default; }
 #chair[hidden] { display: none; }
+/* the panel's inner edge: a pen or mouse drag sets its width (R-102) */
+.panel-resize { position: absolute; top: 0; bottom: 0; left: -4px; width: 9px; cursor: ew-resize; touch-action: none; z-index: 1; }
+#sheet.chair-left .panel-resize { left: auto; right: -4px; }
+.panel-resize:hover { background: rgba(27, 94, 156, 0.18); }
+/* a tutor page's lesson in the margin (R-283): the tutor's turns, its next step, its wait and the learner's line */
+.lesson-section .sec-title, .lesson-intake .sec-title { font-weight: 600; }
+.lesson-intake .turn, .lesson-section .turn { margin: 6px 0; font-size: 13px; line-height: 1.5; }
+.lesson-intake .turn.say, .lesson-section .turn.say { margin-left: 18%; padding: 5px 8px; border-radius: 8px; background: var(--margin-bg, #f4f2ee); }
+.lesson-foot { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.lesson-foot .choices { display: flex; flex-direction: column; }
+.lesson-foot .chair-proposal.next:not(.done) { background: var(--accent); color: #fff; border-color: var(--accent); }
+.lesson-wait { display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.lesson-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; resize: vertical; }
 #sheet.chair-left #chair { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--rule); box-shadow: 2px 0 8px rgba(0, 0, 0, 0.06); }
 #chair-grip { position: absolute; z-index: 4; top: 30%; height: 40%; right: 0; width: 10px; cursor: ew-resize; touch-action: none;
   border-radius: 5px 0 0 5px; background: rgba(27, 94, 156, 0.10); }
@@ -542,7 +635,10 @@ label.consent.pointed { outline: 2px solid var(--warn); outline-offset: 2px; bor
 .turn.chair { background: var(--margin-bg); }
 .turn.critic { background: #f6eeee; margin-left: 18px; }
 .turn .who { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
-.turn .body { white-space: pre-wrap; }
+.turn .body { white-space: pre-wrap; }       /* the mathematician's own words keep their line breaks */
+.turn .body.prose { white-space: normal; }   /* an agent's are Markdown: its paragraphs and breaks are elements */
+/* a long fenced block is scrolled by the thread, which the pen drags: no second scroller inside it */
+.turn .body .md-code { max-height: none; overflow: visible; }
 .chair-critic { margin-top: 6px; font-size: 12px; }
 .ref-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
 .chair-status { font-size: 12px; color: var(--muted); padding: 2px 10px 6px; }
@@ -622,9 +718,6 @@ ul.papers li.failed .warn, #papers .warn { color: var(--refuted); }
 .detail .research-verbs summary { cursor: pointer; margin-top: 4px; }
 /* a research task's record (client/margin.js researchDetail): its report as blocks, its queries as lists */
 .detail .research-report h5 { margin: 10px 0 2px; font-size: 12px; }
-.detail .research-report .report h6 { margin: 8px 0 2px; font-size: 12.5px; }
-.detail .research-report .report p { margin: 0 0 6px; }
-.detail .research-report .report .item { margin: 0 0 3px 10px; }
 .detail .research-report ul.queries { margin: 0 0 4px; padding-left: 16px; }
 .detail .research-report ul.queries li { overflow-wrap: anywhere; }
 .detail .remark.gap { border-left: 3px solid var(--refuted); padding-left: 6px; }
@@ -680,6 +773,7 @@ body.reviewing #chair { position: fixed; top: 48px; bottom: 0; right: 0; left: a
 #review .cell { overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
 #review .cell.definition.new { border-color: #d0602a; }
 #review .cell .ref { font-weight: 600; margin-bottom: 4px; }
+#review .cell .readback-text { margin: 1em 0; }      /* the read-back, free prose in a div: a paragraph's place */
 #review .cell { position: relative; }
 #review .cell.clipped::after { content: 'more · drag the divider'; position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 8px 3px;
   font-size: 11px; color: #666; text-align: right; background: linear-gradient(rgba(255,255,255,0), #fff 60%); pointer-events: none; }
@@ -694,7 +788,7 @@ body.reviewing #chair { position: fixed; top: 48px; bottom: 0; right: 0; left: a
 .copy-dialog { z-index: 60; display: flex; flex-direction: column; gap: 8px; min-width: 340px; max-width: 90vw; }
 .copy-dialog select, .copy-dialog input { font: inherit; padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; }
 .copy-dialog .clash pre.lean { white-space: pre-wrap; margin: 2px 0 6px; }
-.detail button.copy { font: inherit; font-size: 12px; margin: 6px 0; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; cursor: pointer; }
+.detail button.copy { font: inherit; font-size: 12px; margin: 0; padding: 3px 10px; border: 1px solid var(--rule); border-radius: 6px; background: #fff; cursor: pointer; }
 /* A mark the page has moved past: the mark's colour hatched, ⟳ beside it; the row is open */
 .mk.was { position: relative; background: repeating-linear-gradient(135deg, var(--mark-c, #888) 0 2px, transparent 2px 4px) !important; }
 .mk.was.p { --mark-c: var(--proved); border-color: var(--proved); }
@@ -740,6 +834,61 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .providers-why + .providers-why::before { content: '· '; }
 .providers-legend { color: var(--muted); margin-top: .6em; }
 .providers-out button { margin-left: auto; white-space: nowrap; }
+
+/* A row unfolded: a section one reads, its parts in a fixed order (doc/spec/2-page/rows-and-margin.md). The text of the
+   agents is set in the formulas' serif face; whose a part is stands at its right; what only shows is a fold. */
+.detail .part { margin-top: 10px; }
+.detail .part:first-child { margin-top: 2px; }
+.detail p.short, .detail .readback-text, .detail .breakdown, .detail .run-text { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
+/* a research report, a row of its own (R-288): its sections, each heading a fold when it is long, read as the rest of a row */
+.detail .report-lead, .detail .report-sec { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
+.detail .fold.r-sec > .fold-head { color: #44484e; font: 600 13px/1.6 KaTeX_Main, Georgia, serif; margin-top: 4px; }
+.detail h5.r-head { margin: 8px 0 2px; font: 600 13px/1.5 KaTeX_Main, Georgia, serif; }
+.detail p.short { margin: 8px 0 3px; font-weight: 400; }
+.detail .rh { font-weight: 700; margin-right: 2px; }
+.detail .by { float: right; margin-left: 10px; font: 11px/2 system-ui, "Segoe UI", sans-serif; color: var(--muted); }
+.detail .origin { margin: 0 0 4px; }
+.detail .reply { border-left: 0; padding-left: 0; margin: 4px 0; }
+.detail .reply .objection { border-left: 3px solid #a0321a; background: #fbf4f2; padding: 4px 10px; font-size: 12.5px; }
+.detail .reply .objection.suggestion { border-left-color: var(--open); background: #fbf8ef; }
+.fold { margin: 3px 0; }
+.fold > .fold-head { cursor: pointer; color: var(--muted); font-size: 11.5px; line-height: 1.5; }
+.fold > .fold-head .tw { display: inline-block; width: 1.1em; color: var(--muted); font-size: 10px; }
+.fold > .fold-head .small { font-size: inherit; }
+.fold.list > .fold-head { color: #44484e; font-size: 12px; margin-top: 5px; }
+.fold.list > .fold-head .lh { font-weight: 600; }
+.fold > .fold-body { margin-left: 1.1em; }
+.fold.record { margin-top: 12px; padding-top: 6px; border-top: 1px dashed var(--rule); }
+.fold.record .job { margin: 4px 0; }
+.fold.prompt pre, .fold.program pre { max-height: 320px; overflow: auto; }
+/* the answers of a row: tabs that only show; the selected one is ticked */
+.answer-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 4px; }
+.answer-tab { font-size: 11.5px; padding: 2px 9px; border: 1px solid var(--rule); border-radius: 4px; background: #f7f5ef; color: var(--muted); cursor: pointer; user-select: none; }
+.answer-tab.on { background: #fff; color: var(--text); border-color: var(--accent); }
+.answer-tab.selected { font-weight: 600; }
+.detail .verbs button.learner { border-style: dashed; }
+
+/* A section of the margin (R-279): its heading a fold, its text between its rows read as a page of a paper */
+#claims li.section { padding: 0; border-bottom: 1px solid var(--rule); display: block; }
+#claims li.section > .fold.sec > .fold-head { padding: 7px 6px; font-size: 13px; display: flex; gap: .35em; align-items: baseline; }
+#claims li.section > .fold.sec > .fold-head .sec-title { flex: 1; }
+#claims li.section > .fold.sec > .fold-head .state { color: var(--muted); font-size: 11px; }
+#claims li.section ul.sec-items { margin: 0; padding: 0 0 0 10px; list-style: none; }
+#claims li.section li.sec-text { display: block; padding: 6px 8px; font-family: KaTeX_Main, 'Times New Roman', serif; font-size: 15px; line-height: 1.45; border: 0; }
+#claims li.section .sec-foot { padding: 4px 8px 8px 18px; }
+#claims li.section > .fold.sec > .fold-head button.unsection { display: inline-flex; align-self: center; padding: 2px 3px; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+#claims li.section > .fold.sec > .fold-head button.unsection:hover { color: var(--refuted); border-color: var(--rule); background: #fff; }
+/* an unfolded section reads as a page of a paper: white, the whole of it, its rows and their folds included */
+#claims li.section:has(> .fold.sec.open), #claims li.section > .fold.sec.open, #claims li.section > .fold.sec.open .fold-head,
+#claims li.section > .fold.sec.open li, #claims li.section > .fold.sec.open .fold, #claims li.section > .fold.sec.open .detail { background: #fff; }
+#claims li.section > .fold.sec.open li.selected { background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+#claims li.unplaced-head { display: flex; justify-content: space-between; padding: 8px 6px 4px; font-size: 13px; border-bottom: 1px solid var(--rule); }
+#claims li.unplaced-head .state { color: var(--muted); font-size: 11px; }
+
+/* a refusal the mathematician must see, over the margin (R-281) */
+.margin-notice { margin: 6px 8px; padding: 6px 28px 6px 10px; position: relative; font-size: 13px; border: 1px solid #c89b3c; background: #fff7e6; border-radius: 6px; }
+.margin-notice .close { position: absolute; top: 2px; right: 4px; border: 0; background: none; cursor: pointer; font-size: 15px; }
 /* a formula the agents wrote: a tap offers it for the sheet or the clipboard (client/formulacopy.js) */
 #margin .math[data-tex], #chair .math[data-tex] { cursor: pointer; border-radius: 3px; }
 #margin .math[data-tex]:hover, #chair .math[data-tex]:hover { background: rgba(27, 94, 156, 0.08); }

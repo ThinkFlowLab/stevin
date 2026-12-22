@@ -20,9 +20,9 @@ import time
 from pathlib import Path
 
 from agents.bus import new_id
-from agents.context import _signed, row_text
+from agents.context import _signed, assumed, row_text
 from agents.genius import Spent
-from agents.prompts import CHAIR, CHAIR_CRITIC, CHAIR_FOLLOWUP, CHAIR_REGISTER, CHAIR_SCOPE, TUTOR_CRITIC, TUTOR_REVISE, page_tools_block
+from agents.prompts import CHAIR, CHAIR_ASIDE, CHAIR_CRITIC, CHAIR_FOLLOWUP, CHAIR_REGISTER, CHAIR_SCOPE, TUTOR_CRITIC, TUTOR_REVISE, page_tools_block
 from agents.schemas import extract_json, loads_tex, name_too_long
 from agents import librarian, records_copy
 from corpus import reference
@@ -50,7 +50,7 @@ WRITE_KINDS = ("definition", "assumption", "claim", "example", "note", "question
 TUTOR_WRITE_KINDS = WRITE_KINDS + ("exercise",)        # on a tutor page; the syllabus by page.syllabus
 STATED = re.compile(r"\b(Theorem|Proposition|Lemma|Corollary)\b")     # a tutor reply stating a result is read by the Critic first (R-145)
 _ACTIONS = re.compile(r"```actions\s*(.*?)```", re.S)
-_REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])")     # a row of this page, as the thread links it
+_REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfywm][1-9][0-9]*)(?![A-Za-z0-9_])")     # a row of this page, as the thread links it
 # a task: limits of shape, like the prover's turns; no money or time of its own
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
@@ -163,12 +163,17 @@ def actions(text: str, claims: list[dict]) -> tuple[str, list[dict], list[dict],
                           "body": str(a.get("body") or "").strip(), "agent": a["agent"], "lessonKind": a["kind"],
                           "mathematics": a.get("mathematics") is True,
                           "seqs": [int(x) for x in (a.get("seqs") or []) if isinstance(x, int) or (isinstance(x, str) and x.isdigit())]})
+        elif a.get("propose") == "answer" and row(a.get("row")) and row(a["row"]).get("kind") == "exercise":
+            # the learner's message as their answer to an exercise (R-285): a tap puts their own words down as a note on
+            # it and starts Check answer; which message is the turn's, set by code (turn)
+            if not any(p.get("kind") == "answer" for p in props):
+                props.append({"kind": "answer", "row": row(a["row"])["ref"]})
         elif a.get("propose") == "order" and isinstance(a.get("rows"), list) and a["rows"] and all(row(r) for r in a["rows"]):
             props.append({"kind": "order", "rows": [row(r)["ref"] for r in a["rows"]]})
         else:                                   # said so in the reply, in plain words, never a silent "On it"
             what = a.get("do") or a.get("propose") or ("write" if "write" in a else "ask" if "ask" in a else "")
             target = a.get("row") or a.get("beside") or a.get("replaces")
-            phrase = {"row": "propose that row", "forget": "propose forgetting it", "research": "propose that research task", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "put text on the sheet", "order": "propose that order",
+            phrase = {"row": "propose that row", "forget": "propose forgetting it", "research": "propose that research task", "answer": "offer to check that as the answer", "tutor": "offer a tutor page", "lesson": "propose that lesson", "ink": "put text on the sheet", "order": "propose that order",
                       "task": "offer that",
                       "write": "write that on the page", "ask": "put that question on the page", "sign": "sign it"}.get(what, f"{what}" if what else "do that")
             why = (f"{target} is not on the page" if target and not row(target) else "it does not say which row it goes with" if what == "row"
@@ -189,9 +194,10 @@ class Ticker:
     """The live count of a turn's tokens and money, over all its calls and the jobs its task started, and the steps it has
     taken, to the page's browsers (`ticker`, passed on by the server and never logged)."""
 
-    def __init__(self, bus, say_ids: list[str], steps: list[str] | None = None):
+    def __init__(self, bus, say_ids: list[str], steps: list[str] | None = None, aside: bool = False):
         self.notify = getattr(bus, "notify", None)
         self.say_ids, self.steps = say_ids, steps if steps is not None else []
+        self.aside = aside                      # the Chair's turn beside a lesson: its count shows in that conversation (R-284)
         self.done = {"in": 0, "thinking": 0, "answer": 0, "usd": 0.0, "calls": 0}
         self.now = {"in": 0, "thinking": 0, "answer": 0, "usd": 0.0}
         self.jobs_usd = 0.0
@@ -200,7 +206,7 @@ class Ticker:
         if self.notify is not None:
             await self.notify({"type": "ticker", "sayIds": self.say_ids, **{k: self.now[k] for k in ("in", "thinking", "answer")},
                                "usd": round(self.now["usd"] + self.jobs_usd, 5), "calls": self.done["calls"] + 1,
-                               **({"steps": self.steps[-12:]} if self.steps else {})})
+                               **({"steps": self.steps[-12:]} if self.steps else {}), **({"aside": True} if self.aside else {})})
 
     async def tick(self, c: dict) -> None:
         self.now = {k: self.done[k] + int(c.get(k) or 0) for k in ("in", "thinking", "answer")}
@@ -336,7 +342,9 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             if isinstance(sec, str) and sec.strip().isdigit():
                 sec = int(sec)
             extra = {**({"section": sec} if isinstance(sec, int) and 1 <= sec <= tutor_page.SECTIONS_MAX else {}),
-                     **({"level": level} if level in tutor_page.LEVELS else {})}
+                     **({"level": level} if level in tutor_page.LEVELS else {}),
+                     # what it asks for (R-286): the Critic judges the answer against it
+                     **({"asks": args["asks"]} if args.get("asks") in tutor_page.EXERCISE_ASKS else {})}
         if kind == "definition" and isinstance(args.get("defines"), str) and args["defines"].strip():
             extra = {"defines": " ".join(args["defines"].split())}           # the notion's name: its Lean name by rule (R-155)
             if why := name_too_long("defines", extra["defines"]):           # a name is refused, never cut (R-111)
@@ -431,6 +439,45 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
             return ref
         await tick.step(f"note {ref} on {', '.join(targets)}")
         return f"{ref} on {', '.join(targets)}: every later job on them is shown it"
+
+    async def section(args: dict) -> str:
+        """A section of the margin, asked for in the conversation (R-279): the Chair's title and text, the rows named by
+        identifier and set in by the server's fold with their own statements; the server refuses a row another section
+        holds (R-280)."""
+        title = args.get("title")
+        st, by_ref = await rows()
+        held = {s["ref"]: s for s in st.get("sections") or []}
+        again = str(args.get("replaces") or "").strip().lower().removeprefix("section").strip()
+        if again and again not in held:
+            return f"refused: no section {again} on this page"
+        body = []
+        for part in args.get("parts") or []:
+            if isinstance(part, str):
+                part = {"row": part} if part.strip().lower() in by_ref else {"text": part}
+            if not isinstance(part, dict):
+                continue
+            # a part with both is read in the order of the page: the sentence, then the row it leads into
+            if isinstance(part.get("text"), str) and part["text"].strip():
+                body.append({"text": part["text"].strip()})
+            if isinstance(part.get("row"), str) and part["row"].strip():
+                c = by_ref.get(part["row"].strip().lower())
+                if c is None:
+                    return f"refused: no row {part['row']} on this page"
+                body.append({"row": c["id"]})
+        if not isinstance(title, str) or not title.strip() or not any("row" in p for p in body):
+            return "refused: a section needs a title and parts naming at least one row ({\"row\": \"d6\"}), with your text between them"
+        try:
+            ev = await bus.append({"type": "section", "id": new_id("sec"), "author": "chair", "chairId": reply_id, "title": title.strip(),
+                                   "body": body, **({"replaces": held[again]["id"]} if again else {}),
+                                   # written again in the conversation, a section still stands on its editing notes (R-282)
+                                   **({"notes": held[again]["notes"]} if again and held[again].get("notes") else {})})
+        except RuntimeError as e:               # a row another section holds: the model writes it again or leaves it out
+            return f"refused by the page: {str(e).split(': ', 1)[-1]}"
+        after = await bus.state()
+        made = next((s for s in after.get("sections") or [] if s["id"] == ev.get("id")), None)
+        ref = made["ref"] if made else "the section"
+        await tick.step(f"section {ref}: {title.strip()}")
+        return f"{ref} written: its rows stand in it in this order, each with its own statement and mark; the mathematician removes it by its button"
 
     async def do(args: dict) -> str:
         verb, ref = args.get("verb"), str(args.get("row") or "").strip().lower()
@@ -628,6 +675,8 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                                   "claim or note: the number of the syllabus section it belongs to, from 1; "
                                                   "\"none\" for a row outside the syllabus.",
                                        "level": "For an exercise: easy, medium or hard.",
+                                       "asks": "For an exercise: object when it asks for an object or a value (give, compute, "
+                                               "which, find), argument when it asks for an argument (show, prove, explain why).",
                                        "label": "For a claim, a result you state: derived (you prove it in the reply), remembered "
                                                 "(a standard result) or assumed.",
                                        "source": "For a remembered result: the book or paper and where in it, e.g. Ireland-Rosen, Ch. 3, Prop. 3.4.1.",
@@ -642,6 +691,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                                    why="Optional: a few words on what you will do with it.")),
             Tool("page.hint", hint, description="A note on rows, shown to every later job on them and to the mathematician.",
                  parameters=params(("rows", "text"), rows=("array", "The identifiers of the rows."), text="What a job on these rows must take into account.")),
+            Tool("page.section", section, description="Group rows of the margin into a section, when the mathematician "
+                 "asks for it (never on your own): a title, then the parts in order, each a row by its identifier or a sentence of yours "
+                 "that connects them. The server sets each row in with its own statement and mark, so do not restate a row in your "
+                 "text. A row stands in one section; to change a section, write it again with replaces.",
+                 parameters=section_params(latex)),
             Tool("page.do", do, description="Start a job on a row at once, as a tap of yours; or write the page up as a report (verb report, no row).",
                  parameters=params(("verb",), verb="formalise, reformalise, ideas, literature, test examples, attack, prove (a signed statement only), "
                                    + ("verify (during Fix: a derived result of the tutor's stated again, read by the Critic and proved, on the page's current models), " if fixing else "")
@@ -667,6 +721,15 @@ def failure_words(why: str | None) -> str:
     return "No answer came this time (the model did not reply). Please ask again."
 
 
+def section_params(latex: str) -> dict:
+    """page.section's parameters: its parts are objects, a row by identifier or a sentence of the Chair's."""
+    p = params(("title", "parts"), title="The section's title, a few words.",
+               parts=("array", f"In order: {{\"row\": \"d6\"}} for a row, {{\"text\": \"...\"}} for your connecting text ({latex})."),
+               replaces="Optional: the section written again, such as s1.")
+    p["properties"]["parts"]["items"] = {"type": "object", "properties": {"row": {"type": "string"}, "text": {"type": "string"}}}
+    return p
+
+
 def started_text(text: str, ref: str) -> str:
     """What a follow-up is told a row the Chair wrote said: its start, the cut naming the row, which `page.get` reads
     whole (R-111)."""
@@ -678,7 +741,7 @@ def rows_block(state: dict) -> str:
     out = []
     for c in sorted(state.get("claims") or [], key=lambda c: c.get("place", 0)):
         r = c.get("record") or {}
-        line = f"{c.get('ref')} [{' + '.join(c.get('marks') or ['open'])}] {c.get('kind') or 'claim'}: {_clip(c.get('prose'), 300)} · {c.get('smallPrint') or ''}"
+        line = f"{c.get('ref')} [{assumed(c) or ' + '.join(c.get('marks') or ['open'])}] {c.get('kind') or 'claim'}: {_clip(c.get('prose'), 300)} · {c.get('smallPrint') or ''}"
         if c.get("kind") == "syllabus" and c.get("sections"):
             done = set(c.get("taught") or [])
             line += " · sections: " + "; ".join(f"{i + 1}. {s}{' (taught)' if i in done else ''}" for i, s in enumerate(c["sections"]))
@@ -690,6 +753,12 @@ def rows_block(state: dict) -> str:
         for b in r.get("blamed") or []:
             line += f" · ⚑ {b['ref']}'s answer finds this row at fault"
         out.append(line)
+    secs = state.get("sections") or []
+    if secs:                            # the margin's sections as they stand, so that a new one does not take their rows
+        by_id = {c["id"]: c.get("ref") for c in state.get("claims") or []}
+        out.append("Sections of the margin (page.section writes one; a row stands in one section):")
+        # named "section s1" here and in the timeline: a timeline line (s<seq>) and a plan's step (s2) share the letter
+        out += [f"section {s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
     return "\n".join(out) or "(no rows)"
 
 
@@ -701,17 +770,18 @@ def said(s: dict) -> str:
     return s.get("text") or ""
 
 
-def thread_block(thread: list[dict]) -> str:
+def thread_block(thread: list[dict], *, chair: str = "Chair", mine: bool = True) -> str:
     """The conversation before the messages of this turn, every turn whole (R-111: the Chair has no tool that reads an
-    older turn); a turn the mathematician stopped, and why, said as such."""
+    older turn); a turn the mathematician stopped, and why, said as such. `chair` names who replied in it and `mine`
+    whether that was the reader: the Chair beside a lesson reads the tutor's conversation as another's (R-284)."""
     def who(e):
         if e["type"] == "stop":
-            return "(The mathematician stopped your answer to this)"
+            return "(The mathematician stopped your answer to this)" if mine else f"(The mathematician stopped the {chair.lower()}'s answer to this)"
         if e["type"] == "say" and e.get("stopReason"):
-            return "Mathematician, on why they stopped you"
+            return "Mathematician, on why they stopped you" if mine else f"Mathematician, on why they stopped the {chair.lower()}"
         if e.get("role") == "notice":
             return "(A notice of the workspace's, not yours)"
-        return "Mathematician" if e["type"] == "say" else ("Critic" if e.get("role") == "critic" else "Chair")
+        return "Mathematician" if e["type"] == "say" else ("Critic" if e.get("role") == "critic" else chair)
     lines = []
     for e in thread:
         text = said(e) if e["type"] == "say" else e.get("text")
@@ -730,13 +800,19 @@ def task_budget(steps: int, writes: int, jobs: int, reviewing: bool = False) -> 
 
 def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: list[dict], *, page_calls: int,
                   task_steps: int = TASK_STEPS, task_writes: int = TASK_WRITES, task_jobs: int = TASK_JOBS,
-                  reviewing: bool = False) -> list[dict]:
+                  reviewing: bool = False, aside: bool = False) -> list[dict]:
     """What a turn is given: how the workspace works, the timeline, the rows, the conversation, the messages. On a tutor
-    page the skill's register and scope take the place of the Chair's own."""
-    sk = skill() if tutor_page.is_tutor(state) else None
+    page the skill's register and scope take the place of the Chair's own, and the conversation is the lesson's. An
+    `aside` there (R-284) is the Chair's own turn beside the lesson: its own register and scope, the lesson given as the
+    tutor's conversation, and its own conversation with the mathematician."""
+    on_tutor = tutor_page.is_tutor(state)
+    aside = aside and on_tutor
+    sk = skill() if on_tutor and not aside else None
     told, told_native = task_budget(task_steps, task_writes, task_jobs, reviewing)
     system = CHAIR.format(page_tools=page_tools_block(page_calls), task_budget=told, task_budget_native=told_native,
                           register=sk["register"] if sk else CHAIR_REGISTER, scope=sk["scope"] if sk else CHAIR_SCOPE)
+    if aside:
+        system += "\n\n" + CHAIR_ASIDE.format(subject=(state.get("page") or {}).get("subject"))
     if sk:
         page = state.get("page") or {}
         system += (f"\n\nThis tutor page's subject: {page.get('subject')}."
@@ -763,7 +839,10 @@ def turn_messages(events: list[dict], state: dict, earlier: list[dict], says: li
             + (f"The change under review, as code reads it:\n{change}\n\n" if change else "")
             + (f"{papers}\n\n" if papers else "")
             + (f"{off}\n\n" if off else "")
-            + f"The conversation so far:\n{thread_block(earlier)}\n\n"
+            + (f"The lesson so far, the tutor's conversation with the mathematician:\n"
+               f"{thread_block(tutor_page.lesson(state.get('thread') or []), chair='Tutor', mine=False)}\n\n"
+               f"Your conversation with the mathematician beside the lesson, so far:\n{thread_block(earlier)}\n\n" if aside
+               else f"The conversation so far:\n{thread_block(earlier)}\n\n")
             + ("Now, not from the mathematician:\n" if any(s.get("followup") for s in says) else "The mathematician says now:\n") + now)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
@@ -1159,10 +1238,11 @@ def overtaken(events: list[dict], begun: int, own_rows: set) -> str:
 async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=print, followup: str | None = None,
                task: Task | None = None, sandbox=None, kernel=None, search=None, critic_llm=None, figure_sandbox=None,
                experimenter_llm=None, figure_kw: dict | None = None, online=None, librarian_llm=None,
-               situation: dict | None = None, fix: dict | None = None) -> dict:
+               situation: dict | None = None, fix: dict | None = None, aside: bool = False) -> dict:
     """One turn: the Chair's reply to `says` (the mathematician's messages since its last reply), appended as a `chair`
     event. Once it acts it is a task: it goes on, with what it is told by its tools, until its final reply. Always ends in
-    a reply, a failure included, and a `told` record."""
+    a reply, a failure included, and a `told` record. `aside`, on a tutor page: the Chair's own turn beside the lesson
+    (R-284), without the tutor's skill, its tools, its step and the Critic's reading before the reply is shown."""
     budget = budget or {}
     task = task or Task()
     # no money or time limit of its own: the hold (doc/spec/6-runtime/money-and-storage.md), the live count, Stop
@@ -1170,14 +1250,19 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     page_calls = int(budget.get("page_calls", 6))
     events, state = await bus.events(), await bus.state()
     begun = max((int(e.get("seq") or 0) for e in events), default=0)
-    tutoring = tutor_page.is_tutor(state)
+    on_tutor = tutor_page.is_tutor(state)
+    aside = aside and on_tutor
+    tutoring = on_tutor and not aside
     writes, step_limits = int(budget.get("task_writes", TASK_WRITES)), None
     if tutoring and tutor_page.plan_of(state)["pace"] == "step":     # one step a reply, in code (R-145)
         step_limits = {k: int(budget.get(key, STEP_LIMITS[k])) for k, key in STEP_KEYS.items()}
     elif tutoring:                          # a section a reply: a section's rows
         writes = int(budget.get("section_task_writes", writes))
     ids = {s["id"] for s in says}
-    earlier = [e for e in state.get("thread") or [] if e["id"] not in ids and e.get("seq", 0) < min(s.get("seq", 0) for s in says)]
+    # each of a tutor page's two conversations reads its own turns: the lesson's the tutor, the asides the Chair (R-284)
+    whole = state.get("thread") or []
+    mine = tutor_page.asides(whole) if aside else tutor_page.lesson(whole) if on_tutor else whole
+    earlier = [e for e in mine if e["id"] not in ids and e.get("seq", 0) < min(s.get("seq", 0) for s in says)]
     steps = int(budget.get("task_steps", TASK_STEPS))
     # in a reviewed change everything the Chair writes is part of the change, shown in the
     # review and dropped by going back: no count of rows, steps or jobs; each re-formalisation it starts is a step, shown
@@ -1188,7 +1273,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     writes = REVIEW_UNBOUNDED if task.reviewing else writes
     jobs = REVIEW_UNBOUNDED if task.reviewing else int(budget.get("task_jobs", TASK_JOBS))
     messages = turn_messages(events, state, earlier, says, page_calls=page_calls, task_steps=steps, task_writes=writes,
-                             task_jobs=jobs, reviewing=task.reviewing)
+                             task_jobs=jobs, reviewing=task.reviewing, aside=aside)
     prompt = "\n\n".join(f"[{m['role']}]\n{m['content']}" for m in messages)
     used: list[dict] = []
     calls_before = len(getattr(llm, "calls", []) or [])
@@ -1196,7 +1281,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
     # the mathematician's message is the tap (R-65, R-150); a turn code started (a follow-up, a choice of definitions, a
     # Fix's round) is none
     by_message = not followup and any(not s.get("followup") for s in says)
-    tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps)
+    tick = Ticker(bus, [s["id"] for s in says if not s.get("followup")], task.steps, aside=aside)
     tools = (page_tools(bus, page=getattr(bus, "page", None)) + [python_tool(bus, sandbox, log=log), lessons_tool(), costs_tool(bus), consent_tool(bus)]
              + (lean_tools(kernel, search=search, log=log, keep=getattr(bus, "append", None)) if kernel is not None else [])      # agents/lean_tools.py
              + task_tools(bus, task, reply_id, tick, log=log, tutoring=tutoring,
@@ -1240,7 +1325,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
         if still:
             r = {**r, "content": r["content"] + f"\n\n(Not on the page: {', '.join(still)}. Nothing wrote {'it' if len(still) == 1 else 'them'}.)"}
     raw = (r or {}).get("content") or ""
-    text, jobs, props, dropped = actions(raw, state.get("claims") or [])
+    text, jobs, props, dropped = actions(raw, now.get("claims") or [])
     checked = None
     found: dict[str, tuple] = {}                # row id -> what the Librarian found for it in this turn (R-152)
     lookup_tools = {"online": online, "librarian_llm": librarian_llm, "verifier_llm": critic_llm}
@@ -1254,7 +1339,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
         named, unbound = bound_results(text, now)
         await look_up(bus, named, found, **look_kw)
         await tick.step("the Critic reads the reply before it is shown")
-        checked = await tutor_check(critic_llm, text, state, spent, results_block(named, unbound, found))
+        checked = await tutor_check(critic_llm, text, now, spent, results_block(named, unbound, found))
         serious = [o for o in checked["objections"] if o["severity"] in ("fatal", "gap")]
         if checked["verdict"] == "objects" and serious:
             unread.append(raw)
@@ -1288,8 +1373,14 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             if st.get("wrote") and c and tutor_result(c) and c["id"] not in stated and not any(
                     p.get("kind") == "forget" and p.get("row") == c["ref"] for p in props):
                 props.append({"kind": "forget", "row": c["ref"]})
-    if tutoring:                            # a tutor page offers no tutor page (R-144)
+    if on_tutor:                            # a tutor page offers no tutor page (R-144)
         props = [p for p in props if p.get("kind") != "tutor"]
+    # the learner's answer to an exercise, typed in the conversation (R-285): the message it puts down is this turn's own
+    # message of theirs, named by code, never one a model chose or rewrote; elsewhere, or with none, there is no such tap
+    mine = [s for s in says if not s.get("followup") and s.get("author") != "chair" and str(s.get("text") or "").strip()]
+    props = [({**p, "sayId": mine[-1]["id"]} if p.get("kind") == "answer" else p) for p in props
+             if p.get("kind") != "answer" or (tutoring and mine)]
+    if tutoring:
         if any(c.get("kind") == "syllabus" for c in (await bus.state()).get("claims") or []):
             # once it teaches, the tutor leads: its next step and at most two alternatives (R-145); the intake's
             # questions before the syllabus keep their choices
@@ -1340,6 +1431,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
           **({"followUp": followup} if followup else {}),
           **({"situation": situation["key"], "opens": True} if situation else {}),
           **({"fix": fix["id"], "round": fix["round"]} if fix else {}),
+          **({"aside": True} if aside else {}),
           "text": text if r else failure_words(why), "model": getattr(llm, "model", "?"),
           "seconds": round(spent.seconds, 1), "cost": round(spent.usd + tick.jobs_usd, 5), **({"error": why} if not r else {}),
           **({"proposals": props} if props else {}), **({"started": started} if started else {}),
@@ -1372,11 +1464,33 @@ def finished(reply: dict, state: dict) -> bool:
         if c is None or s.get("wrote") or s.get("waited"):     # a row written, or a job the task waited for: nothing to wait for
             continue
         rec = c.get("record") or {}
+        if s.get("verb") == "research" and s.get("requestId"):    # its own record, whatever else runs on the row
+            if not any(x.get("requestId") == s["requestId"] for x in rec.get("told") or []):
+                return False
+            continue
         if rec.get("notes"):
             return False
         if not any(int(x.get("t0") or 0) >= t for x in rec.get("told") or []):
             return False
     return True
+
+
+def tapped_research(tap: dict, row: dict, reply: dict) -> dict:
+    """A research task started by the mathematician's tap on a Chair reply's proposal, as a reply whose work the Chair
+    follows up when it ends (R-65): the Chair says once that the report is ready, whenever it ends."""
+    return {"id": reply["id"], "t0": int(tap.get("t0") or 0), "followsTap": tap["id"], "watchKey": f"{reply['id']}#{tap['id']}",
+            **({"aside": True} if reply.get("aside") else {}),           # in the conversation the proposal is in (R-284)
+            "started": [{"verb": "research", "row": row.get("ref"), "claimId": row["id"], "requestId": tap["id"], "t0": int(tap.get("t0") or 0)}]}
+
+
+def report_where(s: dict, row: dict, state: dict) -> str:
+    """Where a research task's report is on the page, for the follow-up to name rather than restate."""
+    lit = next((x for x in (row.get("record") or {}).get("literature") or [] if x.get("requestId") == s.get("requestId")), None)
+    if lit is None:
+        return "no report was written"
+    m = next((c for c in state.get("claims") or [] if c.get("kind") == "report" and c.get("id") == s.get("requestId")), None)
+    where = f"its report is the row {m['ref']}" if m else f"its report is on the page, under {row.get('ref')}'s sources"
+    return f"{where} (verdict: {lit.get('verdict') or 'none'}); name it, do not restate it"
 
 
 def outcomes(reply: dict, state: dict) -> str:
@@ -1402,7 +1516,9 @@ def outcomes(reply: dict, state: dict) -> str:
             if x.get("verb") in ("formalise", "reformalise") and (rec.get("statement") or {}).get("id") == s.get("statementId"):
                 line += " (no new statement was written: the one below, if any, is the earlier one)"
             said.append(line)
-        if rec.get("notes"):
+        if s["verb"] == "research":
+            said.append(report_where(s, c, state))
+        elif rec.get("notes"):
             said.append("still at work: " + "; ".join(f"{n.get('agent')}, {n.get('text')}" for n in rec["notes"][:2]))
         out.append(f"- {s['verb']} on {r}" + (f" ({s['text']})" if s.get("text") else "") + ": " + ("; ".join(said) or "nothing recorded")
                    + "\n" + marked(row_text(c, claims=claims), 1500, f"page.get {r} reads it whole"))
@@ -1415,8 +1531,9 @@ async def follow_up(bus, llm, reply: dict, *, budget: dict | None = None, log=pr
     started = outcomes(reply, await bus.state())
     task = task if task is not None else Task()
     task.followed = list(reply.get("started") or [])
-    say = {"id": f"followup-{reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
-    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, **kw)
+    say = {"id": f"followup-{reply.get('followsTap') or reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
+    # the follow-up goes on in the conversation of the reply that started the work (R-284)
+    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, aside=bool(reply.get("aside")), **kw)
 
 
 def sources_to_follow(state: dict, since: int = 0) -> list[tuple[str, list[dict]]]:
@@ -1480,6 +1597,8 @@ def proposal_label(p: dict) -> str:
         return f"Do it: {p.get('text')}"
     if k == "forget":
         return f"Forget {p.get('row')}"
+    if k == "answer":
+        return f"Check this as my answer to {p.get('row')}"
     if k == "order":
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
     if k == "fetch":

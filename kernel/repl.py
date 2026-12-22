@@ -20,7 +20,7 @@ untrusted as a cold run's and nothing is accepted on them (the certificate check
 kernel/service.py `certify`).
 
 **Memory.** A REPL with both indexes holds about 4.7 GiB of its own. One that has grown past `grown_mb` is replaced, the
-pool lives only while a page's driver runs, and on a small machine the certificate check runs alone (`alone`).
+pool lives only while a page's driver runs, and on a small machine every cold Lean run runs alone (`alone`).
 """
 from __future__ import annotations
 
@@ -83,9 +83,67 @@ def pool_size(memory_gib: float) -> int:
 
 
 def certifies_alone(memory_gib: float) -> bool:
-    """Under 16 GB the certificate check does not fit beside a REPL: at 10 GiB it read Mathlib's files from the disk
-    again and again and did not end in four minutes, where it takes 44 s."""
+    """Under 16 GB a cold Lean run does not fit beside a REPL: at 10 GiB a certificate check read Mathlib's files from the
+    disk again and again and did not end in four minutes, where it takes 44 s; at 7 GiB a challenge's `lake build` beside
+    a REPL that was priming took 300 s, where it takes 12 s. So there every cold run runs alone."""
     return memory_gib + 2 < 16
+
+
+def visible_cores(slice_: str | None = None) -> int:
+    """The cores this kernel's Leans may use: the ones this process may run on, or fewer where this process's own control
+    group or `slice_`, the slice its Leans run in, has a CPU quota (a simulated machine's `CPUQuota=800%` is 8)."""
+    try:
+        n = float(len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        n = float(os.cpu_count() or 1)
+    with contextlib.suppress(OSError, IndexError):
+        own = Path("/proc/self/cgroup").read_text().strip().split("::", 1)[1].lstrip("/")
+        here = Path("/sys/fs/cgroup") / own
+        for d in (here, *here.parents):
+            if Path("/sys/fs/cgroup") not in d.parents:
+                continue
+            with contextlib.suppress(OSError, ValueError):
+                quota, period = (d / "cpu.max").read_text().split()
+                if quota != "max":
+                    n = min(n, int(quota) / int(period))
+    if slice_:
+        with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+            usec = subprocess.run(["systemctl", "--user", "show", "-p", "CPUQuotaPerSecUSec", "--value", slice_],
+                                  capture_output=True, text=True, timeout=5).stdout.strip()
+            if usec and usec != "infinity":
+                n = min(n, _seconds(usec))
+    return max(1, math.floor(n + 1e-9))
+
+
+def _seconds(text: str) -> float:
+    """systemd's time span ("8s", "500ms", "1s 500ms") in seconds."""
+    total, units = 0.0, {"us": 1e-6, "ms": 1e-3, "s": 1.0, "min": 60.0}
+    for part in text.split():
+        num = part.rstrip("abcdefghijklmnopqrstuvwxyz")
+        total += float(num) * units[part[len(num):]]
+    return total
+
+
+def machine_settings(memory_gib: float, cores: int, shared: bool = False) -> dict:
+    """The kernel's numbers for a machine, where the configuration does not set them: how many REPLs it keeps, how many
+    cold Lean runs it runs at once (its slots: compiles, builds, a certificate check's comparator runs; a REPL's files
+    take none), the threads of each, and whether a cold run needs the machine alone.
+
+    Measured on simulated machines of 8 cores, a REPL's files outside the slots: under 16 GB 3 slots
+    with Lean on 2 threads (on 4 threads only 1 fits; a cold run is no faster on 4), the REPL stopped for every cold run;
+    at 16 GB 4 beside one REPL (5 finish no more and read Mathlib from the disk again); at 32 GB 5 beside two, where the
+    cores, not memory, stop the gain (memory held 8 with no stall). Above 32 GB nothing was measured: 4 slots more for
+    every further 16 GB, beside its REPL. Never more than 5 for every 8 cores. A REPL runs on 4 threads and elaborates as
+    many of its job's files at once: a file is as fast beside the others as alone while they are no more than its
+    threads."""
+    small = certifies_alone(memory_gib)
+    repls = pool_size(memory_gib)
+    if shared:
+        repls = min(repls, 2)
+    by_memory = 3 if small else 4 if memory_gib + 2 < 32 else 8 + 4 * (pool_size(memory_gib) - 2)
+    by_cores = max(1, cores * 5 // 8)
+    return {"repls": repls, "slots": min(by_memory, by_cores), "lean_threads": 2 if small else 4, "repl_threads": 4,
+            "alone": small}
 
 
 @dataclass(eq=False)
@@ -139,8 +197,9 @@ def _found(out: str) -> str:
 
 
 class ReplPool:
-    """`spec_for(unit)` gives the walls' Spec of a REPL; `gate()` the kernel's slot and the machine's token, taken for each
-    file and never while a job waits for a REPL."""
+    """`spec_for(unit)` gives the walls' Spec of a REPL; `gate()` the machine's token where several kernels share it,
+    taken for each file and never while a job waits for a REPL. A file takes none of the kernel's slots, which are its
+    cold runs': a search's file never waits behind a certificate check."""
 
     def __init__(self, native, spec_for, *, size: int = 1, grown_mb: int = 6144, gate=contextlib.nullcontext, log=print,
                  argv_for=None, own_memory=None, tag: str = "", files_at_once: int = 4):
@@ -156,7 +215,8 @@ class ReplPool:
         self.waiting: dict[str, Waiter] = {}        # by job, in the order they came
         self.drivers: dict[str, float] = {}
         self.yielding: Counter = Counter()          # jobs whose certificate check runs
-        self.checks = 0                             # certificate checks that want the machine alone, waiting or running
+        self.checks = 0                             # cold runs that want the machine alone, waiting or running
+        self.alone_for: Counter = Counter()         # and what they are, for the reason a job waits
         self.known: str | None = None               # what `exact?` answers on EXACT in a fresh REPL
         self.broken = 0.0                           # until when the pool compiles cold, a REPL having failed to start
         self.started = self.reused = self.files = self.others = 0
@@ -225,12 +285,15 @@ class ReplPool:
         self._tend()
 
     @contextlib.asynccontextmanager
-    async def certifying(self, job: str | None, alone: bool):
-        """A certificate check, which needs no REPL: its job's goes to a job that waits. `alone`: the machine has no room
-        for both, so it waits until no job has a REPL, and the idle ones are stopped; jobs that come meanwhile wait."""
+    async def certifying(self, job: str | None, alone: bool, why: str = "a certificate check"):
+        """A certificate check or another cold Lean run (`why`), which needs no REPL: its job's goes to a job that waits.
+        `alone`: the machine has no room for both, so it waits until no job has a REPL, and the idle ones are stopped;
+        jobs that come meanwhile wait. Runs inside one another (a check's comparator runs) wait once."""
         if job:
             self.yielding[job] += 1
         self.checks += alone
+        if alone:
+            self.alone_for[why] += 1
         try:
             self._tend()
             while alone and any(r.job for r in self.repls):
@@ -239,10 +302,12 @@ class ReplPool:
                     await asyncio.wait_for(self.changed.wait(), 1.0)
             if alone:
                 for r in list(self.repls):
-                    await self.stop(r, "for a certificate check")
+                    await self.stop(r, f"for {why}")
             yield
         finally:
             self.checks -= alone
+            if alone:
+                self.alone_for[why] -= 1
             if job and self.yielding[job] > 0:
                 self.yielding[job] -= 1
             self._tend()
@@ -299,7 +364,8 @@ class ReplPool:
 
     def _why(self) -> str:
         if self.checks:
-            return "a certificate check needs the machine's memory"
+            why = next((w for w, n in self.alone_for.items() if n > 0), "a certificate check")
+            return f"{why} needs the machine's memory"
         return "another job is using it" if any(r.job for r in self.repls) else "Lean is starting"
 
     def _wanted(self) -> bool:

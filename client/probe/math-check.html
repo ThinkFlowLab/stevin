@@ -56,6 +56,16 @@ check('a_text_inside_a_formula_in_a_row_stays_on_its_line_2026_10_20', () => {
   }
   ul.remove();
 });
+check('what_cannot_be_typeset_is_shown_as_written', () => {
+  const text = 'use _italic_ and __init__ here, at C:\\Users\\name';
+  eq([mathNodes(text).map(n => n.textContent).join(''), kinds(text)], [text, []], 'a run without delimiters: no dollar that was not written');
+  eq(mathNodes('so $\\frac{a$ holds').filter(n => n.className).map(n => [n.className, n.textContent, n.title]),
+     [['math-raw', '$\\frac{a$', 'this formula could not be typeset']], 'a formula between dollars keeps them');
+  const members = 'a \\constructor{x} and \\toString{y} b';
+  eq([mathNodes(members).map(n => n.textContent).join(''), kinds(members)], [members, []], 'a command named after a member of every object is no text command');
+  eq(mathNodes('$\\includegraphics{https://example.org/x.png}$ and $\\href{https://example.org}{x}$').filter(n => n.nodeType === 1 && n.querySelector('img, a')).length, 0,
+     'a formula makes no image and no link');
+});
 
 // Lean names are code, never formulas: as the Genius's replies and the Critic's breakdown write them
 const codes = (text) => mathNodes(text).flatMap(n => n.tagName === 'CODE' ? [[n.textContent, null]]

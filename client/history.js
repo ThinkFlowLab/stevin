@@ -201,7 +201,8 @@ export async function copyDialog(row, ctx) {
   const done = () => d.remove();
   cancel.addEventListener('click', done);
   let pages = [];
-  try { pages = ((await (await fetch(`api/boards/${encodeURIComponent(ctx.board)}/pages`)).json()).pages || []).map(p => p.page); } catch (_) { /* offline */ }
+  // the board's pages, as the page list has them (GET /api/boards/{board}); a POST to …/pages would make a new one
+  try { pages = ((await (await fetch(`api/boards/${encodeURIComponent(ctx.board)}`)).json()).pages || []).map(p => p.page); } catch (_) { /* offline */ }
   for (const p of pages) { const o = el('option', null, p === ctx.page ? `${p} (this page)` : p); o.value = p; pageSel.append(o); }
   pageSel.value = pages.find(p => p !== ctx.page) || ctx.page;
   const fillBranches = async () => {

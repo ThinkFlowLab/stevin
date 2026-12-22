@@ -39,6 +39,8 @@ from server.marks import (ANSWER_VERBS, lane_of, REQUEST_VERBS_WORKED, FURTHER_K
 from server import papers as page_papers
 from server import page_sources
 from server import reports as page_reports
+from server import report_rows
+from server import sections as page_sections
 from server import tutor
 from server import defs as page_defs
 from server import assumptions as page_assumptions
@@ -168,9 +170,9 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 # withdraws and the fold leaves out what that job's own lane wrote in between. What it may take back is the agent's own
 # work and nothing else: a `certificate` and its `breakdown` are the kernel's word, a `citation` is a verified passage,
 # a `signature` is the mathematician's, and the server's `search ready` follows a signature, not a tap.
-LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
+LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review", "section")   # section: an editing note's section (R-282)   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
-PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research", "fetch")   # fetch: a URL fetched as a source (R-289)   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
+PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research", "answer", "fetch")   # fetch: a URL fetched as a source (R-289)   # tutor: a tutor page, opened by the tap; answer: the learner's message as their answer to an exercise (R-285)   # what the Chair may propose for the mathematician to tap;
 # `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
@@ -347,8 +349,8 @@ def validate(ev: object) -> str | None:
         if ev.get("job") is not None and not isinstance(ev.get("job"), str):
             return "cancel job names the job whose work it takes back"
     if t == "forget":
-        if not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "lassoId", "paperId")):
-            return "forget needs claimId, lassoId or paperId"
+        if not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "lassoId", "paperId", "sectionId")):
+            return "forget needs claimId, lassoId, paperId or sectionId"
     if t == "paper":
         why = page_papers.validate_paper(ev)
         if why:
@@ -390,8 +392,12 @@ def validate(ev: object) -> str | None:
     if t == "withdraw" and not (isinstance(ev.get("claimId"), str) and (ev.get("undoes") is None or isinstance(ev["undoes"], str))
                                  and (ev.get("statementIds") is None or (isinstance(ev["statementIds"], list) and all(isinstance(x, str) for x in ev["statementIds"])))):
         return "a withdraw names its row (the server lists the statements it takes back), or the withdraw it undoes"
-    if t == "unforget" and not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "paperId")):
-        return "unforget needs the claimId of a forgotten row or the paperId of a forgotten paper"
+    if t == "unforget" and not any(isinstance(ev.get(k), str) and ev[k] for k in ("claimId", "paperId", "sectionId")):
+        return "unforget needs the claimId of a forgotten row, the paperId of a forgotten paper or the sectionId of a removed section"
+    if t == "section":
+        why = page_sections.validate(ev)
+        if why:
+            return why
     if t == "order":
         rows = ev.get("rows")
         if not isinstance(rows, list) or not all(isinstance(r, str) for r in rows):
@@ -455,6 +461,8 @@ def validate(ev: object) -> str | None:
         return "halt's reason must be a short string"
     if t == "halt" and ev.get("claimId") is not None and not (isinstance(ev["claimId"], str) and ev["claimId"]):
         return "a halt's claimId names the row whose Stop it is"
+    if t in ("say", "chair", "stop") and ev.get("aside") is not None and ev["aside"] is not True:
+        return "aside is true (a tutor page's conversation with the Chair beside the lesson, R-284) or absent"
     if t == "stop" and not (isinstance(ev.get("sayIds", []), list) and all(isinstance(i, str) for i in ev.get("sayIds", []))):
         return "stop names the messages whose answer it stops, sayIds"
     if t == "say" and ev.get("stopReason") is not None and not (isinstance(ev["stopReason"], str) and ev["stopReason"]):
@@ -487,6 +495,8 @@ def validate(ev: object) -> str | None:
         if any(p.get("kind") == "offer" and not (isinstance(p.get("claimId"), str) and isinstance(p.get("statementId"), str)
                                                  and isinstance(p.get("offer"), int)) for p in props):
             return "an offer proposal names the claim, its statement and the offer's number"
+        if any(p.get("kind") == "answer" and not (isinstance(p.get("row"), str) and isinstance(p.get("sayId"), str)) for p in props):
+            return "an answer proposal names the exercise (row) and the learner's message (sayId)"
         if ev.get("situation") is not None and not (isinstance(ev["situation"], str) and ev["situation"]):
             return "a chair reply's situation names the choice it was asked about"
         if ev.get("opens") is not None and ev["opens"] is not True:
@@ -1547,8 +1557,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                 seen[st["id"]] = st
                 pen_log.append((n, st))
                 ids.append(st["id"])
-            if ev.get("via") in ("chair-ask", "external") and ids:
-                # the Chair's typed row, or a program's, is a region of its own, read already, so that its ink can be moved: its row is the
+            if (ev.get("via") in ("chair-ask", "external") or ev.get("answers")) and ids:
+                # the Chair's typed row, a program's, or the learner's answer put down from the conversation, is a region of its own, read already, so that its ink can be moved: its row is the
                 # one the server wrote on it, c-<text id>, as a figure's is; binning the row takes the region and leaves the ink
                 pts = [q for st in typed.stroke_events(ev) for q in st["points"]]
                 x0, y0 = min(q[0] for q in pts) - 6, min(q[1] for q in pts) - 6
@@ -1771,6 +1781,11 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         of = by_id.get(c.get("residueOf") or "")
         if of and (c.get("smallPrint") or "").startswith("residue · "):
             c["smallPrint"] = f"residue of {of['ref']} · proving it proves {of['ref']}" + c["smallPrint"][len("residue"):]
+    # A research task's report is a row of its own, m<n> (server/report_rows.py, R-288): a note may name it, a section
+    # may hold it, and the row it was asked on names it under its sources
+    report_refs = report_rows.refs_of(events)
+    refs = {**refs, **report_refs}
+    out_claims.extend(report_rows.rows(events, by_type, out_claims, refs, spent_of))
     # A note (kind `note`) is attached to the rows it is about by a rule in code (server/refs.applies_to): the
     # rows it names, else the rows of its lasso, else the whole page. Those rows carry it as `record.brief`, distinct from
     # `record.notes`, the lanes at work; the note's own small print says where it applies. It sets no mark and offers no verb.
@@ -1802,6 +1817,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         for lit in c["record"].get("literature") or []:
             found = [rows.get(literature_key(cites[i])) for i in lit.get("found") or [] if i in cites]
             lit["rows"] = [{"claimId": r["id"], "ref": r["ref"], "short": r["short"], "marks": r["marks"], "smallPrint": r["smallPrint"]} for r in found if r]
+            if lit.get("kind") == "research" and lit.get("requestId") in report_refs:
+                lit["reportRow"] = {"claimId": lit["requestId"], "ref": report_refs[lit["requestId"]]}
     # A row an agent drew a figure for points to the figure's own row (f<n>); the figure's row points back with `from`.
     for c in out_claims:
         c["record"]["figures"] = [{"claimId": f["id"], "ref": f["ref"], "caption": f["prose"], "figureId": f.get("figureId"),
@@ -1908,7 +1925,9 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                            "syllabus", "checked", "opens")),
                **({"component": e.get("component"), "locked": e.get("locked") is True, **({"install": e["install"]} if e.get("install") else {}),
                                                                     **({"sourceId": e["sourceId"]} if e.get("sourceId") else {})} if e.get("role") == "notice" else {}),
-               **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
+               **({"taken": taken[e["id"]]} if e.get("id") in taken else {}),
+               # which of a tutor page's two conversations (R-284): said only where it is the Chair's beside the lesson
+               **({"aside": True} if e.get("aside") else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
     for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)
         if c.get("kind") == "syllabus":
@@ -1918,6 +1937,19 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                 c["plan"], c["planSince"] = plans[-1]["plan"], plans[-1].get("ts")
             c["smallPrint"] = (f"syllabus · {len(c.get('sections') or [])} sections, {len(c['taught'])} taught · told to no other agent"
                                + (f" · {c['smallPrint']}" if c.get("smallPrint") not in (None, "", "no evidence yet") else ""))
+    # The margin's sections, and what became of each editing note (R-282): applied in a section, not applied and why,
+    # or its section given way to one written later; a note not yet read by the Chair is being written
+    secs, edited = page_sections.fold_all(events, out_claims, refs)
+    on_tutor = (tutor.fold(events) or {}).get("kind") == "tutor"
+    for c in out_claims:
+        if c.get("kind") == "note" and c.get("editing") and on_tutor:
+            del c["editing"]            # a tutor page's sections are its syllabus's: there an editing note is a note
+        elif c.get("kind") == "note" and c.get("editing"):
+            c["editing"] = edited.get(c["id"]) or {"writing": True}
+            c["smallPrint"] = "editing note · " + (f"applied in {c['editing']['section']}" if "section" in c["editing"]
+                                                   else f"not applied: {c['editing']['refused']}" if "refused" in c["editing"]
+                                                   else f"its rows are in {c['editing']['shadowed']} now" if "shadowed" in c["editing"]
+                                                   else "the Chair writes its section")
     text_rows = []                      # typed text as its ink stands: the archive's sources, and what a lasso reads exactly
     for tid, tev in texts.items():
         st = typed.status(tev, strokes)
@@ -1925,6 +1957,8 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
             text_rows.append({**{k: tev[k] for k in ("id", "source", "x", "y", "size", "colour", "box", "seq", "wrap") if k in tev}, **st})
     return {"seq": seq, "strokes": list(strokes.values()), "recognitions": recognitions, "claims": out_claims,
             "regions": regions, "order": order,
+            # the margin's sections (R-279); no key on a page that has none, which a recorded page's state keeps
+            **({"sections": secs} if secs else {}),
             "texts": text_rows,
             "thread": thread,
             "papers": page_papers.fold(events, paper_refs(events)),

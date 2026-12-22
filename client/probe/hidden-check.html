@@ -32,7 +32,7 @@ await check('a_chair_note_on_rows_is_on_their_card_not_in_the_margin', async () 
   ok(sent.some(e => e.type === 'forget' && e.claimId === 'n2'), JSON.stringify(sent));
 });
 
-await check('a_hard_step_carries_a_badge_beside_its_adopt_in_the_genius_s_order', () => {
+await check('a_hard_step_carries_a_badge_on_its_line_and_its_adopt_when_unfolded_in_the_genius_s_order', () => {
   const reply = { id: 'rp1', mode: 'answer', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [], resolved: [], further: [],
     steps: [{ item: 's1', kind: 'claim', label: 'derived', text: 'easy', title: 'An easy step' },
             { item: 's2', kind: 'claim', label: 'remembered', text: 'Wolstenholme', hard: true, hardBy: 'not found in Mathlib' }] };
@@ -40,7 +40,9 @@ await check('a_hard_step_carries_a_badge_beside_its_adopt_in_the_genius_s_order'
   const steps = [...d.querySelectorAll('.step')];
   ok(steps.length === 2 && !steps[0].querySelector('.hard') && /An easy step/.test(steps[0].textContent), d.innerHTML.slice(0, 300));
   const h = steps[1].querySelector('.step-end .hard');
-  ok(h && h.textContent === 'hard' && /not found in Mathlib/.test(h.title) && h.nextElementSibling && h.nextElementSibling.textContent === 'adopt', steps[1].innerHTML);
+  ok(h && h.textContent === 'hard' && /not found in Mathlib/.test(h.title) && h.closest('.fold-head'), steps[1].innerHTML);
+  const adopt = steps[1].querySelector('.fold-body button.adopt');
+  ok(adopt && adopt.textContent === 'adopt' && steps[1].querySelector('.fold-body').hidden, 'the adopt is in the step\'s fold');
 });
 
 await check('the_tree_is_folded_its_lemmas_drawn_when_open_and_what_is_open_stays_open_across_renders', async () => {
@@ -128,6 +130,8 @@ await check('a_warning_says_how_to_recover_or_why_not_and_the_log_opens_at_the_f
   const mg = margin(); const at = []; mg.showLog = (ts) => at.push(ts);
   const row = { id: 'c5', ref: 'c5', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], smallPrint: 'tree ended open', record: { requests: [], fault: f } };
   mg.update({ claims: [row], recognitions: [], regions: [], order: [] });
+  ok(mg.list.querySelector('li .state').textContent === 'failed' && mg.list.querySelector('li .mk-warn'), 'folded, the row says it failed');
+  mg.selected = 'c5'; mg.render();          // unfolded, the failure in words, with the log
   const link = mg.list.querySelector('a.log-link');
   ok(link, mg.list.innerHTML.slice(0, 300));
   link.click(); ok(at[0] === 111, `row log at ${at[0]}`);
