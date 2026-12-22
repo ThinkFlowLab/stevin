@@ -39,6 +39,7 @@ def test_a_package_beyond_mathlibs_own_or_lean_3_is_off_the_path():
     assert source_review.is_lean3(["leanpkg.toml", "src/a.lean"], None)
     assert source_review.is_lean3([], "leanprover-community/lean:3.51.1")
     assert not source_review.is_lean3(["lakefile.lean"], "leanprover/lean4:v4.35.0")
+    assert not source_review.is_lean3(["leanpkg.toml", "lakefile.lean"], "leanprover/lean4:v4.9.0-rc2"), "an old leanpkg.toml left beside Lean 4"
 
 
 def test_the_toolchain_and_manifest_are_the_nearest_above_the_theorems_file():

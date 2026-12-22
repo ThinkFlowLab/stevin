@@ -60,7 +60,10 @@ class Off(Exception):
 # ---- the simple path, decided by code ----
 
 def is_lean3(paths: list[str], toolchain: str | None) -> bool:
-    return "leanpkg.toml" in paths or bool(toolchain and ("lean:3" in toolchain or toolchain.strip().startswith("3.")))
+    """Lean 3 by its toolchain; without one, by Lean 3's `leanpkg.toml` (a Lean 4 repository may keep an old one)."""
+    if toolchain:
+        return "lean4" not in toolchain and ("lean:3" in toolchain or toolchain.strip().startswith("3."))
+    return "leanpkg.toml" in paths
 
 
 def nearest(paths: list[str], under: str, name: str) -> str | None:
