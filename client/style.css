@@ -529,7 +529,8 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .reply .step .hard { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #fbeee0; color: #8a4b0f; border: 1px solid #e6c39b; }
 .reply .step .costly { font-size: 10px; padding: 0 5px; border-radius: 8px; background: #fde8e4; color: #8f2a17; border: 1px solid #eab1a6; }  /* the Prove forecast */
 .reply .step .costly.predicted { border-style: dashed; }
-.reply .forecast { display: flex; align-items: flex-start; gap: 4px; margin: 2px 0 4px; }
+.reply .forecast { margin: 2px 0 4px; }
+.reply .forecast > .fold-head { display: flex; align-items: center; gap: 4px; }
 .reply .forecast .fc-cross, .reply .forecast .fc-warn { display: inline-flex; flex: none; width: 1.15em; height: 1.15em; font-style: normal; }
 .reply .forecast .fc-cross { color: #c62828; }
 .reply .forecast .fc-warn { color: var(--hold); }
