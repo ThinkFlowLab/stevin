@@ -1270,7 +1270,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
         if still:
             r = {**r, "content": r["content"] + f"\n\n(Not on the page: {', '.join(still)}. Nothing wrote {'it' if len(still) == 1 else 'them'}.)"}
     raw = (r or {}).get("content") or ""
-    text, jobs, props, dropped = actions(raw, state.get("claims") or [])
+    text, jobs, props, dropped = actions(raw, now.get("claims") or [])
     checked = None
     found: dict[str, tuple] = {}                # row id -> what the Librarian found for it in this turn (R-152)
     lookup_tools = {"online": online, "librarian_llm": librarian_llm, "verifier_llm": critic_llm}
@@ -1284,7 +1284,7 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
         named, unbound = bound_results(text, now)
         await look_up(bus, named, found, **look_kw)
         await tick.step("the Critic reads the reply before it is shown")
-        checked = await tutor_check(critic_llm, text, state, spent, results_block(named, unbound, found))
+        checked = await tutor_check(critic_llm, text, now, spent, results_block(named, unbound, found))
         serious = [o for o in checked["objections"] if o["severity"] in ("fatal", "gap")]
         if checked["verdict"] == "objects" and serious:
             unread.append(raw)
