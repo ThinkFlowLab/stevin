@@ -139,7 +139,9 @@ an image is a reading like any other: it carries no mark.
 
 The Chair MUST have a tool that proposes fetching a URL (`page.fetch`) and fetches nothing itself: its reply shows
 the URL and, in words, what a tap fetches, and only the mathematician's tap on it fetches it (R-123). The server MUST
-take the URL from the reply's proposal, never from the tap's event, and MUST take a proposal once.
+take the URL from the reply's proposal, never from the tap's event, and MUST take a proposal once. When a fetch the
+Chair proposed has ended, fetched or failed, the Chair MUST go on with the request in a turn of its own, as when the jobs
+a reply started have ended: the mathematician does not have to ask it to.
 
 A URL on a host of repositories MUST be read against that host's entry in `config/egress.toml`: the links people copy
 to a file, a directory or a repository, at a branch, a tag or a commit. Code names no host. A host that gives its

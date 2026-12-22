@@ -50,7 +50,7 @@ can make a row known. The archive names the papers and their hashes, not their f
 
 A **source** is what was fetched for the page from a URL: a file, a directory or a repository on GitHub, GitLab or
 Codeberg, or a file on Gitee, at a commit it records, or whatever another URL answers. The Chair only proposes one (page.fetch);
-the mathematician's tap fetches it, under **Web research**. Sources are s1, s2, listed in the Papers panel (a failed one
+the mathematician's tap fetches it, under **Web research**, and the Chair goes on by itself once it is fetched. Sources are s1, s2, listed in the Papers panel (a failed one
 says why); every job is told one line each and reads them with source.list, source.get and source.grep. A source is
 material to read, never a fact or a row, and nothing in it is run.
 

@@ -3972,6 +3972,7 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
 
     watches: dict[str, dict] = {}               # a Chair reply that started work, until that work has ended and it has followed up
     offers_asked: set[str] = set()              # the choices of definitions the Chair was asked about in this run
+    sources_gone_on: set = set()                # (reply, last fetch's end) the Chair was given a turn on in this run (R-289)
     stopping = False                            # the turn running was stopped by the mathematician's button
     seen_stops: set[str] = set()
     seen_halts: set[str] = set()                # "cancel all" at a hold (R-108): every job here, as a second tap
@@ -4023,6 +4024,21 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             raise
         except Exception as e:  # noqa: BLE001
             faults.fault("Chair (following up)", f"{type(e).__name__}: {e}")
+
+    async def sources_job(reply_id: str, srcs: list[dict], key) -> None:
+        """Fetches a Chair reply proposed have ended: the Chair goes on with the request, unasked (R-289)."""
+        try:
+            task = chair_task[0] = chair.Task()
+            set_page_render(ctx.get("records_sandbox"))
+            out = await chair.sources_follow_up(bus, chair_llm("chair"), reply_id, srcs, log=log, task=task, **(await chair_kw()))
+            watch(out)
+            leftovers(task)
+        except asyncio.CancelledError:
+            if not stopping:                         # the mathematician wrote meanwhile: it goes on after that turn
+                sources_gone_on.discard(key)
+            raise
+        except Exception as e:  # noqa: BLE001
+            faults.fault("Chair (going on from a fetch)", f"{type(e).__name__}: {e}")
 
     async def offers_job(choice: dict) -> None:
         """Two or more offers to replace one signed definition: the Chair explains the choice, unasked."""
@@ -4106,6 +4122,12 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             if idle and (late or chair.finished(reply, state)):
                 del watches[rid]
                 chair_turn[0] = asyncio.create_task(followup_job(reply))
+                idle = False
+        for rid, srcs in chair.sources_to_follow(state, since):    # fetches it proposed have ended: it goes on, one at a time
+            key = (rid, max(int(x.get("updated") or 0) for x in srcs))
+            if idle and key not in sources_gone_on:
+                sources_gone_on.add(key)
+                chair_turn[0] = asyncio.create_task(sources_job(rid, srcs, key))
                 idle = False
         # a reply cancelled at a hold answered nothing: the messages before it go with the next turn
         last = max((i for i, e in enumerate(thread) if e["type"] == "chair" and e.get("role", "reply") == "reply" and not e.get("cancelled")), default=-1)

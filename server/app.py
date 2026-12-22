@@ -1270,14 +1270,18 @@ async def fetch_source(app: web.Application, board: str, page: str, ev: dict) ->
         files = made.get("files") or []
         lic = [{"path": x["path"], "line": next((ln.strip() for ln in (x.get("text") or "").splitlines() if ln.strip()), "")[:200]}
                for x in made.get("licences") or []]
+        ended = int(time.time() * 1000)
         await state(state="ready", **({"commit": commit} if commit else {}), files=len(files), bytes=sum(f["bytes"] for f in files),
                     leftOut=int(made.get("leftOutCount") or 0), **({"licences": lic} if lic else {}))
+        await wake_for_source(app, board, page, ev, ended)
     except Exception as e:  # noqa: BLE001
         reason = e.reason if isinstance(e, SourceFailed) else "error"
         if not isinstance(e, SourceFailed):
             log.warning("%s/%s source %s: fetch failed: %s", board, page, ev["id"], e)
         with contextlib.suppress(Exception):
             await state(state="failed", reason=reason, error=f"not fetched: {e}"[:600], **({"commit": commit} if commit else {}))
+        with contextlib.suppress(Exception):
+            await wake_for_source(app, board, page, ev, int(time.time() * 1000) - 5000)
         if reason in ("consent", "zone"):
             with contextlib.suppress(Exception):
                 await consent_notice(app, store, ev, "web_research", "A source was not fetched.")
@@ -1286,6 +1290,13 @@ async def fetch_source(app: web.Application, board: str, page: str, ev: dict) ->
                 await source_notice(app, store, ev, f"The link {ev['url'][:300]} is a repository's web page on a host the workspace "
                                     "has no entry for, so it was not fetched: it would have been the page, not the files. Give me the "
                                     "link of its archive (often ending in /archive/<branch>.tar.gz or .zip), or of the file itself.")
+
+
+async def wake_for_source(app: web.Application, board: str, page: str, ev: dict, ended: int) -> None:
+    """A fetch the Chair proposed has ended, fetched or not: the page's driver goes on with the Chair's task, as when the
+    jobs a reply started have ended (R-289); the mathematician does not have to ask it to."""
+    if ev.get("via") == "chair":
+        await ensure_driver(app, board, page, ended)
 
 
 def posixpath_name(path: str) -> str:

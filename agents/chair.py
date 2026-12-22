@@ -414,8 +414,8 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         await tick.step(f"proposed fetching {url[:120]}")
         return (f"proposed: {page_sources.describe(r)}. The mathematician sees it under your reply and taps to fetch it; "
                 "once fetched it is a source of the page, which every job reads with source.list, source.get and source.grep. "
-                "Do not wait for it, and do not try to read it in this reply: say what you will do with it, and that the "
-                "Sources part of the Papers panel shows it once fetched, when they can ask you to go on")
+                "Do not wait for it, and do not try to read it in this reply: say in a sentence what you will do with it. "
+                "Once it is fetched, or fails, you are given a turn of your own to go on; they need not ask")
 
     async def hint(args: dict) -> str:
         text = args.get("text")
@@ -1417,6 +1417,35 @@ async def follow_up(bus, llm, reply: dict, *, budget: dict | None = None, log=pr
     task.followed = list(reply.get("started") or [])
     say = {"id": f"followup-{reply['id']}", "text": CHAIR_FOLLOWUP.format(started=started), "seq": 10**12, "followup": True}
     return await turn(bus, llm, [say], budget=budget, log=log, followup=reply["id"], task=task, **kw)
+
+
+def sources_to_follow(state: dict, since: int = 0) -> list[tuple[str, list[dict]]]:
+    """[(reply id, its sources)]: the fetches a Chair reply proposed, tapped, and ended (fetched or failed) at or after
+    `since`, that no turn of the Chair's has gone on from since (R-289). A turn that does carries `followUp` = the reply."""
+    gone_on = {}
+    for e in state.get("thread") or []:
+        if e.get("type") == "chair" and e.get("followUp") and not e.get("cancelled"):
+            gone_on[e["followUp"]] = max(gone_on.get(e["followUp"], 0), int(e.get("ts") or 0))
+    out: dict[str, list[dict]] = {}
+    for src in state.get("sources") or []:
+        upd = int(src.get("updated") or 0)
+        if (src.get("via") == "chair" and src.get("chairId") and src.get("state") in ("ready", "failed") and upd >= since
+                and gone_on.get(src["chairId"], 0) < upd):
+            out.setdefault(src["chairId"], []).append(src)
+    return list(out.items())
+
+
+async def sources_follow_up(bus, llm, reply_id: str, sources: list[dict], *, budget: dict | None = None, log=print,
+                            task: Task | None = None, **kw) -> dict:
+    """A turn of the Chair's own when fetches it proposed and the mathematician tapped have ended: it reads what came
+    and goes on with the request, as a follow-up of the reply that proposed them (R-289)."""
+    from agents.prompts import CHAIR_SOURCES
+    from server.page_sources import line
+    lines = [f"- {line(src)}: fetched" if src.get("state") == "ready"
+             else f"- {src.get('ref')} {src.get('url')}: not fetched: {src.get('error') or src.get('reason') or 'failed'}" for src in sources]
+    mark = max(int(src.get("updated") or 0) for src in sources)
+    say = {"id": f"sources-{reply_id}-{mark}", "text": CHAIR_SOURCES.format(sources="\n".join(lines)), "seq": 10**12, "followup": True}
+    return await turn(bus, llm, [say], budget=budget, log=log, followup=reply_id, task=task if task is not None else Task(), **kw)
 
 
 async def offer_choice(bus, llm, choice: dict, *, budget: dict | None = None, log=print, task: Task | None = None, **kw) -> dict:

@@ -1015,6 +1015,14 @@ again", "and if it stands, formalise it"), do that step now with the tools; you 
 one short sentence on how they could do it themselves next time, in the words of the toolbar ("write it and lasso it"), \
 unless they have said they prefer to hand things to you."""
 
+CHAIR_SOURCES = """The mathematician tapped your proposal to fetch, and the fetch has ended:
+{sources}
+
+Go on with what they asked, now, without waiting to be asked: read what was fetched with source.list, source.get and \
+source.grep, and answer their request as fully as it called for, naming the source and the file's lines you rely on. If \
+it needs more than was fetched, say so and propose that with page.fetch. If a fetch failed, say why in a sentence and \
+what would do instead (another link, the file rather than the repository), proposing it with page.fetch when it is a URL."""
+
 CHAIR_OFFERS = """Two or more statements on the page, formalised just now, each offer to replace the signed definition \
 {ref} `{name}` by a definition of their own under the same name, each with its reason. Nothing has changed yet: the \
 page waits for the mathematician, and you speak first, unasked, because only they can choose.

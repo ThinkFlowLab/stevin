@@ -348,6 +348,7 @@ def test_the_chairs_page_fetch_proposes_and_fetches_nothing():
     assert out.startswith("proposed: the file A.lean of o/r on GitHub") and "Do not wait" in out
     assert task.fetches == [{"kind": "fetch", "url": "https://github.com/o/r/blob/main/A.lean", "why": "to assess its formalisations",
                              "what": "the file A.lean of o/r on GitHub, at the commit main points to now"}]
+    assert "you are given a turn of your own to go on" in out
     assert run(url="https://github.com/o/r/blob/main/A.lean") == "already proposed in this reply"
     assert run(url="ftp://x").startswith("refused: ")
     run(url="https://example.org/1"), run(url="https://example.org/2")
@@ -365,3 +366,54 @@ def test_every_job_is_told_one_line_per_ready_source():
     assert "source.grep" in page_tools_block(8)
     set_page_sources([])
     assert sources_block() == "" and "source.grep" not in page_tools_block(8)
+
+
+# ---- the Chair goes on once a fetch it proposed has ended ----
+
+async def test_a_fetch_that_ends_wakes_the_pages_driver(page, monkeypatch):
+    import server.app as sapp
+    woken = []
+
+    async def ensure(app, board, page_, since, **kw):
+        woken.append((board, page_, since))
+    monkeypatch.setattr(sapp, "ensure_driver", ensure)
+    page.app["papers_io"]["egress"] = FakeEgress(files={"A.lean": b"x"})
+    await page.propose("https://github.com/o/r/blob/main/A.lean")
+    await page.tap()
+    s = await page.ready()
+    assert s["state"] == "ready" and woken and woken[-1][:2] == ("b", "1") and woken[-1][2] <= s["updated"]
+    page.app["papers_io"]["egress"] = FakeEgress(refuse={"status": 404, "error": "not found"})
+    await page.propose("https://github.com/o/r/blob/main/B.lean", cid="ch-2")
+    await page.tap(cid="ch-2", sid="so-1000-ffffff")
+    s = await page.ready("so-1000-ffffff")
+    assert s["state"] == "failed" and len(woken) == 2 and woken[-1][2] <= s["updated"], "a failed fetch is gone on from too"
+
+
+def test_the_chair_goes_on_once_from_each_fetch_that_ended():
+    src = lambda sid, state, upd, chair_id="ch-1", via="chair": {"id": sid, "ref": "s1", "state": state, "updated": upd, "chairId": chair_id,
+                                                                 "via": via, "url": "https://x.org/a", "files": 1, "bytes": 10}
+    st = {"thread": [], "sources": [src("so-1", "ready", 100), src("so-2", "failed", 110), src("so-3", "fetching", 120),
+                                    src("so-4", "ready", 130, "ch-2"), src("so-5", "ready", 50, "ch-3")]}
+    got = chair.sources_to_follow(st, since=90)
+    assert [(rid, [x["id"] for x in xs]) for rid, xs in got] == [("ch-1", ["so-1", "so-2"]), ("ch-2", ["so-4"])], "ended, since the driver's start"
+    st["thread"] = [{"type": "chair", "id": "ch-9", "followUp": "ch-1", "ts": 115}]
+    assert [rid for rid, _ in chair.sources_to_follow(st, since=90)] == ["ch-2"], "a turn since that went on from ch-1"
+    st["sources"].append(src("so-6", "ready", 140))
+    got = dict(chair.sources_to_follow(st, since=90))
+    assert sorted(got) == ["ch-1", "ch-2"] and [x["id"] for x in got["ch-1"]] == ["so-6"], "a later fetch of the same reply"
+
+
+def test_the_turn_that_goes_on_is_told_what_came_and_follows_up_the_reply(monkeypatch):
+    seen = {}
+
+    async def turn(bus, llm, says, **kw):
+        seen.update(says=says, kw=kw)
+        return {"id": "ch-x"}
+    monkeypatch.setattr(chair, "turn", turn)
+    srcs = [{"id": "so-1", "ref": "s1", "state": "ready", "updated": 5, "owner": "o", "repo": "r", "commit": SHA, "files": 1, "bytes": 2048},
+            {"id": "so-2", "ref": "s2", "state": "failed", "updated": 7, "url": "https://x.org/a", "error": "not fetched: 404"}]
+    asyncio.run(chair.sources_follow_up(None, None, "ch-1", srcs))
+    (say,) = seen["says"]
+    assert seen["kw"]["followup"] == "ch-1" and say["followup"] and say["id"] == "sources-ch-1-7"
+    assert "- s1 o/r at 9e1839b500 (1 file, 2 KB): fetched" in say["text"] and "s2 https://x.org/a: not fetched: not fetched: 404" in say["text"]
+    assert "without waiting to be asked" in say["text"]
