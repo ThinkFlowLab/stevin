@@ -51,8 +51,9 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert re.search(r"^n6 \[open\] note: .* applies to c16", user, re.M)
     assert user.rstrip().endswith(say["text"])
     # the prompt measures about 80 980 characters; the bound sits just above it and grows only with the text on how the
-    # workspace works, each new paragraph raising it by what it adds (the research task's: about 2 550)
-    assert len(system) + len(user) < 81_600
+    # workspace works, each new paragraph raising it by what it adds (the research task's: about 2 550; a Lean source's
+    # review, its sentence and its tool: about 420)
+    assert len(system) + len(user) < 82_050
 
 
 def test_every_turn_is_whole():
@@ -224,14 +225,14 @@ def test_the_chair_is_told_the_task_s_counts_as_the_tools_hold_it_to_them():
     system = chair.turn_messages([], {"claims": []}, [], [say_], page_calls=6, task_steps=12, task_writes=4, task_jobs=3)[0]["content"]
     text, native = tool_form(system, False), tool_form(system, True)
     assert "(one call per reply; at most 12 in all, of them at most 4 rows written and 3 jobs started)" in text
-    assert "(page_write, page_ask, page_hint, page_do, page_fetch), at most 12 calls in all, of them at most 4 rows written and 3 jobs started;" in native
+    assert "(page_write, page_ask, page_hint, page_do, page_fetch, page_review), at most 12 calls in all, of them at most 4 rows written and 3 jobs started;" in native
     plain = chair.turn_messages([], {"claims": []}, [], [say_], page_calls=6)[0]["content"]
     assert (f"at most {chair.TASK_STEPS} in all, of them at most {chair.TASK_WRITES} rows written and {chair.TASK_JOBS} "
             "jobs started") in plain
     review = chair.turn_messages([], {"claims": []}, [], [say_], page_calls=6, task_steps=chair.REVIEW_UNBOUNDED,
                                  reviewing=True)[0]["content"]
     assert "(one call per reply):" in tool_form(review, False) and str(chair.REVIEW_UNBOUNDED) not in review
-    assert "(page_write, page_ask, page_hint, page_do, page_fetch); you follow up" in tool_form(review, True)
+    assert "(page_write, page_ask, page_hint, page_do, page_fetch, page_review); you follow up" in tool_form(review, True)
 
 
 def test_a_remembered_result_the_librarian_did_not_look_up_is_said_so_not_as_nothing_found(monkeypatch):

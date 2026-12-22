@@ -1862,7 +1862,7 @@ async def push_margin(app: web.Application, store: PageStore) -> None:
         await broadcast(pages, store.board, store.page,
                         {"type": "margin", "board": store.board, "seq": s["seq"], "branch": branch,
                          "claims": s["claims"], "recognitions": s["recognitions"], "regions": s["regions"], "order": s["order"],
-                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "sources": s.get("sources", []), "reports": s["reports"], "page": s["page"],
+                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "sources": s.get("sources", []), "reviews": s.get("reviews", []), "reports": s["reports"], "page": s["page"],
                          "definitions": s["definitions"], "history": s["history"], **({"pending": s["pending"]} if s.get("pending") else {}),
                          **({"fix": s["fix"]} if s.get("fix") else {}),
                          "agents": pages.agent_count(store.board, store.page, branch)}, branch=branch)
@@ -2705,6 +2705,23 @@ def source_of_tap(store: PageStore, ev: dict) -> dict | str:
             **{k: r[k] for k in ("url", "kind", "service", "owner", "repo", "ref", "path") if r.get(k) not in (None, "")}}
 
 
+def review_of_tap(store: PageStore, ev: dict) -> dict | str:
+    """The `sourceReview` event a tap on a review proposal makes (R-290): its id and page from the client, what is reviewed
+    from the proposal; the source must be on the page and fetched."""
+    if ev.get("via") != "chair":
+        return "a source is reviewed on the mathematician's tap on the Chair's proposal"
+    got = chair_proposal(store, ev, "review")
+    if isinstance(got, str):
+        return got
+    prop = got[1]
+    src = next((s for s in store.state().get("sources") or [] if s["id"] == prop.get("sourceId")), None)
+    if src is None or src.get("state") != "ready":
+        return "that source is not a fetched source of the page"
+    return {"type": "sourceReview", "id": ev.get("id"), "board": ev.get("board"), "page": ev.get("page"),
+            "author": ev.get("author") or "mathematician", "via": "chair", "chairId": ev.get("chairId"), "proposal": ev.get("proposal"),
+            "t0": int(time.time() * 1000), **{k: prop[k] for k in ("sourceId", "path", "theorem", "against") if prop.get(k)}}
+
+
 def chair_row(store: PageStore, ev: dict) -> dict | str:
     """The row a Chair proposal writes when the mathematician taps it, through the adopt path (R-29): the server
     writes it, in the Chair's words as the reply holds them, with the ink of the row it goes with, open like any."""
@@ -3187,6 +3204,13 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 # a tap on the Chair's proposal to fetch a URL (R-289): the mathematician's only, taken once; the URL and
                 # what it fetches are the proposal's, never the client's, read again against the repository hosts' entries
                 placed = source_of_tap(store, ev) if not is_agent else "a source is fetched on the mathematician's tap on the Chair's proposal"
+                if isinstance(placed, str):
+                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
+                    continue
+                ev = placed
+            if isinstance(ev, dict) and ev.get("type") == "sourceReview":
+                # a tap on the Chair's proposal to review a theorem of a Lean source (R-290): the mathematician's, once
+                placed = review_of_tap(store, ev) if not is_agent else "a source is reviewed on the mathematician's tap on the Chair's proposal"
                 if isinstance(placed, str):
                     await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
                     continue

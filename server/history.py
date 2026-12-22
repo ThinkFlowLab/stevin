@@ -21,7 +21,7 @@ PHRASE_MAX = 80
 TEXT_MAX = 600
 NAME_MAX = 60
 # what belongs to the page, not to a branch: a paper attached on one branch is on all (finding 24)
-PAGE_LEVEL = ("paper", "paperState", "source", "sourceState", "setting", "page", "report", "tag", "branch", "commit", "reset")
+PAGE_LEVEL = ("paper", "paperState", "source", "sourceState", "sourceReview", "reviewState", "setting", "page", "report", "tag", "branch", "commit", "reset")
 
 
 def branch_of(ev: dict, resolved: dict[str, str] | None = None) -> str:

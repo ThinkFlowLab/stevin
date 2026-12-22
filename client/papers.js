@@ -8,6 +8,7 @@ import { mathEl } from './math.js';
 import { newId } from './ids.js';
 
 const ACCEPT = '.pdf,.ps,.html,.htm,.docx,.tex,.gz,.tgz,.tar,image/jpeg,image/png,image/*';
+const REVIEW_WORDS = { queued: 'waiting', running: 'being reviewed', checked: 'checked on our kernel', handoff: 'handed to your coding agent', failed: 'failed' };
 const SOURCE_WORDS = { fetching: 'being fetched', unpacking: 'being unpacked in the sandbox', ready: 'fetched', failed: 'not fetched' };
 const STATE_WORDS = { fetching: 'being fetched', queued: 'waiting to be read', reading: 'being read', ready: 'read', failed: 'not read' };
 
@@ -31,13 +32,15 @@ export class PapersPanel {
     Object.assign(this, { pop, button, board, page, send, consent, maxMb, author });
     this.papers = [];
     this.sources = [];
+    this.reviews = [];
     this.message = '';
     this.base = `api/pages/${encodeURIComponent(board)}/${encodeURIComponent(page)}/papers`;
   }
 
-  update(papers, sources) {
+  update(papers, sources, reviews) {
     this.papers = papers || [];
     this.sources = sources || [];
+    this.reviews = reviews || [];
     const live = this.papers.filter(p => !p.forgotten);
     this.button.dataset.count = live.length ? String(live.length) : '';
     this.button.classList.toggle('warn', live.some(p => p.state === 'failed') || this.sources.some(s => s.state === 'failed'));
@@ -191,6 +194,12 @@ export class PapersPanel {
     else if (s.state === 'ready' && (s.files || 0) > 1) li.append(el('div', 'small warn', 'no licence file found'));
     if (s.leftOut) li.append(el('div', 'small', `${s.leftOut} links or special files left out`));
     if (s.state === 'failed') li.append(el('div', 'small warn', `⚠ ${s.error || 'failed'}`));
+    // its reviews (R-290): what was asked and how it went; the notice in the Chair's thread says the rest
+    for (const r of (this.reviews || []).filter(x => x.sourceId === s.id)) {
+      const words = [`review of ${r.theorem}`, REVIEW_WORDS[r.state] || r.state, r.path,
+        r.state === 'checked' ? (r.sorry ? 'rests on sorry' : 'no sorry') : '', r.state === 'handoff' || r.state === 'failed' ? r.error : ''];
+      li.append(el('div', `small review ${r.state || ''}`, words.filter(Boolean).join(' · ')));
+    }
     return li;
   }
 

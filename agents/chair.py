@@ -55,6 +55,7 @@ _REF = re.compile(r"(?<![A-Za-z0-9_/\\])([acdqenfyw][1-9][0-9]*)(?![A-Za-z0-9_])
 TASK_STEPS = 16                         # tool calls that act (write, ask, hint, do, wait) in one task
 TASK_JOBS = 6                           # jobs one task may start
 FETCHES = 3                         # page.fetch proposals in one reply (R-289)
+REVIEWS = 3                         # page.review proposals in one reply (R-290)
 TASK_WRITES = 6                         # rows one task may write
 # a tutor's reply at pace "step" (R-145): one step, held in code; [tutor] in config/budgets.toml sets them. One result
 # may take several rows, one per part (the skill's Register), hence three claims
@@ -240,6 +241,7 @@ class Task:
         # rows are counted afresh, neither against the rows nor against the step the first attempt wrote
         self.correcting = False
         self.fetches: list[dict] = []           # page.fetch's proposals, on the reply for the mathematician to tap (R-289)
+        self.reviews: list[dict] = []           # page.review's proposals, likewise (R-290)
 
     def between(self) -> str | None:
         if not self.inbox:
@@ -416,6 +418,31 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                 "once fetched it is a source of the page, which every job reads with source.list, source.get and source.grep. "
                 "Do not wait for it, and do not try to read it in this reply: say in a sentence what you will do with it. "
                 "Once it is fetched, or fails, you are given a turn of your own to go on; they need not ask")
+
+    async def review(args: dict) -> str:
+        # nothing runs here: the reply carries what a tap reviews, and the mathematician's tap starts it (R-290)
+        from agents.context import page_sources
+        ref = str(args.get("source") or "").strip()
+        src = next((s for s in page_sources() if ref in (s.get("ref"), s.get("id"))), None)
+        if src is None:
+            return f"refused: {ref or 'no source'} is not a fetched source of the page; propose fetching it first with page.fetch"
+        path, theorem = str(args.get("path") or "").strip().lstrip("/"), str(args.get("theorem") or "").strip()
+        if not path.endswith(".lean") or not theorem or any(c.isspace() for c in theorem):
+            return "refused: give the Lean file's path in the source (source.list lists them) and the theorem's Lean name"
+        if any(r["sourceId"] == src["id"] and r["path"] == path and r["theorem"] == theorem for r in task.reviews):
+            return "already proposed in this reply"
+        if len(task.reviews) >= REVIEWS:
+            return f"refused: this reply proposes {REVIEWS} reviews already, as many as one may"
+        against = str(args.get("against") or "").strip()[:4000]
+        task.reviews.append({"kind": "review", "sourceId": src["id"], "source": src["ref"], "path": path[:1000], "theorem": theorem[:300],
+                             **({"against": against} if against else {})})
+        await tick.step(f"proposed reviewing {theorem[:80]} in {src['ref']}")
+        return ("proposed. The mathematician sees it under your reply and taps to start it. The workspace then decides whether "
+                "the source is simple enough to check here; if it is, the prover puts the theorem into one file that our "
+                "kernel compiles, and the result comes as a notice: what was checked, the statement read back, and the "
+                "differences from the source. Otherwise the notice says why and gives a brief for their own coding agent. "
+                "Do not wait for it: say in a sentence what the review checks and what it does not (whether the source "
+                "builds as published).")
 
     async def hint(args: dict) -> str:
         text = args.get("text")
@@ -640,6 +667,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                  "fetched until the mathematician taps it; use it when they point you at material on the web that is not a paper.",
                  parameters=params(("url",), url="The URL as the mathematician gave it, or as you found it.",
                                    why="Optional: a few words on what you will do with it.")),
+            Tool("page.review", review, description="Propose reviewing a theorem of a fetched Lean source: whether a single-file "
+                 "version of it compiles on our kernel, with its statement read back. Nothing runs until the mathematician taps it.",
+                 parameters=params(("source", "path", "theorem"), source="The source, s1, s2 …", path="The Lean file the theorem is in, "
+                                   "as source.list gives it.", theorem="The theorem's Lean name, as the file declares it.",
+                                   against="Optional: the statement as a paper of the page gives it, to compare with.")),
             Tool("page.hint", hint, description="A note on rows, shown to every later job on them and to the mathematician.",
                  parameters=params(("rows", "text"), rows=("array", "The identifiers of the rows."), text="What a job on these rows must take into account.")),
             Tool("page.do", do, description="Start a job on a row at once, as a tap of yours; or write the page up as a report (verb report, no row).",
@@ -1322,6 +1354,8 @@ async def turn(bus, llm, says: list[dict], *, budget: dict | None = None, log=pr
             continue
         started.append({"verb": j["verb"], "row": j["row"], "claimId": j["claimId"], "requestId": req["id"], "t0": int(time.time() * 1000)})
     props = props + [dict(f) for f in task.fetches if not any(p.get("kind") == "fetch" and p.get("url") == f["url"] for p in props)]
+    props = props + [dict(r) for r in task.reviews if not any(p.get("kind") == "review" and p.get("sourceId") == r["sourceId"]
+                                                         and p.get("theorem") == r["theorem"] for p in props)]
     if task.started or task.followed:      # the statement to sign, under the reply that started it or the follow-up that read it
         props = [p for p in props if p["kind"] != "show"] + [p for p in to_sign(task, await bus.state()) if not any(
             q.get("kind") == "show" and q.get("row") == p["row"] for q in props)]
@@ -1484,6 +1518,8 @@ def proposal_label(p: dict) -> str:
         return f"Order the rows: {', '.join(p.get('rows') or [])}"
     if k == "fetch":
         return f"Fetch {p.get('what')} ({p.get('url')})"
+    if k == "review":
+        return f"Review {p.get('theorem')} of {p.get('source')} ({p.get('path')})"
     if k == "row":
         return (f"Replace {p['replaces']} by a {p.get('rowKind')}: {p.get('text')}" if p.get("replaces")
                 else f"Write a {p.get('rowKind')} with {p.get('beside')}: {p.get('text')}")

@@ -180,3 +180,12 @@ minutes = 20                # limit, the hold and Stop cut it.
 
 [review]                    # a reviewed change of a signed definition (agents/review.py)
 equivalence_turns = 12      # the proof that a changed definition is equivalent to the signed one: lower than a claim's search
+
+# The review of a Lean source (R-290, agents/source_review.py): the simple path's cap on the lines of the theorem's file
+# and the files of the source it imports, read before any Lean runs; and the assembly's ceiling. Set from the
+# measurement of forty sources (twenty repositories that arXiv papers cite, twenty files of compfiles).
+[source_review]
+max_lines = 3000
+max_turns = 8
+max_dollars = 0.50
+compile_timeout_s = 600
