@@ -18,7 +18,7 @@ const WORD = /^[A-Za-z]{2,}[.,:;!?)]*$|^\(?[A-Za-z]{2,}$/;    // a prose word, w
 // stored text is what a passage is verified against, so the typesetter learns its notation instead. The common ones; one
 // that is missing shows its formula as written, like any formula KaTeX cannot parse. Double letters are calligraphic there.
 const PAREN = '\\left( #1 \\right)';
-const PROOFWIKI = {
+export const PROOFWIKI = {
   '\\map': '#1 \\left( #2 \\right)', '\\struct': PAREN, '\\paren': PAREN, '\\tuple': PAREN, '\\sqbrk': '\\left[ #1 \\right]',
   '\\set': '\\left\\{ #1 \\right\\}', '\\sequence': '\\left\\langle #1 \\right\\rangle', '\\family': '\\left\\langle #1 \\right\\rangle',
   '\\gen': '\\left\\langle #1 \\right\\rangle', '\\ideal': '\\left\\langle #1 \\right\\rangle', '\\innerprod': '\\left\\langle #1, #2 \\right\\rangle',
@@ -35,13 +35,14 @@ const PROOFWIKI = {
 };
 for (const L of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ') PROOFWIKI[`\\${L}${L}`] = `\\mathcal{${L}}`;
 // Packages KaTeX lacks, read as near as it can (a paper's indicator \mathbbm{1}).
-const PACKAGES = { '\\mathbbm': '\\mathbb{#1}' };
+export const PACKAGES = { '\\mathbbm': '\\mathbb{#1}' };
 
 function formula(tex, display) {
   const span = document.createElement('span');
   try {
     katex.render(tex, span, { displayMode: display, throwOnError: true, strict: 'ignore', output: 'html', macros: { ...PROOFWIKI, ...PACKAGES } });
     span.className = display ? 'math display' : 'math';
+    span.dataset.tex = tex;                     // its source, for the copy a tap on it offers (client/formulacopy.js)
   } catch (_) {
     span.textContent = display ? `$$${tex}$$` : `$${tex}$`;
     span.className = 'math-raw';

@@ -739,3 +739,15 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .providers-why + .providers-why::before { content: '· '; }
 .providers-legend { color: var(--muted); margin-top: .6em; }
 .providers-out button { margin-left: auto; white-space: nowrap; }
+/* a formula the agents wrote: a tap offers it for the sheet or the clipboard (client/formulacopy.js) */
+#margin .math[data-tex], #chair .math[data-tex] { cursor: pointer; border-radius: 3px; }
+#margin .math[data-tex]:hover, #chair .math[data-tex]:hover { background: rgba(27, 94, 156, 0.08); }
+.formula-menu[hidden] { display: none; }
+.formula-menu { min-width: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; z-index: 30; }
+.formula-menu button { font: inherit; padding: 5px 10px; border: 1px solid transparent; border-radius: 6px; background: #fff; cursor: pointer; text-align: left; }
+.formula-menu button:hover, .formula-menu button:focus-visible { border-color: var(--rule); }
+.formula-menu-note { color: var(--muted); font-size: 11.5px; padding: 0 10px; }
+.formula-menu-note:empty { display: none; }
+#place-hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 5; background: #fff; border: 1px solid var(--accent);
+  color: var(--accent); border-radius: 6px; padding: 4px 10px; font-size: 13px; pointer-events: none; }
+#sheet.placing { cursor: copy !important; }
