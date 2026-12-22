@@ -1851,7 +1851,7 @@ async def push_margin(app: web.Application, store: PageStore) -> None:
         await broadcast(pages, store.board, store.page,
                         {"type": "margin", "board": store.board, "seq": s["seq"], "branch": branch,
                          "claims": s["claims"], "recognitions": s["recognitions"], "regions": s["regions"], "order": s["order"],
-                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "reports": s["reports"], "page": s["page"],
+                         "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "sources": s.get("sources", []), "reports": s["reports"], "page": s["page"],
                          "definitions": s["definitions"], "history": s["history"], **({"pending": s["pending"]} if s.get("pending") else {}),
                          **({"fix": s["fix"]} if s.get("fix") else {}),
                          "agents": pages.agent_count(store.board, store.page, branch)}, branch=branch)

@@ -174,7 +174,7 @@ export class PapersPanel {
   }
 
   sourceItem(s) {
-    const li = el('li', `paper source ${s.state || ''}`);
+    const li = el('li', `source ${s.state || ''}`);
     const head = el('div', 'row');
     head.append(el('b', null, s.ref || '?'), el('span', 'paper-title', s.what || s.url));
     li.append(head);

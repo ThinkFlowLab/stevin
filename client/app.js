@@ -195,7 +195,7 @@ function applyRemote(ev) {
   else if (ev.type === 'restore') { for (const st of [...ev.strokes || [], ...ev.masks || []]) { layers.add(st); erased.delete(st.id); } margin.refresh(); }
   else if (ev.type === 'move') { layers.moveStrokes(ev.strokeIds || [], ev.dx, ev.dy); margin.refresh(); }
   else if (ev.type === 'recolour') layers.recolour(ev.strokeIds || [], ev.colour);
-  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers); showReports(ev.reports); showPageKind(ev.page); }
+  else if (ev.type === 'margin') { showHistory(ev); showLookupsMode(ev.settings); regions.update(ev.regions); margin.update(ev); trackAgents(ev); lassoTimings(ev); layout.setCount(atWork(ev)); showPapers(ev.papers, ev.sources); showReports(ev.reports); showPageKind(ev.page); }
   else if (ev.type === 'closed') { link.close(); if (!leaving) { leaving = true; console.warn('page closed:', ev.reason); afterClosed(); } }
   if (ev.seq) link.seq = Math.max(link.seq, ev.seq);
 }
