@@ -133,8 +133,20 @@ Every verb is its own background job; nothing waits on another, and a second tap
   hypothesis. It ends in one reply; no mark changes.
 - **ideas**: the Genius says what it would try next on any row.
 - **try harder**: the thorough answer after a quick one.
-- **literature**: the Librarian searches the local papers (and, if the page allows, arXiv and zbMATH by keywords) for a
-  verbatim passage.
+- **literature**: the quick lookup. The Librarian searches the named theorems and the local papers (and, if the page
+  allows, arXiv and zbMATH by keywords) for a verbatim passage, in a minute or two.
+- **research**: the long search of the literature, a research task, on any row. Needs **Web research** ticked and the
+  research loop installed (`./stevinctl setup research`, optional; without it the tap brings a notice saying so). The
+  Genius says what is asked, the row's Lean is read, the Experimenter computes small cases where they help, and the
+  Librarian's plan is shown on the row. Then a loop works up to its target (about $2 and 20 minutes; told to write up at
+  80 %, no more tools at 100 %; only the daily limit, the hold and Stop cut it): TheoremSearch (theorems of arXiv papers
+  and ProofWiki, by one sentence stating the theorem), arXiv, zbMATH Open, Crossref and Semantic Scholar by keywords, a web
+  search, citations both ways, reading pages and PDFs, the Genius, the Formaliser comparing a found statement with the
+  row's, and short programs. A refused query comes back with its reason and is shortened. It ends in a report with its
+  sources under the row; works it cites by arXiv id (at most 3) go to the Librarian's shelf and a verbatim passage found
+  there becomes a row marked known, as with Literature. Nothing found: the row stays open, its small print "literature
+  searched <day> · nothing found · <n> queries"; a tap shows the report, the plan and every query. The loop has no network
+  of its own: all it sends goes through Stevin and is in the record.
 - **redraw**: an agent's figure drawn again from its ink and the notes on it.
 - **repairs**: Lakatos-style repairs of a refuted claim, shown as diffs.
 - **describe**, **more**, **right**, **wrong reading**: kept names for actions that are not offered on the page.
@@ -222,7 +234,10 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   (a definition, a claim, an example, a note, or the request as a question, which the Genius answers and draws with the
   Experimenter; rows in the margin only, with no ink on the sheet), hints a row with a note every later job on it is
   shown, starts jobs (Ideas, Literature, Test examples, Attack, Formalise, Re-formalize, and Prove on a row
-  whose current statement the mathematician signed; the page's report, when they ask for one). It never waits for the jobs it started: it replies once the work
+  whose current statement the mathematician signed; the page's report, when they ask for one). A **research** task it
+  never starts: it is long and costs up to its target, so the Chair proposes it (`{"propose": "research", "row": "c3",
+  "question": "…"}` in its actions, the question optional, else the row's words) and the mathematician's tap on the button
+  starts it. Asked to search the literature at length, or for what a quick Literature tap did not find, it proposes one. It never waits for the jobs it started: it replies once the work
   is handed over and stays free for the conversation; when the work has ended it follows up with what came of it,
   checks it against what was asked, does the next step of the request, and tries again where it falls short. Its steps show under its thinking bubble, and Stop ends the task and the jobs it started; a job's own
   Stop is on its row. A message written meanwhile goes in at its next step. Asked to change a row, it says what it
@@ -230,8 +245,8 @@ its start and its end. In the Told block a pull that was cut says "cut, 4 000 of
   later job on the rows it names; Re-formalize changes a statement in place. A task that formalises ends at the statement,
   with a button to the row: the signature is the mathematician's, and the Chair starts a proof only on a signed statement. Such a tap never
   stops a job the mathematician started. What it only offers, and everything else, are buttons under its reply that do
-  nothing until tapped: do what it offered, forget a row, write a row (a definition, a claim, a question, a note, or a
-  replacement for a definition) with the ink of the row it goes with, order the rows. It may
+  nothing until tapped: do what it offered, start a research task, forget a row, write a row (a definition, a claim, a
+  question, a note, or a replacement for a definition) with the ink of the row it goes with, order the rows. It may
   not sign, answer a reading question, or set a mark. Its tasks count against the daily limit like every job, and are
   held with all agent work at a hold.
 
@@ -249,10 +264,11 @@ agents' programs, to be run), **Kernel checks** (signed statements and proofs), 
 
 When something is refused because its check-mark is off, a notice in this conversation says so, once per component, with a
 link to the check-mark; nothing is turned on by itself. Asked for something that needs a component that is off, the Chair
-calls `settings.consent` with it, which puts that notice here, and says in one sentence that it is off. What Web research does
-today, once ticked: the Librarian looks for the full text of an old work, out of copyright, at the Internet Archive and
-through a web search. No agent searches the web for anything else yet, and the Chair says so when asked for that, so that
-nobody ticks it for nothing; **Literature search** is what looks for papers.
+calls `settings.consent` with it, which puts that notice here, and says in one sentence that it is off. What Web research does,
+once ticked: the Librarian looks for the full text of an old work, out of copyright, at the Internet Archive and through a
+web search; and a **research** task (above) searches TheoremSearch, the web and the literature services and reads the pages
+it finds, which needs the research loop installed as well. The Chair itself has no search tool: it reaches the literature
+through Literature (the quick lookup, under **Literature search**) and Research (the long task, under Web research).
 
 **MCP** lets another program on this computer use the workspace: an MCP client, such as another system's agent. Through
 `stevin-mcp` it reads boards' pages and rows as records it can cite, writes rows, asks for verbs (formalise, prove,

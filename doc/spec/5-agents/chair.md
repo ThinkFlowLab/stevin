@@ -126,7 +126,8 @@ Beside the page tools the Chair MUST have `page.python`: a program over a read-o
 counted as a pull.
 
 Everything else that changes the page MUST be a proposal the mathematician taps (R-31): forget a row, write a row in
-its words through the adopt path, order the rows. A proposal
+its words through the adopt path, order the rows; and a research task, which the tap starts as the mathematician's
+own request (R-65, R-277 in `5-agents/librarian.md`). A proposal
 that replaces a row stands beside it. The tap is the mathematician's event, naming the reply and the proposal, and a
 proposal is taken once.
 
