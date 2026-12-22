@@ -358,10 +358,10 @@ main.collapsed #margin-strip button { margin: 0; }
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
 /* unfolded, the row's statement heads its section, whole, in the formulas' serif face */
 /* folded, a displayed formula stands in the line, so that the row stays one line */
-#claims li:not(.selected) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
-#claims li:not(.selected) > div.text .katex-display { margin: 0; }
-#claims li.selected > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
-#claims li.selected > div.text .ref-name { font-weight: 700; }
+#claims li:not(.selected):not(.in-section) > div.text .math.display { display: inline-block; max-height: 1.35em; margin: 0 .2em; overflow: hidden; vertical-align: -.35em; font-size: .85em; }
+#claims li:not(.selected):not(.in-section) > div.text .katex-display { margin: 0; }
+#claims li.selected > div.text, #claims li.in-section > div.text { white-space: normal; -webkit-mask-image: none; mask-image: none; font: 15px/1.5 KaTeX_Main, Georgia, serif; }
+#claims li.selected > div.text .ref-name, #claims li.in-section > div.text .ref-name { font-weight: 700; }
 #claims li.selected > div.text .lab { margin: 0 2px 0 6px; }
 /* one short phrase on where the row stands, at the right of its line */
 #claims .state { grid-column: 3; grid-row: 1; align-self: start; padding-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; max-width: 10em; overflow: hidden; text-overflow: ellipsis; }
@@ -849,6 +849,28 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .answer-tab.on { background: #fff; color: var(--text); border-color: var(--accent); }
 .answer-tab.selected { font-weight: 600; }
 .detail .verbs button.learner { border-style: dashed; }
+
+/* A section of the margin (R-279): its heading a fold, its text between its rows read as a page of a paper */
+#claims li.section { padding: 0; border-bottom: 1px solid var(--rule); display: block; }
+#claims li.section > .fold.sec > .fold-head { padding: 7px 6px; font-size: 13px; display: flex; gap: .35em; align-items: baseline; }
+#claims li.section > .fold.sec > .fold-head .sec-title { flex: 1; }
+#claims li.section > .fold.sec > .fold-head .state { color: var(--muted); font-size: 11px; }
+#claims li.section ul.sec-items { margin: 0; padding: 0 0 0 10px; list-style: none; }
+#claims li.section li.sec-text { display: block; padding: 6px 8px; font-family: KaTeX_Main, 'Times New Roman', serif; font-size: 15px; line-height: 1.45; border: 0; }
+#claims li.section .sec-foot { padding: 4px 8px 8px 18px; }
+#claims li.section > .fold.sec > .fold-head button.unsection { display: inline-flex; align-self: center; padding: 2px 3px; border: 1px solid transparent; border-radius: 4px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+#claims li.section > .fold.sec > .fold-head button.unsection:hover { color: var(--refuted); border-color: var(--rule); background: #fff; }
+/* an unfolded section reads as a page of a paper: white, the whole of it, its rows and their folds included */
+#claims li.section:has(> .fold.sec.open), #claims li.section > .fold.sec.open, #claims li.section > .fold.sec.open .fold-head,
+#claims li.section > .fold.sec.open li, #claims li.section > .fold.sec.open .fold, #claims li.section > .fold.sec.open .detail { background: #fff; }
+#claims li.section > .fold.sec.open li.selected { background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
+#claims li.unplaced-head { display: flex; justify-content: space-between; padding: 8px 6px 4px; font-size: 13px; border-bottom: 1px solid var(--rule); }
+#claims li.unplaced-head .state { color: var(--muted); font-size: 11px; }
+
+/* a refusal the mathematician must see, over the margin (R-281) */
+.margin-notice { margin: 6px 8px; padding: 6px 28px 6px 10px; position: relative; font-size: 13px; border: 1px solid #c89b3c; background: #fff7e6; border-radius: 6px; }
+.margin-notice .close { position: absolute; top: 2px; right: 4px; border: 0; background: none; cursor: pointer; font-size: 15px; }
 /* a formula the agents wrote: a tap offers it for the sheet or the clipboard (client/formulacopy.js) */
 #margin .math[data-tex], #chair .math[data-tex] { cursor: pointer; border-radius: 3px; }
 #margin .math[data-tex]:hover, #chair .math[data-tex]:hover { background: rgba(27, 94, 156, 0.08); }

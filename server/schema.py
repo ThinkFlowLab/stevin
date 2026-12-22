@@ -71,9 +71,11 @@ SCHEMA: dict[str, EventType] = {e.name: e for e in (
     # --- rows and the margin -----------------------------------------------------------------------------------------
     _e("claim", "A row: a claim, question, example, note, definition, assumption or diagram, standing on its ink.",
        B + A + S, "strokeIds:list prose:str short:str", (9,)),
-    _e("forget", "A row, a region or a paper set aside; the log keeps everything behind it.", B + S),
-    _e("unforget", "A forgotten row or paper brought back with all its records.", B + S),
+    _e("forget", "A row, a region, a paper or a section set aside; the log keeps everything behind it.", B + S, rules=(281,)),
+    _e("unforget", "A forgotten row or paper, or a removed section, brought back with all its records.", B + S, rules=(281,)),
     _e("order", "The margin's rows in the mathematician's order.", B, "rows:list"),
+    _e("section", "A section of the margin: a title, the rows it holds in order and the Chair's text between them; written when asked.",
+       A, "title:str body:list", (279, 280)),
     _e("question", "A question whose answers form a fixed set, asked as tap choices.", A, "text:str options:list", (31,), row=True),
     _e("answer", "The choice tapped on a question of tap choices.", B + A, "questionId:str choice:int", (31,)),
     _e("request", "A tap on a row's verb, or the Stop of the job it started; the server's beside a question the Chair wrote.", B + A + S + X, "verb:str", (48, 259), row=True),

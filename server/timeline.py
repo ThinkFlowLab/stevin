@@ -27,12 +27,23 @@ def _when(ev: dict) -> str:
     return time.strftime("%m-%d %H:%M", time.localtime(ts / 1000)) if isinstance(ts, (int, float)) else "?"
 
 
+def _section_refs(events: list[dict]) -> dict[str, str]:
+    """Each section event's identifier as the margin shows it (s1, s2 …, numbered by first writing, R-279)."""
+    from server.sections import _chains
+    _, first = _chains(events)
+    numbers: dict[str, int] = {}
+    for root in first.values():
+        numbers.setdefault(root, len(numbers) + 1)
+    return {eid: f"s{numbers[root]}" for eid, root in first.items()}
+
+
 def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
     """(seq, the row the line is about or None, the line), in log order."""
     refs = refs_of(events)
     forgotten = {e["claimId"]: e.get("seq") for e in events if e.get("type") == "forget" and e.get("claimId")}
     questions = {e["id"]: e for e in events if e.get("type") == "question"}
     ref = lambda cid: refs.get(cid) or ("the page" if not cid else "a row")
+    sec_ref = _section_refs(events)
     out: list[tuple[int, str | None, str]] = []
     searches: dict[str, dict] = {}         # a row's last search, said once when its outcome changes
     for e in events:
@@ -63,6 +74,16 @@ def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
                 line += f" [for {ref(e['from'])}]"
             if e["id"] in forgotten:
                 line += f" [forgotten at s{forgotten[e['id']]}]"
+        elif t == "section":
+            rows = [refs.get(p["row"], "a row") for p in e.get("body") or [] if isinstance(p, dict) and "row" in p]
+            line = (f"section {sec_ref.get(e.get('id'), '?')} {'written again' if e.get('replaces') else 'written'} by {e.get('author')}: "
+                    f"{_clip(e.get('title'), 80)}; rows {', '.join(rows)}")
+        elif t == "forget" and e.get("sectionId"):
+            line = f"section {sec_ref.get(e['sectionId'], '?')} removed, its rows kept"
+        elif t == "unforget" and e.get("sectionId"):
+            line = f"section {sec_ref.get(e['sectionId'], '?')} brought back"
+        elif t == "unforget":
+            line = f"brought {ref(cid)} back" if cid else "brought a lassoed region back"
         elif t == "forget":
             line = f"forgot {ref(cid)}" if cid else "forgot a lassoed region"
         elif t == "order":

@@ -409,6 +409,43 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
         await tick.step(f"note {ref} on {', '.join(targets)}")
         return f"{ref} on {', '.join(targets)}: every later job on them is shown it"
 
+    async def section(args: dict) -> str:
+        """A section of the margin, asked for in the conversation (R-279): the Chair's title and text, the rows named by
+        identifier and set in by the server's fold with their own statements; the server refuses a row another section
+        holds (R-280)."""
+        title = args.get("title")
+        st, by_ref = await rows()
+        held = {s["ref"]: s for s in st.get("sections") or []}
+        again = str(args.get("replaces") or "").strip().lower().removeprefix("section").strip()
+        if again and again not in held:
+            return f"refused: no section {again} on this page"
+        body = []
+        for part in args.get("parts") or []:
+            if isinstance(part, str):
+                part = {"row": part} if part.strip().lower() in by_ref else {"text": part}
+            if not isinstance(part, dict):
+                continue
+            # a part with both is read in the order of the page: the sentence, then the row it leads into
+            if isinstance(part.get("text"), str) and part["text"].strip():
+                body.append({"text": part["text"].strip()})
+            if isinstance(part.get("row"), str) and part["row"].strip():
+                c = by_ref.get(part["row"].strip().lower())
+                if c is None:
+                    return f"refused: no row {part['row']} on this page"
+                body.append({"row": c["id"]})
+        if not isinstance(title, str) or not title.strip() or not any("row" in p for p in body):
+            return "refused: a section needs a title and parts naming at least one row ({\"row\": \"d6\"}), with your text between them"
+        try:
+            ev = await bus.append({"type": "section", "id": new_id("sec"), "author": "chair", "chairId": reply_id, "title": title.strip(),
+                                   "body": body, **({"replaces": held[again]["id"]} if again else {})})
+        except RuntimeError as e:               # a row another section holds: the model writes it again or leaves it out
+            return f"refused by the page: {str(e).split(': ', 1)[-1]}"
+        after = await bus.state()
+        made = next((s for s in after.get("sections") or [] if s["id"] == ev.get("id")), None)
+        ref = made["ref"] if made else "the section"
+        await tick.step(f"section {ref}: {title.strip()}")
+        return f"{ref} written: its rows stand in it in this order, each with its own statement and mark; the mathematician removes it by its button"
+
     async def do(args: dict) -> str:
         verb, ref = args.get("verb"), str(args.get("row") or "").strip().lower()
         verbs = DO_VERBS + (("verify",) if fixing else ())
@@ -614,6 +651,11 @@ def task_tools(bus, task: Task, reply_id: str, tick: Ticker, *, log=print, tutor
                  "and, with the Experimenter, draws.", parameters=params(("text",), text=f"The request as a question, in their words, {latex}.")),
             Tool("page.hint", hint, description="A note on rows, shown to every later job on them and to the mathematician.",
                  parameters=params(("rows", "text"), rows=("array", "The identifiers of the rows."), text="What a job on these rows must take into account.")),
+            Tool("page.section", section, description="Group rows of the margin into a section, when the mathematician "
+                 "asks for it (never on your own): a title, then the parts in order, each a row by its identifier or a sentence of yours "
+                 "that connects them. The server sets each row in with its own statement and mark, so do not restate a row in your "
+                 "text. A row stands in one section; to change a section, write it again with replaces.",
+                 parameters=section_params(latex)),
             Tool("page.do", do, description="Start a job on a row at once, as a tap of yours; or write the page up as a report (verb report, no row).",
                  parameters=params(("verb",), verb="formalise, reformalise, ideas, literature, test examples, attack, prove (a signed statement only), "
                                    + ("verify (during Fix: a derived result of the tutor's stated again, read by the Critic and proved, on the page's current models), " if fixing else "")
@@ -639,6 +681,15 @@ def failure_words(why: str | None) -> str:
     return "No answer came this time (the model did not reply). Please ask again."
 
 
+def section_params(latex: str) -> dict:
+    """page.section's parameters: its parts are objects, a row by identifier or a sentence of the Chair's."""
+    p = params(("title", "parts"), title="The section's title, a few words.",
+               parts=("array", f"In order: {{\"row\": \"d6\"}} for a row, {{\"text\": \"...\"}} for your connecting text ({latex})."),
+               replaces="Optional: the section written again, such as s1.")
+    p["properties"]["parts"]["items"] = {"type": "object", "properties": {"row": {"type": "string"}, "text": {"type": "string"}}}
+    return p
+
+
 def started_text(text: str, ref: str) -> str:
     """What a follow-up is told a row the Chair wrote said: its start, the cut naming the row, which `page.get` reads
     whole (R-111)."""
@@ -662,6 +713,12 @@ def rows_block(state: dict) -> str:
         for b in r.get("blamed") or []:
             line += f" · ⚑ {b['ref']}'s answer finds this row at fault"
         out.append(line)
+    secs = state.get("sections") or []
+    if secs:                            # the margin's sections as they stand, so that a new one does not take their rows
+        by_id = {c["id"]: c.get("ref") for c in state.get("claims") or []}
+        out.append("Sections of the margin (page.section writes one; a row stands in one section):")
+        # named "section s1" here and in the timeline: a timeline line (s<seq>) and a plan's step (s2) share the letter
+        out += [f"section {s['ref']} \"{s['title']}\": {', '.join(by_id.get(r, '?') for r in s['rows'])}" for s in secs]
     return "\n".join(out) or "(no rows)"
 
 

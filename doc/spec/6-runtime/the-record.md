@@ -58,7 +58,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `figure` | A plot or a diagram an agent drew, placed by the server as ink in the mathematician's last view. | agents | `claimId`, `kind`, `caption` | R-83 |
 | `fix` | A tutor page's Fix: the mathematician's tap that starts it, the driver's note that ends it. | page, agents | `action` | R-265 |
 | `forecast` | Where a Prove of a plan will most likely end, in money and time; information only. | agents | `claimId`, `replyId`, `verdict`, `line` | — |
-| `forget` | A row, a region or a paper set aside; the log keeps everything behind it. | page, server | — | — |
+| `forget` | A row, a region, a paper or a section set aside; the log keeps everything behind it. | page, server | — | R-281 |
 | `gap` | The Formaliser's word that Mathlib has nothing to state the claim with. | agents | `claimId`, `text` | R-47 |
 | `halt` | All agent work cancelled at a hold (the server's), or a row's Stop (the mathematician's). | page, server | — | R-108 |
 | `hint` | The Genius's hint on an exercise. | agents | `claimId` | R-148 |
@@ -93,6 +93,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `say` | A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's. | page, server | `text` | R-102 |
 | `scope` | An assumption row set aside for one claim, or taken back. | page | `claimId` | R-170 |
 | `search` | A proof search's state on a row or on a node of its tree. | agents, server | `claimId`, `status` | — |
+| `section` | A section of the margin: a title, the rows it holds in order and the Chair's text between them; written when asked. | agents | `title`, `body` | R-279, R-280 |
 | `select` | One of a row's answers selected as its plan. | page | `claimId` | — |
 | `setting` | One of the page's standing settings: the models its agents run on and their effort; a new page's copied from its origin. | page, server | `key`, `value` | R-94 |
 | `signature` | The mathematician signs a statement, which freezes it; a scripted run signs from the agents' socket. | page, agents, server | `claimId`, `statementId`, `signer` | R-13, R-14 |
@@ -106,7 +107,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `told` | What one job was told and pulled, what it cost, and where its calls went. | agents | `claimId`, `lane`, `agent`, `status`, `told`, `pulled`, `calls`, `cost`, `seconds`, `prompt` | R-80 |
 | `toolkit` | The planner's theorems and tactic macros for a plan's prover. | agents | `claimId`, `file`, `entries` | R-197 |
 | `typeset` | Typed text or a copied formula on the sheet, laid out by the page as outlines and logged with its source; the mathematician's only. | page | `source`, `x`, `y`, `size`, `outline`, `engine` | R-99, R-101 |
-| `unforget` | A forgotten row or paper brought back with all its records. | page, server | — | — |
+| `unforget` | A forgotten row or paper, or a removed section, brought back with all its records. | page, server | — | R-281 |
 | `view` | Where the mathematician looks, in page pixels; a figure is placed in the last one. | page | `x0`, `y0`, `x1`, `y1` | — |
 | `withdraw` | The unsigned statements written on a row since its signed one, taken back by a tap. | page | `claimId` | — |
 <!-- end of the event types -->

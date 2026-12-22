@@ -524,6 +524,14 @@ export function verbButtons(claim, request) {
   return row;
 }
 
+/** The margin's order after a drag (R-280): the rows no section holds in their new order (`moved`), each in a place one
+ *  of them held before, and the rows a section holds where they stood, so that a section removed later gives its rows
+ *  back to the places they had. */
+export function orderAfterDrag(before, placed, moved) {
+  let i = 0;
+  return before.map(k => placed.has(k) ? k : moved[i++]);
+}
+
 /** The rows in the margin's order, each note of the mathematician's moved to right after the row it is about (the
  *  first row it names); such a note carries `after`, the key of that row. A note about the whole page, or about a row
  *  not in the margin, stays where its ink puts it. */
@@ -548,7 +556,7 @@ export class Margin {
    * send(ev) sends an event and resolves on the ack; strokes() is the live stroke map (id -> {bbox});
    * onReveal(strokeIds) lights the ink and brings it into view.
    */
-  constructor(list, questions, { send, author, board, page, strokes, onReveal, onExpand, pendingRegions, onForget, onWithdraw, onOrder, onAdopt, onSay, onCopy }) {
+  constructor(list, questions, { send, author, board, page, strokes, onReveal, onExpand, pendingRegions, onForget, onWithdraw, onOrder, onAdopt, onSay, onCopy, onSection }) {
     this.onCopy = onCopy || null;
     this.list = list; this.questions = questions;
     this.start = document.getElementById('start');     // how to start, while there is no row
@@ -561,6 +569,8 @@ export class Margin {
     this.onOrder = onOrder || (() => {});   // rows dragged: the order before and after, for undo
     this.onAdopt = onAdopt || (() => {});   // a step adopted: the rows the server wrote for it, for undo
     this.onSay = onSay || (() => {});       // a syllabus section tapped: a message to the Chair
+    this.onSection = onSection || (() => {});   // a section removed by its button: recorded for undo
+    this.sections = [];
     this.fold = { claims: [], recognitions: [], regions: [], order: [] };   // the last fold as sent, refiltered when ink changes
     this.selected = null;
     this.openNodes = new Set();     // tree nodes (and groups) open in a row's detail: every event re-renders it
@@ -807,6 +817,11 @@ export class Margin {
   /** Undo of a forgotten row: it comes back with every record behind it. */
   unforget(claimId) { return this.send({ type: 'unforget', id: newId('uf'), ...this.base(), claimId }); }
   sendOrder(keys) { return this.send({ type: 'order', id: newId('o'), ...this.base(), rows: keys }); }
+  /** A section removed, its rows kept (R-281): they stand unplaced; ctrl+z brings the section back. */
+  removeSection(sectionId) {
+    return this.send({ type: 'forget', id: newId('f'), ...this.base(), sectionId }).then((ack) => { this.onSection(sectionId); return ack; });
+  }
+  restoreSection(sectionId) { return this.send({ type: 'unforget', id: newId('uf'), ...this.base(), sectionId }); }
   adopt(claimId, replyId, item) {
     return this.send({ type: 'adopt', id: newId('ad'), ...this.base(), claimId, replyId, item })
       .then((ack) => { if (ack && (ack.claimIds || []).length) this.onAdopt(ack.claimIds); return ack; });
@@ -826,8 +841,9 @@ export class Margin {
   /** New fold from the server. Rows the mathematician ordered come first, in that order; the rest follow the ink
    *  from top to bottom, and rows without ink after them in the order they were written. A placeholder row stands for a region that ended without a claim;
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
-  update({ claims, recognitions, regions, order, page }) {
+  update({ claims, recognitions, regions, order, page, sections }) {
     if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
+    this.sections = sections || [];      // a whole state: the record leaves the key out when there is none (R-244)
     this.fold = { claims: claims || [], recognitions: recognitions || [], regions: regions || [], order: order || [] };
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
@@ -884,8 +900,20 @@ export class Margin {
     }
   }
 
+  /** A refusal the mathematician must see (an undo the server refused, R-281): one line over the margin with its
+   *  reason, until it is closed or another takes its place. `refused` is the Stops the server refused, by row. */
+  refuse(text) { this.notice = text; this.render(); }
+
   render() {
     this.questions.replaceChildren();
+    if (this.notice) {
+      const n = el('div', 'margin-notice', this.notice);
+      const x = el('button', 'close', '×');
+      x.title = 'close';
+      x.addEventListener('click', (e) => { e.stopPropagation(); this.notice = null; this.render(); });
+      n.append(x);
+      this.questions.append(n);
+    }
     for (const r of this.recognitions) {
       if (!r.openQuestion) continue;
       const block = questionBlock(r.openQuestion, (qid, i) => this.answer(qid, i));
@@ -896,14 +924,59 @@ export class Margin {
       this.questions.append(block);
     }
     this.list.replaceChildren();
-    for (const row of this.rows) {
-      if (row.after) continue;                   // a note is drawn after the row it is about
-      this.list.append(row.placeholder ? this.placeholderRow(row) : row.pending ? this.pendingRow(row) : this.row(row));
-      const notes = this.rows.filter(r => r.after === row.key);
-      if (notes.length >= 3) this.list.append(this.noteGroup(row, notes));
-      else for (const n of notes) this.list.append(this.row(n));
+    const placed = this.placed();
+    // the sections first, each where its first row stands in the page's order; then the rows no section holds
+    const at = new Map(this.rows.map((r, i) => [r.key, i]));
+    const first = (s) => Math.min(...s.rows.map(k => at.has(k) ? at.get(k) : Infinity));
+    for (const s of [...this.sections].filter(s => s.rows.some(k => at.has(k))).sort((a, b) => first(a) - first(b))) this.list.append(this.sectionEl(s));
+    const free = this.rows.filter(r => !r.after && !placed.has(r.key));
+    if (placed.size && free.length) {
+      const head = el('li', 'unplaced-head');
+      head.append(el('b', null, 'Not placed in a section'), el('span', 'state', `${free.length} row${free.length === 1 ? '' : 's'}`));
+      head.title = 'a new row stands here until a section takes it; a drag orders the rows here, and only here';
+      this.list.append(head);
     }
+    for (const row of free) this.list.append(...this.withNotes(row));
     if (this.start) this.start.hidden = this.rows.length > 0 || this.questions.children.length > 0;
+  }
+
+  /** The rows the standing sections hold, by key. */
+  placed() { return new Set(this.sections.flatMap(s => s.rows)); }
+
+  /** A row with the notes that stand right after it: three or more fold into one line. */
+  withNotes(row, inSection = false) {
+    if (row.placeholder) return [this.placeholderRow(row)];
+    if (row.pending) return [this.pendingRow(row)];
+    const notes = this.rows.filter(r => r.after === row.key).map(n => ({ ...n, inSection }));
+    return [this.row({ ...row, inSection }), ...(notes.length >= 3 ? [this.noteGroup(row, notes)] : notes.map(n => this.row(n)))];
+  }
+
+  /** A section (R-279): folded, its heading; unfolded, it reads as a page of a paper, the Chair's text between its rows,
+   *  each row set in by code with its own statement and mark and still unfolding to its parts. No drag in it: its rows
+   *  stand as written until it is removed, by its button, with its rows kept (R-281). */
+  sectionEl(s) {
+    const li = el('li', 'section');
+    li.dataset.section = s.id;
+    const byKey = new Map(this.rows.map(r => [r.key, r]));
+    // the section's bin, on its heading line, the rows' own bin: a tap removes it and keeps its rows, and never folds it
+    const rm = el('button', 'bin unsection');
+    rm.innerHTML = BIN_ICON;
+    rm.title = 'Remove the section, keep its rows';
+    rm.setAttribute('aria-label', 'Remove the section, keep its rows');
+    rm.addEventListener('click', (e) => { e.stopPropagation(); rm.disabled = true; this.removeSection(s.id).catch((err) => { rm.disabled = false; console.warn('remove refused', err.message); }); });
+    li.append(this.folds(`section#${s.id}`, [el('span', 'ref', s.ref), ' ', inlineEl('b', 'sec-title', s.title),
+      el('span', 'state', `${s.rows.length} row${s.rows.length === 1 ? '' : 's'}`), rm], (b) => {
+      const ul = el('ul', 'sec-items');
+      for (const part of s.body) {
+        if (part.text) ul.append(proseEl('li', 'sec-text', part.text));
+        else if (byKey.has(part.row)) ul.append(...this.withNotes(byKey.get(part.row), true));
+      }
+      b.append(ul);
+      const foot = el('div', 'sec-foot');
+      if ((s.takenOut || []).length) foot.append(el('div', 'small', `taken out: ${s.takenOut.join(', ')}, forgotten since the section was written`));
+      if (foot.childNodes.length) b.append(foot);
+    }, { open: true, cls: 'sec' }));
+    return li;
   }
 
   /** The bin and the drag handle every row carries: the handle along the row's start edge, the bin at its end, a row's
@@ -937,19 +1010,21 @@ export class Margin {
     li.dataset.key = row.key;
     if (row.after) li.classList.add('after');          // a note right after the row it is about
     const open = row.key === this.selected;
+    const whole = open || row.inSection;           // in a section a row reads as text: its whole statement
+    if (row.inSection) li.classList.add('in-section');
     const marks = el('span', 'marks'); marks.append(marker(c));
     const text = c.helper && !c.prose ? helperText(c, this.claims) : inlineEl('div', 'text', c.prose);
     // folded, a row is one line of running text: its line breaks are spaces
-    if (!open) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
+    if (!whole) for (const br of text.querySelectorAll('br')) br.replaceWith(' ');
     if (c.ref) {
-      if (open) text.prepend(el('b', 'ref-name', `${KIND_NAME[c.kind || 'claim'] || 'Row'} ${c.ref}`), c.label ? el('span', `lab ${c.label}`, c.label) : '', el('b', null, '.'), ' ');
+      if (whole) text.prepend(el('b', 'ref-name', `${KIND_NAME[c.kind || 'claim'] || 'Row'} ${c.ref}`), c.label ? el('span', `lab ${c.label}`, c.label) : '', el('b', null, '.'), ' ');
       else text.prepend(el('span', 'ref', c.ref), ' ');     // c3, d1, q2: the fold's identifier, how rows are referred to
     }
     const fault = c.record && c.record.fault;
     if (fault) li.classList.add('failed');
     const state = el('span', 'state', stateWords(c, this.tutoring));
     state.title = c.smallPrint || '';
-    li.append(marks, text, state, ...this.tools(row, !row.after));
+    li.append(marks, text, state, ...this.tools(row, !row.after && !row.inSection));   // no drag in a section
     // the live count on a line of its own, one line high, there for as long as the row is at work: what it says changes
     // several times a second, and nothing below it may move
     const live = this.liveEl(c.id);
@@ -1176,7 +1251,7 @@ export class Margin {
     const move = (ev) => {
       if (ev.pointerId !== e.pointerId) return;
       ev.preventDefault();
-      const others = [...this.list.children].filter(x => x !== li && !followers.includes(x) && !x.classList.contains('after'));
+      const others = [...this.list.children].filter(x => x !== li && !followers.includes(x) && x.dataset.key && !x.classList.contains('after'));
       const after = others.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
       if (after) { if (li.nextSibling !== after) this.list.insertBefore(li, after); }
       else if (this.list.lastChild !== li) this.list.append(li);
@@ -1190,8 +1265,11 @@ export class Margin {
       window.removeEventListener('pointercancel', up, true);
       li.classList.remove('dragging');
       this.dragging = null;
-      const keys = [...this.list.children].filter(x => !x.classList.contains('after')).map(x => x.dataset.key).filter(Boolean);
+      // a drag orders only the rows no section holds; the order sent keeps the placed rows where they stood (R-280)
+      const placed = this.placed();
+      const moved = [...this.list.children].filter(x => !x.classList.contains('after')).map(x => x.dataset.key).filter(k => k && !placed.has(k));
       const before = this.rows.filter(r => !r.after).map(r => r.key);
+      const keys = orderAfterDrag(before, placed, moved);
       if (ev.type === 'pointerup' && keys.join('\n') !== before.join('\n')) {
         const byKey = new Map(this.rows.map(r => [r.key, r]));
         // stays put until the fold confirms it

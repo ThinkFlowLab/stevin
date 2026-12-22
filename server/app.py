@@ -61,6 +61,7 @@ from stevin_ink.group import group
 from stevin_ink.prompts import PROMPTS
 from stevin_ink.render import render
 from server import plans as page_plans
+from server import sections as page_sections
 from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, typeset, updates
 from server import releases, update as release_update
 from server import papers as page_papers
@@ -95,7 +96,7 @@ CLIENT = ROOT / "client"
 PAGES = ROOT / "server" / "pages"
 MEASUREMENTS = ROOT / "doc" / "measurements"
 log = logging.getLogger("stevin.server")
-MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "move", "setting", "figure", "report", "page",
+MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "section", "move", "setting", "figure", "report", "page",
                                        "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair"}
 INK_EVENTS = ("stroke", "erase", "restore", "text", "typeset", "mask")   # push the margin only when they change the regions or the claims
 
@@ -1607,7 +1608,7 @@ async def push_margin(app: web.Application, store: PageStore) -> None:
         s = store.state(branch)
         await broadcast(pages, store.board, store.page,
                         {"type": "margin", "board": store.board, "seq": s["seq"], "branch": branch,
-                         "claims": s["claims"], "recognitions": s["recognitions"], "regions": s["regions"], "order": s["order"],
+                         "claims": s["claims"], "recognitions": s["recognitions"], "regions": s["regions"], "order": s["order"], "sections": s.get("sections") or [],
                          "settings": s["settings"], "lookupCount": s["lookupCount"], "papers": s["papers"], "reports": s["reports"], "page": s["page"],
                          "definitions": s["definitions"], "history": s["history"], **({"pending": s["pending"]} if s.get("pending") else {}),
                          **({"fix": s["fix"]} if s.get("fix") else {}),
@@ -2982,6 +2983,9 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 else:
                     # a change pending: Prove, Formalise, Re-formalize held on the rows it reaches
                     reason = page_review.held(pend, ev) or (page_review.forget_refusal(here_state, ev) if ev["type"] == "forget" else None)
+            if reason is None and (ev["type"] == "section" or (ev["type"] in ("forget", "unforget") and ev.get("sectionId"))):
+                # a row stands in one section, decided at the write (R-280, invariant 9)
+                reason = page_sections.write_refusal(store.state(branch), history.visible(store.events, branch), ev)
             if reason is None and ev["type"] == "fix":           # Fix (R-265): the mathematician starts it, the agents end it
                 reason = ("the agents only end a Fix" if ev.get("action") != "end" else None) if is_agent \
                     else page_fix.start_refusal(store.state(branch), ev)
