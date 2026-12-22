@@ -793,4 +793,4 @@ async def test_a_research_task_tapped_on_a_chair_proposal_is_followed_up_once_wh
     replies = [e for e in bus.log if e["type"] == "chair"]
     assert ran == ["rq-tap"] and len(replies) == 2 and replies[1]["followUp"] == replies[0]["id"]
     told = llm.calls[-1]["last"]
-    assert "research on q1" in told and "its report is on the page, under q1's sources (verdict: stated); name it, do not restate it" in told
+    assert "research on q1" in told and "its report is the row m1 (verdict: stated); name it, do not restate it" in told

@@ -839,6 +839,10 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 .detail .part { margin-top: 10px; }
 .detail .part:first-child { margin-top: 2px; }
 .detail p.short, .detail .readback-text, .detail .breakdown, .detail .run-text { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
+/* a research report, a row of its own (R-288): its sections, each heading a fold when it is long, read as the rest of a row */
+.detail .report-lead, .detail .report-sec { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
+.detail .fold.r-sec > .fold-head { color: #44484e; font: 600 13px/1.6 KaTeX_Main, Georgia, serif; margin-top: 4px; }
+.detail h5.r-head { margin: 8px 0 2px; font: 600 13px/1.5 KaTeX_Main, Georgia, serif; }
 .detail p.short { margin: 8px 0 3px; font-weight: 400; }
 .detail .rh { font-weight: 700; margin-right: 2px; }
 .detail .by { float: right; margin-left: 10px; font: 11px/2 system-ui, "Segoe UI", sans-serif; color: var(--muted); }

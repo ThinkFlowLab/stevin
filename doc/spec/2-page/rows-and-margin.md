@@ -29,6 +29,7 @@ called it (R-45). Rows of kinds other than claim are headed by an icon in place 
 | `f` | diagram (a figure) | A drawing: a sketch in the mathematician's hand or a figure an agent drew (`5-agents/experimenter-and-figures.md`). | a set square |
 | `o` | other | Ink that is none of these. | |
 | `x` | computation | A kind that is withdrawn; rows written with it keep it and their letter. | |
+| `m` | report | A research task's report (R-288): a row the fold makes from the task's record, with no ink. | a page |
 
 A tutor page has two further kinds of row, the syllabus and the exercise (`5-agents/tutor.md`). An exercise's detail
 shows the answer, the Lean, the Critic's comparison step by step and, on an exercise that asks for an object, the
@@ -43,6 +44,7 @@ The verbs on a row depend on its kind (R-31):
 | question | none for answering: the Genius answers it unasked (`5-agents/genius.md`) |
 | diagram | Redraw |
 | note | none |
+| report | Research again, on the row it was asked on (R-288); not Ideas nor Literature |
 | every row | Ideas (`5-agents/genius.md`) and Literature (`5-agents/librarian.md`); a row the server wrote from the literature does not offer to be looked up again |
 
 The margin reads as a paper (R-278). Folded, a row is one line: its mark or kind, its identifier, its first words, and
@@ -59,8 +61,8 @@ set in the formulas' serif face, its parts in a fixed order, each saying whose i
    and a figure have no such part;
 5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
    Critic's attack;
-6. the sources: the passage a `known` row rests on; what Literature found and searched; a research task's verdict and
-   counts in one line, its plan, report and queries in a fold (R-277 in `5-agents/librarian.md`);
+6. the sources: the passage a `known` row rests on; what Literature found and searched; the report of each research
+   task on the row, named as its own row (R-288);
 7. the record, folded last: where the row came from in one line ("a step of the Genius's answer to c2", "found for
    c6"), the row's small print (what evidence stands behind it, why a job ended), the certificate check's steps with
    their verdicts in a fold of their own ("Certificate check: 6 of 6 steps passed"), what each job
@@ -237,6 +239,25 @@ in it, and a definition, an assumption, a question, a note and a figure MUST NOT
 whose it is. What only shows (a prompt, a program and its output, a Lean file, a certificate, the tree of hidden
 steps) MUST be a fold that opens in place, never a button; a prompt or a program MUST be fetched from the record when
 its fold opens, not before; the record MUST be folded and last. A fold opened stays open while the page changes.
+
+### R-288 · A research task's report is a row of its own
+
+Every Research tap (R-277 in `5-agents/librarian.md`) MUST have a row of its own, kind `report`, made by the fold from
+the tap and the task's record with no event of its own, its identifier `m` and a number, one counter per page over
+every Research tap, so that a number is never reused (R-77). While the task runs the row MUST be at work under the
+question asked, with what it has cost so far and a Stop that stops that task only; a task stopped before it wrote its
+report MUST leave no row. Folded, the row MUST be its icon (a magnifying glass, 🔎), its identifier, the report's
+bottom line in its own words, and the verdict in words of code ("stated in a work", "related works", "nothing found"); it MUST have no mark
+(invariant 1). Unfolded, it MUST show Research again, the report's text along its own headings, each heading a fold,
+the bottom line open, when the report is longer than 1 500 characters and has more than one, the report's sources
+last among them, and then the record: the row it was asked on, a tap away, the question, the target, the plan, every
+query, the refused ones apart, every page read, and what it cost. Its text MUST be fetched from the record when the
+row unfolds. It MUST have no statement, no proof part, no bin and no Copy to…. The row it was asked on MUST name it
+under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
+row; it stands right after the row it was asked on and that row's notes until it is placed, whether or not that row
+has ink, the reports on one row in the order they were written, and last when that row has left the margin. The
+report's text MUST be read as every agent's prose is (R-287), and only there: the Chair names the row when the task
+has ended (R-133) and does not restate it in the conversation.
 
 ## Not built / open
 

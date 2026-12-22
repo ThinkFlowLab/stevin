@@ -11,10 +11,11 @@ from __future__ import annotations
 import re
 
 REF_PREFIX = {"claim": "c", "definition": "d", "assumption": "a", "question": "q", "example": "e", "note": "n", "computation": "x", "diagram": "f", "other": "o",
-              "syllabus": "y", "exercise": "w"}      # a tutor page's; "a", an assumption row
-REF_RE = re.compile(r"^(?:p(?P<page>[A-Za-z0-9._-]+)/)?(?P<ref>[acdqenxfoyw][1-9][0-9]*)$")
+              "syllabus": "y", "exercise": "w",      # a tutor page's; "a", an assumption row
+              "report": "m"}       # a research task's report: no `claim` event, numbered per Research tap (server/report_rows.py)
+REF_RE = re.compile(r"^(?:p(?P<page>[A-Za-z0-9._-]+)/)?(?P<ref>[acdqenxfoywm][1-9][0-9]*)$")
 _MATH = re.compile(r"\$[^$]*\$")                       # a formula: `$e^2$` holds no row identifier
-_REF_WORD = re.compile(r"(?<![A-Za-z0-9_/])(?:p[A-Za-z0-9._-]+/)?([acdqenxfoyw][1-9][0-9]*)(?![A-Za-z0-9_])")
+_REF_WORD = re.compile(r"(?<![A-Za-z0-9_/])(?:p[A-Za-z0-9._-]+/)?([acdqenxfoywm][1-9][0-9]*)(?![A-Za-z0-9_])")
 
 
 def prefix_of(kind: str | None) -> str:
