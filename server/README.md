@@ -106,7 +106,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   accepted proofs as byte-exact Lean files, comparator configs, a manifest with hashes.
   `./stevinctl recheck <zip>` re-runs the certificate check on it (`kernel/recheck.py`). `archive_files` gives its members,
   which the report's bundle reuses.
-- `prose.py` (R-43, R-277): agent prose as tokens, pure. Markdown with LaTeX between dollars, read by markdown-it-py
+- `prose.py` (R-43, R-287): agent prose as tokens, pure. Markdown with LaTeX between dollars, read by markdown-it-py
   under an explicit list of rules, the formulas claimed by a parser rule (`math_at`) before Markdown reads them:
   `block_tokens` for free prose, `inline_tokens` for one field of a record, `plain_spans` for the formulas of a text
   that is not Markdown. The browser reads the same grammar (`client/prose.js`); `compact` gives the form of

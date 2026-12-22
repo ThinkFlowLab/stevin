@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>running</title>
 <link rel="stylesheet" href="../style.css">
 <!-- Checks of client/prose.js, run in headless Chrome by tests/test_prose_browser.py: agent prose read as Markdown
-     with LaTeX between dollars (R-43) and built against the allowlist (R-277). The result is the page's title.
+     with LaTeX between dollars (R-43) and built against the allowlist (R-287). The result is the page's title.
      The fixture tests/fixtures/prose/tokens.json is served beside client/ as /tokens.json. With ?regenerate the page
      runs no check: its title is the fixture's cases with the token streams of the parser as it is now.
      A text under test that closes a script element is written with <\/script>: written plain, it would end this one. -->
@@ -40,7 +40,7 @@ async function fixture() {
 const cases = await fixture().catch(() => null);
 const stream = (c) => compact(c.mode === 'inline' ? inlineTokens(c.text) : blockTokens(c.text));
 
-// The elements and attributes a build may hold (R-277); what KaTeX typesets is its own and is not walked.
+// The elements and attributes a build may hold (R-287); what KaTeX typesets is its own and is not walked.
 const TAGS = new Set(['p', 'div', 'ul', 'ol', 'li', 'blockquote', 'hr', 'pre', 'code', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
                       'br', 'em', 'strong', 'a', 'b', 'i', 'u', 'span']);
 const ATTRS = new Set(['class', 'href', 'target', 'rel', 'title', 'role', 'aria-level', 'start', 'data-lang']);
