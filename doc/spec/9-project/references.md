@@ -163,6 +163,10 @@ Cited by `5-agents/librarian.md`, `5-agents/lemma-retriever-and-lean-tools.md` a
 - The zbMATH Open Knowledge Graph, FIZ Karlsruhe, July 2026: doi:10.5281/zenodo.21497975 (CC BY 4.0; zbMATH
   Open's content CC BY-SA 4.0). Terms of the API and of OAI-PMH: api.zbmath.org, read on 2026-09-18 and accepted
   by the maintainers on the condition of R-72.
+- TheoremSearch, UW Math AI Lab: "Semantic Search over 9 Million Mathematical Theorems", arXiv:2602.05216;
+  api.theoremsearch.com, no key. Its privacy page (theoremsearch.com/privacy, read on 2026-12-17) says that it logs the
+  text of a query and does not share it; it publishes no terms of use and no rate.
+- Semantic Scholar's Academic Graph API: api.semanticscholar.org, the references and citations of a paper.
 - Loogle, J. Breitner: github.com/nomeata/loogle (Apache-2.0), built against the pinned Mathlib.
 - LeanSearch, Gao et al., "A Semantic Search Engine for Mathlib4", arXiv:2403.13310, and LeanSearch v2,
   github.com/frenzymath/LeanSearch-v2 (Apache-2.0); its published descriptions for Mathlib v4.28.0-rc1,
@@ -170,8 +174,8 @@ Cited by `5-agents/librarian.md`, `5-agents/lemma-retriever-and-lean-tools.md` a
   cover; Qwen3-Embedding-8B as the embedding model.
 
 Unconfirmed on 2026-09-18: the quality of the descriptions written by the agents' own model for the declarations
-the published corpus lacks (46 960 of them; not compared by hand). OpenAlex was considered and declined by the
-author over its terms of use.
+the published corpus lacks (46 960 of them; not compared by hand). OpenAlex was considered and postponed, since it
+needs an API key.
 
 ## Trusting one of many providers
 

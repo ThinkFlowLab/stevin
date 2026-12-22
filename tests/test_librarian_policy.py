@@ -49,8 +49,10 @@ async def test_consent_and_a_tap_decide_who_may_ask_outside(consented, asked, al
         no_literature(tmp_path, monkeypatch)
     ok, why = await librarian.may_look_outside(Bus(), online(), asked)
     assert ok is allowed, why
-    if not consented:
-        assert "Literature search outside is off" in why
+    if not asked:
+        assert "only on a tap" in why
+    elif not consented:
+        assert "Literature search" in why and "Settings (the gear)" in why
 
 
 async def test_a_refused_lookup_asks_nobody_and_a_page_has_a_cap(tmp_path, monkeypatch):

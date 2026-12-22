@@ -2324,6 +2324,7 @@ async def on_signature(app: web.Application, store: PageStore, ev: dict) -> None
             note = f"challenge {st['name']} frozen in {d.get('seconds')} s{own}"
     except consent.NotAllowed as e:
         note = str(e)
+        await consent_notice(app, store, ev, "kernel", "Lean did not check the signed statement.")
     except Exception as e:  # noqa: BLE001
         note = f"kernel unreachable: {type(e).__name__}"
     ready = {"type": "search", "id": f"se-{int(time.time() * 1000)}-ready", "board": ev["board"], "page": ev["page"],
@@ -2332,6 +2333,19 @@ async def on_signature(app: web.Application, store: PageStore, ev: dict) -> None
     seq = store.append(ready)
     await broadcast(app["pages"], ev["board"], ev["page"], dict(ready, seq=seq))
     await push_margin(app, store)
+
+
+async def consent_notice(app: web.Application, store, ev: dict, component: str, what: str) -> None:
+    """The Chair's notice of a request of the server's own refused for want of consent (R-107), once per page and component,
+    as a driver writes it (agents/notices.py)."""
+    if any(e.get("role") == "notice" and e.get("component") == component for e in store.state().get("thread") or []):
+        return
+    said = {"id": f"notice-{component}", "board": ev["board"], "page": ev["page"], "t0": int(time.time() * 1000),
+            **consent.notice(component, what)}
+    if said["id"] in store.seqs:
+        return
+    seq = store.append(said)
+    await broadcast(app["pages"], ev["board"], ev["page"], dict(said, seq=seq))
 
 
 # The verbs of a row adopted from a reply, by the kind the step or idea has: a definition or a question is not
@@ -3061,6 +3075,20 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     ev.pop("aside", None)
                     if got[0].get("aside"):
                         ev["aside"] = True
+            if reason is None and ev["type"] == "request" and ev.get("via") == "chair" and not is_agent and not ev.get("stop"):
+                # a tap on the Chair's proposal of a research task (R-65): the mathematician's request, for the row and with
+                # the question the proposal names, taken once
+                got = chair_proposal(store, ev, "research")
+                if isinstance(got, str):
+                    reason = got
+                else:
+                    row = next((c for c in store.state(branch)["claims"] if c.get("ref") == got[1].get("row")), None)
+                    if row is None or row["id"] != ev.get("claimId") or ev.get("verb") != "research":
+                        reason = f"that proposal is a research task on {got[1].get('row')}"
+                    else:
+                        ev.pop("question", None)
+                        if got[1].get("question"):
+                            ev["question"] = got[1]["question"]
             if reason:
                 await ws.send_json({"type": "error", "id": ev.get("id") if isinstance(ev, dict) else None, "reason": reason})
                 continue

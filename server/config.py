@@ -240,7 +240,8 @@ FALLBACK = {"verifier": "critic", "experimenter": "formaliser", "genius": "conje
             "sage": "formaliser",     # Sage's stages, where an installation has no [agents.sage] of its own
             "prover": "formaliser",   # the proof search's compile turns: the Formaliser's table, a model of their own
             # the planner's two writings for a cheaper prover, its table and each its own thinking (`[agents.efforts]`)
-            "sheet": "planner", "toolkit": "planner"}
+            "sheet": "planner", "toolkit": "planner",
+            "research": "librarian"}    # the research task's loop (agents/research.py): the Librarian's table
 CRITIC_ROLES = ("critic", "verifier")
 # trial and error against a checker (Lean, the sandbox): the page's `prover_model`, else its `model` (plans and ideas
 # by a capable model, trial and error by a cheap one)

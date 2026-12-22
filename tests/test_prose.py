@@ -1,4 +1,4 @@
-"""server/prose.py: agent prose as tokens, Markdown with LaTeX between dollars (R-43) under the allowlist of R-277.
+"""server/prose.py: agent prose as tokens, Markdown with LaTeX between dollars (R-43) under the allowlist of R-287.
 
 The parity fixture tests/fixtures/prose/tokens.json holds the token streams the browser's parser (client/prose.js) and
 this one must both produce. The rest is this port's own: the formula grammar, the list of rules, what markdown-it-py

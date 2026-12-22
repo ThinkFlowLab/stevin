@@ -55,6 +55,16 @@ def test_a_thread_is_a_lesson_and_the_conversation_beside_it():
     assert tutor.lesson(old) == old and tutor.asides(old) == []
 
 
+def test_a_notice_of_the_workspace_on_a_tutor_page_stands_beside_the_lesson():
+    """A notice (R-107) is about the installation, not the lesson: it is in the Chair's panel, and the tutor does not
+    read it as its own."""
+    notice = {"type": "chair", "id": "ch-9", "author": "chair", "role": "notice", "text": "Web research is off.",
+              "component": "research", "seq": 19, "ts": 19}
+    thread = fold(tutor_page(reply(1, "x", ["say-2-0"]), notice))["thread"]
+    assert [e["id"] for e in tutor.asides(thread)] == ["ch-9"]
+    assert "ch-9" not in [e["id"] for e in tutor.lesson(thread)]
+
+
 def test_an_aside_answers_no_intake_question():
     events = tutor_page(say(1, "Just start"), say(2, "what is this page?", aside=True))
     assert tutor.just_started(events)

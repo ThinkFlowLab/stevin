@@ -7,10 +7,11 @@
 
 const TEACHING = ['definition', 'claim', 'example', 'note', 'exercise'];       // the rows a lesson's outline lists
 
-/** Whether an item of the thread is in the conversation beside the lesson: one that says so, and the Critic's reading
- *  of such a reply with the message that asked for it (server/tutor.aside). */
+/** Whether an item of the thread is in the conversation beside the lesson: one that says so, the Critic's reading of
+ *  such a reply with the message that asked for it, and a notice of the workspace's, which is about the installation and
+ *  not the lesson (server/tutor.aside). */
 export function aside(e, thread) {
-  if (e.aside) return true;
+  if (e.aside || e.role === 'notice') return true;
   const of = e.role === 'critic' ? e.replyTo : e.type === 'say' ? e.critic : null;
   return !!of && thread.some(r => r.id === of && r.aside);
 }

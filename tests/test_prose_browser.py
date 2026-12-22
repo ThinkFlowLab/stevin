@@ -1,5 +1,5 @@
 """client/prose.js, agent prose read as Markdown with LaTeX between dollars and built against the allowlist (R-43,
-R-277), checked in headless Chrome. Marked `browser`.
+R-287), checked in headless Chrome. Marked `browser`.
 
 The page is served the parity fixture tests/fixtures/prose/tokens.json, the token streams the browser's parser and the
 server's must both produce. Run as a file, `uv run python tests/test_prose_browser.py --write`, this module writes that
