@@ -49,16 +49,17 @@ at work shows more: what runs, for how long, what it has cost so far, and Stop. 
 set in the formulas' serif face, its parts in a fixed order, each saying whose it is:
 
 1. the verbs, the ones done ticked;
-2. the statement, with where the row came from in one line ("a step of the Genius's answer to c2", "found for c6")
-   and, folded once signed, the read-back and the Lean as signed;
+2. the statement: folded once signed ("The Lean statement, signed by …"), the read-back and the Lean as signed;
 3. the Genius's answer (R-175 in `5-agents/genius.md`);
-4. the proof: the Critic's breakdown as text; folded, the certificate with the Lean, the hidden steps as a tree of
+4. the proof: the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
    folds, the Mathlib lemmas offered. Only on a claim or an example: a definition, an assumption, a question, a note
    and a figure have no such part;
 5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
    Critic's attack;
 6. the sources: the passage a `known` row rests on; what Literature found and searched;
-7. the record, folded last: the row's small print (what evidence stands behind it, why a job ended), what each job
+7. the record, folded last: where the row came from in one line ("a step of the Genius's answer to c2", "found for
+   c6"), the row's small print (what evidence stands behind it, why a job ended), the certificate check's steps with
+   their verdicts in a fold of their own ("Certificate check: 6 of 6 steps passed"), what each job
    was told, its calls, seconds and money, each prompt in a fold (`6-runtime/jobs-waits-and-failures.md`; R-213 in
    `6-runtime/money-and-storage.md`).
 
