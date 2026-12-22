@@ -11,7 +11,15 @@ macros that code expands here, never text a model typed:
     \\answer{q1}       the Genius's answer to a question, its steps labelled
     \\experiment{c3}   a table of the row's experiments, each program's file in the bundle
     \\fig{f1}          the diagram row's figure, drawn by code from its ink
+    \\research{m1}     a research task's report row: its question, verdict and text, its own headings as subsections,
+                      its sources cited from the bibliography (a page that follows the margin)
     \\cite{key}        only keys of the bibliography code built (`bibliography`)
+
+The outline follows the margin (R-137, R-139) once a row stands in one of its sections (`margin_sections`): the abstract,
+then the margin's sections in its order with their titles, each its connecting prose and its rows in its order, then
+`other` (the rows no section holds, the table of every row and how the page was worked) and the conclusion. A page
+whose rows are all unplaced has the fixed outline (`SECTIONS`), and its report is what it was before the margin had
+sections.
 
 On a tutor page (R-149) the report is a learning report: why the subject was learnt, what
 was covered, what the exercises showed and the sources (`LEARNING_SECTIONS`), with two macros of its own:
@@ -33,7 +41,9 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from agents import research_report
 from server import prose
+from server import report_rows
 from server import typeset
 from server.marks import axioms_said
 from server.store import fold
@@ -54,17 +64,73 @@ def learning(p) -> bool:
     return ((p.state.get("page") or {}).get("kind")) == "tutor"
 
 
+OTHER = "other"                 # the closing section of a page that follows the margin: the rows no section holds
+UNREPORTED = ("note", "syllabus", "exercise")      # rows the body does not set out: a note steers the agents
+
+
+def margin_sections(p) -> list[dict]:
+    """The margin's sections that hold a row of the report, in the margin's order (each where its first row stands, as
+    client/margin.js lays them out): {key, title, body, rows}, `key` the section's identifier (s1, s2 …), `body` its
+    parts in order, each {"text"} (the Chair's connecting prose) or {"row": ref}, `rows` the refs it holds. Read from
+    the fold (server/sections.py), so an editing note's arrangement is the report's too. Empty on a tutor page, whose
+    sections are its syllabus's, and on a page whose rows are all unplaced."""
+    if learning(p):
+        return []
+    place = {c["ref"]: i for i, c in enumerate(p.rows)}
+    out = []
+    for s in p.state.get("sections") or []:
+        body, rows = [], []
+        for part in s.get("body") or []:
+            if "row" in part:
+                ref = p.ref_of.get(part["row"])
+                if ref in place:
+                    body.append({"row": ref})
+                    rows.append(ref)
+            elif str(part.get("text") or "").strip():
+                body.append({"text": part["text"]})
+        if rows:
+            out.append({"key": s["ref"], "title": str(s.get("title") or s["ref"]), "body": body, "rows": rows})
+    return sorted(out, key=lambda s: min(place[r] for r in s["rows"]))
+
+
+def outline_of(p) -> list[dict]:
+    """The margin's sections as the report follows them (`margin_sections`), computed once per page."""
+    if not hasattr(p, "_outline"):
+        p._outline = margin_sections(p)
+    return p._outline
+
+
+def unplaced(p) -> list[str]:
+    """The rows of the report no margin section holds, in the margin's order: the `other` section's."""
+    held = {r for s in outline_of(p) for r in s["rows"]}
+    return [c["ref"] for c in p.rows if c["ref"] not in held and c.get("kind") not in UNREPORTED]
+
+
+def section_of(p, ref: str) -> dict | None:
+    """The margin section that holds a row, or None."""
+    return next((s for s in outline_of(p) if ref in s["rows"]), None)
+
+
 def sections_of(p) -> tuple:
-    return LEARNING_SECTIONS if learning(p) else SECTIONS
+    if learning(p):
+        return LEARNING_SECTIONS
+    if outline_of(p):
+        return ("abstract", *(s["key"] for s in outline_of(p)), OTHER, "conclusion")
+    return SECTIONS
 
 
 def headings_of(p) -> dict:
-    return LEARNING_HEADINGS if learning(p) else HEADINGS
+    if learning(p):
+        return LEARNING_HEADINGS
+    if outline_of(p):
+        return {**{s["key"]: s["title"] for s in outline_of(p)},
+                OTHER: "Other results" if unplaced(p) else "All rows and how the page was worked", "conclusion": "Conclusion"}
+    return HEADINGS
 
 
 def facts_section(p) -> str:
     """The section that holds the tables code writes (resultstable, howworked)."""
-    return "exercises" if learning(p) else "results"
+    return "exercises" if learning(p) else OTHER if outline_of(p) else "results"
 
 # Commands a page's text or the writer's prose may not use: they read or write files, run programs, change how TeX reads
 # its input, redefine what the style defines or call a command by a name they build, make a link or write into the
@@ -679,6 +745,8 @@ class Page:
     def mark(self, ref: str) -> list[str]:
         if self.by_ref[ref].get("kind") == "assumption":      # assumed, not open; no mark word, so no swatch
             return ["assumed"]
+        if self.by_ref[ref].get("kind") == "report":          # a research report has no mark (R-288, invariant 1)
+            return []
         return list(self.by_ref[ref].get("marks") or ["open"])
 
     def signed_statement(self, ref: str) -> dict | None:
@@ -766,6 +834,12 @@ def bibliography(p: Page, versions: dict) -> dict[str, dict]:
                                                               "howpublished": "https://proofwiki.org/wiki/" + title.replace(" ", "_"),
                                                               "note": "CC BY-SA 3.0, via the NaturalProofs dataset"},
                                                    "what": "an entry of the index of named theorems the tutor quoted", "kind": "misc"}
+    if outline_of(p):                        # a research report row's sources (R-288): on a page that follows the margin
+        for c in p.rows:
+            lit = research_of(p, c["ref"]) if c.get("kind") == "report" else None
+            for n, text, url in research_sources((lit or {}).get("report") or ""):
+                out.setdefault(research_key(c["ref"], n), {"fields": {"title": text, "howpublished": url},
+                                                          "what": f"source [{n}] of the research report {c['ref']}", "kind": "misc"})
     v = versions or {}
     out["lean4"] = {"fields": {"title": "The Lean 4 theorem prover", "author": "{Lean FRO}", "note": f"toolchain {v.get('toolchain') or '?'}",
                                "howpublished": "https://lean-lang.org"}, "what": "the kernel", "kind": "misc"}
@@ -800,6 +874,8 @@ def mark_tex(p: Page, ref: str) -> str:
     marks = p.mark(ref)
     preprint = "known" in marks and any(((ci.get("identified") or {}).get("status") == "preprint")
                                         for ci in (c.get("record") or {}).get("citations") or [])
+    if not marks:                                          # a research report row (R-288)
+        return r"\textit{no mark}"
     return " + ".join(rf"\stevinmark{{{m}}}" for m in marks if m in MARK_WORDS) + (r"\,\textsf{(preprint)}" if preprint else "")
 
 
@@ -963,7 +1039,106 @@ def exercise_tex(p: Page, ref: str) -> str:
     return "\n".join(lines)
 
 
-MACRO = re.compile(r"\\(row|rowtext|result|answer|experiment|fig|ink|syllabus|exercise)\{([^}]*)\}")
+# ---- a research report row (R-288), set out where the margin has it ----
+
+SOURCE_NUMBER = re.compile(r"^(?:[-*+]\s+|\d+[.)]\s+)?\[(\d+)\]\s*")       # an item of the report's sources: [n] …, - [n] …
+LIST_ITEM = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+WEB = re.compile(r"https?://[^\s<>\"]+")
+CITED = re.compile(r"\[(\d+(?:\s*(?:,|–|—|--|-)\s*\d+)*)\]")             # [1], [3–5], [1, 4] in the report's text
+
+
+def research_of(p: Page, ref: str) -> dict | None:
+    """The `literature` event of the research task behind a report row, or None while the task is at work."""
+    rid = p.by_ref[ref]["id"]
+    return next((e for e in reversed(p.events) if e.get("type") == "literature" and e.get("kind") == "research"
+                 and e.get("requestId") == rid), None)
+
+
+def research_sources(report: str) -> list[tuple[str, str, str | None]]:
+    """The report's sources as (number, text, address): each item of its Sources section, numbered as the report numbers
+    it ([n]) or else by its place, its first web address apart, with the sentence's end left out (server/prose.py)."""
+    _, secs = research_report.split(report)
+    items: list[list[str]] = []
+    for _, _, body, listing in secs:
+        if not listing:
+            continue
+        for line in body.splitlines():
+            if not line.strip():
+                continue
+            if SOURCE_NUMBER.match(line.strip()) or LIST_ITEM.match(line.strip()) or not items:
+                items.append([line.strip()])
+            else:
+                items[-1].append(line.strip())
+    out = []
+    for i, item in enumerate(items, 1):
+        text = " ".join(item)
+        m = SOURCE_NUMBER.match(text)
+        n = m.group(1) if m else str(i)
+        text = text[m.end():] if m else LIST_ITEM.sub("", text)
+        web = WEB.search(text)
+        url = prose.bare_address(web.group(0)) if web else None
+        if web:
+            text = text[:web.start()] + text[web.start() + len(url):]
+        text = re.sub(r"[*_`]", "", text).strip().rstrip(" :.,;").strip()
+        out.append((n, text or (url or "a source"), url))
+    return out
+
+
+def research_key(ref: str, n: str) -> str:
+    return f"research-{ref}-{n}"
+
+
+def _numbers(spec: str) -> list[str]:
+    out = []
+    for part in re.split(r"\s*,\s*", spec):
+        ends = re.split(r"\s*(?:–|—|--|-)\s*", part)
+        if len(ends) == 2 and int(ends[0]) <= int(ends[1]) <= int(ends[0]) + 50:
+            out += [str(k) for k in range(int(ends[0]), int(ends[1]) + 1)]
+        else:
+            out += ends
+    return out
+
+
+def research_cites(tex: str, ref: str, keys: set) -> str:
+    """The report's numbered citations ([1], [3–5]) as citations of its sources in the bibliography, outside formulas; a
+    number with no source stays as written."""
+    def one(m):
+        ks = [research_key(ref, n) for n in _numbers(m.group(1))]
+        return rf"\cite{{{','.join(ks)}}}" if all(k in keys for k in ks) else m.group(0)
+    parts = MATH.split(tex)
+    return "".join(x if MATH.fullmatch(x) else CITED.sub(one, x) for x in parts)
+
+
+def research_tex(p: Page, ref: str) -> str:
+    """A research report row: what was asked on which row, its verdict in words, its text with its own headings as
+    subsections and its numbered citations those of the bibliography, where its list of sources goes."""
+    c = p.by_ref[ref]
+    asked = p.ref_of.get(c.get("reportOf") or "")
+    lit = research_of(p, ref)
+    head = (r"\par\medskip\noindent" + rf"\textsf{{{ref}}}\quad\textbf{{A research report}}"
+            + (rf" on {row_tex(p, asked)}" if asked in p.by_ref else "") + rf"\label{{rep-{ref}}}")
+    if lit is None or not lit.get("report"):
+        return head + ": " + esc((lit or {}).get("note") or "the research task is still at work, and has no report yet") + "."
+    verdict = report_rows.VERDICT_WORDS.get(lit.get("verdict") or "", "no verdict")
+    question = ((c.get("record") or {}).get("report") or {}).get("question") or lit.get("question") or ""
+    lines = [head + f", {esc(verdict)}." + (r"\par\noindent{\small Asked: " + tex_text(clip(question, 600)) + "}" if question else "")]
+    # the sources are the bibliography's on a page that follows the margin (`bibliography`); elsewhere they stay its text
+    keys = {research_key(ref, n) for n, _, _ in research_sources(lit["report"])} if outline_of(p) else set()
+    lead, secs = research_report.split(lit["report"])
+    if research_report.without_verdict(lead):
+        lines.append(research_cites(tex_prose(research_report.without_verdict(lead)), ref, keys))
+    for level, heading, body, listing in secs:
+        if listing and keys:
+            continue
+        lines.append(rf"\{'sub' * min(max(level - 1, 1), 2)}section{{{tex_text(heading, flat=True)}}}")
+        lines.append(research_cites(tex_prose(research_report.without_verdict(body)), ref, keys))
+    if keys:
+        lines.append(r"\par\noindent{\small Its sources: " + rf"\cite{{{','.join(sorted(keys, key=lambda k: int(k.rsplit('-', 1)[1])))}}}" + ".}")
+    lines.append(rf"\par{{\footnotesize\itshape {esc(p.small_print(ref))}}}")
+    return "\n\n".join(lines)
+
+
+MACRO = re.compile(r"\\(row|rowtext|result|answer|experiment|fig|ink|syllabus|exercise|research)\{([^}]*)\}")
 CITE = re.compile(r"\\cite[tp]?\{([^}]*)\}")
 MARK_LIKE = re.compile(r"\\(?:textsf|texttt|textbf|textsc|emph|underline|fbox|colorbox)\{\s*(proved|refuted|known|answered)\s*\}", re.I)
 
@@ -987,8 +1162,21 @@ def check_prose(text: str, p: Page, bib: dict, section: str | None = None) -> li
             why.append(f"\\fig{{{m.group(2)}}}: {m.group(2)} is not a diagram")
         elif m.group(1) in ("syllabus", "exercise") and p.by_ref[m.group(2)].get("kind") != m.group(1):
             why.append(f"\\{m.group(1)}{{{m.group(2)}}}: {m.group(2)} is not {'the syllabus' if m.group(1) == 'syllabus' else 'an exercise'}")
+        elif m.group(1) == "research" and p.by_ref[m.group(2)].get("kind") != "report":
+            why.append(f"\\research{{{m.group(2)}}}: {m.group(2)} is not a research report")
         elif m.group(1) == "ink" and not p.ink_strokes(m.group(2)):
             why.append(f"\\ink{{{m.group(2)}}}: {m.group(2)} has no handwriting of the mathematician on the page")
+    if outline_of(p) and section not in (None, "abstract", "conclusion"):
+        for m in MACRO.finditer(text):         # the margin decides where a row stands; the writer does not move it
+            name, ref = m.group(1), m.group(2)
+            if name not in BLOCKS or ref not in p.by_ref:
+                continue
+            held = section_of(p, ref)
+            if (held["key"] if held else OTHER) != section:
+                where = (f"the margin's section {held['key']} ({clip(held['title'], 80)})" if held
+                         else "the closing section, since no section of the margin holds it")
+                why.append(f"\\{name}{{{ref}}}: {ref} stands in {where}; a section sets out only its own rows, and names "
+                           f"another's with \\row{{{ref}}}")
     for m in CITE.finditer(text):
         for k in (x.strip() for x in m.group(1).split(",")):
             if k not in bib:
@@ -1005,7 +1193,7 @@ def check_prose(text: str, p: Page, bib: dict, section: str | None = None) -> li
     return why
 
 
-BLOCKS = ("result", "answer", "experiment", "fig", "ink", "syllabus", "exercise")
+BLOCKS = ("result", "answer", "experiment", "fig", "ink", "syllabus", "exercise", "research")
 
 
 def pointer_tex(p: Page, name: str, ref: str) -> str:
@@ -1018,6 +1206,8 @@ def pointer_tex(p: Page, name: str, ref: str) -> str:
         return rf"Figure~\ref{{fig-{ref}}}"
     if name == "exercise":
         return row_tex(p, ref) + rf" (p.~\pageref{{ex-{ref}}})"
+    if name == "research":
+        return row_tex(p, ref) + rf" (p.~\pageref{{rep-{ref}}})"
     return rf"\textsf{{{ref}}}"
 
 
@@ -1039,7 +1229,7 @@ def expand(text: str, p: Page, lean_no: dict[str, int], files: dict[str, dict], 
                 "result": lambda: result_tex(p, ref, lean_no), "answer": lambda: answer_tex(p, ref),
                 "experiment": lambda: experiment_tex(p, ref, files), "fig": lambda: fig_tex(p, ref, figure_files),
                 "ink": lambda: ink_tex(p, ref, figure_files), "syllabus": lambda: syllabus_tex(p, ref),
-                "exercise": lambda: exercise_tex(p, ref)}[name]()
+                "exercise": lambda: exercise_tex(p, ref), "research": lambda: research_tex(p, ref)}[name]()
     return MACRO.sub(one, unknown_chars(text))
 
 
@@ -1050,11 +1240,45 @@ def _count(words: dict[str, int]) -> str:
     return ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + (parts[-1] if parts else "none")
 
 
+MAIN_BLOCK = {"claim": "result", "example": "result", "question": "answer", "diagram": "fig", "report": "research"}
+
+
+def row_blocks(p: Page, ref: str) -> list[str]:
+    """What sets a row out in a section that follows the margin: its result, answer, figure or research report (its text
+    quoted for any other kind), then the table of its experiments when it has any."""
+    out = [rf"\{MAIN_BLOCK.get(p.by_ref[ref].get('kind'), 'rowtext')}{{{ref}}}"]
+    if p.experiments.get(ref):
+        out.append(rf"\experiment{{{ref}}}")
+    return out
+
+
+def margin_prose(p: Page, sec: dict) -> str:
+    """A margin section from code alone: its parts in the margin's order, the Chair's connecting prose as written and
+    each row set out by `row_blocks`."""
+    return "\n\n".join(tex_prose(part["text"]) if "text" in part else "\n\n".join(row_blocks(p, part["row"])) for part in sec["body"])
+
+
+def other_prose(p: Page) -> str:
+    """The closing section of a page that follows the margin, from code alone: the table of every row, the rows no
+    section holds, and how the page was worked."""
+    return "\n\n".join([r"\resultstable", *(b for r in unplaced(p) for b in row_blocks(p, r)), r"\howworked"])
+
+
 def default_prose(p: Page, bib: dict) -> dict[str, str]:
     """Each section's prose from code alone (`./stevinctl artifact --no-model`, and the writer job's fall-back): no narrative,
-    every fact a macro."""
+    every fact a macro. A page that follows the margin keeps the abstract and the conclusion and has the margin's
+    sections in place of the fixed ones between them."""
     if learning(p):
         return default_prose_learning(p, bib)
+    pro = fixed_prose(p, bib)
+    if not outline_of(p):
+        return pro
+    return {"abstract": pro["abstract"], **{s["key"]: margin_prose(p, s) for s in outline_of(p)}, OTHER: other_prose(p),
+            "conclusion": pro["conclusion"]}
+
+
+def fixed_prose(p: Page, bib: dict) -> dict[str, str]:
+    """The fixed outline's prose from code alone (`SECTIONS`)."""
     kinds: dict[str, int] = {}
     for c in p.rows:
         kinds[c.get("kind") or "row"] = kinds.get(c.get("kind") or "row", 0) + 1
@@ -1204,6 +1428,8 @@ def complete(prose: dict[str, str], p: Page, bib: dict) -> dict[str, str]:
     worked, wherever the writer put them or left them out. Nothing on the page is left out of its report."""
     if learning(p):
         return complete_learning(prose, p, bib)
+    if outline_of(p):
+        return complete_margin(prose, p, bib)
     out = {**default_prose(p, bib), **{k: v for k, v in prose.items() if k in SECTIONS and (v or "").strip()}}
     if "results" not in prose:
         return out
@@ -1218,6 +1444,37 @@ def complete(prose: dict[str, str], p: Page, bib: dict) -> dict[str, str]:
     if r"\howworked" not in res:
         res += "\n\n" + r"\howworked"
     out["results"] = res
+    return out
+
+
+SAME_BLOCK = {"answer": "result", "rowtext": "result"}       # a question's answer, or a quoted row, named as a result
+
+
+def with_rows(text: str, refs: list[str], p: Page) -> str:
+    """A section's prose with each of its rows set out (`row_blocks`) where the writer left one out, at its end."""
+    named = {(SAME_BLOCK.get(m.group(1), m.group(1)), m.group(2)) for m in MACRO.finditer(text or "")}
+    missing = [b for r in refs for b in row_blocks(p, r)
+               if (SAME_BLOCK.get(MACRO.match(b).group(1), MACRO.match(b).group(1)), r) not in named]
+    return text + ("\n\n" + "\n\n".join(missing) if missing else "")
+
+
+def complete_margin(prose: dict[str, str], p: Page, bib: dict) -> dict[str, str]:
+    """`complete` on a page that follows the margin: the sections are the margin's and no others; each section the writer
+    wrote sets out every row the margin puts in it, and the closing section the table of every row, the rows no section
+    holds and how the page was worked. Every row of the page is in its report, where the margin has it."""
+    secs = sections_of(p)
+    out = {**default_prose(p, bib), **{k: v for k, v in prose.items() if k in secs and (v or "").strip()}}
+    for s in outline_of(p):
+        if s["key"] in prose:
+            out[s["key"]] = with_rows(out[s["key"]], s["rows"], p)
+    if OTHER in prose:
+        text = out[OTHER]
+        if r"\resultstable" not in text:
+            text = r"\resultstable" + "\n\n" + text
+        text = with_rows(text, unplaced(p), p)
+        if r"\howworked" not in text:
+            text += "\n\n" + r"\howworked"
+        out[OTHER] = text
     return out
 
 
@@ -1388,7 +1645,7 @@ def document(p: Page, prose: dict[str, str], *, title: str, author: str, date: s
             text += "\n\n" + "Background studied on a tutor page of this board: " + "; ".join(
                 rf"page {esc(t.get('page'))} ({tex_text(t.get('subject'))})" for t in page["tutorPages"]) + "."
         label = r"\label{sec-results}" if sec == facts_section(p) else ""
-        body.append(rf"\section{{{headings_of(p)[sec]}}}{label}" + "\n" + text + noted(sec))
+        body.append(rf"\section{{{tex_text(headings_of(p)[sec], flat=True)}}}{label}" + "\n" + text + noted(sec))
     return "\n".join([
         r"\documentclass[11pt,a4paper]{article}", r"\usepackage{stevin}",
         rf"\title{{{tex_text(title, flat=True)}}}", rf"\author{{{esc(author)}}}",
@@ -1413,7 +1670,7 @@ def fact_of(p: Page, ref: str) -> str:
     c = p.by_ref[ref]
     rec = c.get("record") or {}
     st = p.signed_statement(ref)
-    lines = [f"{ref} [{' + '.join(p.mark(ref))}] {c.get('kind') or 'claim'}: {clip(c.get('prose'), 600)}"]
+    lines = [f"{ref} [{' + '.join(p.mark(ref)) or 'no mark'}] {c.get('kind') or 'claim'}: {clip(c.get('prose'), 600)}"]
     if st:
         lines.append(f"  read back from its signed Lean statement {st.get('name')}: {clip(st.get('readback'), 600)}")
     if c.get("smallPrint"):
@@ -1474,7 +1731,7 @@ def plain(text: str, p: Page, bib: dict) -> str:
         name, ref = m.group(1), m.group(2)
         if ref not in p.by_ref:
             return m.group(0)
-        mk = " + ".join(p.mark(ref))
+        mk = " + ".join(p.mark(ref)) or "no mark"
         c = p.by_ref[ref]
         return {"row": f"{ref} [{mk}]",
                 "rowtext": f"{ref} [{mk}]: “{clip(c.get('prose'), 400)}”",
@@ -1484,7 +1741,8 @@ def plain(text: str, p: Page, bib: dict) -> str:
                 "fig": f"[Figure {ref}: {clip(c.get('prose'), 300)}]",
                 "ink": f"[{ref} in the mathematician's handwriting]",
                 "syllabus": f"[the syllabus {ref}, typeset by code: {fact_of(p, ref)}]",
-                "exercise": f"[the exercise {ref}, typeset by code: {fact_of(p, ref)}]"}[name]
+                "exercise": f"[the exercise {ref}, typeset by code: {fact_of(p, ref)}]",
+                "research": f"[the research report {ref}, typeset by code: {fact_of(p, ref)}]"}[name]
 
     def cite(m):
         return "[" + "; ".join(f"{k}: {bib_line(bib, k)}" for k in (x.strip() for x in m.group(1).split(","))) + "]"

@@ -32,8 +32,8 @@ a running report (R-204, `6-runtime/concurrency.md`). Money falls under the dail
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Chair · the report's outline | The page's rows as the report will state them (each row's mark, kind, text, read-back of its signed statement, small print, the Critic's breakdown of a `proved` one, the Genius's answer, the experiments, the cited passages), the bibliography's keys, the page's history (capped), the conversation, the mathematician's answers to an interview, the macros; the page tools. | It returns, in LaTeX, a title, the story and a plan per section, or at most four questions to the mathematician (only before any were asked). |
-| Chair · a section of the report | The same, with the outline, the sections written so far, the macros and the rules the gates apply; after a refusal, the gates' reasons or TeX's errors; after the Critic's reading, its objections and the section as it stood. | The Lean, the programs and the proofs. It returns one LaTeX fragment that refers to rows, figures and sources by macro only; code expands every fact and refuses the rest. |
+| Chair · the report's outline | The page's rows as the report will state them (each row's mark, kind, text, read-back of its signed statement, small print, the Critic's breakdown of a `proved` one, the Genius's answer, the experiments, the cited passages), the bibliography's keys, the page's history (capped), the conversation, the mathematician's answers to an interview, the macros; the page tools. On a page that follows the margin, the margin's sections (each one's key, title, prose and rows in order) and the rows no section holds, and that the sections are fixed. | It returns, in LaTeX, a title, the story and a plan per section, or at most four questions to the mathematician (only before any were asked). |
+| Chair · a section of the report | The same, with the outline, the sections written so far, the macros and the rules the gates apply; on a page that follows the margin, the rows of the section in the margin's order and how a section of the margin is written; after a refusal, the gates' reasons or TeX's errors; after the Critic's reading, its objections and the section as it stood. | The Lean, the programs and the proofs. It returns one LaTeX fragment that refers to rows, figures and sources by macro only; code expands every fact and refuses the rest. |
 | Critic · the report's draft | The record as the outline had it, and the draft's prose with every macro replaced by what code will typeset for it; another model family, a fresh context, no tools. | The writer's reasoning and its earlier drafts. It returns objections, each a sentence quoted word for word and what the record says instead. |
 
 ## Requirements
@@ -43,6 +43,14 @@ a running report (R-204, `6-runtime/concurrency.md`). Money falls under the dail
 A page MUST be available as a technical report, a PDF compiled from LaTeX, with a title, an abstract, an
 introduction, related work (from the sources in its bibliography), background, the main result and experiments, a discussion, a conclusion, references and
 appendices: the bundled files and how to run them, the signed Lean statements, and the conversation with the Chair.
+When at least one row stands in a section of the margin (R-279, `2-page/rows-and-margin.md`), the report MUST follow
+the margin instead: between the abstract and the conclusion its sections are the margin's, in the margin's order and
+with their titles, each built from the section's connecting prose and its rows in the margin's order, read from the
+fold, so that an editing note's arrangement is the report's too; then a closing section with the rows no section holds,
+the table of every row and how the page was worked. Each row is set out in the section that holds it. A research
+report row (R-288) is set out there with its question and its verdict in words, its own headings as subsections, and
+its sources in the bibliography, its numbered citations citing them. A page whose rows are all unplaced, and a tutor
+page (R-149), MUST be reported with the fixed sections above, as if the margin had no sections.
 Code MUST build every fact in it from the record: each result's read-back of its signed statement in the body (the
 Lean statement in the appendix), its mark as the fold computes it, the Critic's breakdown as the proof sketch of a
 `proved` one, the table of every row with its mark, every question's answer, the experiments, the figures from the
@@ -78,7 +86,10 @@ whole report with it before it is kept; a section's turn is a short turn against
 token limit of its own (R-109), its live count on the strip; a refused section is asked for again with the gates' reasons or
 TeX's errors, and a section that does not pass after three turns is code's, with a note in the report saying so. Code
 MUST put into the results every row's result, every question's answer, the table of every row and how the page was
-worked, wherever the writer placed them or left them out. While it is written the button pulses; the strip MUST show
+worked, wherever the writer placed them or left them out. On a page that follows the margin (R-137) the outline's
+sections are the margin's: the writer is given them, with each section's prose and rows and the rows no section holds,
+and MUST NOT add, drop, merge or reorder sections; a gate MUST refuse a section that sets out a row another section
+holds (it names that row with `\row`), and code MUST set out in each section every row of it the writer left out. While it is written the button pulses; the strip MUST show
 the job's stage and seconds, a tap on Report stops it (R-76), and the tab that asked downloads the report when it is
 done, the strip saying what came back: the number of pages, or why there is no PDF. It is kept beside the page's log,
 the newest offered again in the button's menu. Without a model (no consent to models, a hold) the prose is code's and
