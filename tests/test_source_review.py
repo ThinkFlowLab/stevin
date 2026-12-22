@@ -41,6 +41,13 @@ def test_a_package_beyond_mathlibs_own_or_lean_3_is_off_the_path():
     assert not source_review.is_lean3(["lakefile.lean"], "leanprover/lean4:v4.35.0")
 
 
+def test_the_toolchain_and_manifest_are_the_nearest_above_the_theorems_file():
+    paths = ["lean-toolchain", "lean4/lean-toolchain", "lean4/src/putnam_1988_b1.lean", "README.md"]
+    assert source_review.nearest(paths, "lean4/src/putnam_1988_b1.lean", "lean-toolchain") == "lean4/lean-toolchain"
+    assert source_review.nearest(paths, "Other.lean", "lean-toolchain") == "lean-toolchain"
+    assert source_review.nearest(paths, "lean4/src/x.lean", "lake-manifest.json") is None
+
+
 def test_a_module_is_the_sources_file_mathlibs_or_neither():
     full, suffix = source_review.module_index(["Compfiles/Usa1988P4.lean", "ProblemExtraction.lean", "src/Foo/Bar.lean", "README.md"])
     r = lambda m: source_review.resolve_module(m, full, suffix)

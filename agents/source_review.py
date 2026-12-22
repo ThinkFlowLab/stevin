@@ -63,6 +63,17 @@ def is_lean3(paths: list[str], toolchain: str | None) -> bool:
     return "leanpkg.toml" in paths or bool(toolchain and ("lean:3" in toolchain or toolchain.strip().startswith("3.")))
 
 
+def nearest(paths: list[str], under: str, name: str) -> str | None:
+    """The file `name` in the theorem's directory or the nearest one above it: a repository whose Lean project sits in a
+    folder of its own (`lean4/`) keeps its `lean-toolchain` and `lake-manifest.json` there."""
+    have, parts = set(paths), under.split("/")[:-1]
+    for i in range(len(parts), -1, -1):
+        p = "/".join(parts[:i] + [name])
+        if p in have:
+            return p
+    return None
+
+
 def foreign_packages(manifest: str | None) -> list[str]:
     """The packages a `lake-manifest.json` names beyond Mathlib's own; a manifest that is not JSON names none (the
     imports then decide)."""
@@ -326,14 +337,14 @@ class Review:
         src, paths = await self.files()
         ours, mathlib = await self.ours()
         toolchain = None
-        if "lean-toolchain" in paths:
-            toolchain = (await self.read("lean-toolchain") or "").strip() or None
+        if at := nearest(paths, rv["path"], "lean-toolchain"):
+            toolchain = (await self.read(at) or "").strip() or None
         try:
             if rv["path"] not in paths:
                 raise Off("file", f"the source has no file {rv['path']}")
-            if is_lean3(paths, toolchain):
+            if is_lean3([p.rsplit("/", 1)[-1] for p in paths], toolchain):
                 raise Off("lean3", "it is Lean 3, which our kernel does not run")
-            manifest = await self.read("lake-manifest.json") if "lake-manifest.json" in paths else None
+            manifest = await self.read(at) if (at := nearest(paths, rv["path"], "lake-manifest.json")) else None
             order, lines = await closure(self.kernel, self.read, rv["path"], paths, int(lim.get("max_lines", 3000)),
                                          single=src.get("kind") == "file", packages=foreign_packages(manifest))
             files = [(p, self.texts[p] or "") for p in order]
