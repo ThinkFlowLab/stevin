@@ -130,6 +130,16 @@ export function stateWords(c, tutoring = false) {
   return provable(c) ? 'open' : '';
 }
 
+/** A declaration's name as a link to its page in the Mathlib documentation, which finds Mathlib's, Lean's, Std's and
+ *  Batteries' declarations by name. The mathematician's own tap in their own browser, in a tab of its own. */
+export function docLink(name) {
+  const a = el('a', 'doc-link');
+  a.href = `https://leanprover-community.github.io/mathlib4_docs/find/?pattern=${encodeURIComponent(name)}#doc`;
+  a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.append(el('code', null, name));
+  return a;
+}
+
 /** Where a row came from, in one line: "a step of the Genius's answer to q1, remembered", "found for c6", "read from
  *  your ink". `rows` are the page's rows, to name the row it came from. */
 export function originWords(c, rows, tutoring = false) {
@@ -1629,11 +1639,7 @@ export class Margin {
       const h = tree.querySelector('h4');
       p.append(this.folds(`${c.id}#tree`, [el('b', 'lh', h.textContent)], (b) => { h.hidden = true; b.append(tree); }, { cls: 'list tree-fold' }));
     }
-    const lm = (r.lemmas || {});
-    if ((lm.candidates || []).length) {
-      p.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `in Mathlib, by the Lemma retriever · ${lm.candidates.length} offered`)],
-        (b) => b.append(this.lemmas(c))));
-    }
+    p.append(this.lemmas(c));
     return p;
   }
 
@@ -1776,22 +1782,25 @@ export class Margin {
   /** The fold kit and the keys a row's parts are kept open by, for reply.js. */
   ctx(c) { return { fold: this.folds, key: c.id, select: (id) => this.select(id) }; }
 
-  /** What the Lemma retriever attached (a lemma name is attached and sets no mark): declarations that exist in the
-   *  pinned Mathlib, with their statements, and what became of the attempt to close the signed statement with one of them. */
+  /** What the Lemma retriever found in Mathlib, as links to the declarations' pages in the Mathlib documentation: the
+   *  statement found there already, one plain line; the declarations offered, one name a line, in a fold. A closing
+   *  that found nothing is not shown; the signatures and the rest stay in the record. */
   lemmas(c) {
     const d = el('div', 'lemmas');
-    const lm = (c.record || {}).lemmas;
-    if (!lm || !(lm.candidates || []).length) return d;
-    d.append(el('h4', null, 'In Mathlib, by the Lemma retriever'));
-    for (const x of lm.candidates.slice(0, 5)) {
-      const row = el('div', 'small');
-      const name = el('code', null, x.decl);
-      name.title = `${x.module || ''}${x.doc ? '\n' + x.doc : ''}`;
-      row.append(name, ` ${String(x.statement || '').replace(/^(theorem|lemma)\s+\S+\s*/, '').slice(0, 160)}`);
-      if (x.source === 'goal') row.append(el('span', 'tag', ' · concludes what you signed'));      // found by Loogle from the signed statement's goal
-      d.append(row);
+    const lm = (c.record || {}).lemmas || {};
+    for (const k of (lm.closings || []).filter(k => k.closed && k.decl)) {
+      const line = el('div', 'small already');
+      line.append('Already in Mathlib: ', docLink(k.decl));
+      d.append(line);
     }
-    for (const k of lm.closings || []) d.append(el('div', 'small', `already in Mathlib? ${k.note}${k.seconds != null ? ` · ${k.seconds} s` : ''}`));
+    const names = [...new Set((lm.candidates || []).map(x => x.decl).filter(Boolean))];
+    if (names.length) {
+      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `In Mathlib · ${names.length}`)], (b) => {
+        const ul = el('ul', 'mathlib-links');
+        for (const n of names) { const li = el('li'); li.append(docLink(n)); ul.append(li); }
+        b.append(ul);
+      }, { cls: 'list' }));
+    }
     return d;
   }
 

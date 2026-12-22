@@ -108,7 +108,9 @@ await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it'
   const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], marks: ['proved'], statementId: 'st', signedStatementId: 'st',
     record: { requests: [], statement: { id: 'st', readback: 'It holds.', lean: 'theorem t : True' }, signature: { signer: 'me' },
       certificate: { steps: [{ name: 'build_solution', ok: true }, { name: 'axioms', ok: true }, { name: 'replay_leanchecker', ok: null }], solution: 'theorem t : True := trivial' },
-      breakdown: { text: 'Trivially.' }, lemmas: { candidates: [{ name: 'Nat.le_refl', type: 'n ≤ n' }] } } });
+      breakdown: { text: 'Trivially.' }, lemmas: { candidates: [{ decl: 'Nat.le_refl', statement: 'theorem Nat.le_refl (n : ℕ) : n ≤ n', module: 'Init.Prelude', source: 'goal' },
+        { decl: 'Nat.Prime.two_le', statement: 'theorem Nat.Prime.two_le {p : ℕ} (hp : p.Prime) : 2 ≤ p' }],
+        closings: [{ closed: false, note: 'not closed by a Mathlib declaration', seconds: 3 }, { closed: true, decl: 'Nat.le_refl', note: 'closed by Nat.le_refl' }] } } });
   mg.claims = [c];
   const d = mg.detail(c);
   const heads = [...d.querySelectorAll('.fold-head')].map(h => h.textContent.replace(/^[▸▾] /, ''));
@@ -119,7 +121,16 @@ await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it'
   const check = d.querySelector('.part.record [data-fold="k1#certificate-check"]');
   ok(check && /^. ?Certificate check: 2 of 3 steps passed, 1 not run$/.test(check.querySelector('.fold-head').textContent), check ? check.textContent : 'no certificate check in the record');
   eq([...check.querySelectorAll('.step')].map(x => x.textContent), ['build_solution: passed', 'axioms: passed', 'replay_leanchecker: not run'], 'each step and its verdict');
-  ok(heads.includes('in Mathlib, by the Lemma retriever · 1 offered') && !/sets no mark|attached/.test(d.textContent), heads.join(' | '));
+  ok(heads.includes('In Mathlib · 2') && !/sets no mark|attached|Lemma retriever/.test(d.textContent), heads.join(' | '));
+  const docs = 'https://leanprover-community.github.io/mathlib4_docs/find/?pattern=';
+  const fold = d.querySelector('[data-fold="k1#lemmas"]');
+  fold.querySelector('.fold-head').click();
+  eq([...fold.querySelectorAll('ul.mathlib-links > li')].map(li => [li.textContent, li.querySelector('a').href, li.querySelector('a').target, li.querySelector('a').rel]),
+    [['Nat.le_refl', `${docs}Nat.le_refl#doc`, '_blank', 'noopener noreferrer'], ['Nat.Prime.two_le', `${docs}Nat.Prime.two_le#doc`, '_blank', 'noopener noreferrer']],
+    'one declaration a line, its name a link to its documentation and nothing else');
+  ok(!/not closed|already in Mathlib\?|≤|Init.Prelude|concludes/.test(d.querySelector('.lemmas').textContent), d.querySelector('.lemmas').textContent);
+  const found = d.querySelector('.lemmas .already');
+  eq([found && found.textContent, found && found.querySelector('a').href], ['Already in Mathlib: Nat.le_refl', `${docs}Nat.le_refl#doc`], 'a closing that found it, said plainly');
 });
 
 await check('no_proof_part_on_a_row_that_is_never_proved', () => {
