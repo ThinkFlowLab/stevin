@@ -368,6 +368,14 @@ def test_the_rows_handle_and_bin_on_opposite_edges(server):
     assert len(r) >= 7, r
 
 
+def test_ink_under_the_pointer_in_either_hand(server):
+    """The writing hand's switch moves the paper without resizing it; ink and the wheel's zoom follow the pointer."""
+    r = drive(server, "hand", "26")
+    failed = {k: v for k, v in r.items() if v is not None}
+    assert not failed, failed
+    assert len(r) == 6, r
+
+
 def test_a_tap_on_a_region_brings_its_rows_into_view(server):
     """Nothing opens on the paper: the region's first row at the margin's top, every row of it flickering; a figure's program on its row."""
     r = drive(server, "region-tap", "23")
