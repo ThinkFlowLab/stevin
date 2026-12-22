@@ -46,6 +46,22 @@ def _listing(head: str) -> bool:
     return head.lstrip("#").strip().lower().rstrip(":") in ("sources", "references")     # not "primary-source quotations"
 
 
+def split(report: str) -> tuple[str, list[tuple[int, str, str, bool]]]:
+    """The report's text before its first heading, and its sections as (level, heading, body, whether it is the list
+    of sources): what the page's technical report sets out (server/report_tex.research_tex)."""
+    lead, secs = _sections(report or "")
+    out = []
+    for h, x in secs:
+        level = len(h) - len(h.lstrip("#"))
+        out.append((level, h.lstrip("#").strip(), x[len(h):].strip("\n"), _listing(h)))
+    return lead, out
+
+
+def without_verdict(text: str) -> str:
+    """Text without its verdict line, which the row says in words of its own."""
+    return _VERDICT_LINE.sub("", text or "").strip()
+
+
 def summary_of(report: str) -> str:
     """What the row says of a research report where the whole is not read (the Chair's view of the row): the
     bottom-line section, or the first section where there is none, and the list of sources, both whole."""

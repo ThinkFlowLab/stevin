@@ -114,9 +114,13 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   `tests/fixtures/prose/tokens.json`, the token streams both must produce.
 - `report_tex.py`, `report_build.py`, `report_figures.py` (artifact mode, R-137, R-138,
   `doc/spec/5-agents/report.md`): the page as a technical report. `report_tex` is pure. It turns the fold into LaTeX with
-  sections around macros (`\result{c3}`, `\row`, `\rowtext`, `\answer`, `\experiment`, `\fig`, `\cite`) that code
-  expands, and `check_prose` refuses what else it can name that would say more than the record (an unknown row or key, a
-  theorem-like environment written by hand, a mark word alone in a styling command, the commands of `FORBIDDEN`).
+  sections around macros (`\result{c3}`, `\row`, `\rowtext`, `\answer`, `\experiment`, `\fig`, `\research`, `\cite`) that code
+  expands. Once a row stands in a section of the margin, the sections are the margin's (`margin_sections`, read from the
+  fold, in the margin's order), then `other` with the rows no section holds, the table and how the page was worked; a
+  research report row is set out with its headings as subsections and its sources in the bibliography (`research_tex`);
+  a page with every row unplaced keeps the fixed `SECTIONS`. `check_prose` refuses what else it can name that would say more than the record (an unknown row or key, a
+  theorem-like environment written by hand, a mark word alone in a styling command, the commands of `FORBIDDEN`, a row
+  set out in a section the margin does not put it in).
   `default_prose` is the prose without a model. The page's own text becomes LaTeX by walking `prose.py`'s tokens: `tex_text` (one field an agent wrote, inline
   Markdown), `tex_prose` (a signed statement's read-back, the Critic's breakdown and the turns of the Chair, block
   Markdown: itemize, enumerate, quote, a listing, a bold line for a heading) and `tex_plain` (what is not Markdown: the
@@ -157,7 +161,7 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   `POST …/reports {action: write|stop|go}`, `GET …/reports`; from the driver only, `POST …/reports/{id}/try` (the gates
   and a compile of a draft) and `PUT …/reports/{id}` (the final build, kept); `GET …/reports/{id}/bundle.zip|report.pdf`.
 
-Tests: `tests/test_store.py`, `test_marks.py`, `test_ws.py`, `test_cancel.py`, `test_archive.py`, `test_prose.py`, `test_report_tex.py`, `test_report_writer.py` (`test_report_compile_slow.py`, `-m slow`), `test_typed.py`, `test_typeset.py`
+Tests: `tests/test_store.py`, `test_marks.py`, `test_ws.py`, `test_cancel.py`, `test_archive.py`, `test_prose.py`, `test_report_tex.py`, `test_report_margin.py`, `test_report_writer.py` (`test_report_compile_slow.py`, `-m slow`), `test_typed.py`, `test_typeset.py`
 (fast, no model and no kernel: the fold is pure, so most behaviour is tested by folding events).
 - `defs.py` (R-155): the page's definitions, pure: `table` (every definition row with Lean, signed and latest, or read by the Critic on a tutor page), gates 1 and 3 (`sign_refusal`), reach over `uses`.
 - `history.py` (R-156 to R-159): commits, tags, branches and resets in the page's own log, pure: `visible` (a branch's events, its parent's up to the fork, without what a reset discarded; an event without `branch` takes the branch of what it refers to), `fold` (the history the page shows), `dropped_by_reset`. `PageStore.state(branch)` and `state_at(commit)`; the socket takes `?branch=`; each branch has its pushes and its driver.

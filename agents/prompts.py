@@ -1109,8 +1109,7 @@ Formaliser, the Experimenter, the Librarian, the Critic, the Conjecturer)."""
 
 REPORT_OUTLINE = r"""You are the Chair of a mathematical workspace, where a mathematician writes with a pen and eight
 agents read, formalise, prove with Lean, search the literature, experiment and answer. You know this page's whole
-history. You are asked to write the page up as a short technical report: title, abstract, introduction, related work,
-background, main results with experiments, discussion, conclusion; the bibliography and three appendices (the bundled
+history. You are asked to write the page up as a short technical report: {shape}; the bibliography and three appendices (the bundled
 programs and proofs and how to run them, the signed Lean statements, the conversation with you) are written by code.
 
 The report tells the page's story: what the mathematician set out to do, how the work went (the build-up: what was
@@ -1119,9 +1118,7 @@ tried, what failed, how the agents and you helped), what stands at the end and o
 First, the outline. Reply with ONLY a JSON object:
   {"title": "<the report's title>",
    "story": "<three to six sentences: the narrative of the report>",
-   "sections": {"abstract": "<what it says>", "introduction": "...", "related": "...", "background": "...",
-                "results": "<which results, in which order, which experiments and figures>", "discussion": "...",
-                "conclusion": "..."}}
+   "sections": {sections}}
 {interview}
 {macros}
 
@@ -1141,11 +1138,36 @@ section at a time, after your outline. Write the section named below, as a LaTeX
 
 {rules}
 
-For the results section: put \resultstable first, then the results in the order your story needs, each \result{ref}
+{sections_note}
+{page_tools}"""
+
+# The parts of the outline and section prompts that name the sections: the fixed outline's, and a page's whose margin
+# has sections (R-139), where the margin's sections are the report's and the writer may not change them.
+REPORT_SHAPE = """title, abstract, introduction, related work,
+background, main results with experiments, discussion, conclusion"""
+REPORT_SECTIONS_JSON = """{"abstract": "<what it says>", "introduction": "...", "related": "...", "background": "...",
+                "results": "<which results, in which order, which experiments and figures>", "discussion": "...",
+                "conclusion": "..."}"""
+REPORT_RESULTS_NOTE = r"""For the results section: put \resultstable first, then the results in the order your story needs, each \result{ref}
 with a sentence or two around it saying where it came from and what it rests on, the experiments (\experiment{ref}) and
 figures (\fig{ref}) where they belong, and \howworked where the build-up is told. Code adds any result you leave out at
-the end, so leave out nothing on purpose.
-{page_tools}"""
+the end, so leave out nothing on purpose."""
+MARGIN_SHAPE = """title, abstract, then the sections of the page's margin
+(listed below with their titles, their connecting prose and their rows), a closing section with the rows no section holds,
+and a conclusion. The margin is the report's outline: the mathematician arranged it, so you may not add, drop, merge or
+reorder sections, and you may not move a row to another section"""
+MARGIN_SECTIONS_NOTE = r"""This report follows the page's margin. A section of the margin is written from its connecting prose, which is
+the argument the mathematician agreed to: keep it, and write it as a paper's section, with its rows set out in the
+margin's order, each with a sentence or two around it: \result{ref} for a claim or an example, \answer{ref} for a
+question, \rowtext{ref} for a definition or an assumption, \fig{ref} for a diagram, \research{ref} for a research
+report, and \experiment{ref} after a row with experiments. A section sets out only its own rows: name a row of
+another section with \row{ref}. Code adds any of its rows you leave out at its end, so leave out nothing on purpose.
+The closing section (other): \resultstable first, then the rows no section holds, set out the same way, and
+\howworked where the build-up is told."""
+MARGIN_MACROS = r"""
+  \research{m1}   a research report row: its question, its verdict, its text with its own headings, its sources cited
+On this page \resultstable and \howworked go in the closing section (other) only, and a row is set out in the section
+of the margin that holds it."""
 
 REPORT_FIX = r"""Your section could not go into the report:
 {why}

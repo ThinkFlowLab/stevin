@@ -319,6 +319,7 @@ cols = [("read", "Reading", ["C1  a lasso: the server cuts the ink out as an ima
                                                  "⚡ learn from this → lessons proposed; kept on a tap, searched, given to the agent at fault",
                                                  "H5  tutor page: each stated result a row; remembered → the Librarian, before the Critic reads; derived → verify; an answer typed to it → no verdict, the tap Check this as my answer"]),
         ("report", "Report lane · the Report button", ["R1  the Chair outlines it from the rows as code states them, the history, the conversation; or asks about the story there, and the next message answers",
+                                                       "    the margin's sections, when a row stands in one, are its outline: the Chair may not add, drop, reorder or move a row",
                                                        "R2  a section per turn, the facts by macro → the server's gates and a compile; refused → again, ≤ 3, else the section is code's",
                                                        "R3  the Critic (another family) reads the draft, macros as what they say, against the record; objected → revised once, read again; open → a note",
                                                        "R4  the server draws the plots again by their programs, compiles in the sandbox, keeps the bundle; no mark"]),
