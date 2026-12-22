@@ -8,6 +8,7 @@
 <body>
 <script type="module">
 import { Margin, orderAfterDrag } from '../margin.js';
+import { FormulaCopy } from '../formulacopy.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -49,6 +50,19 @@ await check('a_section_reads_as_text_with_its_rows_set_in_whole_and_the_unplaced
     ok(/taken out: c9/.test(sec.querySelector('.sec-foot').textContent), 'the foot says what was taken out');
     ok(/Not placed in a section\s*2 rows/.test(list.querySelector('.unplaced-head').textContent), list.querySelector('.unplaced-head').textContent);
   } finally { host.remove(); }
+});
+
+await check('a_formula_in_a_section_s_text_is_offered_for_the_sheet', () => {      // client/formulacopy.js, R-99
+  const { host, list, mg } = page();
+  const fc = new FormulaCopy([host], { place: () => {} });
+  try {
+    mg.update({ claims, recognitions: [], regions: [], order: [], sections: [{ ...section, body: [{ text: 'Over the circle $x^2 + y^2 = 1$.' }, ...section.body.slice(1)] }] });
+    const f = list.querySelector('li.section li.sec-text .math[data-tex]');
+    ok(f && f.dataset.tex === 'x^2 + y^2 = 1', 'the formula of the text, with its source');
+    f.click();
+    eq([fc.menu.hidden, [...fc.menu.querySelectorAll('button')].map(b => b.textContent), list.querySelector('li.section > .fold.sec').classList.contains('open')],
+       [false, ['Put on the sheet', 'Copy LaTeX'], true], 'a tap on it opens the formula\'s menu and folds nothing');
+  } finally { fc.menu.remove(); host.remove(); }
 });
 
 await check('a_page_without_sections_is_flat', () => {
