@@ -106,10 +106,11 @@ region MUST forget the region and its reading; and any job running on a forgotte
 The rows of the margin MUST be reorderable by the mathematician, by a drag handle, a strip the row's full height
 along its left edge, and the order MUST be part of the record, shared by every browser on the page; reordering is
 undone like ink (R-33 in `2-page/canvas-and-ink.md`). The handle and the bin stay where they are when the margin is
-on the right for a left hand. A note that stands right after its row (R-78) MUST move with that row and MUST NOT
-carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes. On a page with sections,
-only the rows no section holds MUST carry a handle; a drag orders them among themselves, and the rows a section holds
-keep their places in the page's order (R-280).
+on the right for a left hand. The rows not ordered by a drag follow the top of their ink, and a row with no ink
+(R-9) follows them in the order it was written. A note that stands right after its row (R-78) MUST move with that row
+and MUST NOT carry a handle of its own, and a dragged row MUST NOT be dropped between a row and its notes.
+On a page with sections, only the rows no section holds MUST carry a handle; a drag orders them among themselves,
+and the rows a section holds keep their places in the page's order (R-280).
 
 ### R-45 · Which rows are formalised, and the kinds settled by rules in code
 
@@ -220,7 +221,8 @@ once, when it is read; a row it names that is missing is said by name, never lef
 the very section that holds the row is told that a second note does not change a section, not to remove it; it stands among the
 unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
 never an editing note. A section written again in the conversation still stands on the notes it was written from. An
-editing note's typed text that is edited MUST be read again at once, without a forget or a lasso by hand: its new note
+editing note's typed text that is edited (a typeset object, or the glyph strokes of an older page's text,
+`2-page/typed-text-and-keys.md`) MUST be read again at once, without a forget or a lasso by hand: its new note
 takes the old one's place, and one undo of the edit brings the old text, note and section back. A section written from
 a note that takes the place of a fallen one, because the note's text was edited or its ink read again, MUST keep that
 section's identifier; a new identifier is for a new section only. An applied editing note MUST stand, folded, at the foot of the section
@@ -244,15 +246,16 @@ Every Research tap (R-277 in `5-agents/librarian.md`) MUST have a row of its own
 the tap and the task's record with no event of its own, its identifier `m` and a number, one counter per page over
 every Research tap, so that a number is never reused (R-77). While the task runs the row MUST be at work under the
 question asked, with what it has cost so far and a Stop that stops that task only; a task stopped before it wrote its
-report MUST leave no row. Folded, the row MUST be its icon, its identifier, the report's bottom line in its own words,
-and the verdict in words of code ("stated in a work", "related works", "nothing found"); it MUST have no mark
+report MUST leave no row. Folded, the row MUST be its icon (a magnifying glass, 🔎), its identifier, the report's
+bottom line in its own words, and the verdict in words of code ("stated in a work", "related works", "nothing found"); it MUST have no mark
 (invariant 1). Unfolded, it MUST show Research again, the report's text along its own headings, each heading a fold,
 the bottom line open, when the report is longer than 1 500 characters and has more than one, the report's sources
 last among them, and then the record: the row it was asked on, a tap away, the question, the target, the plan, every
 query, the refused ones apart, every page read, and what it cost. Its text MUST be fetched from the record when the
 row unfolds. It MUST have no statement, no proof part, no bin and no Copy to…. The row it was asked on MUST name it
 under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
-row; it stands right after the row it was asked on until it is placed.
+row; it stands right after the row it was asked on and that row's notes until it is placed, whether or not that row
+has ink, the reports on one row in the order they were written, and last when that row has left the margin.
 
 ## Not built / open
 

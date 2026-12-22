@@ -241,7 +241,7 @@ export function swatches(marks, complete = true, preprint = false) {
 // question or a definition known from the literature, an example proved) still shows, as its swatch after the icon.
 // An assumption is `hyp`, a hypothesis in Lean's word, never the first three letters of its own name.
 const KIND_ICON = { note: '📝', definition: 'def', assumption: 'hyp', question: '?', example: 'e.g', diagram: '📐', syllabus: '§', exercise: 'ex',
-  report: '\u{1F4C4}' };      // 📄, a research task's report (R-288), written as an escape: the module is loaded with no charset
+  report: '\u{1F50E}' };      // 🔎, a research task's report (R-288), written as an escape: the module is loaded with no charset
 
 /** A research report's text along its own headings (R-288): the text before the first heading, its verdict line left
  *  out (the row says the verdict in words), and its sections at the top level of its headings, `##` where it has any,
@@ -599,6 +599,25 @@ export function notesAfter(rows) {
   return main.flatMap(r => [r, ...(notes.get(r.key) || [])]);
 }
 
+/** A research task's report (R-288) placed right after the row it was asked on and that row's notes, the reports on
+ *  one row in the order they were written; a report whose row is no longer in the margin stands last. A report has no
+ *  ink, so the ink's order cannot place it. */
+export function reportsAfter(rows, reports) {
+  const on = new Map();
+  for (const c of [...reports].sort((a, b) => (a.seq || 0) - (b.seq || 0))) {
+    const k = rows.some(r => r.key === c.reportOf) ? c.reportOf : '';
+    if (!on.has(k)) on.set(k, []);
+    on.get(k).push({ key: c.id, claim: c, y: Infinity });
+  }
+  const out = [];
+  rows.forEach((r, i) => {
+    out.push(r);
+    const base = r.after || r.key, next = rows[i + 1];
+    if (!(next && next.after === base)) out.push(...(on.get(base) || []));
+  });
+  return [...out, ...(on.get('') || [])];
+}
+
 export class Margin {
   /**
    * list: the <ul> of claims; questions: the block above it for questions on lassoed ink.
@@ -925,7 +944,7 @@ export class Margin {
   }
 
   /** New fold from the server. Rows the mathematician ordered come first, in that order; the rest follow the ink
-   *  from top to bottom. A placeholder row stands for a region that ended without a claim;
+   *  from top to bottom, and rows without ink after them in the order they were written. A placeholder row stands for a region that ended without a claim;
    *  a pending row, from the moment the lasso is drawn, for a region whose claims are still on their way. */
   update({ claims, recognitions, regions, order, page, sections }) {
     if (page !== undefined) this.tutoring = (page || {}).kind === 'tutor';
@@ -934,13 +953,13 @@ export class Margin {
     const rows = [];
     // a Chair's note on rows lives in their detail, not in the margin (doc/spec/4-proof/hidden-step-trees.md)
     this.detailNotes = this.fold.claims.filter(inDetail);
-    const byId = new Map(this.fold.claims.map(c => [c.id, c]));
+    const reports = [];
     for (const c of this.fold.claims) {
       if (inDetail(c)) continue;
-      // a report has no ink: it stands right after the row it was asked on, or last when that row has none left
-      const y = c.kind === 'report' ? (byId.has(c.reportOf) ? this.top(byId.get(c.reportOf)) : Infinity) : this.top(c);
-      if (isFinite(y)) rows.push({ key: c.id, claim: c, y });
-      else if (c.kind === 'report') rows.push({ key: c.id, claim: c, y: Number.MAX_VALUE });
+      if (c.kind === 'report') { reports.push(c); continue; }      // it stands after the row it was asked on (reportsAfter)
+      // a row whose ink is all erased goes; a row that never had ink (the Chair's, a program's) follows the inked rows
+      const y = this.top(c);
+      if (isFinite(y) || !(c.strokeIds || []).length) rows.push({ key: c.id, claim: c, y });
     }
     const folded = new Set(this.fold.regions.map(g => g.lassoId));
     for (const g of [...this.fold.regions, ...this.pendingRegions().filter(g => !folded.has(g.lassoId))]) {
@@ -951,17 +970,15 @@ export class Margin {
     const rank = new Map(this.fold.order.map((k, i) => [k, i]));
     // on a tie in the ink, a definition the statement stage proposed with a claim comes before that claim: a reader
     // meets the definition first (it carries the claim's ink, and below the claim it goes unseen)
-    const first = (a, b) => (a.claim && a.claim.proposedWith === b.key ? -1 : b.claim && b.claim.proposedWith === a.key ? 1
-      : a.claim && a.claim.reportOf === b.key ? 1 : b.claim && b.claim.reportOf === a.key ? -1
-      : a.claim && b.claim && a.claim.kind === 'report' && b.claim.kind === 'report' ? (a.claim.seq || 0) - (b.claim.seq || 0) : 0);
+    const first = (a, b) => (a.claim && a.claim.proposedWith === b.key ? -1 : b.claim && b.claim.proposedWith === a.key ? 1 : 0);
     rows.sort((a, b) => {
       const ra = rank.has(a.key) ? rank.get(a.key) : Infinity, rb = rank.has(b.key) ? rank.get(b.key) : Infinity;
       return ra !== rb ? ra - rb : a.y !== b.y ? a.y - b.y : first(a, b);
     });
-    this.rows = notesAfter(rows);
-    this.claims = rows.filter(r => r.claim).map(r => r.claim);
+    this.rows = reportsAfter(notesAfter(rows), reports);
+    this.claims = reportsAfter(rows, reports).filter(r => r.claim).map(r => r.claim);
     this.recognitions = this.fold.recognitions;
-    if (this.selected && !rows.some(r => r.key === this.selected)) this.selected = null;
+    if (this.selected && !this.rows.some(r => r.key === this.selected)) this.selected = null;
     if (!this.dragging) this.render();
   }
 

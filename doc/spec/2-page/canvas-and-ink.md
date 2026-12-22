@@ -28,7 +28,7 @@ The pen draws; every other input navigates (R-32, R-35). The keys pick tools, mo
 | Tool | What the next pen-down does | Specified in |
 |---|---|---|
 | pen | draws a stroke | this module; `2-page/pen-tools.md` for straightening and scratch-out |
-| eraser | erases the strokes it touches | this module |
+| eraser | erases the strokes it touches, and from a typeset object what it passes over | this module, R-99 |
 | lasso, free or rectangular | encloses ink, which makes a region and opens the lasso's bar | `2-page/regions-and-reading.md`, `2-page/pen-tools.md` |
 | shapes: box, arrow, circle or ellipse, line | draws the shape by one drag | `2-page/pen-tools.md` |
 | text | opens a box to type in; what is typed becomes ink | `2-page/typed-text-and-keys.md` |
@@ -86,7 +86,8 @@ held navigate. A key MUST NOT act on the page while a text box, a field or an in
 ### R-33 · Undo and redo are appended events; each person undoes their own actions
 
 Undo and redo MUST be appended events (an erasure, a restoration, an inverse move) and MUST NOT rewrite the log. Each
-person undoes only their own actions. Retyping a text is one action (R-99). Reordering the rows and adopting a row (a
+person undoes only their own actions. Retyping a text is one action, and so is one pass of the eraser, whatever strokes
+it took and objects it masked (R-99). Reordering the rows and adopting a row (a
 step of an answer, or a row the Chair proposed) MUST each be one action: the undo of an order appends the order that
 stood before it, the undo of an adopt forgets the rows it wrote, and redo appends the inverse. Page operations (the
 page menu, new, delete, export) MAY stand in the toolbar; deleting a page MUST move its record to a trash, never

@@ -101,21 +101,34 @@ async def tutor_page_with_reply(client):
     return page, send
 
 
+SQUARE = "M0 0H1000V1000H0Z"
+
+
+def answer(tid, source=SAY["text"], **kw):
+    """The tap as the page sends it: the learner's message typeset as the text tool does it (client/typeset.js), in
+    their name, its place left to the server."""
+    return {"type": "typeset", "id": tid, "author": "w", "via": "chair", "chairId": "ch-1", "proposal": "p1", "x": 0, "y": 0,
+            "size": 20, "colour": "graphite", "source": source, "engine": "mathjax-test",
+            "outline": {"w": 300.0, "h": 24.0, "paths": [[SQUARE, 0.02, 0, 0, 0.02, 0, 0]]}, **kw}
+
+
 async def test_the_tap_puts_the_learners_words_down_as_a_note_and_starts_check_answer(aiohttp_client, app):
     client = await aiohttp_client(app)
     page, send = await tutor_page_with_reply(client)
-    m = await send(page, {"type": "text", "id": "t-1", "author": "w", "via": "chair", "chairId": "ch-1", "proposal": "p1", "size": 20,
-                          "colour": "graphite"})
+    m = await send(page, answer("ty-1"))
     assert m["type"] == "ack", m
-    assert m["event"]["source"] == SAY["text"] and m["event"]["answers"] == "c-w" and m["event"]["strokes"]
+    ev = m["event"]                                       # its place is the server's, so the page draws it from the ack
+    assert (ev["type"], ev["source"], ev["answers"], ev["author"]) == ("typeset", SAY["text"], "c-w", "w")
+    assert ev["box"]["x1"] - ev["box"]["x0"] == 300.0 and (ev["x"], ev["y"]) != (0, 0)
     st = await (await client.get("/api/pages/t/2")).json()
-    note = next(c for c in st["claims"] if c["id"] == "c-t-1")
-    assert note["kind"] == "note" and note["prose"] == SAY["text"] and note["about"] == ["w1"]       # word for word
+    assert next(s for s in st["strokes"] if s["id"] == "ty-1")["typeset"]
+    note = next(c for c in st["claims"] if c["id"] == "c-ty-1")
+    assert note["kind"] == "note" and note["prose"] == SAY["text"] and note["about"] == ["w1"] and note["strokeIds"] == ["ty-1"]   # word for word
     ex = next(c for c in st["claims"] if c["id"] == "c-w")
     assert [n["prose"] for n in ex["record"]["brief"]][-1] == SAY["text"]
     assert [(r["verb"], r.get("by")) for r in ex["record"]["requests"]] == [("check", None)]          # the learner's own tap
     assert ex["marks"] == ["open"] and "waiting" in ex["smallPrint"]                                    # the wait on the row (invariant 8)
-    again = await send(page, {"type": "text", "id": "t-2", "author": "w", "via": "chair", "chairId": "ch-1", "proposal": "p1"})
+    again = await send(page, answer("ty-2"))
     assert again["type"] == "error" and "already taken" in again["reason"]
     await page.close()
 
@@ -123,10 +136,27 @@ async def test_the_tap_puts_the_learners_words_down_as_a_note_and_starts_check_a
 async def test_the_tap_takes_no_text_but_the_message_the_proposal_names(aiohttp_client, app):
     client = await aiohttp_client(app)
     page, send = await tutor_page_with_reply(client)
-    m = await send(page, {"type": "text", "id": "t-1", "author": "w", "via": "chair", "chairId": "ch-1", "proposal": "p1",
-                          "source": "something else entirely"})
-    assert m["type"] == "ack" and m["event"]["source"] == SAY["text"]
+    m = await send(page, answer("ty-1", source="something else entirely"))
+    assert m["type"] == "error" and "words of your message" in m["reason"]
+    m = await send(page, {"type": "text", "id": "t-1", "author": "w", "via": "chair", "chairId": "ch-1", "proposal": "p1"})
+    assert m["type"] == "error" and "R-104" in m["reason"]          # the older glyph strokes are no way in
+    m = await send(page, dict(answer("ty-3"), via=None, answers="c-w"))    # a typeset object of the learner's answers nothing
+    assert m["type"] == "ack" and "event" not in m
+    st = await (await client.get("/api/pages/t/2")).json()
+    assert not {"c-ty-1", "c-t-1", "c-ty-3"} & {c["id"] for c in st["claims"]}
     await page.close()
+
+
+async def test_an_agent_puts_no_answer_on_the_sheet(aiohttp_client, app):
+    from conftest import as_driver
+    client = await aiohttp_client(app)
+    ag = await client.ws_connect("/ws?board=t&page=2&author=agents", headers=as_driver(client))
+    await ag.receive_json()
+    await ag.send_json({"board": "t", "page": "2", "t0": 1, **answer("ty-1", author="chair")})
+    while (m := await ag.receive_json())["type"] not in ("ack", "error"):
+        pass
+    assert m["type"] == "error" and "R-104" in m["reason"]
+    await ag.close()
 
 
 # ---- part 2: judged against what the exercise asks ----

@@ -62,6 +62,7 @@ Every script here:
 | How often a row's job is tried again, what repeats cost, whether rows share a failure (read-only, one JSON file) | `uv run python scripts/attempts-census.py [--dry-run]` |
 | Client checks in the page's own engine, and the real page driven by key and pointer events against a real server (a Chrome: the Windows one under WSL, or one on the PATH; about a minute) | `scripts/check.sh browser` |
 | Lean's input-method table again, from the installed vscode-lean4 (no network) | `uv run python scripts/vendor-lean-abbrevs.py [--dry-run]` |
+| MathJax and its font for the sheet's typeset objects again, from npm, each package's hash checked | `uv run python scripts/vendor-mathjax.py [--dry-run]` |
 | A tablet on the same network as the computer: the door on, then a pairing link and its QR code | `./stevinctl door on`, `./stevinctl restart`, `./stevinctl door pair` (`server/door.py`) |
 | A tablet on a network that keeps devices apart, through the computer's own hotspot on Windows with WSL: the door for the hotspot's address, the hotspot, the door's port forwarded (one UAC prompt), and two QR codes, join and pair (`doc/how-to/tablet-hotspot.md`) | `./stevinctl tablet up` |
 | The same on Linux, with NetworkManager, no root | `scripts/tablet/hotspot-linux.sh up\|down\|status [--dry-run]` |

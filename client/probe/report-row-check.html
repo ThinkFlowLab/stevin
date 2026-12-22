@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>running</title>
-<!-- Checks of a research task's report as a row of its own (client/margin.js; R-288): folded, one line with 📄, m1 and
+<!-- Checks of a research task's report as a row of its own (client/margin.js; R-288): folded, one line with 🔎, m1 and
      its bottom line; unfolded, its text along its own headings, folded when it is long, its sources last among them
      and the record after them; at work, its Stop and what it has cost; the row it was asked on names it under its
      sources and the report names that row in its record. Run in headless Chrome by tests/test_report_row_browser.py.
@@ -9,6 +9,7 @@
 <body>
 <script type="module">
 import { Margin, reportSections, LONG_REPORT } from '../margin.js';
+import { FormulaCopy } from '../formulacopy.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -63,13 +64,24 @@ await check('the_report_text_splits_along_its_own_headings_with_its_sources_last
   ok(REPORT.length > LONG_REPORT, 'the report here is a long one');
 });
 
+await check('among_rows_without_ink_a_report_stands_after_its_row_and_that_row_s_notes', () => {
+  const { host, list, mg } = page(EVENT);
+  const inkless = (id, ref, more = {}) => ({ ...asked(), id, ref, strokeIds: [], record: { requests: [] }, ...more });
+  try {
+    mg.update({ claims: [inkless('k1', 'c1'), inkless('k2', 'c2'), report(), report({ id: 'rq-2', ref: 'm2', seq: 9 }),
+      inkless('n1', 'n1', { kind: 'note', appliesTo: ['c1'] }), report({ id: 'rq-3', ref: 'm3', reportOf: 'k9' })], recognitions: [], regions: [], order: [] });
+    eq([...list.querySelectorAll(':scope > li')].map(li => li.dataset.id), ['k1', 'n1', 'rq-1', 'rq-2', 'k2', 'rq-3'],
+       'after c1 and its note, in the order written; one whose row is gone, last');
+  } finally { host.remove(); }
+});
+
 await check('folded_a_report_is_one_line_with_its_icon_its_identifier_and_its_bottom_line', () => {
   const { host, list, mg } = page(EVENT);
   try {
     mg.update({ claims: [asked(), report(), { ...asked(), id: 'k2', ref: 'c2', strokeIds: ['s2'], record: { requests: [] } }], recognitions: [], regions: [], order: [] });
     eq([...list.querySelectorAll(':scope > li')].map(li => li.dataset.id), ['k1', 'rq-1', 'k2'], 'right after the row it was asked on');
     const li = list.querySelector('li[data-id="rq-1"]');
-    eq(li.querySelector(':scope > .marks').textContent, '📄', 'its icon, and no mark');
+    eq(li.querySelector(':scope > .marks').textContent, '🔎', 'its icon, and no mark');
     eq(li.querySelector(':scope > .marks .mk'), null, 'no swatch');
     eq(li.querySelector(':scope > div.text .ref').textContent, 'm1', 'its identifier');
     ok(/^m1 Alpöge and Furman \(2026\) prove it/.test(li.querySelector(':scope > div.text').textContent), li.querySelector(':scope > div.text').textContent);
@@ -91,6 +103,15 @@ await check('unfolded_its_text_follows_its_headings_folded_when_long_and_the_rec
     eq([...d.querySelectorAll('.verbs button')].map(b => b.textContent), ['Research again'], 'no Formalise, no Prove, no Copy to…');
     eq([...d.querySelectorAll('.r-sec > .fold-head')].map(h => h.textContent.replace(/^[▸▾] /, '')), ['Bottom line', 'What the works say', 'Sources'], 'each heading a fold');
     eq([...d.querySelectorAll('.r-sec')].map(f => f.classList.contains('open')), [true, false, false], 'the bottom line open');
+    // a formula of the report is offered for the sheet as any formula in the margin (client/formulacopy.js, R-99)
+    const fc = new FormulaCopy([host], { place: () => {} });
+    try {
+      const f = d.querySelector('.r-sec .math[data-tex]');
+      ok(f && f.dataset.tex === 'n \\ge 3', 'the formula of the bottom line, with its source');
+      f.click();
+      eq([fc.menu.hidden, [...fc.menu.querySelectorAll('button')].map(b => b.textContent), d.querySelector('.r-sec').classList.contains('open')],
+         [false, ['Put on the sheet', 'Copy LaTeX'], true], 'a tap on it opens the formula\'s menu and folds nothing');
+    } finally { fc.menu.remove(); }
     ok(d.querySelector('.r-sec .katex'), 'its formulas typeset');
     ok(!d.querySelector('.proof, .statement'), 'no proof part, no statement');
     const rec = d.querySelector('.part.record .fold.record');
