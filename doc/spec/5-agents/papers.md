@@ -142,7 +142,9 @@ the URL and, in words, what a tap fetches, and only the mathematician's tap on i
 take the URL from the reply's proposal, never from the tap's event, and MUST take a proposal once.
 
 A URL on a host of repositories MUST be read against that host's entry in `config/egress.toml`: the links people copy
-to a file, a directory or a repository, at a branch, a tag or a commit. Code names no host. A link to a file fetches
+to a file, a directory or a repository, at a branch, a tag or a commit. Code names no host. A host that gives its
+archives to no program that says who it is has no archive in its entry, and a link to one of its directories or
+repositories MUST be refused with that reason. A link to a file fetches
 that file at a commit; a link to a directory or a repository fetches the repository's archive at a commit and keeps
 the directory's files. A link without a commit takes the commit its branch, or the default branch, points to when it is
 fetched, and the source records that commit. These go through the gateway's route for the hosts of repositories

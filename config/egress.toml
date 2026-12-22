@@ -297,15 +297,16 @@ breaker_pause_s = 300
 max_bytes = 52_428_800
 content_types = ["text/plain", "application/json", "application/x-gzip", "application/gzip", "application/octet-stream"]
 
-# Gitee serves a repository's archive without a login as a zip only (its .tar.gz did not answer, 2026-12-22).
+# Gitee: files only. It sends a repository's archive only to programs whose User-Agent names a known download tool
+# (Wget, curl), and its web page to the gateway's own, which says who asks (2026-12-22); the gateway does not borrow
+# another program's name, so there is no `archive`, and a link to a directory or a repository on Gitee is refused.
 [services.gitee]
 controlled = false
 machine = "Gitee"
 component = "web_research"
 repository = true
-hosts = ["gitee.com"]
+hosts = ["gitee.com", "raw.giteeusercontent.com"]   # a raw file is sent from the second
 file = "https://gitee.com/{owner}/{repo}/raw/{commit}/{path}"
-archive = "https://gitee.com/{owner}/{repo}/repository/archive/{commit}.zip"
 head = "https://gitee.com/api/v5/repos/{owner}/{repo}/commits/{ref}"
 head_sha = "sha"
 web_file = ["https://gitee.com/{owner}/{repo}/blob/{ref}/{path}", "https://gitee.com/{owner}/{repo}/raw/{ref}/{path}"]

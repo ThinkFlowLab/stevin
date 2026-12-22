@@ -164,7 +164,7 @@ export class PapersPanel {
     const part = el('div', 'sources');
     part.append(el('h3', null, 'Sources'));
     if (!this.sources.length) {
-      part.append(el('p', 'small', 'None yet. Give the Chair a URL (a file or a repository on GitHub, GitLab, Codeberg or Gitee, or any page) and tap its proposal to fetch it; every agent then reads it.'));
+      part.append(el('p', 'small', 'None yet. Give the Chair a URL (a file or a repository on GitHub, GitLab or Codeberg, a file on Gitee, or any page) and tap its proposal to fetch it; every agent then reads it.'));
       return part;
     }
     const list = el('ul', 'papers');

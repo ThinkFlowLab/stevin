@@ -67,6 +67,9 @@ def resolve(cfg: dict, url: object) -> dict | str:
                 d = m.groupdict()
                 repo = d["repo"].removesuffix(".git")
                 path = urllib.parse.unquote(d.get("path") or "")
+                if kind != "file" and not svc.get("archive"):
+                    return (f"{svc.get('machine', name)} gives a repository's archive to no program that says who it is, so only "
+                            "a file is fetched from it: give the link of each file")
                 return {"route": "repository", "service": name, "machine": svc.get("machine", name), "owner": d["owner"],
                         "repo": repo, "ref": d.get("ref"), "path": path, "kind": "tree" if kind == "tree" and not path else kind,
                         "url": url}

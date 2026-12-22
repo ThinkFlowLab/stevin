@@ -51,6 +51,8 @@ def test_any_other_url_is_a_page_and_a_bad_one_says_why():
     assert "no credentials" in page_sources.resolve(CFG, "https://user:pw@example.org/x")
     assert "repository host" in page_sources.resolve(CFG, "https://github.com/settings")
     assert "at most" in page_sources.resolve(CFG, "https://example.org/" + "a" * 3000)
+    assert "only a file" in page_sources.resolve(CFG, "https://gitee.com/o/r/tree/master/src")
+    assert "only a file" in page_sources.resolve(CFG, "https://gitee.com/o/r")
 
 
 def test_what_a_tap_fetches_is_said_in_words():
