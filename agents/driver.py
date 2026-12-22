@@ -4156,8 +4156,8 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             if key[1] == "librarian":
                 status = await work_librarian(ctx_job, claim, verb=verb, request_id=request_id)
             elif key[1] == "research":          # a long search under a budget target (agents/research.py)
-                asked = next((r for r in (claim.get("record") or {}).get("requests") or [] if r.get("id") == request_id), None)
-                status = await research.work(ctx_job, claim, request_id=request_id or f"script-{claim['id']}", told=told, request=asked)
+                tap = next((r for r in (claim.get("record") or {}).get("requests") or [] if r.get("id") == request_id), None)
+                status = await research.work(ctx_job, claim, request_id=request_id or f"script-{claim['id']}", told=told, request=tap)
             elif key[1] == "experimenter":
                 status = await work_experiment(ctx_job, claim, verb=verb, request_id=request_id)
             elif verb in FIGURE_VERBS:
