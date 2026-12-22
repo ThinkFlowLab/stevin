@@ -587,7 +587,8 @@ def speech_table(speech_cfg: dict, consent: dict[str, bool] | None = None) -> di
 # it). Every verb needs a model; a figure and the Experimenter's verbs run programs; a proof search needs the kernel.
 VERBS_OFF = {
     "models": ("formalise", "prove", "reformalise", "ideas", "try harder", "test examples", "check my example", "more examples",
-               "literature", "redraw", "attack"),
+               "literature", "research", "redraw", "attack"),
+    # not "web_research": a Research tap without it is answered by the Chair's notice (R-107), which says how to allow it
     "experiments": ("test examples", "check my example", "more examples", "redraw"),
     "kernel": ("prove",),
 }

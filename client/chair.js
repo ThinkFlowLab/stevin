@@ -375,6 +375,7 @@ export class ChairPanel {
     const label = p.kind === 'offer' ? `Review ${p.row}'s change of ${p.ref} \`${p.name}\``
       : p.kind === 'task' ? `Do it: ${p.text}`
       : p.kind === 'tutor' ? `Open a tutor page: ${p.subject}`
+      : p.kind === 'research' ? `Research ${p.row} in the literature${p.question ? `: ${p.question}` : ''}`
       : p.kind === 'forget' ? `Forget ${p.row}`
       : p.kind === 'order' ? `Order the rows: ${p.rows.join(', ')}`
       : p.kind === 'ink' ? `Put on the page under ${p.beside}: ${p.text}`
@@ -384,6 +385,8 @@ export class ChairPanel {
     for (const host of words.querySelectorAll('.md-link-host')) host.remove();
     for (const a of words.querySelectorAll('a')) a.replaceWith(...a.childNodes);
     b.append(words);
+    // the research task's target, as plain text: a dollar sign is no formula's (agents/research.py, config/budgets.toml)
+    if (p.kind === 'research') b.append(el('span', 'small', ` · its target: $${Number(p.usd ?? 2).toFixed(2)} and ${p.minutes ?? 20} minutes`));
     b.title = done ? 'done' : 'tap to do this; the Chair only proposes';
     if (done) { b.disabled = true; b.classList.add('done'); b.prepend('✓ '); }
     b.addEventListener('click', async (ev) => {

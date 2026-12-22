@@ -375,3 +375,53 @@ async def test_a_chair_note_on_rows_is_on_their_cards_without_ink(aiohttp_client
     assert note["onCards"] and note["kind"] == "note" and note["strokeIds"] == c1["strokeIds"]
     assert not [s for s in st["strokes"] if s.get("typed") == "t-n"]
     await agent.close()
+
+
+# ---- a research task: proposed by the Chair, started by the mathematician's tap (R-65) ----
+
+RESEARCH = """A long search may find it.
+
+```actions
+[{"propose": "research", "row": "c1", "question": "Is the one entry above 1 known as a theorem on choice processes?"},
+ {"propose": "research", "row": "n1"}, {"propose": "research", "row": "z9"}, {"do": "research", "row": "c1"}]
+```"""
+
+
+def test_a_research_task_is_proposed_never_started_and_carries_its_target():
+    st = fold(logged(PAGE))
+    _, jobs, props, dropped = chair.actions(RESEARCH, st["claims"])
+    assert jobs == [] and [p["kind"] for p in props] == ["research"]
+    (p,) = props
+    assert p["row"] == "c1" and p["question"].startswith("Is the one entry") and p["usd"] == 2.0 and p["minutes"] == 20.0
+    assert any("z9 is not on the page" in d for d in dropped) and any(d.startswith("research for c1") or "research" in d for d in dropped)
+    long = RESEARCH.replace("Is the one entry", "x" * chair.RESEARCH_QUESTION_MAX)
+    assert chair.actions(long, st["claims"])[2] == [] and "write a shorter one" in chair.actions(long, st["claims"])[3][0]
+
+
+async def test_a_tap_on_a_research_proposal_is_the_mathematicians_request_for_that_row(aiohttp_client, app):
+    client = await aiohttp_client(app)
+    agent = await client.ws_connect("/ws?board=t&page=1&author=agents", headers=as_driver(client))
+    page = await client.ws_connect("/ws?board=t&page=1")
+    await agent.receive_json(); await page.receive_json()
+
+    async def send(ws, ev):
+        await ws.send_json({"board": "t", "page": "1", "t0": 1, **ev})
+        while (m := await ws.receive_json())["type"] not in ("ack", "error") or m.get("id") != ev["id"]:
+            pass
+        return m
+    for e in PAGE:
+        assert (await send(page if e["type"] == "stroke" else agent, e))["type"] == "ack"
+    _, _, props, _ = chair.actions(RESEARCH, (await (await client.get("/api/pages/t/1")).json())["claims"])
+    assert (await send(agent, {"type": "chair", "id": "ch-r", "author": "chair", "role": "reply", "sayIds": [], "text": "x", "proposals": props}))["type"] == "ack"
+    via = {"via": "chair", "chairId": "ch-r", "proposal": "p1", "author": "author1"}
+    wrong = await send(page, {"type": "request", "id": "rq-w", "claimId": "c-d", "verb": "research", **via})
+    assert wrong["type"] == "error" and "a research task on c1" in wrong["reason"]
+    m = await send(page, {"type": "request", "id": "rq-r", "claimId": "c-c", "verb": "research", "question": "something else", **via})
+    assert m["type"] == "ack", m
+    st = await (await client.get("/api/pages/t/1")).json()
+    req = next(r for r in next(c for c in st["claims"] if c["id"] == "c-c")["record"]["requests"] if r["id"] == "rq-r")
+    assert req["question"].startswith("Is the one entry") and "by" not in req, "the proposal's question, and the tap is the mathematician's"
+    assert next(e for e in st["thread"] if e["id"] == "ch-r")["taken"] == ["p1"]
+    again = await send(page, {"type": "request", "id": "rq-r2", "claimId": "c-c", "verb": "research", **via})
+    assert again["type"] == "error" and "already taken" in again["reason"]
+    await page.close(); await agent.close()
