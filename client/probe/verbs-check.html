@@ -27,11 +27,12 @@ await check('every_row_offers_research_but_one_the_literature_wrote', () => {
   ok(button(researching, 'research').textContent === '🛑 research', 'its own stop');
   ok(!button(researching, 'literature').disabled, 'a Literature tap does not wait behind it');
 });
-await check('a_research_report_keeps_its_headings_paragraphs_and_sources_apart', () => {
-  const r = reportEl('Verdict: stated\n\n## Finding\n\nFor every **nonempty** set $A$ there is *one*.\n\n## Sources\n\n[1] Erdős, 1965.\n- arXiv:1301.4579');
-  ok([...r.children].map(c => c.tagName + ':' + c.textContent.slice(0, 7)).join('|').startsWith('P:Verdict|H6:Finding|P:For eve'), r.innerHTML.slice(0, 300));
-  ok(r.querySelector('.katex') && !r.textContent.includes('**') && r.textContent.includes('there is one'), 'typeset, emphasis marks dropped');
-  ok([...r.querySelectorAll('.item')].map(i => i.textContent).join('|') === '[1] Erdős, 1965.|• arXiv:1301.4579', 'the sources, one per line');
+await check('a_research_report_reads_as_the_chair_s_prose', () => {
+  const r = reportEl('Verdict: stated\n\n## Finding\n\nFor every **nonempty** set $A$ there is *one*.\n\n## Sources\n\n- [1] Erdős, 1965: https://example.org/e_1965.\n- arXiv:1301.4579');
+  ok(r.classList.contains('prose') && [...r.children].map(c => c.tagName + ':' + c.textContent.slice(0, 7)).join('|').startsWith('P:Verdict|DIV:Finding|P:For eve') && r.querySelector('.md-h2'), r.innerHTML.slice(0, 300));
+  ok(r.querySelector('.katex') && r.querySelector('strong').textContent === 'nonempty' && r.querySelector('em').textContent === 'one', 'typeset, emphasis kept');
+  ok([...r.querySelectorAll('li')].map(i => i.textContent.replace(/ \(.*\)$/, '')).join('|') === '[1] Erdős, 1965: https://example.org/e_1965.|arXiv:1301.4579', 'the sources, one per item');
+  ok(r.querySelector('a').getAttribute('href') === 'https://example.org/e_1965', 'its address a link');
 });
 await check('prove_is_greyed_while_formalise_runs_and_says_why', () => {
   ok(runningVerb(formalising.record, 'prove') === 'formalise', runningVerb(formalising.record, 'prove'));
