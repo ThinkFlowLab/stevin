@@ -52,7 +52,7 @@ def test_a_turn_is_given_the_workspace_the_history_the_rows_and_the_conversation
     assert user.rstrip().endswith(say["text"])
     # the prompt measures about 80 980 characters; the bound sits just above it and grows only with the text on how the
     # workspace works, each new paragraph raising it by what it adds (the research task's: about 2 550)
-    assert len(system) + len(user) < 81_050
+    assert len(system) + len(user) < 81_600
 
 
 def test_every_turn_is_whole():

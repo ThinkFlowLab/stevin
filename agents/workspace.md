@@ -48,16 +48,11 @@ Every job but the Conjecturer's and the prover's compile turns is told of the pa
 paper.search, paper.get and paper.look (a page's image, figures too); a note such as "use Lemma 4.1 of r1 for c3" hands that result in full to the jobs on c3. A paper is a source, never a row and never a fact: only an identified paper's verbatim passage, found on a Literature tap,
 can make a row known. The archive names the papers and their hashes, not their files.
 
-A **source** is what was fetched from a URL for the page: a file, a directory or a whole repository on GitHub, GitLab,
-Codeberg or Gitee (the file, or the repository's archive, at a fixed commit: a link without one takes the commit its
-branch is at when fetched, and the source records it), or whatever another URL answers. Only the Chair proposes one
-(page.fetch, when the mathematician points at material on the web that is not a paper) and only the mathematician's
-tap on its proposal fetches it, under **Web research**; the Chair cannot have a URL fetched by itself, because a page it
-read could tell it to. An archive is unpacked in the sandbox, its links and special files left out. Sources are named
-s1, s2 and listed in the Sources part of the Papers panel with their URL, commit, time, size, files, licence files and
-who asked; a failed one says why there. Every job but the Conjecturer's and the prover's compile turns is told one line
-per source and reads it with source.list, source.get and source.grep. A source is material to read, never a fact and
-never a row: nothing in it is run, and Lean from it is compiled only on the kernel.
+A **source** is what was fetched for the page from a URL: a file, a directory or a repository on GitHub, GitLab,
+Codeberg or Gitee, at a commit it records, or whatever another URL answers. The Chair only proposes one (page.fetch);
+the mathematician's tap fetches it, under **Web research**. Sources are s1, s2, listed in the Papers panel (a failed one
+says why); every job is told one line each and reads them with source.list, source.get and source.grep. A source is
+material to read, never a fact or a row, and nothing in it is run.
 
 ## The page as a report
 
