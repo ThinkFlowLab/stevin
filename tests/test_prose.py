@@ -101,7 +101,8 @@ def test_where_the_two_libraries_differ():
     if unicodedata.category("\u20c1") == "Cn":         # not in this Python's tables; a currency sign in the browser's
         assert stream("a*\u20c1b*\u20c1c*", "inline")[:2] == ['text "a"', "em_open"]                       # there: one text
     # and these are read as the browser reads them
-    assert stream("<https://example.org/\n>", "inline") == ['text "<https://example.org/"', "softbreak", 'text ">"']
+    assert stream("<https://example.org/\n>", "inline") == ['text "<"', "link_open https://example.org/", 'text "https://example.org/"',
+                                                         "link_close", "softbreak", 'text ">"']     # no autolink; a bare address
     assert stream("[l](<\ufeffhttps://example.org\ufeff>)", "inline")[0] == "link_open https://example.org"
 
 
@@ -120,7 +121,7 @@ def test_only_the_listed_rules_run():
     assert prose.MD.get_active_rules() == {
         "core": ["normalize", "block", "inline"],
         "block": ["table", "code", "fence", "blockquote", "hr", "list", "heading", "paragraph"],
-        "inline": ["text", "newline", "math", "textcmd", "escape", "backticks", "plain_marks", "emphasis", "link", "autolink", "entity"],
+        "inline": ["text", "newline", "math", "textcmd", "escape", "backticks", "plain_marks", "emphasis", "link", "autolink", "bare_link", "entity"],
         "inline2": ["balance_pairs", "emphasis", "fragments_join"]}
     o = prose.MD.options
     assert (o["html"], o["linkify"], o["typographer"], o["maxNesting"]) == (False, False, False, 100)
@@ -332,3 +333,13 @@ def test_the_recorded_pages_prose_is_read_whole():
         assert not kinds & {"image", "html_inline", "html_block", "code_block", "s_open", "lheading"}, text[:80]
         for start, end, formula in prose.plain_spans(text):
             assert 0 <= start < end <= len(text) and (formula is None or formula.tex)
+
+
+def test_a_bare_address_is_a_link_without_the_sentence_s_end():
+    """R-287: a bare http or https address is a link, as an autolink is; what ends the sentence after it is not its."""
+    assert stream("[1] *A*, 2017: https://plato.stanford.edu/entries/cellular-automata/ .", "inline")[5:8] == [
+        "link_open https://plato.stanford.edu/entries/cellular-automata/", 'text "https://plato.stanford.edu/entries/cellular-automata/"', "link_close"]
+    assert [t for t in stream("(https://example.org/a_(b)), https://example.org/x_y_.", "inline") if t.startswith("link_open")] == [
+        "link_open https://example.org/a_(b)", "link_open https://example.org/x_y"]
+    for no in ("nohttps://x", "https://", "ftp://example.org", "javascript://x", "`https://example.org`"):
+        assert "link_open" not in " ".join(stream(no, "inline")), no
