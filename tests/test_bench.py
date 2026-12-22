@@ -141,6 +141,8 @@ def test_the_report_says_how_many_threads_lean_ran_on(tmp_path):
     text = bench.report_text([tmp_path / "old", tmp_path / "new"])
     assert "Lean on every hardware thread (a run from before `[kernel] lean_threads`)" in text
     assert "Lean on 2 threads" in text
+    (tmp_path / "new" / "header.json").write_text(json.dumps({**h, "lean_threads": 4, "slots": 4}))
+    assert "Lean on 4 threads, 4 cold Lean runs at once" in bench.report_text([tmp_path / "new"])
 
 
 def test_the_report_renders_one_run_and_a_comparison(tmp_path):
@@ -212,9 +214,16 @@ def test_a_machine_kernel_reads_its_own_copies_and_is_asked_for_its_pool(tmp_pat
     assert env["STEVIN_KERNEL_PROJECT"] == str(tmp_path / "lean")
     assert env["STEVIN_MATHLIB_PROJECT"] == str(tmp_path / "mathlib")
     assert env["ELAN_HOME"] == str(tmp_path / "elan")
-    assert env["STEVIN_KERNEL_REPLS"] == "2"
+    assert env["STEVIN_KERNEL_DERIVE"] == "1", "its numbers from the machine alone, never the account's"
     plain = bench.Worker(0, 1, "s-bench0.slice", tmp_path / "log").env()
-    assert "STEVIN_KERNEL_PROJECT" not in plain and "STEVIN_KERNEL_REPLS" not in plain
+    assert "STEVIN_KERNEL_PROJECT" not in plain and "STEVIN_KERNEL_DERIVE" not in plain
+
+
+def test_the_header_records_the_kernels_numbers_of_its_machine():
+    assert bench.kernel_numbers(bench.MACHINES["16gb"], {"slots": 32}) == \
+        {"slots": 4, "lean_threads": 4, "repl_threads": 4, "alone": False}
+    assert bench.kernel_numbers(bench.MACHINES["32gb"], {})["slots"] == 5
+    assert bench.kernel_numbers(None, {"slots": 32, "lean_threads": 2})["slots"] == 32, "the server's own, set by hand"
 
 
 def test_elan_names_a_toolchains_folder_so():

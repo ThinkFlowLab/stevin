@@ -21,7 +21,7 @@ Lean's kernel is the only component of Stevin that may say a statement is proved
 - **certify**: the certificate check of a solution against a challenge, answered with each part's verdict and the environment that graded it;
 - **info**: the environment it would grade under.
 
-It runs as many Lean runs at once as its configuration gives it slots, one run to a slot, runs on one challenge name waiting for each other; a certification from Lean v4.35.0 takes five slots at once, one per external kernel; one checkout serves every run (R-186 for a machine with several accounts).
+It runs as many cold Lean runs at once as it has slots, one run to a slot (`7-platform/machines-and-processes.md` says how many a machine gets), runs on one challenge name waiting for each other; a certification from Lean v4.35.0 takes five slots at once, one per external kernel; one checkout serves every run (R-186 for a machine with several accounts).
 
 **A certificate says by what it was graded, not where** (R-28, R-92), and a page's archive can be re-checked on another machine under the same environment (R-20). A proof is `proved` under the environment its certificate names: a later Mathlib that breaks the proof does not withdraw the mark; the proof is then not reused by other jobs until it compiles on today's toolchain or is proved again (R-220 in `4-proof/assembly-and-reuse.md`).
 

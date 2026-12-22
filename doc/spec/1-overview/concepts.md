@@ -119,7 +119,7 @@ specifies nothing; where an entry and its module differ, the module holds.
   page is pending until the change is reviewed. `3-statements/page-history-and-review.md` (R-160)
 - **Kernel.** The Lean 4 / Mathlib installation, behind one service, that compiles and checks.
   `3-statements/certificate-and-kernel.md`
-- **Slot.** One Lean run the kernel service may run at once; the configuration sets how many (`[kernel] slots`).
+- **Slot.** One cold Lean run the kernel service may run at once (a compile, a build, one of a certificate check's comparator runs); how many follows from the machine's memory and cores unless the configuration sets it (`[kernel] slots`). A file in a job's REPL takes none.
   `3-statements/certificate-and-kernel.md`
 - **Challenge.** The frozen file holding a signed statement, which the prover cannot write.
   `3-statements/certificate-and-kernel.md` (R-5)
