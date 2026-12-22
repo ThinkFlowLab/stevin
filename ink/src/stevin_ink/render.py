@@ -3,8 +3,9 @@ constants of Stevin's page (size 6, thinning 0.6); the browser's perfect-freehan
 round-capped segments, a sub-pixel difference at the render scale. A stroke drawn by a program rather than a pen
 (`width: "fine"`) has the even width the page gives it, FIGURE_SIZE times its `weight`, so the image has the
 thicknesses the writer sees. A stroke with `fill` (closed polygons in page coordinates) is a shape filled by the
-even-odd rule instead of a line through its points, such as a typeset formula's outline; its `clear` (polylines with a
-`width`) are taken out of that fill only, as an eraser takes part of it, and ink drawn after it stays.
+even-odd rule instead of a line through its points, such as printed text given as glyph outlines; its `clear`
+(polylines with a `width`) are taken out of that fill only, and other strokes' ink stays. Its points give its box
+(README, *Filled shapes*).
 """
 
 from __future__ import annotations
