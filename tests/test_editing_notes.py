@@ -288,3 +288,70 @@ def test_a_new_note_on_other_ink_is_a_new_section():
     log = written(page(*EDIT), sec("sec-1", "Radius", "k-d", notes=["k-e1"]))
     log = written(log, sec("sec-2", "Pair", "k-c", "k-e", notes=["k-e2"]))
     assert "replaces" not in log[-1] and [s["ref"] for s in fold(log)["sections"]] == ["s1", "s2"]
+
+
+def test_the_driver_writes_a_note_s_section_and_takes_a_note_forgotten_and_brought_back_up_again():
+    """Through the driver's own job (agents/driver.py): an editing note on the page is taken up at once and its section
+    written; a note forgotten while the Chair writes ends that job, is released, and once brought back is taken up again."""
+    import time
+    from agents import driver
+
+    class LoopBus:
+        page, closed = "1", None
+        def __init__(self):
+            self.log = page(stroke(5, 210), enote("k-e1", 5, "Group d1 and c1: the radius first."))
+            self.taken: set[str] = set()                # the events the driver's loop has taken, as it takes them in order
+        async def state(self):
+            await asyncio.sleep(0)
+            return fold(self.log)
+        async def append(self, ev):
+            ev = dict(ev, seq=len(self.log) + 1, ts=int(time.time() * 1000), board="t", page="1")
+            assert validate(ev) is None, validate(ev)
+            if ev["type"] == "section" and (why := sections.write_refusal(fold(self.log), self.log, ev)):
+                raise RuntimeError(f"refused: {why}")       # as the server refuses it at the write
+            self.log.append(ev)
+            return ev
+        async def wait_for(self, pred, timeout):
+            end = time.monotonic() + timeout
+            while time.monotonic() < end:
+                for m in list(self.log):
+                    if pred(m):
+                        self.taken.add(m.get("id"))
+                        return m
+                await asyncio.sleep(0.01)
+            return None
+
+    bus, said, calls = LoopBus(), [], []
+    reply = json.dumps({"title": "The radius", "parts": [{"row": "d1"}, {"row": "c1"}]})
+
+    class FirstForgets(FakeLLM):
+        async def chat(self, messages, **kw):          # the first time, the note is forgotten while the Chair writes
+            calls.append(1)
+            if len(calls) == 1:
+                bus.log.append(dict({"type": "forget", "id": "f-9", "author": "author1", "claimId": "k-e1"}, seq=len(bus.log) + 1,
+                                    ts=int(time.time() * 1000), board="t", page="1"))
+            return await super().chat(messages, **kw)
+    llm = FirstForgets([{"tag": "chair.section", "match": "", "reply": reply}], Ledger())
+    ctx = {"bus": bus, "log": lambda *a: said.append(" ".join(map(str, a))), "budgets": {}, "llm_for": lambda role: llm}
+
+    async def go():
+        loop = asyncio.create_task(driver.interactive_loop(ctx, [], idle=60, report={"claims": []}))
+        try:
+            async def until(pred, what):
+                for _ in range(3000):
+                    if pred():
+                        return
+                    await asyncio.sleep(0.01)
+                raise AssertionError(f"no {what} within 30 s; the driver said: {said[-5:]}")
+            await until(lambda: any(": not written: " in s or "Error" in s for s in said), "the end of the first job")
+            await until(lambda: "f-9" in bus.taken, "the forget taken by the loop")      # the page's events come in order
+            await bus.append({"type": "unforget", "id": "u-9", "author": "author1", "claimId": "k-e1"})
+            await until(lambda: any(e["type"] == "section" for e in bus.log) or any("UnboundLocalError" in s for s in said),
+                        "section once the note is brought back")
+        finally:
+            bus.log.append({"type": "closed", "reason": "test"})
+            await asyncio.wait_for(loop, 10)
+    asyncio.run(go())
+    assert not [s for s in said if "Error" in s], said
+    st = fold(bus.log)
+    assert [(s["title"], s["notes"]) for s in st.get("sections", [])] == [("The radius", ["k-e1"])] and len(calls) == 2
