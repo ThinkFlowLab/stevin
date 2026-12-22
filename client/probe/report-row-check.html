@@ -2,7 +2,8 @@
 <!-- Checks of a research task's report as a row of its own (client/margin.js; R-288): folded, one line with 🔎, m1 and
      its bottom line; unfolded, its text along its own headings, folded when it is long, its sources last among them
      and the record after them; at work, its Stop and what it has cost; the row it was asked on names it under its
-     sources and the report names that row in its record. Run in headless Chrome by tests/test_report_row_browser.py.
+     sources and the report names that row in its record; a report whose task has ended has a bin, which forgets it.
+     Run in headless Chrome by tests/test_report_row_browser.py.
      The result is the page's title. -->
 <link rel="stylesheet" href="../vendor/katex/katex.min.css">
 <link rel="stylesheet" href="../style.css">
@@ -86,7 +87,7 @@ await check('folded_a_report_is_one_line_with_its_icon_its_identifier_and_its_bo
     eq(li.querySelector(':scope > div.text .ref').textContent, 'm1', 'its identifier');
     ok(/^m1 Alpöge and Furman \(2026\) prove it/.test(li.querySelector(':scope > div.text').textContent), li.querySelector(':scope > div.text').textContent);
     eq(li.querySelector(':scope > .state').textContent, 'stated in a work', 'what was found, in a phrase');
-    eq([!!li.querySelector('.live-slot'), !!li.querySelector('button.bin')], [false, false], 'not at work; no bin');
+    eq([!!li.querySelector('.live-slot'), !!li.querySelector('button.bin')], [false, true], 'not at work; its bin');
   } finally { host.remove(); }
 });
 
@@ -150,6 +151,24 @@ await check('the_row_it_was_asked_on_names_the_report_under_its_sources', () => 
   } finally { host.remove(); }
 });
 
+await check('the_bin_of_a_report_whose_task_has_ended_forgets_it_and_says_so_for_undo', async () => {
+  const { host, list, mg } = page(EVENT);
+  sent.length = 0;
+  const undoable = [];
+  mg.onForget = (id) => undoable.push(id);
+  try {
+    const failed = report({ prose: 'not started: web research is off', short: 'not started: web research is off', verdict: undefined, smallPrint: 'no report · a research task on c1 · 0 queries',
+      record: { requests: [{ id: 'rq-1', verb: 'research', claimId: 'k1', ended: true }], notes: [], spent: {}, report: { id: 'lt1', counts: { queries: 0 }, chars: 0, note: 'not started: web research is off' } } });
+    mg.update({ claims: [asked(), failed], recognitions: [], regions: [], order: [] });
+    const bin = list.querySelector('li[data-id="rq-1"] button.bin');
+    ok(bin && /forget this report/.test(bin.title), bin ? bin.title : 'no bin on a report that failed');
+    bin.click();
+    await until(() => undoable.length === 1, 'the forget recorded for undo');
+    eq(sent.map(e => [e.type, e.claimId]), [['forget', 'rq-1']], 'a forget naming the tap');
+    eq(undoable, ['rq-1'], 'ctrl+z brings it back');
+  } finally { host.remove(); }
+});
+
 await check('at_work_a_report_shows_its_question_its_stop_and_its_cost', () => {
   const { host, list, mg } = page(EVENT);
   sent.length = 0;
@@ -159,6 +178,7 @@ await check('at_work_a_report_shows_its_question_its_stop_and_its_cost', () => {
     mg.update({ claims: [asked({ record: { requests: [] } }), working], recognitions: [], regions: [], order: [] });
     const li = list.querySelector('li[data-id="rq-1"]');
     eq(li.querySelector(':scope > .state').textContent, 'at work', 'its phrase');
+    eq(li.querySelector('button.bin'), null, 'no bin at work: its Stop ends it');
     const slot = li.querySelector('.live-slot');
     ok(slot && /\$0\.03 · 2 calls so far/.test(slot.textContent), slot ? slot.textContent : 'no live line');
     slot.querySelector('button.row-stop').click();

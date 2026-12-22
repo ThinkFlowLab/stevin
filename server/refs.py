@@ -35,6 +35,22 @@ def refs_of(events: list[dict]) -> dict[str, str]:
     return refs
 
 
+def research_taps(events: list[dict]) -> list[dict]:
+    """The Research taps, in log order, each once: the requests a report row is made from (server/report_rows.py)."""
+    seen: set[str] = set()
+    out = []
+    for e in events:
+        if e.get("type") == "request" and e.get("verb") == "research" and not e.get("stop") and e.get("id") and e["id"] not in seen:
+            seen.add(e["id"])
+            out.append(e)
+    return out
+
+
+def report_refs_of(events: list[dict]) -> dict[str, str]:
+    """Request id -> m1, m2, …: every Research tap takes a number, one whose task left no report included."""
+    return {e["id"]: f"{REF_PREFIX['report']}{i}" for i, e in enumerate(research_taps(events), 1)}
+
+
 PAPER_PREFIX = "r"          # a page's paper: r1, r2, its own counter; never a row, so REF_RE does not take it
 PAPER_REF = re.compile(r"(?<![A-Za-z0-9_/])r([1-9][0-9]*)(?![0-9A-Za-z_])")
 

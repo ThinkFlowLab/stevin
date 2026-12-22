@@ -961,7 +961,7 @@ def evidence_of(events: list[dict], claim_id: str) -> list[dict]:
             and not e.get("node") and e.get("id") not in gone]
 
 
-def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
+def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_reports: frozenset[str] | set[str] = frozenset()) -> dict:
     """What the margin shows behind a claim's mark: the latest statement, signature and search,
     the certificate the mark rests on, its breakdown, the verified citations and every request, each
     trimmed to what the browser renders. Pure; the mark itself comes only from mark_of."""
@@ -1026,7 +1026,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                         **{k: l[k] for k in ("kind", "verdict", "counts", "cut") if l.get(k) is not None},
                         # its bottom line and sources, taken whole from the report when the row is read: never a stored, cut copy
                         **({"summary": research_report.summary_of(l["report"])} if l.get("kind") == "research" and l.get("report") else {})}
-                       for l in mine("literature")[-3:]],   # what each Literature tap searched
+                       # what each Literature tap searched; a research task whose report was forgotten is left out
+                       for l in [l for l in mine("literature") if l.get("requestId") not in gone_reports][-3:]],
         "progress": _pick(mark.progress, ("id", "agent", "text", "t0")),
         "notes": [_pick(n, ("id", "agent", "text", "t0", "lane")) for n in mark.notes],       # every lane at work on the claim
         # what the last jobs on this row were told and pulled, in summary; the prompt itself is behind a tap
@@ -1703,6 +1704,9 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
         after = max((_order(e) for e in claims + by_type.get("question", []) if e.get("recognitionId") == r["id"]), default=(0, 0))
         r["progress"] = (_pick(pgs[-1], ("id", "agent", "text", "t0")) if pgs and not pgs[-1].get("done") and _order(pgs[-1]) > after else None)
     refs = refs_of(events)                 # c3, d1, q2: the fold is the one authority for a row's identifier (server/refs.py)
+    # a research report forgotten (R-288) leaves the margin, and the row it was asked on neither names it nor tells its
+    # summary to a later job
+    gone_reports = report_rows.forgotten_reports(by_type, forgotten_claims)
     out_claims = []
     # a Lean name → who owns it: first every definition row with Lean, whatever its place, then rows by the rule in order
     taken: dict[str, str] = {n: _owner(c) for c in claims if c.get("kind") == "definition"
@@ -1724,7 +1728,7 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                            **({"suspect": True} if mark.suspect else {}),
                            **({"knownPreprint": True} if mark.preprint and "known" in mark.marks else {}),
                            "kernelSeconds": mark.kernel_seconds, "evidence": mark.evidence,
-                           "record": record_of(c, mark, by_type),
+                           "record": record_of(c, mark, by_type, gone_reports),
                            "statementId": sts[-1]["id"] if sts else None,
                            "signedStatementId": sigs[-1].get("statementId") if sigs else None,
                            # a tutor's derived result: the statement the Critic read in place of a signature (R-153)
@@ -1805,7 +1809,7 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     # may hold it, and the row it was asked on names it under its sources
     report_refs = report_rows.refs_of(events)
     refs = {**refs, **report_refs}
-    out_claims.extend(report_rows.rows(events, by_type, out_claims, refs, spent_of))
+    out_claims.extend(report_rows.rows(events, by_type, out_claims, refs, spent_of, gone_reports))
     # A note (kind `note`) is attached to the rows it is about by a rule in code (server/refs.applies_to): the
     # rows it names, else the rows of its lasso, else the whole page. Those rows carry it as `record.brief`, distinct from
     # `record.notes`, the lanes at work; the note's own small print says where it applies. It sets no mark and offers no verb.

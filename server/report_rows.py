@@ -2,7 +2,9 @@
 per Research tap, from the tap's `request` and the task's `literature` event of kind `research` (agents/research.py),
 with no event of its own. Its identifier is `m` and a number, one per Research tap in log order, so that a number is
 never reused; its title is the report's bottom line. While the task runs the row is at work under the question asked;
-a task stopped before it wrote its report leaves no row. A report row has no mark (invariant 1): it says what was
+a task stopped before it wrote its report leaves no row. A report whose task has ended is forgotten like any row, by
+a `forget` that names its tap (`claimId`), and an `unforget` brings it back; while the task runs a forget does not
+hide it, since work that runs stays visible. A report row has no mark (invariant 1): it says what was
 found, and only a row the Librarian made from a passage it read carries `known` (R-66).
 
 Pure; the fold calls it once the rows it was asked on have their records."""
@@ -10,26 +12,10 @@ Pure; the fold calls it once the rows it was asked on have their records."""
 from __future__ import annotations
 
 from agents.research_report import bottom_line
+from server.refs import report_refs_of as refs_of, research_taps as taps
 
-PREFIX = "m"
 VERDICT_WORDS = {"stated": "stated in a work", "related": "related works", "not found": "nothing found"}
 SHORT_CHARS = 80
-
-
-def taps(events: list[dict]) -> list[dict]:
-    """The Research taps, in log order, each once: the requests a report row is made from."""
-    seen: set[str] = set()
-    out = []
-    for e in events:
-        if e.get("type") == "request" and e.get("verb") == "research" and not e.get("stop") and e.get("id") and e["id"] not in seen:
-            seen.add(e["id"])
-            out.append(e)
-    return out
-
-
-def refs_of(events: list[dict]) -> dict[str, str]:
-    """Request id -> m1, m2, …: every Research tap takes a number, one whose task left no report included."""
-    return {e["id"]: f"{PREFIX}{i}" for i, e in enumerate(taps(events), 1)}
 
 
 def _short(text: str) -> str:
@@ -37,9 +23,17 @@ def _short(text: str) -> str:
     return line if len(line) <= SHORT_CHARS else line[:SHORT_CHARS - 1].rstrip() + "…"
 
 
-def rows(events: list[dict], by_type: dict[str, list[dict]], claims: list[dict], refs: dict[str, str], spent_of) -> list[dict]:
-    """The report rows, one per Research tap whose task wrote its `literature` event or is at work. `claims` are the
-    fold's rows with their records; `spent_of` sums a row's jobs (server/store.spent_of)."""
+def forgotten_reports(by_type: dict[str, list[dict]], forgotten: set[str]) -> set[str]:
+    """The Research taps whose report is forgotten: named by a forget in force, and their task has ended."""
+    return {e["requestId"] for e in by_type.get("literature", [])
+            if e.get("kind") == "research" and e.get("requestId") in forgotten}
+
+
+def rows(events: list[dict], by_type: dict[str, list[dict]], claims: list[dict], refs: dict[str, str], spent_of,
+         forgotten: frozenset[str] | set[str] = frozenset()) -> list[dict]:
+    """The report rows, one per Research tap whose task wrote its `literature` event or is at work, less the reports
+    forgotten (`forgotten`, of `forgotten_reports`). `claims` are the fold's rows with their records; `spent_of` sums a
+    row's jobs (server/store.spent_of)."""
     by_id = {c["id"]: c for c in claims}
     lits = {e["requestId"]: e for e in by_type.get("literature", []) if e.get("kind") == "research" and e.get("requestId")}
     tolds: dict[str, list[dict]] = {}
@@ -51,6 +45,8 @@ def rows(events: list[dict], by_type: dict[str, list[dict]], claims: list[dict],
     for rq in asked:
         on = by_id.get(rq.get("claimId") or "")
         lit = lits.get(rq["id"])
+        if rq["id"] in forgotten:
+            continue
         rec = (on or {}).get("record") or {}
         notes = [n for n in rec.get("notes") or [] if n.get("lane") == "research"]
         if lit is None:

@@ -1,5 +1,6 @@
 // The margin's edits under undo and redo, and outputs written with definitions changed since: drag a row by
-// its handle, undo and redo the order; adopt a step, undo and redo it; forget the definition an answer was written with,
+// its handle, undo and redo the order; adopt a step, undo and redo it; forget a research report by its bin, undo and
+// redo it; forget the definition an answer was written with,
 // see the answer folded as outdated and the row's "Bring up to date" ask Ideas again. Rows and the answer come on a second
 // socket as the agents, since the browser may not send them.
 import { drag, line, waitFor, serverState, run, eq, driverProtocols } from './drive.js';
@@ -59,6 +60,20 @@ export default async function (stevin) {
       await waitFor(() => !stevin.margin.claims.some(c => c.id === 'c-rp-1-s1'), 'the adopted row taken back');
       redo(); await settled();
       await waitFor(() => stevin.margin.claims.some(c => c.id === 'c-rp-1-s1'), 'the adopted row back');
+    }],
+    ['a_research_report_is_forgotten_by_its_bin_and_undone_and_redone', async () => {
+      await stevin.link.send({ type: 'request', id: 'rq-m', board: B, page: P, author: 'author1', t0: Date.now(), claimId: 'c-b', verb: 'research' });
+      await asAgents({ type: 'literature', id: 'lt-m', author: 'librarian', claimId: 'c-b', requestId: 'rq-m', kind: 'research', searched: [], found: [],
+        note: 'not started: web research is off', report: '', queries: [], counts: { queries: 0, refused: 0, fetches: 0, calls: 0 }, seconds: 0 });
+      const there = () => stevin.margin.claims.some(c => c.id === 'rq-m');
+      const named = () => ((stevin.margin.claims.find(c => c.id === 'c-b').record || {}).literature || []).some(l => l.requestId === 'rq-m');
+      await waitFor(() => there() && li('rq-m'), 'the report row m1');
+      li('rq-m').querySelector('button.bin').click(); await settled();
+      await waitFor(() => !there() && !named(), 'the report forgotten, and no longer named on the row it was asked on');
+      undo(); await settled();
+      await waitFor(() => there() && named(), 'the report back');
+      redo(); await settled();
+      await waitFor(() => !there(), 'the report forgotten again');
     }],
     ['an_answer_written_with_a_forgotten_definition_is_folded_as_outdated', async () => {
       await stevin.link.send({ type: 'forget', id: 'f-d1', board: B, page: P, author: 'author1', t0: Date.now(), claimId: 'c-a' });

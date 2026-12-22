@@ -1264,7 +1264,9 @@ export class Margin {
     const box = el('span', 'row-tools bin-box');
     const bin = el('button', 'bin');
     bin.innerHTML = BIN_ICON;
-    bin.title = row.region ? 'remove this region' : 'forget this claim (lasso the ink again to have it read anew)';
+    bin.title = row.region ? 'remove this region'
+      : row.claim.kind === 'report' ? 'forget this report: the row it was asked on no longer names it (ctrl+z brings it back)'
+        : 'forget this claim (lasso the ink again to have it read anew)';
     bin.addEventListener('click', (e) => {
       e.stopPropagation();
       bin.disabled = true;
@@ -1306,10 +1308,10 @@ export class Margin {
     state.title = c.smallPrint || '';
     const report = c.kind === 'report';
     if (report) li.dataset.of = c.reportOf;          // its live count is its task's, on the row it was asked on
-    // a report has no forget: it is the record of a task, with no event of its own to take back
+    // a report is forgotten once its task has ended (R-288): at work it has its Stop, which leaves no row
     const handled = !row.after && !row.inSection;     // no drag in a section
     const tools = this.tools(row, handled);
-    li.append(marks, text, state, ...(report ? tools.slice(0, handled ? 1 : 0) : tools));
+    li.append(marks, text, state, ...(report && !(c.record && c.record.report) ? tools.slice(0, handled ? 1 : 0) : tools));
     // the live count on a line of its own, one line high, there for as long as the row is at work: what it says changes
     // several times a second, and nothing below it may move
     const live = this.liveEl(report ? c.reportOf : c.id);
