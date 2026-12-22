@@ -68,6 +68,13 @@ min_mark_px = 6            # a marker's width on the page, at least
 
 # The page tools (agents/tools.py): page.get and page.search, offered to the Genius, the Critic, the Formaliser and the
 # Experimenter. They cost nothing but a model turn each and count against no other budget; this is their cap per job.
+# A page's sources (R-289, server/page_sources.py): an archive fetched from a URL is unpacked in the sandbox and refused
+# whole past these; its checked files come back from the sandbox compressed, under its 8 MB of files handed back.
+[sources]
+max_members = 20_000         # files, directories and links in one archive
+unpacked_mb = 200            # its files together, unpacked
+packed_mb = 7.5              # its checked files, compressed, as the sandbox hands them back
+
 [tools]
 page_calls = 8
 paper_calls = 8              # paper.search and paper.get in one job: a pool of their own
