@@ -17,9 +17,9 @@ const work = [
   { task: 'closing', state: 'done', outcome: 'not closed by a Mathlib declaration', seconds: 0.5 },
   { task: 'deciding', state: 'done', outcome: 'not decided by `decide`, `decide +kernel`, `omega`, `norm_num`', seconds: 3.1 },
   { task: 'computed', state: 'done', outcome: 'The reverse direction fails: f(x) = x + 1 …', seconds: 1.4, asks: 1 },
+  { task: 'proof', state: 'running', context: 1, contexts: 4, turn: 6, of: 10, note: '4 errors' },
   { task: 'negation', state: 'running', reason: 'from the first turn: a Genius answer is the statement most likely to be false', turn: 0, of: 20 },
   { task: 'plan', state: 'waiting', until: 'when the first context of the proof search ends without a proof' },
-  { task: 'proof', state: 'running', context: 1, contexts: 4, turn: 6, of: 10, note: '4 errors' },
 ];
 const row = (marks, w, extra = {}) => ({ id: 'c2', ref: 'c2', short: 'functions', kind: 'claim', marks, signedStatementId: 'st-1',
   statementId: 'st-1', record: { requests: [], work: w, ...extra } });
@@ -29,9 +29,9 @@ await check('every_task_has_a_line_that_says_where_it_is', () => {
   ok(d.classList.contains('open'), 'open while the answer is not found');
   const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
   ok(lines.length === 7, lines.join(' | '));
-  ok(/^running Search on the negation .*turn|starting, 20 turns.*started from the first turn: a Genius answer/.test(lines[4]), lines[4]);
-  ok(/^waits Proof plan starts when the first context of the proof search ends without a proof/.test(lines[5]), lines[5]);
-  ok(/^running Proof search context 1 of 4 · turn 6 of 10 · the kernel: 4 errors/.test(lines[6]), lines[6]);
+  ok(/^running Proof search context 1 of 4 · turn 6 of 10 · the kernel: 4 errors/.test(lines[4]), lines[4]);
+  ok(/^running Search on the negation starting, 20 turns · started from the first turn: a Genius answer/.test(lines[5]), lines[5]);
+  ok(/^waits Proof plan starts when the first context of the proof search ends without a proof/.test(lines[6]), lines[6]);
   ok(/Computed proof .*outline asked 1 time · The reverse direction fails/.test(lines[3]), lines[3]);
   ok(/at work · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
 });
@@ -45,7 +45,7 @@ await check('a_running_call_shows_its_tokens_on_its_own_task_s_line', () => {
   ok(/1\.2k tokens in 12 s/.test(mg.taskLive('c2', 'proof')), mg.taskLive('c2', 'proof'));
   ok(mg.taskLive('c2', 'plan') === '', 'no call on the plan');
   const d = mg.workBlock(c);
-  const neg = [...d.querySelectorAll('.work-task')][4];
+  const neg = [...d.querySelectorAll('.work-task')][5];
   ok(/68k tokens/.test(neg.textContent) && !/1\.2k/.test(neg.textContent), neg.textContent);
 });
 
@@ -56,7 +56,7 @@ await check('after_a_stop_the_overview_stays_open_and_says_what_was_stopped', ()
   ok(d.classList.contains('open'), 'open after a Stop: the answer is not found');
   ok(/stopped by the row's Stop · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
   const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
-  ok(/^stopped Proof plan never started/.test(lines[5]) && /^stopped Proof search stopped by the row's Stop/.test(lines[6]), lines.join(' | '));
+  ok(/^stopped Proof search stopped by the row's Stop/.test(lines[4]) && /^stopped Proof plan never started/.test(lines[6]), lines.join(' | '));
 });
 
 await check('once_proved_dashed_the_overview_folds_and_says_who_found_it', () => {

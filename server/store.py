@@ -179,7 +179,7 @@ PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tu
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
 # the Formaliser's tasks a `work` event names, and their states (agents/work.py keeps the same lists, R-291)
-WORK_TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")
+WORK_TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")     # in the overview's order
 WORK_STATES = ("waiting", "running", "done", "failed", "stopped")
 CANCELS = {"formal": ("statement", "gap", "search", "lemmas", "agreement", "negation", "reply"), "genius": ("reply", "draft", "hint"),
            "exercise": ("statement", "gap", "search", "check"),
@@ -968,7 +968,7 @@ def evidence_of(events: list[dict], claim_id: str) -> list[dict]:
 
 
 def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
-    """The Formaliser's tasks on a row, the newest state of each, in the order they come (R-291): from the row's
+    """The Formaliser's tasks on a row, the newest state of each, in the order of the work (R-291): from the row's
     `work` events since its latest formalisation began (a new one starts the overview again). A task still waiting or
     running when a Stop of the formal lane cancelled its job is "stopped". None when the row has no `work` event (a page
     recorded before them: the margin shows its search's line as before). Pure."""
@@ -985,7 +985,7 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
             order.append(e.get("task"))
         newest[e.get("task")] = e
     out = []
-    for task in order:
+    for task in sorted(order, key=lambda t: WORK_TASKS.index(t) if t in WORK_TASKS else len(WORK_TASKS)):
         e = newest[task]
         w = {k: v for k, v in e.items() if k not in ("type", "claimId", "author", "board", "page", "seq", "ts")}
         if w.get("state") in ("waiting", "running"):

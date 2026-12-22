@@ -264,8 +264,8 @@ has ended (R-133) and does not restate it in the conversation.
 
 ### R-291 · The Formaliser's work on a row is shown task by task until the answer is found
 
-A claim's or an example's proof part MUST show what the Formaliser is doing on it, one line a task, in the order they
-began: the formalisation (Sage's stage and round, the compiles, then whether the statement awaits signature); the
+A claim's or an example's proof part MUST show what the Formaliser is doing on it, one line a task, in this
+order: the formalisation (Sage's stage and round, the compiles, then whether the statement awaits signature); the
 attempts before the search (already in Mathlib, decided by computation, proved on the page), each with its outcome and
 seconds; the computed proof (R-271 in `4-proof/offloaded-tasks.md`), with its stage, its holes closed and refused, and
 its outcome in its own words; the proof search, with its context and turn; the search on the negation, with why and

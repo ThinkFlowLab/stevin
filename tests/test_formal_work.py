@@ -33,9 +33,9 @@ BLA = [
 ]
 
 
-def test_the_record_keeps_the_newest_state_of_each_task_in_the_order_they_began():
+def test_the_record_keeps_the_newest_state_of_each_task_in_the_work_s_order():
     got = work_of(CID, {"work": BLA})
-    assert [t["task"] for t in got] == ["formalise", "closing", "deciding", "computed", "negation", "plan", "proof"]
+    assert [t["task"] for t in got] == ["formalise", "closing", "deciding", "computed", "proof", "negation", "plan"]
     by = {t["task"]: t for t in got}
     assert by["proof"]["state"] == "running" and by["proof"]["turn"] == 6 and by["proof"]["context"] == 1
     assert by["negation"]["state"] == "running" and "Genius answer" in by["negation"]["reason"]

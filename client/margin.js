@@ -620,7 +620,7 @@ const WORK_STATE = { waiting: 'waits', running: 'running', done: 'done', failed:
 
 /** What one task of the Formaliser's work says, in words: its stage, its numbers, how it ended. */
 export function workWords(t) {
-  const secs = t.seconds != null ? `${Math.round(t.seconds)} s` : null;
+  const secs = t.seconds != null ? `${t.seconds < 10 ? Number(t.seconds).toFixed(1) : Math.round(t.seconds)}\u00a0s` : null;
   const parts = [];
   if (t.state === 'waiting') parts.push(t.until ? `starts ${t.until}` : 'not started yet');
   if (t.state === 'stopped') parts.push(t.reason || 'stopped');
