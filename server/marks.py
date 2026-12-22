@@ -899,4 +899,4 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
         return Mark(["open"], "Check answer requested · waiting for the agents", True, evidence={"requestId": last_tap.get("id")})
     if any(t.get("lane") == "exercise" for t in mine("told")):
         return Mark(["open"], "not proved from your answer · Hints, or add to your answer and Check answer" + hint_note, True)
-    return Mark(["open"], "exercise · Answer this exercise by writing a note for this row, then Check answer" + hint_note, True)
+    return Mark(["open"], "exercise · Write a note and tap Check answer to answer this exercise" + hint_note, True)

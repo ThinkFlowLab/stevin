@@ -136,8 +136,8 @@ comparison is recorded `unproved`, names no certificate, never counts towards `a
 not backed by a Lean proof. The feedback follows the answer, not how hard the exercise is to write in Lean, and the
 row MUST NOT say that the answer failed when only the Lean did. The fold MUST compute `answered` by the rule of `3-statements/marks.md` (a gap withholds it; nitpicks never do, and are
 shown under it; a step that holds is no remark), and otherwise the row's small print MUST say which part failed, where
-in the answer, and offer Hints. Before the first Check answer it says "Answer this exercise by writing a note for this
-row, then Check answer".
+in the answer, and offer Hints. Before the first Check answer it says "Write a note and tap Check answer to answer this
+exercise".
 
 ### R-227 · Check answer locates a gap in the learner's words and keeps its solution until asked
 

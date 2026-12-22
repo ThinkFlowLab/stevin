@@ -1312,7 +1312,7 @@ export class Margin {
     const r = c.record || {};
     const meta = [c.section ? `section ${c.section}` : null, c.level].filter(Boolean).join(' · ');
     d.append(el('h4', null, `Exercise${meta ? ` · ${meta}` : ''}`));
-    d.append(el('p', 'small', 'Answer this exercise by writing a note for this row (a note names it, or lasso the note with it); Hints gives a nudge, Check answer checks your answer.'));
+    d.append(el('p', 'small', 'Write a note and tap Check answer to answer this exercise'));
     d.append(verbButtons(c, (id, v, extra) => this.request(id, v, extra)));      // Check answer and Hints
     const notes = r.brief || [];
     const comps = (r.checks || []).filter(k => k.stage === 'comparison');

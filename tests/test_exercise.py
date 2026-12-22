@@ -66,7 +66,7 @@ GAP = [{"label": "gap", "text": "1 ≤ m + 1 is not argued", "improve": "use Nat
 
 
 @pytest.mark.parametrize("extra, mark, says", [
-    ([], ["open"], "Answer this exercise by writing a note for this row, then Check answer"),
+    ([], ["open"], "Write a note and tap Check answer to answer this exercise"),
     ([STATEMENT, reading(), cert(), comparison([])], ["answered"], "your answer holds"),
     ([STATEMENT, reading(), cert(), comparison(NIT)], ["answered"], "1 remark"),                     # a nitpick never withholds it
     ([STATEMENT, reading(), cert(), comparison(GAP)], ["open"], "a gap in your answer"),
