@@ -36,6 +36,7 @@ from pathlib import Path
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
 from agents import assemble, contexts, chair, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
+from agents import editing
 from agents import fix as fix_round
 from agents import notices, plan_edits
 from agents import research
@@ -72,11 +73,11 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKED_VERBS = REQUEST_VERBS_WORKED       # server/marks.py names them: the Formaliser's, the Genius's, the Experimenter's
 
 
-LANES_BUILT = ("formal", "experimenter", "genius", "librarian", "research", "critic", "exercise")      # exercise: Check answer
+LANES_BUILT = ("formal", "experimenter", "genius", "librarian", "research", "critic", "exercise", "section")      # exercise: Check answer
 
 
 AGENT_OF_LANE = {"formal": "Formaliser", "genius": "Genius", "experimenter": "Experimenter", "librarian": "Librarian", "critic": "Critic",
-                 "research": "Librarian", "papers": "Librarian", "exercise": "Formaliser", "review": "Formaliser"}       # a paper's reading (agents/papers.py)
+                 "research": "Librarian", "papers": "Librarian", "exercise": "Formaliser", "review": "Formaliser", "section": "Chair"}       # a paper's reading (agents/papers.py)
 
 
 class JobTicker:
@@ -4155,8 +4156,8 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
             if key[1] == "librarian":
                 status = await work_librarian(ctx_job, claim, verb=verb, request_id=request_id)
             elif key[1] == "research":          # a long search under a budget target (agents/research.py)
-                asked = next((r for r in (claim.get("record") or {}).get("requests") or [] if r.get("id") == request_id), None)
-                status = await research.work(ctx_job, claim, request_id=request_id or f"script-{claim['id']}", told=told, request=asked)
+                tap = next((r for r in (claim.get("record") or {}).get("requests") or [] if r.get("id") == request_id), None)
+                status = await research.work(ctx_job, claim, request_id=request_id or f"script-{claim['id']}", told=told, request=tap)
             elif key[1] == "experimenter":
                 status = await work_experiment(ctx_job, claim, verb=verb, request_id=request_id)
             elif verb in FIGURE_VERBS:
@@ -4173,6 +4174,11 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                 status = await work_genius(ctx_job, claim, verb=verb, request_id=request_id)
             elif key[1] == "critic":
                 status = await work_attack(ctx_job, claim, request_id=request_id)
+            elif key[1] == "section":           # an editing note's section (R-282): no tap starts it
+                try:
+                    status = await editing.write_section(ctx_job, claim)
+                finally:                        # judged or not, the fold says whether it still waits: a note forgotten
+                    asked.discard(claim["id"])  # meanwhile and brought back is taken up again
             elif key[1] == "review":            # a reviewed change (agents/review.py): no tap starts it
                 status = await review_job.work(ctx_job, claim, request_id=request_id)
             else:
@@ -4622,6 +4628,11 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
                     # one the Chair wrote for the mathematician has its request, logged with the row: worked below, as a tap
                     if not any(r["verb"] == "answer" and not r.get("stop") for r in (c.get("record") or {}).get("requests", [])):
                         dispatch(c, "answer", "a question on the page")
+                # An editing note is acted on at once (R-282): the Chair writes its section, or it is flagged, once; a
+                # note the fold says is still waiting for it, whenever it was written, is taken up by the next driver too
+                if c.get("kind") == "note" and (c.get("editing") or {}).get("writing") and c["id"] not in asked:
+                    asked.add(c["id"])
+                    dispatch(c, "section", "an editing note on the page")
                 # Several open taps for one lane found in one scan (a driver starting on a page whose earlier taps were never
                 # answered): only the newest is worked; the older ones are set aside, never taken for a second
                 # tap, which would stop the job the newest one just started.

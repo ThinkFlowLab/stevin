@@ -134,7 +134,7 @@ lanes = [("read", "reading", "not a lane: every lasso → Conjecturer, at once: 
          ("form", "formal lane", "taps on claims, examples, definitions: formalise, prove, Re-formalize; a signature resumes. The Lemma retriever first, a closing attempt after"),
          ("exp", "experimenter lane", "taps on any row: test examples, check my example, more examples"),
          ("crit", "critic lane", "ONLY on a tap: attack, on a claim or an example; its own lane, so it never waits behind ideas"),
-         ("chair", "chair lane", "a message or ? in the Chair's panel, typed or spoken; never unasked. One turn at a time; a new message stops it, or joins a task at its next step"),
+         ("chair", "chair lane", "a message or ? in the Chair's panel, typed or spoken; one turn at a time, stopped or joined by a new message. An editing note: its section, at once"),
          ("papers", "papers lane", "a paper attached to the page: parsed in the sandbox, each page's image read by the reader, outlined, identified by code"),
          ("report", "report lane", "the Report button, or the Chair's page.do report: the page written up as a technical report, a PDF with its programs and proofs"),
          ("exer", "exercise lane", "a tap: Check answer, on an exercise of a tutor page; and verify, started by code on each derived result a tutor reply states"),
@@ -194,7 +194,7 @@ box(X[4], R1, BW, AH, "Chair", "the model set in the page's settings · mark: no
     [("p", "The page's conversation, one turn at a time. Given the timeline (the whole history), the rows, the thread and how the workspace works. "
            "Asked to do something, works it as a task: tools write rows, ask, hint, start jobs as a tap of its own, and it follows up when they have ended, never waiting. "
            "Offers and the rest are taps. Streams with live counts and steps; Stop ends a task and its jobs."),
-     ("appends", "chair (reply), its rows, its taps")], chips=[("H", "chair")])
+     ("appends", "chair (reply), its rows, its taps, sections")], chips=[("H", "chair")])
 box(X[4], R2, BW, 150, "Page tools", "agents/tools.py · page.get, .search, .proof, more, grep; paper.search, paper.get",
     [("p", "Every agent pulls the rows and the page's papers it needs instead of being fed them (papers in a pool of their own). A long reply is kept "
            "whole in the page's log and read cut, the cut naming a handle for more and grep. Every job leaves a `told` record.")], fill="#f5f7fa")
@@ -312,7 +312,8 @@ cols = [("read", "Reading", ["C1  a lasso: the server cuts the ink out as an ima
                                                  "H0  a say or ? → one turn: the timeline, the rows, the thread, how the workspace works",
                                                  "H1  page tools as it needs; page.costs: a row's jobs, money and errors; page.python: a program over a read-only copy of the records, in the sandbox on the workspace's machine; lean.try and mathlib.* on the kernel and the index",
                                                  "H2  writes the rows asked for (rows only, nothing on the sheet); starts jobs as a tap of its own: ideas, literature, test examples, attack, formalise",
-                                                 "H3  proposes the rest as taps: forget, a row, an order",
+                                                 "H3  proposes the rest as taps: forget, a row, an order; asked, writes a section (page.section)",
+                                                 "H6  an editing note read by the Conjecturer → one call: the section it asks for, its rows set in by code; a row in another section → not applied, why",
                                                  "H4  the Critic button → the Critic reads the reply, another family, fresh context",
                                                  "it follows up when the work it started has ended; no mark",
                                                  "⚡ learn from this → lessons proposed; kept on a tap, searched, given to the agent at fault",

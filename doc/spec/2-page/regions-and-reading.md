@@ -65,7 +65,7 @@ element by element (R-287).
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Driver → Conjecturer (reading a lasso) | The image of the lassoed strokes, rendered by the server. The kind of ink as "handwriting" ("typed text" for typed text); whether the region is an expression, a group or a diagram is set afterwards from the rows it reads, and grouping is only in the archive's `ink.png` and in the recognisers' bench (`recog/`), which measures recognisers outside the reading path. The intact typed texts wholly inside the lasso, as exact. Every row already on the page as "identifier (short name): prose", so that a note can name one. One retry in the same conversation when the reply is not the required JSON. | Marks, statements, proofs, the Genius's answers, cited passages; the page index and the page tools (`5-agents/context.md`). |
+| Driver → Conjecturer (reading a lasso) | The image of the lassoed strokes, rendered by the server. The kind of ink as "handwriting" ("typed text" for typed text); whether the region is an expression, a group or a diagram is set afterwards from the rows it reads, and grouping is only in the archive's `ink.png` and in the recognisers' bench (`recog/`), which measures recognisers outside the reading path. The intact typed texts wholly inside the lasso, as exact. Every row already on the page as "identifier (short name): prose", so that a note can name one. How to tell an editing note, a note on how the rows are to be arranged (R-282 in `2-page/rows-and-margin.md`). One retry in the same conversation when the reply is not the required JSON. | Marks, statements, proofs, the Genius's answers, cited passages; the page index and the page tools (`5-agents/context.md`). |
 
 A lasso of intact typed text alone makes no call.
 
@@ -87,7 +87,10 @@ lasso MUST go with it as exact, and a lasso of such objects alone is read by the
 `2-page/typed-text-and-keys.md`). There is no
 separate recogniser and no question about a disagreement between two readings: one model reads the image and sorts
 what it reads, and the rule that its reading is the record, shown for checking, guards against a model that silently
-corrects what it reads. A reading that fails MUST end the region's wait with its reason.
+corrects what it reads. A reading that fails MUST end the region's wait with its reason. Ink read as an editing note
+(R-282 in `2-page/rows-and-margin.md`) MUST be that one note, its prose the whole reading, whatever else the model
+made of it: what it asks the section's sentences to say is the Chair's to write, never a question, a claim or another
+row over the same ink, and code, not the model, holds to it.
 
 ### R-266 · Recognition is one library, for the page and for other applications
 

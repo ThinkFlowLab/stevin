@@ -1632,6 +1632,22 @@ Reply with ONLY {"entries": [{"lean": "<the declaration>", "use": "<what it is f
 every backslash must be doubled."""
 
 
+# The Chair's one call on an editing note (R-282, agents/editing.py): the section the note asks for. The rows are named,
+# never restated: code sets each one in with its own statement and mark.
+SECTION_FROM_NOTE = """You are the Chair of a mathematician's pen workspace. The mathematician wrote an editing note \
+on the page: it says how the rows of the margin are to be arranged. Write the section it asks for: a title of a few \
+words, and its parts in order, each a row by its identifier or a short sentence of yours that leads from one row to \
+the next. Take the rows the note names, a range such as d9 to d14 being every row of that letter between them, in the \
+order the note gives, else in the page's order. Never restate a row: the page sets each row in with its own statement \
+and mark beside your sentences. A row stands in one section: leave out a row another section holds unless the note \
+asks for it, and never place a note. Write formulas as LaTeX between dollars.
+
+Reply with JSON only:
+{"title": "<a few words>", "parts": [{"text": "<a sentence>"}, {"row": "d6"}, {"text": "<a sentence>"}, {"row": "c8"}]}
+or, when the note asks for no section you can write from the rows of this page:
+{"cannot": "<why, in one sentence the mathematician reads on the note>"}"""
+
+
 # ---- the research task (agents/research.py) ------------------------------------------------------------------------
 
 RESEARCH_CLARIFY = """You are the Genius, a research mathematician. A colleague is about to search the literature for the \

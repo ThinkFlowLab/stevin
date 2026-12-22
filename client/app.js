@@ -275,7 +275,8 @@ function undo() {
   else if (a.type === 'retype') { eraseIds(a.ids); restoreIds(a.oldIds); }
   else if (a.type === 'eraser') { restoreIds(a.ids); eraseIds(a.masks); }      // what it took back, its masks taken off
   else if (a.type === 'forget') margin.unforget(a.claimId).catch((err) => console.warn('unforget refused', err.message));
-  else if (a.type === 'section') margin.restoreSection(a.sectionId).catch((err) => margin.refuse(`The section could not come back: ${err.message}`));   // R-281
+  else if (a.type === 'section') (a.notes ? Promise.all(a.notes.map(id => margin.unforget(id))) : margin.restoreSection(a.sectionId))
+    .catch((err) => margin.refuse(`The section could not come back: ${err.message}`));   // R-281
   else if (a.type === 'withdraw') margin.withdraw(a.claimId, a.id).catch((err) => console.warn('undo of withdraw refused', err.message));
   else if (a.type === 'order') margin.sendOrder(a.before).catch((err) => console.warn('order refused', err.message));
   else if (a.type === 'adopt') margin.forgetIds(a.ids).then(() => Promise.all((a.replaced || []).map(id => margin.unforget(id))))
@@ -293,7 +294,8 @@ function redo() {
   else if (a.type === 'retype') { eraseIds(a.oldIds); restoreIds(a.ids); }
   else if (a.type === 'eraser') { eraseIds(a.ids); restoreIds(a.masks); }
   else if (a.type === 'forget') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), claimId: a.claimId });
-  else if (a.type === 'section') margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), sectionId: a.sectionId })
+  else if (a.type === 'section') (a.notes ? margin.forgetIds(a.notes)
+    : margin.send({ type: 'forget', id: newId('f'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), sectionId: a.sectionId }))
     .catch((err) => console.warn('remove refused', err.message));
   else if (a.type === 'withdraw') {                     // withdrawn again: a fresh withdraw, which the next ctrl+z takes back
     const id = newId('wd');
@@ -414,7 +416,7 @@ const margin = new Margin($('claims'), $('questions'), {
   onWithdraw: (claimId, id) => record({ type: 'withdraw', claimId, id }),   // ctrl+z brings the withdrawn versions back
   onOrder: (before, after) => record({ type: 'order', before, after }),   // ctrl+z puts the rows back as they stood
   onAdopt: (ids) => record({ type: 'adopt', ids }),                        // ctrl+z takes an adopted row back
-  onSection: (sectionId) => record({ type: 'section', sectionId }),        // ctrl+z brings a removed section back
+  onSection: (sectionId, notes) => record({ type: 'section', sectionId, ...(notes ? { notes } : {}) }),   // ctrl+z brings a removed section back
   onCopy: (c) => copyDialog(c, { board: BOARD, page: PAGE, branch: BRANCH, commit: COMMIT, author: AUTHOR,     // server/copy.py
     open: (page, branch) => { leaving = true; location.search = `?board=${encodeURIComponent(BOARD)}&page=${encodeURIComponent(page)}${branch && branch !== 'main' ? `&branch=${encodeURIComponent(branch)}` : ''}`; } }),
   onSay: (text, extra) => chairPanel.say(text, 'keyboard', null, extra),   // a syllabus section tapped

@@ -93,7 +93,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `say` | A message to the Chair, typed, spoken or the help button's question; a tutor page's first one is the server's. | page, server | `text` | R-102 |
 | `scope` | An assumption row set aside for one claim, or taken back. | page | `claimId` | R-170 |
 | `search` | A proof search's state on a row or on a node of its tree. | agents, server | `claimId`, `status` | — |
-| `section` | A section of the margin: a title, the rows it holds in order and the Chair's text between them; written when asked. | agents | `title`, `body` | R-279, R-280 |
+| `section` | A margin section the Chair wrote when asked: a title, its rows in order, its text between; or an editing note not applied, and why. | agents | — | R-279, R-280, R-282 |
 | `select` | One of a row's answers selected as its plan. | page | `claimId` | — |
 | `setting` | One of the page's standing settings: the models its agents run on and their effort; a new page's copied from its origin. | page, server | `key`, `value` | R-94 |
 | `signature` | The mathematician signs a statement, which freezes it; a scripted run signs from the agents' socket. | page, agents, server | `claimId`, `statementId`, `signer` | R-13, R-14 |

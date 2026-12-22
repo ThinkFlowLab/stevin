@@ -63,11 +63,11 @@ def parse_reading(text: str):
 
 def claims_of(parsed) -> dict:
     """The library's Parsed or Items as the Conjecturer's rows: {"reading", "agrees", "disagreement", "claims": [{"short",
-    "prose", "symbols", "dependsOn", "kind", "buttons", "defines"?, "fixes"?, "about"?}]}."""
+    "prose", "symbols", "dependsOn", "kind", "buttons", "defines"?, "fixes"?, "about"?, "editing"?}]}."""
     return {"reading": parsed.reading, "agrees": parsed.agrees, "disagreement": parsed.disagreement,
             "claims": [{"short": i.name, "prose": i.text, "symbols": i.fields["symbols"], "dependsOn": i.fields["depends_on"],
                         "kind": i.kind, "buttons": BUTTONS[i.kind],
-                        **{k: i.fields[k] for k in ("defines", "fixes", "about") if k in i.fields}} for i in parsed.items]}
+                        **{k: i.fields[k] for k in ("defines", "fixes", "about", "editing") if k in i.fields}} for i in parsed.items]}
 
 
 def parse_claims(text: str) -> dict:

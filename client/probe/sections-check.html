@@ -98,6 +98,49 @@ await check('a_drag_orders_the_unplaced_rows_and_keeps_the_placed_rows_where_the
   eq(orderAfterDrag(['k3', 'k5'], new Set(), ['k5', 'k3']), ['k5', 'k3'], 'a flat page is ordered as dragged');
 });
 
+// editing notes (R-282): a section written from one keeps it at its foot; one not applied stands unplaced, flagged
+const strokes6 = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'];
+const enote = (id, ref, s, editing) => ({ ...row(id, ref, 'note', s, 'Group d1 and c1: the radius first.'), editing, appliesTo: ['d1', 'c1'] });
+function page2() {
+  const p = page();
+  p.mg.strokes = () => new Map(strokes6.map((k, i) => [k, { bbox: { y0: 10 * (i + 1) } }]));
+  return p;
+}
+await check('a_section_written_from_an_editing_note_keeps_the_note_at_its_foot_and_its_button_forgets_it', async () => {
+  const { host, list, mg } = page2();
+  try {
+    const e1 = enote('k6', 'n2', 's6', { section: 's1' });
+    mg.update({ claims: [...claims, e1], recognitions: [], regions: [], order: [], sections: [{ ...section, notes: ['k6'] }] });
+    const sec = list.querySelector('li.section');
+    ok(/the editing note/.test(sec.querySelector('.sec-foot').textContent) && !/set in by code/.test(sec.textContent), sec.querySelector('.sec-foot').textContent);
+    ok(/forgets n2/.test(sec.querySelector('.fold-head button.unsection').title), 'the bin says it forgets the note');
+    const top = [...list.children].map(li => li.dataset.key || li.dataset.section || li.className);
+    ok(!top.includes('k6'), 'an applied editing note is not among the unplaced rows');
+    ok(!list.querySelector('li[data-key="d1"] + li[data-key="k6"]') && !list.querySelector('ul.sec-items > li[data-key="k6"]'), 'nor after the row it names');
+    const foot = sec.querySelector('.sec-foot .fold');
+    ok(foot && foot.querySelector('.fold-body').hidden, 'the note folded at the foot');
+    foot.querySelector('.fold-head').click();
+    eq(foot.querySelector('li[data-key="k6"] .state').textContent, 'wrote s1', 'its phrase');
+    sent.length = 0; removed.length = 0;
+    sec.querySelector('.fold-head button.unsection').click();
+    await new Promise(r => setTimeout(r, 0));
+    eq(sent.filter(e => e.type === 'forget').map(e => [e.claimId, e.sectionId]), [['k6', undefined]], 'the note is forgotten, not the section');
+  } finally { host.remove(); }
+});
+
+await check('an_editing_note_not_applied_stands_unplaced_with_the_warning_sign_and_why', () => {
+  const { host, list, mg } = page2();
+  try {
+    const e2 = enote('k7', 'n3', 's7', { refused: 'c1 is in s1 (The surface) already' });
+    mg.update({ claims: [...claims, e2], recognitions: [], regions: [], order: [], sections: [section] });
+    const li = list.querySelector(':scope > li[data-key="k7"]');
+    ok(li && !li.classList.contains('after'), 'it stands among the unplaced rows, on its own line');
+    eq([li.querySelector('.state').textContent, !!li.querySelector('.marks .mk-warn')], ['not applied', true], 'flagged');
+    mg.select('k7');
+    ok(/Not applied\. c1 is in s1/.test(list.querySelector('li[data-key="k7"] .detail .objection').textContent), 'and says why');
+  } finally { host.remove(); }
+});
+
 await check('a_state_without_sections_clears_the_ones_drawn_and_a_refusal_shows_with_its_reason', () => {
   const { host, list, mg } = page();
   try {

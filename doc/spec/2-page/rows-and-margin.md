@@ -70,7 +70,8 @@ is a fold that opens in place. Every row has a bin and a drag handle (R-39, R-40
 mathematician's stands right after the row it is about (R-78).
 
 A page starts flat: its rows in the page's order. Rows are grouped into **sections** only when the mathematician asks
-for it, in the Chair's conversation; there is no button for it (R-279). The Chair writes a section: a title, the rows it
+for it, in the Chair's conversation or in an editing note, a note written in ink and lassoed like any other that says
+how the rows are to be arranged; there is no button for it (R-279, R-282). The Chair writes a section: a title, the rows it
 holds in their order, and its own text between them. The text names its rows, and code sets in each row's own
 statement and mark, so no model's paraphrase stands beside a mark and the text stays right when a row's record
 changes. Folded, a section is its heading; unfolded, it reads as a page of a paper, each row in it whole and still
@@ -146,9 +147,10 @@ A row of kind note is the mathematician's instruction to the agents ("use induct
 attached to the rows it is about by a rule in code, never by a model (the rows it names by identifier, in its text
 outside formulas, else the other rows of its lasso, else the whole page), MUST be shown to every job on those rows at
 the job's start, as the mathematician's note (`5-agents/context.md`), and MUST NOT offer a verb, start a job, set a
-mark or unlock anything a gate refuses: it is a proposal like a model's. A job MUST NOT wait on a note; one written
+mark or unlock anything a gate refuses: it is a proposal like a model's. An editing note is the one exception to
+"start a job": its section is written at once (R-282). A job MUST NOT wait on a note; one written
 while a job runs is seen by the next job. The row shows a grey square in place of a mark, the text, and the rows it
-applies to. It MUST stand right after the first row it names, and three or more notes after one row MUST fold into one
+applies to. Unless it is an editing note (R-282), it MUST stand right after the first row it names, and three or more notes after one row MUST fold into one
 line that names the row and how many notes there are; a note about the whole page, or about a row not in the margin,
 stands where its ink puts it.
 
@@ -200,6 +202,28 @@ line, as a row's bin, whose words are "Remove the section, keep its rows"; ctrl+
 back, unless one of its rows has been placed in another section since, which refuses the return with the reason. A
 row of a section that is forgotten MUST be taken out of it by code, and the section MUST say so; no model writes the
 section again for it, and a section whose rows are all forgotten no longer stands.
+
+### R-282 · An editing note is acted on at once and stands as a rule
+
+A note that says how the rows are to be arranged (grouped into a section with a title, or put in an order) is an
+editing note: a note with that property, read as such by the Conjecturer, keeping the note's ink, identifier and the
+rows it names. It MUST be acted on at once, as a question is answered at once, without a tap and without the Chair
+deciding whether to: the Chair writes the section it asks for in one call, and the wait shows on the note. The section
+MUST stand on the note: it keeps the rows and the order it was written with until the note is forgotten or all its
+ink erased, which removes it and leaves its rows unplaced; a row written later is not placed by an older note. A note
+whose section would take a row another section holds, that names a row this page does not have, or that asks for
+nothing the Chair can write as a section, MUST NOT be applied, and MUST say why on its row with the warning sign, judged
+once, when it is read; a row it names that is missing is said by name, never left out in silence, and a note that names
+the very section that holds the row is told that a second note does not change a section, not to remove it; it stands among the
+unplaced rows until it is forgotten or its ink erased. On a tutor page, whose sections are its syllabus's, a note is
+never an editing note. A section written again in the conversation still stands on the notes it was written from. An
+editing note's typed text that is edited (a typeset object, or the glyph strokes of an older page's text,
+`2-page/typed-text-and-keys.md`) MUST be read again at once, without a forget or a lasso by hand: its new note
+takes the old one's place, and one undo of the edit brings the old text, note and section back. A section written from
+a note that takes the place of a fallen one, because the note's text was edited or its ink read again, MUST keep that
+section's identifier; a new identifier is for a new section only. An applied editing note MUST stand, folded, at the foot of the section
+it wrote, and the section's button MUST forget it, which ctrl+z undoes. Where an undo brings a note back after its rows
+were placed in a section written since, the later section MUST keep them and the note MUST say so.
 
 ### R-278 · A row folds to one line and unfolds to its parts in a fixed order
 

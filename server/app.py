@@ -901,6 +901,25 @@ async def wait_for_recogniser(cfg: dict, deadline: float, poll_s: float) -> None
         await asyncio.sleep(min(poll_s, max(0.0, deadline - time.monotonic())))
 
 
+async def reread_text(app: web.Application, store: PageStore, text: dict, branch: str, here: str | None) -> dict:
+    """The lasso of a retyped editing note's new text, as the mathematician's own, appended and sent: the text is read
+    at once, its note takes the old one's place and its section the old section's (R-282). One undo of the retype
+    takes the new ink, and the region and the rows on it go with it."""
+    ids = [text["id"]] if text["type"] == "typeset" else [st["id"] for st in typed.stroke_events(text)]
+    b, pad = text.get("box") or {}, 6
+    if not ids or not b:
+        return text
+    now = int(time.time() * 1000)
+    las = {"type": "lasso", "id": f"l-{now}-{len(store.events):04d}", "board": store.board, "page": store.page,
+           "author": text.get("author"), "t0": now, "region": True, "retyped": text["id"], "strokeIds": ids,
+           "polygon": [[b["x0"] - pad, b["y0"] - pad], [b["x1"] + pad, b["y0"] - pad], [b["x1"] + pad, b["y1"] + pad], [b["x0"] - pad, b["y1"] + pad]],
+           **({"branch": branch} if branch != history.MAIN else {})}
+    seq = store.append(las)
+    log.info("%s/%s seq %d lasso %s of the retyped editing note %s", store.board, store.page, seq, las["id"], text["id"])
+    await broadcast(app["pages"], store.board, store.page, dict(las, seq=seq), branch=here)
+    return dict(las, seq=seq)
+
+
 def start_recognition(app: web.Application, store: PageStore, lasso_id: str, ids: list[str]) -> None:
     """A lasso's recognition as a background job (invariant 8): nothing waits on it, and each lasso is read once."""
     running: set = app["recognising"]
@@ -2984,7 +3003,9 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     # a change pending: Prove, Formalise, Re-formalize held on the rows it reaches
                     reason = page_review.held(pend, ev) or (page_review.forget_refusal(here_state, ev) if ev["type"] == "forget" else None)
             if reason is None and (ev["type"] == "section" or (ev["type"] in ("forget", "unforget") and ev.get("sectionId"))):
-                # a row stands in one section, decided at the write (R-280, invariant 9)
+                # a row stands in one section, decided at the write (R-280, invariant 9); a section written from notes
+                # that take the place of fallen ones continues that section, with its identifier (R-282)
+                ev = page_sections.settle(store.state(branch), history.visible(store.events, branch), ev)
                 reason = page_sections.write_refusal(store.state(branch), history.visible(store.events, branch), ev)
             if reason is None and ev["type"] == "fix":           # Fix (R-265): the mathematician starts it, the agents end it
                 reason = ("the agents only end a Fix" if ev.get("action") != "end" else None) if is_agent \
@@ -3151,6 +3172,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             pending_before = (store.state(branch).get("pending") if (ev["type"] == "statement" and ev.get("definition"))
                               or ev["type"] in ("signature", "unforget") else None)
             before = regions_view(store.state(branch)) if ev["type"] in INK_EVENTS else None
+            # retyping an editing note's text reads the new text at once, as a lasso of it would (R-282)
+            reread = ev["type"] in ("text", "typeset") and not is_agent and page_sections.retyped_note(history.visible(store.events, branch), ev)
             for mine in first:
                 await broadcast(pages, board, page, dict(mine, seq=store.append(mine)), branch=here)
             seq = store.append(ev)
@@ -3191,6 +3214,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             await broadcast(pages, board, page, out, exclude=ws, branch=here)
             for mine, own_seq in zip(own, own_seqs):     # the server's own events go to every socket, the agents' driver included
                 await broadcast(pages, board, page, dict(mine, seq=own_seq), branch=here)
+            if reread:
+                ev = await reread_text(request.app, store, dict(ev, seq=seq), branch, here)
             if ev["type"] == "lasso" and ev.get("region") and ev.get("strokeIds"):
                 start_recognition(request.app, store, ev["id"], ev["strokeIds"])
                 if not is_agent:

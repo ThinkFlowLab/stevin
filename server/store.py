@@ -168,7 +168,7 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 # withdraws and the fold leaves out what that job's own lane wrote in between. What it may take back is the agent's own
 # work and nothing else: a `certificate` and its `breakdown` are the kernel's word, a `citation` is a verified passage,
 # a `signature` is the mathematician's, and the server's `search ready` follows a signature, not a tap.
-LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
+LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review", "section")   # section: an editing note's section (R-282)   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
 PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
 # `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
@@ -1909,6 +1909,19 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
                 c["plan"], c["planSince"] = plans[-1]["plan"], plans[-1].get("ts")
             c["smallPrint"] = (f"syllabus · {len(c.get('sections') or [])} sections, {len(c['taught'])} taught · told to no other agent"
                                + (f" · {c['smallPrint']}" if c.get("smallPrint") not in (None, "", "no evidence yet") else ""))
+    # The margin's sections, and what became of each editing note (R-282): applied in a section, not applied and why,
+    # or its section given way to one written later; a note not yet read by the Chair is being written
+    secs, edited = page_sections.fold_all(events, out_claims, refs)
+    on_tutor = (tutor.fold(events) or {}).get("kind") == "tutor"
+    for c in out_claims:
+        if c.get("kind") == "note" and c.get("editing") and on_tutor:
+            del c["editing"]            # a tutor page's sections are its syllabus's: there an editing note is a note
+        elif c.get("kind") == "note" and c.get("editing"):
+            c["editing"] = edited.get(c["id"]) or {"writing": True}
+            c["smallPrint"] = "editing note · " + (f"applied in {c['editing']['section']}" if "section" in c["editing"]
+                                                   else f"not applied: {c['editing']['refused']}" if "refused" in c["editing"]
+                                                   else f"its rows are in {c['editing']['shadowed']} now" if "shadowed" in c["editing"]
+                                                   else "the Chair writes its section")
     text_rows = []                      # typed text as its ink stands: the archive's sources, and what a lasso reads exactly
     for tid, tev in texts.items():
         st = typed.status(tev, strokes)
@@ -1917,7 +1930,7 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     return {"seq": seq, "strokes": list(strokes.values()), "recognitions": recognitions, "claims": out_claims,
             "regions": regions, "order": order,
             # the margin's sections (R-279); no key on a page that has none, which a recorded page's state keeps
-            **({"sections": secs} if (secs := page_sections.fold(events, out_claims, refs)) else {}),
+            **({"sections": secs} if secs else {}),
             "texts": text_rows,
             "thread": thread,
             "papers": page_papers.fold(events, paper_refs(events)),
