@@ -502,8 +502,8 @@ check('the_margin_builds_what_an_agent_wrote_and_shows_the_reading_of_the_ink_as
     mg.update({ claims: [long, proved, bare], recognitions: [reading], regions: [], order: ['k1', 'k2', 'k3'] });
     mg.select('k2');
     const text = list.querySelector('li[data-id="k1"] div.text');
-    eq([text.classList.contains('prose'), tags(text, 'strong, em, br, p'), css(text, 'webkitLineClamp'), text.scrollHeight > text.clientHeight + 4], [false, ['strong', 'em'], '2', true],
-       'a row\'s text is one field: emphasis, no block, cut to two lines of running text until it is selected');
+    eq([text.classList.contains('prose'), tags(text, 'strong, em, br, p'), css(text, 'whiteSpace'), text.scrollWidth > text.clientWidth + 4], [false, ['strong', 'em'], 'nowrap', true],
+       'a row\'s text is one field: emphasis, no block, one line of running text until it is selected');
     const b = list.querySelector('.detail div.breakdown.prose');
     ok(b, 'the breakdown is free prose in a div');
     eq([tags(b, 'p, br, strong, code'), b.querySelectorAll('.math').length, /\*\*|`/.test(b.textContent), css(b.querySelector('p'), 'whiteSpace')], [['p', 'code', 'br', 'strong', 'p'], 1, false, 'normal'],
@@ -534,12 +534,12 @@ check('the_margin_builds_what_an_agent_wrote_and_shows_the_reading_of_the_ink_as
        [[], ['em'], 1, true, true], 'a step\'s title and text are one field each: its number and a dash stay text, a displayed formula is typeset');
     eq([reply.querySelector('p.short strong').textContent, tags(reply.querySelector('.objection'), 'span em'), step.children[2].textContent], ['induction', ['em'], 'hypotheses: n≥1; a * b'],
        'the short answer, an objection, the hypotheses');
-    ok([...reply.querySelectorAll('.small')].some(e => e.textContent === 'met in revision: an open **mark · a second text'), 'texts joined in one line are read each on its own');
+    eq([...reply.querySelectorAll('.resolved .small')].map(e => e.textContent), ['an open **mark', 'a second text'], 'the objections met, each read on its own');
   } finally { host.remove(); }
 });
 
-// A row cut to two lines is running text: its line breaks are spaces until it is selected
-check('a_row_cut_to_two_lines_shows_two_lines_of_words_and_its_line_breaks_once_it_is_selected', () => {
+// A folded row is one line of running text: its line breaks are spaces until it is selected
+check('a_folded_row_is_one_line_of_words_and_shows_its_line_breaks_once_it_is_selected', () => {
   const host = document.createElement('div'); host.id = 'margin'; host.style.width = '400px';
   const list = document.createElement('ul'); list.id = 'claims';
   const questions = document.createElement('div'); questions.id = 'questions';
@@ -548,7 +548,7 @@ check('a_row_cut_to_two_lines_shows_two_lines_of_words_and_its_line_breaks_once_
   const row = (id, ref, prose, more = {}) => ({ id, ref, kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], prose, record: { requests: [] }, ...more });
   const claims = [row('k1', 'c1', `First paragraph.\n\n${words}`), row('k2', 'y1', 'Syllabus\n1. Open sets\n2. Closed sets\n3. Compactness'),
     row('k3', 'c3', '', { helper: 'k1', lean: 'theorem h : True', record: { requests: [], statement: { id: 'st3', readback: `Let $n$ be odd.\n\n${words}` } } })];
-  // the lines of words inside the box of a row's text: its text's rectangles that the cut leaves in sight, one line
+  // the lines of words inside the box of a row's text: its text's rectangles in sight, one line
   // for those that overlap in height (the row's identifier is set smaller than its words)
   const lines = (text) => {
     const box = text.getBoundingClientRect(), rects = [];
@@ -567,8 +567,8 @@ check('a_row_cut_to_two_lines_shows_two_lines_of_words_and_its_line_breaks_once_
     mg.update({ claims, recognitions: [], regions: [], order: ['k1', 'k2', 'k3'] });
     const text = (id) => list.querySelector(`li[data-id="${id}"] div.text`);
     for (const id of ['k1', 'k3']) {
-      eq([text(id).querySelectorAll('br').length, lines(text(id)), text(id).scrollHeight > text(id).clientHeight + 4, text(id).textContent.includes('. Second paragraph')], [0, 2, true, false],
-         `${id}: two lines of words and no blank line, the paragraphs a space apart`);
+      eq([text(id).querySelectorAll('br').length, lines(text(id)), text(id).scrollWidth > text(id).clientWidth + 4, text(id).textContent.includes('. Second paragraph')], [0, 1, true, false],
+         `${id}: one line of words and no blank line, the paragraphs a space apart`);
       ok(/(First paragraph|be odd)\.\s+Second paragraph/.test(text(id).textContent), `${id}: a space where the break was: ${text(id).textContent.slice(0, 60)}`);
     }
     eq([text('k2').querySelectorAll('br').length, text('k2').textContent], [0, 'y1 Syllabus 1. Open sets 2. Closed sets 3. Compactness'], 'a row of short lines is running text');

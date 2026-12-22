@@ -1,4 +1,5 @@
 <!doctype html><meta charset="utf-8"><title>running</title>
+<link rel="stylesheet" href="../style.css">
 <!-- Checks of the row's verb buttons while a lane is at work (client/margin.js: runningVerb, busyReason, verbButtons), run in
      headless Chrome by tests/test_verbs_browser.py. The result is the page's title. -->
 <body>
@@ -132,7 +133,7 @@ await check('the_plan_has_no_tap_of_its_own_and_says_what_is_adopted_and_hidden'
   const d = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' });
   ok(![...d.querySelectorAll('button')].some(x => /plan/.test(x.textContent)), 'a plan tap is left');
   ok(/adopted c7 \(stated, not signed\) · hidden: c1.1, c1.3/.test(d.textContent) && /Prove waits for the signature of c7/.test(d.textContent), d.textContent);
-  ok([...d.querySelectorAll('.step > b')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
+  ok([...d.querySelectorAll('.step b.num')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
 });
 await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', () => {
   const parent = { id: 'c1', ref: 'c1', kind: 'claim', buttons: ['formalise', 'prove'], statementId: 'st1', signedStatementId: 'st1',
@@ -174,6 +175,32 @@ await check('the_exercise_detail_has_check_answer_and_hints', () => {
   const d = mg.detail({ ...exerciseRow, record: { notes: [], requests: [] } });
   const labels = [...d.querySelectorAll('.verbs button')].map(b => b.textContent);
   ok(labels.join('|') === 'Check answer|Hints', labels.join('|') || 'no buttons');
+});
+await check('every_button_of_the_verbs_line_is_as_tall_as_copy_to', () => {
+  // the line as a row's detail has it: a cancel (🛑), a greyed verb, a done one (✓), Bring up to date, a learner's verb, Copy to…
+  const done = { id: 'c8', kind: 'claim', buttons: ['formalise', 'prove', 'ideas'],
+    record: { requests: [{ id: 'rq8', verb: 'ideas' }], genius: [{ requestId: 'rq8', mode: 'ideas', outcome: 'answered' }], notes: [] } };
+  const host = document.createElement('ul'); host.id = 'claims'; host.style.width = '300px';
+  const li = document.createElement('li'); li.className = 'claim selected';
+  const detail = document.createElement('div'); detail.className = 'detail';
+  const verbs = document.createElement('div'); verbs.className = 'verbs';
+  const btn = (cls, text) => { const b = document.createElement('button'); b.className = cls; b.textContent = text; return b; };
+  verbs.append(btn('up-to-date', 'Bring up to date'), ...verbButtons(formalising, async () => {}).querySelectorAll('button'),
+    ...[...verbButtons(done, async () => {}).querySelectorAll('button')].filter(b => /✓/.test(b.textContent)),
+    btn('learner', 'Explain this'), btn('copy', 'Copy to…'));
+  detail.append(verbs); li.append(detail); host.append(li); document.body.append(host);
+  try {
+    for (const [w, lines] of [['900px', 1], ['300px', 2]]) {     // one line at the margin's width; wrapped when narrow
+      host.style.width = w;
+      const all = [...verbs.querySelectorAll('button')].map(b => [b.textContent, b.disabled, b.getBoundingClientRect()]);
+      ok(all.some(([t]) => /🛑/.test(t)) && all.some(([, d]) => d) && all.some(([t]) => /✓/.test(t)), JSON.stringify(all.map(([t, d]) => [t, d])));
+      const h = verbs.querySelector('button.copy').getBoundingClientRect().height;
+      const tall = all.filter(([, , r]) => Math.abs(r.height - h) > 0.5).map(([t, , r]) => `${t} ${r.height}`);
+      ok(!tall.length, `at ${w}, not ${h} tall: ${tall.join(', ')}`);
+      const tops = new Set(all.map(([, , r]) => Math.round(r.top)));
+      ok(lines === 1 ? tops.size === 1 : tops.size >= 2, `at ${w}, ${tops.size} lines`);
+    }
+  } finally { host.remove(); }
 });
 await check('a_reading_without_its_words_never_says_null', () => {
   const n = senseNote({ sense: { first: 'states', second: null, agreed: true, why: null } });
