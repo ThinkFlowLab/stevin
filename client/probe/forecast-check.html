@@ -8,6 +8,7 @@ import { replyBlock } from '../reply.js';
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
 const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const eq = (a, b, msg) => { const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) throw new Error(`${msg}: ${x} ≠ ${y}`); };
 const plan = (forecast, steps) => ({ id: 'rp1', mode: 'ideas', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [],
   resolved: [], further: [], forecast, steps: steps || [{ item: 's1', kind: 'claim', label: 'derived', text: 'easy' }] });
 
@@ -17,6 +18,9 @@ await check('a_red_cross_says_not_today_above_the_steps', () => {
   ok(f && f.querySelector('.fc-cross svg') && /not today/.test(f.textContent), d.innerHTML.slice(0, 300));
   ok(f.compareDocumentPosition(d.querySelector('.step')) & Node.DOCUMENT_POSITION_FOLLOWING, 'the verdict comes before the steps');
   ok(/uncertain/.test(f.textContent) && /uncertain/.test(f.title), f.title);
+  eq([f.querySelector('.fold-head').textContent.replace(/^[▸▾] /, ''), f.querySelector('.fold-body').hidden, !!f.querySelector('.fold-head .fc-cross')],
+    ['Proof cost estimate', true, true], 'a fold, shut, headed in words, its sign on the heading');
+  ok(!/Prove: /.test(f.textContent), f.textContent);
 });
 
 await check('a_warning_sign_in_the_holds_colour_says_past_the_hold', () => {

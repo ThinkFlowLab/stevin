@@ -531,7 +531,7 @@ check('the_margin_builds_what_an_agent_wrote_and_shows_the_reading_of_the_ink_as
        [[], ['em'], 1, true, true], 'a step\'s title and text are one field each: its number and a dash stay text, a displayed formula is typeset');
     eq([reply.querySelector('p.short strong').textContent, tags(reply.querySelector('.objection'), 'span em'), step.children[2].textContent], ['induction', ['em'], 'hypotheses: n≥1; a * b'],
        'the short answer, an objection, the hypotheses');
-    ok([...reply.querySelectorAll('.small')].some(e => e.textContent === 'met in revision: an open **mark · a second text'), 'texts joined in one line are read each on its own');
+    eq([...reply.querySelectorAll('.resolved .small')].map(e => e.textContent), ['an open **mark', 'a second text'], 'the objections met, each read on its own');
   } finally { host.remove(); }
 });
 

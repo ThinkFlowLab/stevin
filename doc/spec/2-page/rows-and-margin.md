@@ -50,7 +50,7 @@ set in the formulas' serif face, its parts in a fixed order, each saying whose i
 
 1. the verbs, the ones done ticked;
 2. the statement: folded once signed ("The Lean statement, signed by …"), the read-back and the Lean as signed;
-3. the Genius's answer (R-175 in `5-agents/genius.md`);
+3. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`);
 4. the proof: the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
    folds, the Mathlib declarations offered ("In Mathlib", one name a line, each a link to its page in the Mathlib
    documentation). Only on a claim or an example: a definition, an assumption, a question, a note

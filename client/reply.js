@@ -29,20 +29,21 @@ function costlyEl(c) {
   return k;
 }
 
-/** The forecast's line at the top of a plan (doc/spec/4-proof/forecast.md): where its Prove will most likely end in
- * money and time, as a frequency; a red cross for "not today", the warning sign in the hold's colour for "past the
- * hold". */
-export function forecastEl(f) {
+/** The forecast at the top of a plan (doc/spec/4-proof/forecast.md), a fold headed "Proof cost estimate", shut: where
+ * its Prove will most likely end in money and time, as a frequency; a red cross for "not today", the warning sign in
+ * the hold's colour for "past the hold", both on the heading, so that they show while it is shut. */
+export function forecastEl(f, ctx = null, key = 'reply') {
   if (!f || !f.line) return null;
-  const d = el('div', `forecast${f.sign ? ` ${f.sign}` : ''}`);
+  const head = [];
   if (f.sign) {
     const i = el('i', f.sign === 'cross' ? 'fc-cross' : 'fc-warn');
     i.innerHTML = f.sign === 'cross' ? ICONS.cross : ICONS.warn;
     i.title = f.sign === 'cross' ? 'not today' : 'triggers the automatic spending hold';
-    d.append(i);
+    head.push(i);
   }
+  head.push(el('span', 'small', 'Proof cost estimate'));
   const stage = { plan: 'at the plan', prove: 'at the Prove', first: 'after the first rounds', running: 'as it runs', end: 'at its end' }[f.stage] || '';
-  d.append(el('span', 'small', `Prove: ${f.line}`));
+  const d = (ctx ? ctx.fold : ownFolds)(`${key}#forecast`, head, (b) => b.append(el('div', 'small', f.line)), { cls: `forecast${f.sign ? ` ${f.sign}` : ''}` });
   d.title = `the forecast ${stage}, for this claim alone, as if nothing else ran; information only, it changes nothing`
     + (f.calibrated === false && f.p50 != null ? '\nuncertain: on the recorded proofs, forecasts like this one were often wrong' : '')
     + (f.proofChance ? `\n${f.proofChance}` : '')
@@ -299,7 +300,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
   const num = (i) => (plan && plan.ref ? `${plan.ref}.${i + 1}` : String(i + 1));     // c1.3: a note in ink may name it
   const quick = reply.stage === 'quick';
   const d = el('div', `reply ${reply.outcome}${quick ? ' quick' : ''}`);
-  if (reply.earlier) d.append(el('div', 'small stale-def', '⟳ about an earlier statement of this row'));
+  if (reply.earlier && reply.mode in { plan: 1, attack: 1 }) d.append(el('div', 'small stale-def', '⟳ about an earlier statement of this row'));
   if (reply.mode === 'plan') {
     // the planning stage of a stuck proof search (R-115): lemmas that compile with the signed theorem proved
     // from them, each tried by automation (a status, not a proof); each is a helper row, signed together below
@@ -334,9 +335,26 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
   }
   const head = { answered: reply.mode === 'ideas' ? 'Ideas.' : (quick ? 'Quick answer.' : 'Answer.'), unanswered: 'Not answered.',
     'ill-posed': 'The question is ill-posed.' }[reply.outcome] || 'The Genius.';
-  const fc = forecastEl(reply.forecast);         // the verdict, first, above the steps
+  const fc = forecastEl(reply.forecast, ctx, `${ctx.key}#${reply.id || 'draft'}`);   // the estimate, first, folded
   if (fc) d.append(fc);
   d.append(shortEl(head, reply.short, 'Genius · open'));
+  // the steps right under the answer's text; the remarks on the answer after them (R-175)
+  stepLists(d, reply, adopt, ctx, num);
+  const pb = planBlock(reply, plan);
+  if (pb) d.append(pb);
+  if (plan && plan.answer) {                      // a question's answer as a claim, read back and signed
+    const a = plan.answer;
+    if (a.done) d.append(el('div', 'small', `the answer is formalised as ${a.done.ref} · ${(a.done.marks || ['open']).join(' + ')}`));
+    else {
+      const b = el('button', null, 'Formalise the answer');
+      b.title = 'state the answer as a claim of its own, complete ("exactly these"), to read back and sign; its negation is searched from the start; the question stays a question';
+      b.addEventListener('click', () => { b.disabled = true; a.tap().catch((err) => { b.disabled = false; b.textContent = `refused: ${err.message}`; }); });
+      const row = el('div', 'actions');
+      row.append(b);
+      d.append(row);
+    }
+  }
+  if (reply.earlier) d.append(el('div', 'small stale-def', '⟳ about an earlier statement of this row'));
   if (reply.drafted) {                           // what the unchecked draft said, withdrawn by the checks (R-233)
     d.append(inlineEl('div', 'small withdrawn', `the unchecked draft said: ${reply.drafted.short || ''} (${reply.drafted.outcome}) · withdrawn after the checks${(reply.objections || []).length ? ', for the objections below' : ''}`));
   }
@@ -354,23 +372,9 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
     sg.append(inlineEl('span', null, s.text));
     d.append(sg);
   }
-  if ((reply.resolved || []).length) {
-    d.append(joined('div', 'small', 'met in revision: ', reply.resolved.map(o => o.text), ' · '));
-  }
-  stepLists(d, reply, adopt, ctx, num);
-  const pb = planBlock(reply, plan);
-  if (pb) d.append(pb);
-  if (plan && plan.answer) {                      // a question's answer as a claim, read back and signed
-    const a = plan.answer;
-    if (a.done) d.append(el('div', 'small', `the answer is formalised as ${a.done.ref} · ${(a.done.marks || ['open']).join(' + ')}`));
-    else {
-      const b = el('button', null, 'Formalise the answer');
-      b.title = 'state the answer as a claim of its own, complete ("exactly these"), to read back and sign; its negation is searched from the start; the question stays a question';
-      b.addEventListener('click', () => { b.disabled = true; a.tap().catch((err) => { b.disabled = false; b.textContent = `refused: ${err.message}`; }); });
-      const row = el('div', 'actions');
-      row.append(b);
-      d.append(row);
-    }
+  if ((reply.resolved || []).length) {             // what the Critic objected to and the revision met, folded
+    d.append(ctx.fold(`${ctx.key}#${reply.id || 'draft'}#resolved`, [el('b', 'lh', 'Critic feedback applied'), ` · ${reply.resolved.length}`],
+      (b) => reply.resolved.forEach(o => b.append(inlineEl('div', 'small', o.text))), { cls: 'list resolved' }));
   }
   if (quick) {
     const row = el('div', 'harder');
