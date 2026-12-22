@@ -336,6 +336,18 @@ async def test_a_deleted_page_takes_its_sources_and_a_restart_fails_a_cut_fetch(
     assert not (page.root / "b" / "1.sources").exists() and list((page.root / "b" / ".trash").glob("*.sources"))
 
 
+def test_a_sources_own_jsonl_is_never_taken_for_a_pages_log(tmp_path):
+    from corpus.fetch import cited_ids
+    from server.migrate import page_logs
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "1.jsonl").write_text('{"type": "citation", "verified": true, "paperId": "p-page"}\n')
+    for d in ("b/1.sources/so-1-aa/files/runs", "b/.trash/1-1.sources/so-1-aa/files"):
+        (tmp_path / d).mkdir(parents=True)
+        (tmp_path / d / "ledger.jsonl").write_text('{"type": "citation", "verified": true, "paperId": "p-source"}\n')
+    assert page_logs(tmp_path) == [tmp_path / "b" / "1.jsonl"], "a fetched repository's file would stop the migration, and the server"
+    assert cited_ids(tmp_path) == {"p-page"}
+
+
 # ---- the Chair's tool, the told line and the job's tools ----
 
 def test_the_chairs_page_fetch_proposes_and_fetches_nothing():

@@ -197,6 +197,8 @@ def cited_ids(pages_root: Path | None = None) -> set[str]:
     root = pages_root or HERE.parent / "server" / "pages"
     ids: set[str] = set()
     for log in root.rglob("*.jsonl"):
+        if any(x.endswith(".sources") for x in log.relative_to(root).parts[:-1]):
+            continue                        # a fetched repository's own files, never a page's record (R-289)
         for line in log.read_text(encoding="utf8", errors="replace").splitlines():
             if '"citation"' in line:
                 try:
