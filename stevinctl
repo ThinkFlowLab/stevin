@@ -32,6 +32,7 @@
 #   ./stevinctl shot [board] [page] [prefix]   screenshot of a page with its margin (headless Chrome)
 #   ./stevinctl artifact --board B --page P [--out file.zip] [--last]   the page as a report: PDF, LaTeX, programs, Lean; --last the Chair's newest
 #   ./stevinctl setup tex      say whether TeX Live has what the report's compile needs
+#   ./stevinctl setup research the research task's loop, experimental (Deep Agents in research/.venv, about 170 MB)
 #   ./stevinctl recheck <archive.zip>   re-check an exported page's proofs with the full certificate check (R-20)
 #   ./stevinctl bench recog --board B --page P [--route current --route deepseek-flash --repeat 3]
 #                       the same ink through each configured recogniser route, timed (recog/bench.py)
@@ -271,6 +272,14 @@ case "${1:-}" in
       fi
       if [ -z "$missing" ]; then echo "tex: ready ($(pdflatex --version | head -1))"
       else echo "tex: missing$missing; on Debian or Ubuntu: sudo apt install texlive-latex-base texlive-latex-recommended texlive-fonts-recommended lmodern"; exit 1; fi
+    elif [ "${2:-}" = research ]; then   # the research task's loop (agents/research.py): an optional uv project of its own, about 170 MB
+      # Experimental: not part of the basic install nor of the WSL image. Its own environment, research/.venv, so that
+      # Deep Agents and LangChain never enter Stevin's; the loop runs with no network of its own (unshare -rn).
+      command -v uv >/dev/null || { echo "research: uv is missing (./stevinctl setup installs it)"; exit 1; }
+      uv sync --project research --frozen || exit 1
+      if unshare -rn true 2>/dev/null; then echo "research: ready (research/.venv); tick Web research in the gear's Services to use it"
+      else echo "research: installed, but this system does not let a user make a network namespace (unshare -rn), so a research task will not start:"
+           echo "  on Ubuntu, sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0 (or an AppArmor profile for unshare)"; exit 1; fi
     elif [ "${2:-}" = sage ]; then   # the container backend's image: SageMath with GAP, PARI/GP, Maxima, Singular; a 1.5 GB download, about 5 GB on disk
       # First the daemon: rootless Docker (no administrator) registers itself as the Docker context `rootless`; when that
       # step of its own setup failed, `docker` finds no daemon though one runs, and neither does the sandbox service,
@@ -441,6 +450,8 @@ case "${1:-}" in
       [ -e .git ] || logged python3 -m server.update --adopt || true
       step "2/8 the Python environments (the workspace's, and the sandbox's own for the Experimenter's programs)"
       logged uv sync && logged uv sync --project sandbox || exit 1
+      # the research loop's, only where ./stevinctl setup research installed it (an update brings it to the new release)
+      if [ -d research/.venv ]; then logged uv sync --project research --frozen || echo "research: its environment did not update; ./stevinctl setup research"; fi
       # a contribution from this checkout carries no machine attribution (AGENTS.md, Attribution)
       [ -d .git ] || [ -f .git ] && { python3 -I scripts/attribution.py install-hook || true; }
       step "3/8 the configuration (config/endpoints.local.toml)"

@@ -3022,6 +3022,20 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                     reason = got
                 else:
                     ev["text"] = got[1]["text"]
+            if reason is None and ev["type"] == "request" and ev.get("via") == "chair" and not is_agent and not ev.get("stop"):
+                # a tap on the Chair's proposal of a research task (R-65): the mathematician's request, for the row and with
+                # the question the proposal names, taken once
+                got = chair_proposal(store, ev, "research")
+                if isinstance(got, str):
+                    reason = got
+                else:
+                    row = next((c for c in store.state(branch)["claims"] if c.get("ref") == got[1].get("row")), None)
+                    if row is None or row["id"] != ev.get("claimId") or ev.get("verb") != "research":
+                        reason = f"that proposal is a research task on {got[1].get('row')}"
+                    else:
+                        ev.pop("question", None)
+                        if got[1].get("question"):
+                            ev["question"] = got[1]["question"]
             if reason:
                 await ws.send_json({"type": "error", "id": ev.get("id") if isinstance(ev, dict) else None, "reason": reason})
                 continue

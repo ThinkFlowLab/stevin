@@ -23,7 +23,8 @@ def locked(lock: str) -> set[str]:
 
 
 @pytest.mark.parametrize("section,lock", [("## 2. Python packages of the workspace", "uv.lock"),
-                                          ("## 3. Python packages of the sandbox", "sandbox/uv.lock")])
+                                          ("## 3. Python packages of the sandbox", "sandbox/uv.lock"),
+                                          ("## 9. Python packages of the research loop", "research/uv.lock")])
 def test_the_notices_name_the_locked_packages(section, lock):
     listed, wanted = table(section), locked(lock)
     assert listed == wanted, (f"{lock} and THIRD_PARTY_NOTICES.md differ: missing from the notices {sorted(wanted - listed)}, "
@@ -31,6 +32,6 @@ def test_the_notices_name_the_locked_packages(section, lock):
 
 
 def test_no_table_of_python_packages_carries_versions():
-    for section in ("## 2. Python packages of the workspace", "## 3. Python packages of the sandbox"):
+    for section in ("## 2. Python packages of the workspace", "## 3. Python packages of the sandbox", "## 9. Python packages of the research loop"):
         body = NOTICES.split(f"\n{section}", 1)[1].split("\n## ", 1)[0]
         assert not re.search(r"(?m)^\| [^|]+ \| [0-9][^|]* \|", body), section

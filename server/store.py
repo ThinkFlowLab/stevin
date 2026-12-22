@@ -46,6 +46,7 @@ from server.paths import inside
 from server import review as page_review
 from server import fix as page_fix
 from kernel import leanid
+from agents import research_report
 from server.refs import applies_to, paper_refs, parse_ref, refs_of
 from server.schema import SCHEMA, external_refusal, field_problem, reserved_author
 from server.migrate import CURRENT as FORMAT, FormatError, header as format_header, is_header
@@ -116,9 +117,31 @@ NAME_MAX = {"defines": 80, "fixes": 40}
 # The verbs a margin row may offer; agents/schemas.BUTTONS draws from this set.
 # "answer" is not among them: only the request beside a question the Chair wrote carries it (`asked_tap_id`).
 REQUEST_VERBS = ("right", "wrong reading", "test examples", "formalise", "prove", "attack", "describe", "more",
-                 "compute", "check my example", "more examples", "repairs", "reformalise", "ideas", "try harder", "literature", "redraw",
+                 "compute", "check my example", "more examples", "repairs", "reformalise", "ideas", "try harder", "literature", "research", "redraw",
                  "formalise plan", "check", "hint",      # check, hint: an exercise's
                  "verify")                               # a tutor's derived result proved, started by code (R-153)
+
+
+def research_problem(ev: dict) -> str | None:
+    """A research task's `literature` event (agents/research.py): its record of queries, its report and its verdict."""
+    if ev.get("kind") != "research":
+        return "literature kind is research or absent"
+    if ev.get("verdict") is not None and ev["verdict"] not in RESEARCH_VERDICTS:
+        return f"research verdict is one of {RESEARCH_VERDICTS} or null"
+    for k, n in (("report", research_report.REPORT_CHARS), ("plan", 4_000), ("question", 2_000)):
+        if ev.get(k) is not None and not (isinstance(ev[k], str) and len(ev[k]) <= n):
+            return f"research {k} is text of at most {n} characters"
+    if ev.get("cut") is not None and not (type(ev["cut"]) is int and ev["cut"] > research_report.REPORT_CHARS):
+        return "research cut is the length of the report before it was cut, longer than the store keeps"
+    for k, n in (("queries", 300), ("fetches", 200), ("checked", 20)):
+        if ev.get(k) is not None and not (isinstance(ev[k], list) and len(ev[k]) <= n and all(isinstance(x, dict) for x in ev[k])):
+            return f"research {k} is a list of at most {n} records"
+    if not all(isinstance(q.get("query"), str) and len(q["query"]) <= 200 and q.get("outcome") in ("answered", "refused", "failed")
+               for q in ev.get("queries") or []):
+        return "a research query has its query (at most 200 characters) and its outcome: answered, refused or failed"
+    if ev.get("counts") is not None and not (isinstance(ev["counts"], dict) and all(isinstance(v, int) for v in ev["counts"].values())):
+        return "research counts are numbers"
+    return None
 
 
 def asked_tap_id(text_id: str) -> str:
@@ -143,16 +166,17 @@ TREE_BEGAN = "conditional: proved from its planner's lemmas, hidden in the tree"
 # withdraws and the fold leaves out what that job's own lane wrote in between. What it may take back is the agent's own
 # work and nothing else: a `certificate` and its `breakdown` are the kernel's word, a `citation` is a verified passage,
 # a `signature` is the mathematician's, and the server's `search ready` follows a signature, not a tap.
-LANES = ("formal", "genius", "experimenter", "librarian", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
+LANES = ("formal", "genius", "experimenter", "librarian", "research", "critic", "chair", "papers", "report", "exercise", "review")   # exercise: Check answer     # papers: a paper's reading
 SAY_SOURCES = ("keyboard", "voice", "button")
-PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
+PROPOSAL_KINDS = ("forget", "row", "ink", "order", "task", "show", "lesson", "tutor", "offer", "research")   # tutor: a tutor page, opened by the tap   # what the Chair may propose for the mathematician to tap;
 # `ink`: typed ink under a row, a kind older replies in the record carry; the Chair does not propose it and a tap on it is refused (R-104)
 # `task` and `show`: an offer started as a task when tapped, the way to a statement to sign          # typed, spoken (its transcript; `condensed` only on older messages), or the ? button's fixed question
 CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
 CANCELS = {"formal": ("statement", "gap", "search", "lemmas", "agreement", "negation", "reply"), "genius": ("reply", "draft", "hint"),
            "exercise": ("statement", "gap", "search", "check"),
-           "experimenter": ("evidence",), "librarian": ("lookup", "literature", "reference"), "critic": ("reply",), "chair": ("chair",)}
+           "experimenter": ("evidence",), "librarian": ("lookup", "literature", "reference"), "research": ("literature",),
+           "critic": ("reply",), "chair": ("chair",)}
 # A page's standing settings, part of its record. `lookups` is withdrawn: whether the Librarian may
 # ask outside is the installation's consent to literature search (server/consent.py), and it asks only on a tap; a page's
 # old `lookups` events stay in its log and change nothing. `model`, `critic_model`, `effort`: the models this page's agents run on, the Critic's and the rest's, and the
@@ -178,7 +202,10 @@ SEARCH_STATUS = ("ready", "running", "stopped", "skipped", "conditional", "close
 SHAPE_KINDS = ("line", "arrow", "polyline", "polygon", "circle", "ellipse", "arc")      # client/shapes.js
 # Where a Literature tap looked (the summary event `literature`): the index of named theorems, the papers on the
 # shelf, the zbMATH mirror, and the outside services of config/egress.toml.
-LITERATURE_WHERE = ("names", "shelf", "zbmath", "crossref", "arxiv", "page", "references")    # page, references: a page's papers
+LITERATURE_WHERE = ("names", "shelf", "zbmath", "crossref", "arxiv", "page", "references",     # page, references: a page's papers
+                    "theorems", "s2", "web", "fetch")     # a research task's (agents/research.py): its services, and the pages it read
+RESEARCH_VERDICTS = ("stated", "related", "not found")
+INSTALLS = ("research",)          # an optional part of Stevin a notice may say is not installed
 # Where the Lemma retriever got a candidate from (event `lemmas`): Mathlib's own lists of named theorems, its local index of
 # the pinned Mathlib, a notion of the statement's audit, `exact?` in a compile turn, and the search services.
 LEMMA_SOURCES = ("named", "index", "audit", "exact?", "loogle", "leansearch", "goal")
@@ -427,7 +454,8 @@ def validate(ev: object) -> str | None:
             return "chair needs a text"
         if ev.get("role", "reply") not in ("reply", "critic", "notice"):
             return "chair role is reply, critic or notice"
-        if ev.get("role") == "notice" and not (ev.get("component") in CONSENT_COMPONENTS and ev.get("locked") in (None, True)):
+        if ev.get("role") == "notice" and not (ev.get("component") in CONSENT_COMPONENTS and ev.get("locked") in (None, True)
+                                               or ev.get("install") in INSTALLS and ev.get("component") is None):
             return "a notice names the component that is off, and locked is true or absent"      # R-107, server/consent.notice
         if not isinstance(ev.get("sayIds", []), list) or not all(isinstance(i, str) for i in ev.get("sayIds", [])):
             return "chair sayIds must list say ids"
@@ -564,6 +592,10 @@ def validate(ev: object) -> str | None:
             return "literature found must list citation ids"
         if ev.get("note") is not None and not (isinstance(ev["note"], str) and len(ev["note"]) <= 200):
             return "literature note must be at most 200 characters"
+        if ev.get("kind") is not None:
+            why = research_problem(ev)
+            if why:
+                return why
     if t == "lemmas":                   # Mathlib declarations attached to a claim by the Lemma retriever; sets no mark
         cands = ev.get("candidates")
         if not isinstance(cands, list) or len(cands) > 12 or not all(
@@ -641,6 +673,9 @@ def validate(ev: object) -> str | None:
             return "request seen says what the tap saw: {statementId, lanes}"
         if ev.get("verb") == "formalise plan" and not ev.get("stop") and not isinstance(ev.get("replyId"), str):
             return "formalise plan names the reply whose steps are the plan (replyId)"
+        if ev.get("question") is not None and not (ev.get("verb") == "research" and isinstance(ev["question"], str)
+                                                   and 0 < len(ev["question"]) <= 2000):
+            return "a request's question is a Research tap's, at most 2000 characters"
     if t == "question":
         if not isinstance(ev.get("text"), str) or not isinstance(ev.get("options"), list) or len(ev["options"]) < 2:
             return "question needs text and at least two options (R-31)"
@@ -927,7 +962,7 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                        "label": cite_label(c), **({"ofStep": True} if c in of_step else {})}
                       for c in mine("citation") + of_step if c.get("verified") is True],
         # `ended`: its job left a `told`, so a job that ended without a statement is no longer shown at work
-        "requests": [{**_pick(r, ("id", "verb", "author", "t0", "replyId")), **({"by": r["by"]} if r.get("by") else {}), **({"seen": r["seen"]} if r.get("seen") else {}),
+        "requests": [{**_pick(r, ("id", "verb", "author", "t0", "replyId")), **({"by": r["by"]} if r.get("by") else {}), **({"question": r["question"]} if r.get("question") else {}), **({"seen": r["seen"]} if r.get("seen") else {}),
                       **({"stop": True} if r.get("stop") is True else {}), **({"cancels": r["cancels"]} if r.get("cancels") else {}),
                       **({"ended": True} if r.get("id") in ended else {})} for r in mine("request")],
         # what the Lemma retriever attached: the candidates of the newest event, and the closing attempts by statement
@@ -935,7 +970,11 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]]) -> dict:
                     "candidates": [_pick(c, ("decl", "statement", "doc", "module", "source")) for c in mine("lemmas")[-1].get("candidates") or []],
                     "closings": [{"statementId": l.get("statementId"), **_pick(l["closing"], ("closed", "decl", "seconds", "note"))}
                                  for l in mine("lemmas") if l.get("closing")]} if mine("lemmas") else None),
-        "literature": [_pick(l, ("id", "requestId", "searched", "found", "note", "t0")) for l in mine("literature")[-3:]],   # what each Literature tap searched
+        "literature": [{**_pick(l, ("id", "requestId", "searched", "found", "note", "t0")),      # a research task's summary too
+                        **{k: l[k] for k in ("kind", "verdict", "counts", "cut") if l.get(k) is not None},
+                        # its bottom line and sources, taken whole from the report when the row is read: never a stored, cut copy
+                        **({"summary": research_report.summary_of(l["report"])} if l.get("kind") == "research" and l.get("report") else {})}
+                       for l in mine("literature")[-3:]],   # what each Literature tap searched
         "progress": _pick(mark.progress, ("id", "agent", "text", "t0")),
         "notes": [_pick(n, ("id", "agent", "text", "t0", "lane")) for n in mark.notes],       # every lane at work on the claim
         # what the last jobs on this row were told and pulled, in summary; the prompt itself is behind a tap
@@ -1812,7 +1851,7 @@ def fold(events: list[dict], *, branch: str = "main") -> dict:
     thread = [{**_pick(e, ("type", "id", "text", "source", "critic", "transcript", "condensed", "audio", "role", "replyTo", "verdict", "sayIds", "stopReason",
                            "model", "seconds", "cost", "error", "seq", "ts", "author", "proposals", "started", "steps", "followUp", "cancelled", "reportId",
                            "syllabus", "checked", "opens")),
-               **({"component": e.get("component"), "locked": e.get("locked") is True} if e.get("role") == "notice" else {}),
+               **({"component": e.get("component"), "locked": e.get("locked") is True, **({"install": e["install"]} if e.get("install") else {})} if e.get("role") == "notice" else {}),
                **({"taken": taken[e["id"]]} if e.get("id") in taken else {})}
               for e in events if e.get("type") in ("say", "chair", "stop") and e.get("id") not in gone]
     for c in out_claims:                # a syllabus row says which of its sections the tutor has taught (R-146)
