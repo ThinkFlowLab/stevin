@@ -155,6 +155,9 @@ aiohttp process (`uv run python -m server.app`, port 8765, `[server]` in
   Research tap and its `literature` event of kind `research`, with no event of its own: `m<n>` per Research tap in log
   order, titled by the report's bottom line (`agents/research_report.bottom_line`), at work while its task runs, gone
   when the task was stopped before its report; no mark. The row it was asked on carries `reportRow` on that literature.
+  A `forget` naming the tap forgets a report whose task has ended (`forgotten_reports`): the row leaves the fold and
+  the row it was asked on leaves that literature out of its record; an `unforget` brings both back. The identifiers
+  are `refs.report_refs_of`.
 - `reports.py` (R-139 to R-141): the written report's `report` events (requested, stop, go by the
   mathematician or the Chair's tap; running with its stage, asking with the Chair's questions, done, failed, stopped by
   the driver), their fold (`state.reports`) and where a finished one is kept, `<board>/<page>.reports/<id>/`. Routes:

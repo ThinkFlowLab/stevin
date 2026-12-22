@@ -11,7 +11,7 @@ from __future__ import annotations
 import time
 from collections import Counter, OrderedDict
 
-from server.refs import refs_of
+from server.refs import refs_of, report_refs_of
 
 SKIP = {"stroke", "view", "timing", "erase", "restore", "move", "lasso", "recolour", "lemmas", "search", "output"}
 CAP_CHARS = 40_000                     # about 10 000 tokens; a busy page of 3 600 events is 34 500
@@ -29,7 +29,7 @@ def _when(ev: dict) -> str:
 
 def lines_of(events: list[dict]) -> list[tuple[int, str | None, str]]:
     """(seq, the row the line is about or None, the line), in log order."""
-    refs = refs_of(events)
+    refs = {**refs_of(events), **report_refs_of(events)}     # a research report is named m<n>, by its tap
     forgotten = {e["claimId"]: e.get("seq") for e in events if e.get("type") == "forget" and e.get("claimId")}
     questions = {e["id"]: e for e in events if e.get("type") == "question"}
     ref = lambda cid: refs.get(cid) or ("the page" if not cid else "a row")

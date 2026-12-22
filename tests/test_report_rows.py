@@ -1,6 +1,6 @@
 """A research task's report as a row of its own (R-288): the fold makes it from the Research tap and the task's
 `literature` event, names it m<n>, titles it by the report's bottom line, points both ways between it and the row it was
-asked on, and gives it no mark."""
+asked on, and gives it no mark; a report whose task has ended is forgotten and brought back like any row."""
 
 from server import sections as page_sections
 from server.refs import refs_in
@@ -77,6 +77,56 @@ def test_a_report_without_a_bottom_line_is_titled_by_its_first_section_and_one_w
     one, two = [c for c in claims if c.get("kind") == "report"]
     assert one["prose"] == "Two papers come near it." and two["prose"] == "the loop stopped: no money"
     assert two["smallPrint"] == "no report · a research task on q1 · 7 queries"
+
+
+def forget(i, n=1):
+    return {"type": "forget", "id": f"f-r{i}-{n}", "claimId": f"rq-r{i}", "author": "author1", "t0": T0 + 300 + n}
+
+
+def test_a_forgotten_report_leaves_the_margin_and_the_row_it_was_asked_on_and_an_unforget_brings_it_back():
+    failed = dict(report="", verdict=None, note="not started: web research is off")
+    evs = logged(PAGE + [tap(1), literature(1, **failed), tap(2), literature(2), forget(1)])
+    assert all(validate(e) is None for e in evs), [validate(e) for e in evs]
+    st = fold(evs)
+    assert [c["ref"] for c in st["claims"] if c.get("kind") == "report"] == ["m2"], "the failed one is gone, the other keeps its number"
+    on = next(c for c in st["claims"] if c["id"] == "c-c")
+    assert [lit["requestId"] for lit in on["record"]["literature"]] == ["rq-r2"], "the row it was asked on no longer names it"
+    assert on["marks"] == ["open"]
+    back = logged(evs + [{"type": "unforget", "id": "uf-1", "claimId": "rq-r1", "author": "author1", "t0": T0 + 400}])
+    assert validate(back[-1]) is None
+    st = fold(back)
+    assert [c["ref"] for c in st["claims"] if c.get("kind") == "report"] == ["m1", "m2"]
+    on = next(c for c in st["claims"] if c["id"] == "c-c")
+    assert [lit.get("reportRow", {}).get("ref") for lit in on["record"]["literature"]] == ["m1", "m2"]
+
+
+def test_forgetting_every_report_of_a_row_leaves_its_earlier_literature_and_tells_no_job_their_summary():
+    from agents.context import row_text
+    lit = {"type": "literature", "id": "lt-l", "claimId": "c-c", "author": "librarian", "requestId": "rq-l",
+           "searched": [{"where": "theorems", "query": "q", "hits": 0}], "found": [], "t0": T0 + 5}
+    evs = PAGE + [{"type": "request", "id": "rq-l", "claimId": "c-c", "verb": "literature", "author": "author1", "t0": T0 + 4}, lit]
+    for i in (1, 2, 3):
+        evs += [tap(i), literature(i)]
+    kept = next(c for c in fold(logged(evs))["claims"] if c["id"] == "c-c")
+    assert "its report's bottom line" in row_text(kept)
+    st = fold(logged(evs + [forget(1), forget(2), forget(3)]))
+    assert not any(c.get("kind") == "report" for c in st["claims"])
+    on = next(c for c in st["claims"] if c["id"] == "c-c")
+    assert [x["id"] for x in on["record"]["literature"]] == ["lt-l"], "the Literature tap before them is the row's again"
+    assert "its report's bottom line" not in row_text(on), "no later job is told a forgotten report"
+
+
+def test_a_forget_does_not_hide_a_report_at_work_and_takes_it_once_the_task_has_ended():
+    at_work = fold(logged(PAGE + [tap(1), progress(1), forget(1)]))["claims"]
+    assert [c["smallPrint"].split(" · ")[0] for c in at_work if c.get("kind") == "report"] == ["at work"], "work that runs stays visible"
+    ended = fold(logged(PAGE + [tap(1), progress(1), forget(1), literature(1)]))["claims"]
+    assert not any(c.get("kind") == "report" for c in ended)
+
+
+def test_the_timeline_names_a_forgotten_report_by_its_identifier():
+    from server.timeline import lines_of
+    lines = [line for _, _, line in lines_of(logged(PAGE + [tap(1), literature(1), forget(1)]))]
+    assert any(line.endswith("forgot m1") for line in lines), lines
 
 
 def test_a_note_may_name_a_report_row_and_a_section_may_hold_it():

@@ -252,8 +252,11 @@ bottom line in its own words, and the verdict in words of code ("stated in a wor
 the bottom line open, when the report is longer than 1 500 characters and has more than one, the report's sources
 last among them, and then the record: the row it was asked on, a tap away, the question, the target, the plan, every
 query, the refused ones apart, every page read, and what it cost. Its text MUST be fetched from the record when the
-row unfolds. It MUST have no statement, no proof part, no bin and no Copy to…. The row it was asked on MUST name it
-under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
+row unfolds. It MUST have no statement, no proof part and no Copy to…. Once its task has ended, with a report or
+without one, it MUST have a bin as every row has: forgetting it takes it out of the margin, the row it was asked on no
+longer names it and no later job is told its summary, the log keeps the tap and the task's record, and ctrl+z brings
+it back; while the task runs it MUST have no bin, its Stop being what ends it, and a forget does not hide it. The row
+it was asked on MUST name it under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
 row; it stands right after the row it was asked on and that row's notes until it is placed, whether or not that row
 has ink, the reports on one row in the order they were written, and last when that row has left the margin. The
 report's text MUST be read as every agent's prose is (R-287), and only there: the Chair names the row when the task
