@@ -25,6 +25,7 @@ import { initMargin } from './layout.js';
 import { keyAction, KEYMAP, TOOL_KEYS } from './keys.js';
 import { TextBox, TEXT_SIZES, ASCENT } from './textbox.js';
 import { layout as typesetLayout, typesetStroke, ENGINE as TYPESET_ENGINE } from './typeset.js';
+import { FormulaCopy } from './formulacopy.js';
 import { attach as attachLean, loadTable as loadLeanTable } from './leaninput.js';
 import { ChairPanel } from './chair.js';
 import { Voice } from './voice.js';
@@ -322,11 +323,18 @@ function inkOfText(tid) {
 async function commitText({ x, y, size, colour, source, replaces }) {
   const oldIds = replaces ? inkOfText(replaces) : [];
   if (!source) { if (oldIds.length) { eraseIds(oldIds); record({ type: 'erase', ids: oldIds }); } return; }   // emptied: deleted
+  return sendTypeset({ source, size, colour, replaces, oldIds, at: (outline) => [x, Math.round((y + ASCENT * size - outline.base) * 100) / 100] });
+}
+
+/** A source typeset and put on the sheet: drawn at once and sent, one undo taking it back (and bringing back what it
+ *  replaces); `at(outline)` is the object's top left corner. */
+async function sendTypeset({ source, size, colour, replaces, oldIds = [], at }) {
   let outline;
   try { outline = await typesetLayout(source, size); } catch (err) { console.warn('not typeset:', err.message); return; }
   if (!outline.paths.length) return;
   if (oldIds.length) eraseIds(oldIds);
-  const ev = { type: 'typeset', id: newId('ty'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), x, y: Math.round((y + ASCENT * size - outline.base) * 100) / 100,
+  const [x, y] = at(outline);
+  const ev = { type: 'typeset', id: newId('ty'), board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), x, y,
     size, colour, source, engine: TYPESET_ENGINE, outline, ...(replaces ? { replaces } : {}) };
   layers.add(typesetStroke(ev));
   if (oldIds.length) record({ type: 'retype', ids: [ev.id], oldIds });
@@ -421,6 +429,24 @@ const chairPanel = new ChairPanel({ panel: $('chair'), grip: $('chair-grip'), bu
   openConsent: (component) => openConsent(component),
 });
 /** A tap on one of the Chair's proposals: the mathematician's own event, marked as taking that proposal. */
+// ---- a formula copied from a row, a reply or the Chair's conversation onto the sheet (client/formulacopy.js) ----
+let placing = null;                       // the source waiting for the pen's next tap on the sheet
+const placeHint = document.createElement('div');
+placeHint.id = 'place-hint'; placeHint.hidden = true;
+placeHint.textContent = 'Tap the sheet where the formula goes · Escape to cancel';
+paper.append(placeHint);
+function setPlacing(source) {
+  placing = source;
+  placeHint.hidden = !source;
+  sheet.classList.toggle('placing', !!source);
+}
+function placeAt([x, y]) {
+  const source = placing;
+  setPlacing(null);
+  if (source) sendTypeset({ source, size: TEXT_SIZES[textSizeName], colour: penColour, at: () => [Math.round(x * 100) / 100, Math.round(y * 100) / 100] });
+}
+const formulaCopy = new FormulaCopy([$('margin'), $('chair')], { place: (source) => { textBox.commit(); hideLassoBar(); setPlacing(source); } });
+
 async function actOnProposal(reply, p) {
   const via = { via: 'chair', chairId: reply.id, proposal: p.id };
   const base = { board: BOARD, page: PAGE, author: AUTHOR, t0: Date.now(), ...via };
@@ -672,6 +698,7 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ' && spaceHeld) { sp
  *  interaction under way (a lasso, a drag) is cancelled as a pointercancel would. */
 function escapeAll() {
   if (voice.recording) { voice.cancel(); return; }            // Escape throws a recording away first
+  if (placing) { setPlacing(null); return; }                  // then a formula waiting for its place
   if (active && active.kind !== 'pen') {
     const a = active; active = null;
     clearTimeout(a.timer);
@@ -766,6 +793,11 @@ sheet.addEventListener('pointerdown', (e) => {
     active = { kind: 'drag', pointerId: e.pointerId, region: { lassoId: selection.lassoId }, ids: selection.ids, x: e.clientX, y: e.clientY, fromBar: true };
     regions.startDrag(selection.lassoId);
     layers.setOffset(selection.ids, 0, 0);
+    e.preventDefault();
+    return;
+  }
+  if (placing && !rightLasso && e.button === 0) {          // a copied formula waits for this tap (client/formulacopy.js)
+    active = { kind: 'place', pointerId: e.pointerId, x: e.clientX, y: e.clientY, at: toPage(e) };
     e.preventDefault();
     return;
   }
@@ -911,6 +943,8 @@ function finish(e) {
       shiftSpace(a.ids, a.lassoIds, dy);
       record({ type: 'space', ids: a.ids, lassoIds: a.lassoIds, dy });
     }
+  } else if (a.kind === 'place') {             // a tap puts the formula there; a drag leaves it waiting
+    if (e.type === 'pointerup' && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= HOLD_SLOP) placeAt(a.at);
   } else if (a.kind === 'texttap') {           // a tap, not a drag, opens the text box; a double tap on typed ink edits it
     if (e.type === 'pointerup' && Math.hypot(e.clientX - a.x, e.clientY - a.y) <= HOLD_SLOP) {
       const now = performance.now(), prev = lastTextTap;
@@ -1692,7 +1726,7 @@ if (!navigator.webdriver) announceRelease();   // a release after this installat
 window.stevin = { reportButton, exportButton, tutorButton, layers, link, margin, regions, layout, pollStatus, undo, redo, undoStack, redoStack, revealRow, openRegion, papersPanel, consent,
   get touchIgnored() { return touchIgnored; }, get palmsRejected() { return palmsRejected; }, setPenWidth, setPenThinning, setColour,
   get penColour() { return penColour; }, get tool() { return tool; }, get selection() { return selection; },
-  textBox, typedAt, chairPanel, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
+  textBox, typedAt, chairPanel, formulaCopy, get placing() { return placing; }, voice, showHold, historyPanel, review, pendingBar, spendingPanel,
   modelChoice, get pageSettings() { return pageSettings; } };   // for the console during checks, and for the page's drivers
 // ?drive=<name>: client/probe/drive-<name>.js runs against this page with real input events (tests/test_page_browser.py)
 const DRIVE = params.get('drive');
