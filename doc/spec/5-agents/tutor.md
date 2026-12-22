@@ -80,7 +80,8 @@ page never becomes a tutor page.
 In a tutor page's lesson the Chair MUST speak in a textbook register with steps labelled derived, remembered or assumed:
 definitions before use, each with a motivating example and a non-example; results with their hypotheses in full; a
 proof or a sketch labelled as such, as the learning plan asks (R-146); examples computed where they can be, and
-pictures drawn on rows as ink. The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
+pictures drawn on rows as ink. Every row the tutor writes is a row in the margin only, with no ink: on the sheet
+there are only the learner's own ink and the figures (R-104, R-83). The tutor leads the pace. At the plan's pace "step" a reply MUST be one step, held in
 code: at most one definition, one result (a row per part, R-151) and one exercise, and the rows `[tutor]` allows
 (`config/budgets.toml`); a write beyond them is refused to the model with the reason. Such a reply ends with one short
 check question on what it taught, never marked. Once the syllabus is written, a reply's tap choices MUST be at most
@@ -298,7 +299,8 @@ answer questions about an exercise and give hints. That the reply judges nothing
 
 The tap is the learner's (R-104): the server takes the words of the message the proposal names, which code sets to
 the learner's own message of that turn and never to a model's choice or rewording, and puts them on the sheet as typed
-text in the learner's name, under the exercise's ink; on it a note about the exercise, the learner's words as they
+text in the learner's name, a typeset object as the text tool writes one (`2-page/typed-text-and-keys.md`), whose
+words the server checks against the log, under the exercise's ink, or where the view is empty when the exercise has none; on it a note about the exercise, the learner's words as they
 typed them; and the learner's Check answer on the exercise, as their tap on its button would. No model is called
 between the tap and the check other than those Check answer makes. The tap returns at once, and the wait shows on the
 exercise's row as Check answer's does (invariant 8). A proposal is taken once; a reply that answers no message of the

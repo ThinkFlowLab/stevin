@@ -1,13 +1,17 @@
-// Copy to… on the real page (server/copy.py, R-163), and the height of the verbs line it stands on: a row unfolded,
-// its Copy to… opens the dialog, which lists the board's other pages; one chosen, Copy sends the row there, where it
-// stands. Done on an ordinary row and on a row the tutor wrote (the learner's verbs line), each time with every button of
-// the verbs line as tall as Copy to… and on one baseline with it. Rows come on a second socket as the agents.
-import { drag, line, waitFor, serverState, run, eq, driverProtocols } from './drive.js';
+// A formula copied from the margin and the Chair's conversation (doc/spec/2-page/typed-text-and-keys.md, R-99): a tap
+// on a formula opens its menu, "Copy LaTeX" copies its source, "Put on the sheet" waits for the pen's next tap and puts
+// a typeset object there; a formula that did not set, prose and a formula in a button are not offered.
+import { drag, key, waitFor, serverState, run, eq, driverProtocols } from './drive.js';
 
 export default async function (stevin) {
   const q = new URLSearchParams(location.search), B = q.get('board'), P = q.get('page');
   const settled = () => waitFor(() => stevin.link.state === 'open' && stevin.link.unacked === 0, 'the server to ack');
-  let agent = null, acked = null, target = null;
+  const menu = () => document.querySelector('.formula-menu');
+  const objects = () => [...stevin.layers.strokes.values()].filter(r => r.ev.typeset).map(r => r.ev);
+  const click = (x, y) => drag([[x, y], [x, y]]);
+  const placeOffered = () => waitFor(() => !menu().querySelector('[data-act="place"]').hidden, '"Put on the sheet" offered', 15000);
+  const inMargin = (tex) => [...document.querySelectorAll('#margin .math[data-tex]')].find(s => s.dataset.tex === tex);
+  let agent = null, acked = null;
   const asAgents = async (ev) => {
     acked = null;
     if (!agent) {
@@ -15,75 +19,117 @@ export default async function (stevin) {
       agent.onmessage = (m) => { const d = JSON.parse(m.data); if ((d.type === 'ack' || d.type === 'error') && d.id) acked = d; };
       await waitFor(() => agent.readyState === 1, 'the agents socket');
     }
-    agent.send(JSON.stringify({ board: B, page: P, t0: Date.now(), ...ev }));
+    agent.send(JSON.stringify(ev));
     await waitFor(() => acked && acked.id === ev.id, `the ack of ${ev.id}`);
-    if (acked.type !== 'ack') throw new Error(`${ev.id}: ${acked.reason}`);
-  };
-  const detail = (id) => document.querySelector(`#claims li[data-key="${id}"] .detail`);
-  // every button of the verbs line as tall as Copy to…, the buttons of one line on one baseline
-  const sameHeight = (id) => {
-    const verbs = [...detail(id).querySelectorAll('.verbs')].find(v => v.querySelector('button.copy'));
-    const copy = verbs.querySelector('button.copy').getBoundingClientRect();
-    const all = [...verbs.querySelectorAll(':scope > button')].map(b => [b.textContent, b.getBoundingClientRect()]);
-    const tall = all.filter(([, r]) => Math.abs(r.height - copy.height) > 0.5).map(([t, r]) => `${t} ${r.height}`);
-    eq(tall, [], `as tall as Copy to… (${copy.height})`);
-    const lines = new Map();
-    for (const [t, r] of all) { const k = Math.round(r.top / 4); lines.set(k, [...(lines.get(k) || []), [t, r.bottom]]); }
-    for (const l of lines.values()) eq(new Set(l.map(([, b]) => Math.round(b))).size, 1, `one baseline: ${JSON.stringify(l)}`);
-    return all.length;
-  };
-  const copyTo = async (id, ref) => {
-    stevin.margin.select(id);
-    await waitFor(() => detail(id) && detail(id).querySelector('button.copy'), `${ref} unfolded with its Copy to…`);
-    detail(id).querySelector('button.copy').click();
-    await waitFor(() => document.querySelector('.copy-dialog'), 'the copy dialog');
-    const d = document.querySelector('.copy-dialog');
-    const sel = d.querySelector('select');
-    await waitFor(() => [...sel.options].some(o => o.value === target), `page ${target} among the pages to copy to: ${[...sel.options].map(o => o.value)}`);
-    eq([...sel.options].map(o => o.value).includes(P), true, 'this page listed too');
-    sel.value = target;
-    sel.dispatchEvent(new Event('change'));
-    await waitFor(() => d.querySelectorAll('select')[1].options.length > 0, 'the branches of the page chosen');
-    [...d.querySelectorAll('button')].find(b => b.textContent === 'Copy').click();
-    await waitFor(() => /copied to page/.test(d.textContent), `the copy of ${ref}: ${d.textContent}`);
-    const there = await (await fetch(`/api/pages/${B}/${target}?strokes=0`)).json();
-    const prose = stevin.margin.claims.find(c => c.id === id).prose;
-    eq((there.claims || []).some(c => c.prose === prose), true, `${ref} stands on page ${target}`);
-    [...d.querySelectorAll('button')].find(b => b.textContent === 'Cancel').click();
+    return acked;
   };
   await run([
     ['the_page_connects', () => waitFor(() => stevin.link.state === 'open', 'the link')],
-    ['two_rows_and_another_page', async () => {
-      await drag(line([200, 150], [260, 170])); await drag(line([200, 400], [260, 420]));
+    ['a_row_with_formulas_stands_in_the_margin', async () => {
+      eq((await asAgents({ type: 'text', id: 't-r', board: B, page: P, author: 'chair', via: 'chair-ask', chairId: 'ch-0', rowKind: 'definition',
+        source: 'Let $f(x) = \\frac{x^2}{2}$ on $\\R$.' })).type, 'ack', 'the write');
+      await waitFor(() => inMargin('f(x) = \\frac{x^2}{2}'), 'the formula in the margin');
+    }],
+    ['a_tap_on_a_formula_opens_its_menu_and_not_the_row', async () => {
+      const before = stevin.margin.selected;
+      inMargin('f(x) = \\frac{x^2}{2}').click();
+      if (menu().hidden) throw new Error('no menu');
+      eq([...menu().querySelectorAll('button')].map(b => b.textContent), ['Put on the sheet', 'Copy LaTeX'], 'the menu');
+      eq(stevin.margin.selected, before, 'the row is not selected by it');
+    }],
+    ['copy_latex_copies_its_source', async () => {
+      menu().querySelector('[data-act="copy"]').click();
+      await waitFor(() => menu().querySelector('.formula-menu-note').textContent, 'the note');
+      eq(stevin.formulaCopy.copied, '$f(x) = \\frac{x^2}{2}$', 'what was copied');
+      key('Escape', {}, document.body);
+      if (!menu().hidden) throw new Error('the menu stays open');
+    }],
+    ['put_on_the_sheet_waits_for_the_next_tap_and_lands_there', async () => {
+      inMargin('f(x) = \\frac{x^2}{2}').click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      if (!menu().hidden) throw new Error('the menu stays open');
+      eq(stevin.placing, '$f(x) = \\frac{x^2}{2}$', 'waiting');
+      if (document.getElementById('place-hint').hidden) throw new Error('no hint');
+      await click(500, 400);
+      await waitFor(() => objects().length === 1, 'the object', 15000);
+      const o = objects()[0], at = stevin.layers.toPage(500, 400);
+      eq([o.source, Math.round(o.x), Math.round(o.y)], ['$f(x) = \\frac{x^2}{2}$', Math.round(at[0]), Math.round(at[1])], 'the object at the tap');
+      if (o.outline.h < 1.6 * o.size) throw new Error('the fraction is not set');
+      eq(stevin.placing, null, 'no longer waiting');
+      if (!document.getElementById('place-hint').hidden) throw new Error('the hint stays');
       await settled();
-      const [s1, s2] = (await serverState()).strokes.map(s => s.id);
-      await asAgents({ type: 'claim', id: 'c-a', author: 'conjecturer', strokeIds: [s1], short: 'a', prose: 'Every even square is divisible by four.', kind: 'claim', buttons: ['formalise', 'prove'] });
-      await asAgents({ type: 'claim', id: 'c-t', author: 'chair', proposedBy: 'chair', strokeIds: [s2], short: 't', prose: 'A group has one identity.', kind: 'claim', buttons: ['formalise', 'prove'] });
-      const r = await fetch(`/api/boards/${B}/pages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      target = String((await r.json()).page);
-      await waitFor(() => detail('c-a') === null && document.querySelector('#claims li[data-key="c-t"]'), 'both rows');
+      eq((await serverState()).strokes.filter(s => s.typeset).map(s => s.source), ['$f(x) = \\frac{x^2}{2}$'], 'in the record');
     }],
-    ['an_ordinary_row_copies_to_another_page', () => copyTo('c-a', 'the row')],
-    ['its_verbs_line_is_one_height', () => { if (sameHeight('c-a') < 3) throw new Error('too few buttons'); }],
-    ['its_verbs_line_is_one_height_when_narrow', async () => {
-      const main = document.querySelector('main'), w = main.style.getPropertyValue('--margin-w');
-      main.style.setProperty('--margin-w', '250px');
-      try {
-        await waitFor(() => document.getElementById('margin').getBoundingClientRect().width < 300, 'the margin narrow');
-        const verbs = [...detail('c-a').querySelectorAll('.verbs')].find(v => v.querySelector('button.copy'));
-        if (new Set([...verbs.querySelectorAll(':scope > button')].map(b => Math.round(b.getBoundingClientRect().top))).size < 2) throw new Error('the line does not wrap');
-        sameHeight('c-a');
-      } finally { main.style.setProperty('--margin-w', w); }
+    ['one_undo_takes_it_away', async () => {
+      key('z', { ctrlKey: true }, document.body);
+      eq(objects().length, 0, 'gone');
+      key('y', { ctrlKey: true }, document.body);
+      eq(objects().length, 1, 'back');
     }],
-    ['a_row_the_tutor_wrote_copies_to_another_page', async () => {
-      // the page as a tutor page for the margin only: the learner's verbs line is the one a row the tutor wrote shows
-      const up = stevin.margin.update.bind(stevin.margin);
-      stevin.margin.update = (s) => up({ ...s, page: { ...(s.page || {}), kind: 'tutor' } });
-      stevin.margin.update({ ...stevin.margin.fold });
-      await waitFor(() => stevin.margin.tutoring, 'the margin tutoring');
-      await copyTo('c-t', 'the tutor’s row');
-      await waitFor(() => detail('c-t').querySelector('.verbs button.learner'), 'the learner’s verbs');
-      sameHeight('c-t');
+    ['a_macro_of_the_margin_sets_on_the_sheet_too', async () => {
+      inMargin('\\R').click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      await click(500, 600);
+      await waitFor(() => objects().length === 2, 'the object', 15000);
+      const o = objects()[1], em = o.size / 0.683;
+      if (o.outline.w > 1.2 * em) throw new Error(`\\R set as typed: ${o.outline.w} px wide at ${em} px to the em`);
+    }],
+    ['escape_cancels_a_waiting_formula', async () => {
+      inMargin('\\R').click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      key('Escape', {}, document.body);
+      eq(stevin.placing, null, 'cancelled');
+      await click(500, 800);
+      await settled();
+      eq(objects().length, 2, 'nothing placed');
+    }],
+    ['an_environment_and_a_display_written_over_lines_go_on_the_sheet_set', async () => {
+      eq((await asAgents({ type: 'text', id: 't-e', board: B, page: P, author: 'chair', via: 'chair-ask', chairId: 'ch-0', rowKind: 'note',
+        source: 'Then\n\\begin{align*}\na &= b + c \\\\\nd &= e\n\\end{align*}\nand\n\\[ x^2\n + 1 \\]\nand $\\Reals$ too.' })).type, 'ack', 'the write');
+      await waitFor(() => inMargin('\\Reals'), 'the row in the margin');
+      const env = [...document.querySelectorAll('#margin .math[data-tex]')].find(s => s.dataset.tex.startsWith('\\begin{align*}'));
+      if (!env) throw new Error('the environment was not set in the margin');
+      env.click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      await click(900, 300);
+      await waitFor(() => objects().length === 3, 'the environment on the sheet', 15000);
+      const o = objects()[2];
+      if (o.source.includes('\n') || !o.source.startsWith('$\\displaystyle \\begin{aligned}')) throw new Error(`source ${JSON.stringify(o.source)}`);
+      if (o.outline.h < 2 * o.size) throw new Error(`two lines are ${o.outline.h} px high at size ${o.size}`);
+      if (o.outline.w > 12 * o.size) throw new Error(`set as typed: ${o.outline.w} px wide`);
+      inMargin('x^2\n + 1').click();
+      await placeOffered();
+      menu().querySelector('[data-act="place"]').click();
+      await click(900, 600);
+      await waitFor(() => objects().length === 4, 'the display on the sheet', 15000);
+      eq(objects()[3].source, '$\\displaystyle x^2 + 1$', 'one line');
+    }],
+    ['a_formula_only_the_margin_sets_is_copied_and_not_put_on_the_sheet', async () => {
+      inMargin('\\Reals').click();
+      await waitFor(() => menu().querySelector('.formula-menu-note').textContent === 'the sheet cannot set this formula', 'the note');
+      if (!menu().querySelector('[data-act="place"]').hidden) throw new Error('"Put on the sheet" offered');
+      if (menu().querySelector('[data-act="copy"]').hidden) throw new Error('"Copy LaTeX" not offered');
+      key('Escape', {}, document.body);
+    }],
+    ['prose_and_a_formula_that_did_not_set_are_not_offered', async () => {
+      eq((await asAgents({ type: 'chair', id: 'ch-1', board: B, page: P, author: 'chair', role: 'reply', sayIds: [],
+        text: 'Compare $\\sum_{k=1}^n k$ with $\\frac{1$ here.' })).type, 'ack', 'the reply');
+      document.getElementById('chair-open').click();
+      const panel = document.getElementById('chair');
+      await waitFor(() => panel.querySelector('.turn.chair .math[data-tex]'), 'the reply shown');
+      const raw = panel.querySelector('.turn.chair .math-raw');
+      if (!raw) throw new Error('the broken formula set after all');
+      raw.click();
+      if (!menu().hidden) throw new Error('a menu for a formula that did not set');
+      panel.querySelector('.turn.chair .body').click();
+      if (!menu().hidden) throw new Error('a menu for prose');
+      panel.querySelector('.turn.chair .math[data-tex]').click();
+      if (menu().hidden) throw new Error('no menu in the conversation');
+      key('Escape', {}, document.body);
     }],
   ]);
 }

@@ -7,6 +7,10 @@ repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
 
 ## 1.3.0
 
+- A stroke can be a filled shape, for printed or typeset text given as glyph outlines or a solid mark: `render`, and
+  so the image `read` and `read_items` send, fills a stroke that has `fill` (closed polygons, by the even-odd rule)
+  instead of drawing a line through its points, and takes the optional `clear` lines out of that fill only. A stroke
+  without `fill` is drawn as before. The README's *Filled shapes* says what each key holds, with an example.
 - The mathematics profile reads an *editing note*: a note that says how the rows are to be arranged, grouped into a
   section with a title or put in an order. Its item carries `fields["editing"] = True`, beside the rows it names in
   `about`. The prompt gains five lines on it (an editing note is one row with the whole text, what it asks the

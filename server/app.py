@@ -62,7 +62,7 @@ from stevin_ink.prompts import PROMPTS
 from stevin_ink.render import render
 from server import plans as page_plans
 from server import sections as page_sections
-from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, updates
+from server import capture, consent, figures, indexes, stevinlog, lessons, pipeline, speech, spending, storage, typed, typeset, updates
 from server import releases, update as release_update
 from server import papers as page_papers
 from server import tutor
@@ -98,7 +98,7 @@ MEASUREMENTS = ROOT / "doc" / "measurements"
 log = logging.getLogger("stevin.server")
 MARGIN_TRIGGERS = set(CLAIM_EVENTS) | {"claim", "answer", "recognition", "lasso", "forget", "unforget", "order", "section", "move", "setting", "figure", "report", "page",
                                        "commit", "tag", "branch", "reset", "review", "withdraw", "fix", "chair"}
-INK_EVENTS = ("stroke", "erase", "restore", "text")   # push the margin only when they change the regions or the claims
+INK_EVENTS = ("stroke", "erase", "restore", "text", "typeset", "mask")   # push the margin only when they change the regions or the claims
 
 
 def regions_view(state: dict) -> tuple:
@@ -287,6 +287,8 @@ async def copy_rows(request: web.Request) -> web.Response:
     for ev in got["events"]:
         ev = {"board": board, "page": page, "author": body.get("author") or "copy", "t0": int(time.time() * 1000), **ev,
               **({"branch": tb} if here else {})}
+        if ev["type"] == "typeset":
+            ev = typeset.materialise(ev)
         why = validate(ev)
         if why:
             log.warning("copy %s/%s: %s refused: %s", board, page, ev.get("id"), why)
@@ -857,7 +859,7 @@ async def recognise_selection(app: web.Application, store: PageStore, ids: list[
         while True:
             async with app["recog_lock"]:
                 t_lock = time.monotonic()         # one recognition at a time: the wait is part of what the mathematician waited
-                png, tf = render([present[i] for i in g.ids], g.row_height)
+                png, tf = render(typeset.render_strokes([present[i] for i in g.ids]), g.row_height)
                 t_render = time.monotonic()
                 r = await recognise(prompt_kind, png, cfg)
             if not r.get("unreachable") or time.monotonic() >= deadline:
@@ -903,7 +905,7 @@ async def reread_text(app: web.Application, store: PageStore, text: dict, branch
     """The lasso of a retyped editing note's new text, as the mathematician's own, appended and sent: the text is read
     at once, its note takes the old one's place and its section the old section's (R-282). One undo of the retype
     takes the new ink, and the region and the rows on it go with it."""
-    ids = [st["id"] for st in typed.stroke_events(text)]
+    ids = [text["id"]] if text["type"] == "typeset" else [st["id"] for st in typed.stroke_events(text)]
     b, pad = text.get("box") or {}, 6
     if not ids or not b:
         return text
@@ -1345,7 +1347,7 @@ async def render_route(request: web.Request) -> web.Response:
     if not strokes:
         return _bad("none of those strokes exist", 404)
     g = group(strokes, [s["id"] for s in strokes])
-    png, _ = render([present[i] for i in g.ids], g.row_height)
+    png, _ = render(typeset.render_strokes([present[i] for i in g.ids]), g.row_height)
     return web.Response(body=png, content_type="image/png")
 
 
@@ -2480,38 +2482,32 @@ def chair_row(store: PageStore, ev: dict) -> dict | str:
 
 
 def on_rows_ink(state: dict, about) -> list[str]:
-    """The ink of the rows a note is about, in their order: a note in rows' detail carries it (R-9: every row names ink)."""
+    """The ink of the rows a note is about, in their order: a note in rows' detail carries it, so that it goes when all
+    their ink is erased (R-9). A note stands while any row it is about stands, so when one of them has no ink (a row the
+    Chair or a program wrote, which stands until it is forgotten) the note has none either."""
     refs = [r for r in about or [] if isinstance(r, str)]
     out = []
     for c in state.get("claims") or []:
         if c.get("ref") in refs:
-            out += [s for s in c.get("strokeIds") or [] if s not in out]
+            if not c.get("strokeIds"):
+                return []
+            out += [s for s in c["strokeIds"] if s not in out]
     return out
 
 
 def chair_ask(store: PageStore, ev: dict) -> dict | str:
-    """The Chair's `ask` (a question for the Genius and the Experimenter to work out, such as "Draw a parabola"):
-    the request as typed ink, placed by the server in the mathematician's last view where it
-    is empty, as a figure is (R-83), in graphite at the text tool's ordinary size."""
-    # as long as typed ink may be (a shorter limit cuts the Chair's rows mid-formula)
+    """The Chair's `ask` or `write`, or a program's row: the row's text, with nothing placed on the sheet (R-104). The
+    event keeps the text event's fields, with no strokes; a note on rows is in their detail (`onCards`)."""
+    # as long as a typed text may be (a shorter limit cuts the Chair's rows mid-formula)
     if not isinstance(ev.get("source"), str) or not ev["source"].strip() or len(ev["source"]) > typed.SOURCE_MAX:
         return f"an ask needs its question, at most {typed.SOURCE_MAX} characters"
-    size = 22
-    state = store.state(ev.get("branch") or history.MAIN)
-    if ev.get("rowKind") == "note" and on_rows_ink(state, ev.get("about")):
-        # a note on rows lives in their detail: no ink placed, its row on theirs
-        return {**ev, "x": 0, "y": 0, "size": size, "colour": "graphite", "onCards": True}
-    boxes = figures.occupied(state)
-    view = figures.view_of(store.events) or figures.default_view(boxes)
-    wrap = round(max(300.0, 0.8 * (view["x1"] - view["x0"])), 1)       # it fits the view the mathematician has
-    t = typed.font.typeset(typed.font.wrapped(ev["source"], size, wrap), size)
-    x, y = figures.place(t["width"] + 8, t["height"], view, boxes)
-    return {**ev, "x": x, "y": y, "size": size, "colour": "graphite", "wrap": wrap}
+    on_rows = ev.get("rowKind") == "note" and any(isinstance(r, str) for r in ev.get("about") or [])
+    return {**ev, "x": 0, "y": 0, "size": 22, "colour": "graphite", "strokes": [], **({"onCards": True} if on_rows else {})}
 
 
 # what the mathematician cannot do on the page while a review is open: every edit of the ink and the rows; a
 # signature, a Re-formalize of a row of the change, the conversation with the Chair and the review's own taps go on
-REVIEW_LOCKED = ("stroke", "erase", "restore", "lasso", "move", "recolour", "text", "forget", "unforget", "order", "adopt", "lesson")
+REVIEW_LOCKED = ("stroke", "erase", "restore", "lasso", "move", "recolour", "text", "typeset", "mask", "forget", "unforget", "order", "adopt", "lesson")
 
 
 def review_refusal(pending: dict | None, ev: dict, is_agent: bool, definitions: list[dict] | None = None) -> str | None:
@@ -2653,7 +2649,8 @@ def asked_row(ev: dict, state: dict) -> dict:
     stem = f"chair-{kind}"
     short = next(s for s in [stem] + [f"{stem}-{i}" for i in range(2, 999)] if s not in taken)
     return {"type": "claim", "id": f"c-{ev['id']}", "board": ev["board"], "page": ev["page"], "author": "server", "t0": int(time.time() * 1000),
-            "strokeIds": on_rows_ink(state, ev.get("about")) if ev.get("onCards") else [f"{ev['id']}.{i}" for i in range(len(ev.get("strokes") or []))],
+            # a row the Chair or a program writes has no ink of its own (R-9, R-104); a note on rows carries theirs
+            "strokeIds": on_rows_ink(state, ev.get("about")) if ev.get("onCards") else [],
             "short": short, "prose": ev["source"], **({"onCards": True} if ev.get("onCards") else {}),
             "symbols": {}, "dependsOn": [], "kind": kind, "proposedBy": "chair", "chairId": ev.get("chairId"), "reading": ev["source"],
             "buttons": [] if kind in ("note", "syllabus") else ["check", "hint"] if kind == "exercise" else ["formalise"] if kind == "assumption"
@@ -2691,8 +2688,9 @@ def asked_tap(ev: dict, row: dict) -> list[dict]:
 
 def chair_answer(store: PageStore, ev: dict) -> dict | str:
     """The learner's message put down as their answer to an exercise, when they tap the tutor's "Check this as my answer
-    to w1" (R-285): the words of the `say` the proposal names, taken from the log as typed (never a model's rewording), as
-    typed ink in the learner's own name under the exercise's ink, or where the view is empty when it has none."""
+    to w1" (R-285): a typeset object in the learner's own name, as the text tool writes one, whose source must be the
+    words of the `say` the proposal names as the log holds them (never a model's rewording). The page lays it out; the
+    server puts it under the exercise's ink, or where the view is empty when it has none (an agent's row has none)."""
     got = chair_proposal(store, ev, "answer")
     if isinstance(got, str):
         return got
@@ -2701,8 +2699,14 @@ def chair_answer(store: PageStore, ev: dict) -> dict | str:
     words = str((say or {}).get("text") or "").strip()
     if not words or (say or {}).get("author") == "chair":
         return "the proposal names no message of yours"
-    if len(words) > typed.SOURCE_MAX:
-        return f"your message is longer than the {typed.SOURCE_MAX} characters a note holds; write the answer in a note"
+    if len(words) > typeset.SOURCE_MAX:
+        return f"your message is longer than the {typeset.SOURCE_MAX} characters a note holds; write the answer in a note"
+    if ev.get("source") != words:
+        return "the answer put down is the words of your message, as you wrote them"
+    outline = ev.get("outline") if isinstance(ev.get("outline"), dict) else {}
+    w, h = outline.get("w"), outline.get("h")
+    if not all(isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < v < typeset.EXTENT_MAX for v in (w, h)):
+        return "the answer's outline has no width or height"
     state = store.state(ev.get("branch") or history.MAIN)
     row = next((c for c in state["claims"] if c["ref"] == prop["row"]), None)
     if row is None or row.get("kind") != "exercise":
@@ -2710,48 +2714,28 @@ def chair_answer(store: PageStore, ev: dict) -> dict | str:
     size = ev.get("size") if isinstance(ev.get("size"), (int, float)) and not isinstance(ev.get("size"), bool) else 22
     present = {s["id"]: s for s in state["strokes"]}
     pts = [q for sid in row.get("strokeIds", []) if sid in present for q in present[sid]["points"]]
-    boxes = figures.occupied(state)
-    view = figures.view_of(store.events) or figures.default_view(boxes)
-    wrap = round(max(300.0, 0.8 * (view["x1"] - view["x0"])), 1)
     if pts:
         x, y = round(min(q[0] for q in pts), 1), round(max(q[1] for q in pts) + size * 0.6, 1)
     else:
-        t = typed.font.typeset(typed.font.wrapped(words, size, wrap), size)
-        x, y = figures.place(t["width"] + 8, t["height"], view, boxes)
-    return {**ev, "source": words, "x": x, "y": y, "size": size, "wrap": wrap, "answers": row["id"], "sayId": say["id"]}
+        boxes = figures.occupied(state)
+        x, y = figures.place(w + 8, h, figures.view_of(store.events) or figures.default_view(boxes), boxes)
+    return {**ev, "x": x, "y": y, "size": size, "answers": row["id"], "sayId": say["id"]}
 
 
 def answer_rows(ev: dict, state: dict) -> list[dict]:
-    """What the tap on "Check this as my answer" writes with the typed answer (R-285): the note on the exercise, the
-    learner's words as they typed them, on that ink; and the learner's Check answer, as their tap on its button would."""
+    """What the tap on "Check this as my answer" writes with the typeset answer (R-285): the note on the exercise, the
+    learner's words as they typed them, on that object; and the learner's Check answer, as their tap on its button would."""
     now = int(time.time() * 1000)
     ex = next((c for c in state["claims"] if c["id"] == ev["answers"]), None)
     taken = {c["short"] for c in state["claims"]}
     short = next(s for s in ["answer"] + [f"answer-{i}" for i in range(2, 999)] if s not in taken)
     note = {"type": "claim", "id": f"c-{ev['id']}", "board": ev["board"], "page": ev["page"], "author": "server", "t0": now,
-            "strokeIds": [f"{ev['id']}.{i}" for i in range(len(ev.get("strokes") or []))], "short": short, "prose": ev["source"],
+            "strokeIds": [ev["id"]], "short": short, "prose": ev["source"],
             "reading": ev["source"], "symbols": {}, "dependsOn": [], "kind": "note", "buttons": [], "about": [ex["ref"]] if ex else [],
             "sayId": ev["sayId"]}
     tap = {"type": "request", "id": f"rq-{ev['id']}", "board": ev["board"], "page": ev["page"], "author": ev.get("author") or "server",
            "t0": now, "claimId": ev["answers"], "verb": "check"}
     return [note, tap]
-
-
-def chair_ink(store: PageStore, ev: dict) -> dict | str:
-    """Typed ink a Chair proposal puts on the page when the mathematician taps it: the Chair's text, placed by the server
-    below the ink of the row it names (R-83), in the author's colour and size."""
-    got = chair_proposal(store, ev, "ink")
-    if isinstance(got, str):
-        return got
-    _, prop = got
-    state = store.state(ev.get("branch") or history.MAIN)
-    beside = next((c for c in state["claims"] if c["ref"] == prop["beside"]), None)
-    present = {s["id"]: s for s in state["strokes"]}
-    pts = [q for sid in (beside or {}).get("strokeIds", []) if sid in present for q in present[sid]["points"]]
-    if not pts:
-        return f"{prop['beside']} has no ink left on the page"
-    size = ev.get("size") if isinstance(ev.get("size"), (int, float)) and not isinstance(ev.get("size"), bool) else 22
-    return {**ev, "source": prop["text"], "x": round(min(q[0] for q in pts), 1), "y": round(max(q[1] for q in pts) + size * 0.6, 1), "size": size}
 
 
 def adopted_claim(store: PageStore, ev: dict) -> dict | str:
@@ -2994,18 +2978,23 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 # a lost ack sent again: acknowledged, and not applied a second time
                 await ws.send_json({"type": "ack", "id": ev["id"], "seq": store.seqs[ev["id"]], "kept": True})
                 continue
-            if isinstance(ev, dict) and ev.get("type") == "text" and ev.get("via") in ("chair", "chair-ask"):    # placed by the server (R-83)
-                if (ev.get("via") == "chair-ask") != is_agent:
-                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": "an ask is the Chair's; a proposal's ink is the mathematician's tap"})
+            if isinstance(ev, dict) and ev.get("type") == "text" and ev.get("via") in ("chair", "chair-ask"):    # a row the Chair writes
+                if ev.get("via") == "chair" or not is_agent:
+                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": "a row the Chair writes is the Chair's; the Chair puts no text on the sheet (R-104)"})
                     continue
-                kind = next((p.get("kind") for e in store.events if e.get("type") == "chair" and e.get("id") == ev.get("chairId")
-                             for p in e.get("proposals") or [] if p.get("id") == ev.get("proposal")), None)
-                placed = (chair_ask(store, ev) if ev.get("via") == "chair-ask" else chair_answer(store, ev) if kind == "answer"
-                          else chair_ink(store, ev))
+                placed = chair_ask(store, ev)
                 if isinstance(placed, str):
                     await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
                     continue
                 ev = placed
+            if isinstance(ev, dict) and ev.get("type") == "typeset" and ev.get("via") == "chair":    # the learner's answer (R-285)
+                placed = chair_answer(store, ev) if not is_agent else "an agent puts nothing on the sheet (R-104)"
+                if isinstance(placed, str):
+                    await ws.send_json({"type": "error", "id": ev.get("id"), "reason": placed})
+                    continue
+                ev = placed
+            elif isinstance(ev, dict) and ev.get("type") == "typeset":
+                ev = {k: v for k, v in ev.items() if k not in ("answers", "sayId")}     # only the server says what answers what
             if isinstance(ev, dict) and ev.get("type") == "claim" and ev.get("kind") == "note" and ev.get("about"):
                 ev = page_plans.bind_note_steps(store.state(), ev)     # a note on c1.3, bound to c1's selected answer
             reason = validate(ev)
@@ -3050,6 +3039,8 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                 reason = "typed text is the author's ink; an agent's ink is a figure the server places (R-83)"
             if reason is None:
                 reason = socket_refusal(ev["type"], is_agent)       # who may write what (server/schema.py, R-239)
+            if reason is None and ev["type"] == "mask" and not any(s["id"] == ev["target"] and s.get("typeset") for s in store.state(branch)["strokes"]):
+                reason = "a mask erases from a typeset object on the page"
             if reason is None and ev["type"] in ("commit", "tag", "branch", "reset", "review") and is_agent and ev.get("via") != "chair":
                 reason = "the page's history is the mathematician's taps, or the Chair's on their word (page.history)"
             if reason is None and ev["type"] in ("commit", "tag", "reset", "branch"):
@@ -3236,11 +3227,13 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             if ev["type"] == "reply" and ev.get("mode") == "plan" and is_agent:
                 own = helper_rows(store, ev)     # the lemmas of a stuck search's skeleton become rows
             if ev["type"] == "text":             # typed text: the server lays it out, whatever strokes the client sent
-                ev = {**ev, "strokes": []} if ev.get("onCards") and ev.get("via") == "chair-ask" else typed.materialise(ev)
+                ev = ev if ev.get("via") == "chair-ask" else typed.materialise(ev)     # the Chair's row has no ink (R-104)
                 if ev.get("via") == "chair-ask":    # and the question row on it, written by the server
                     row = asked_row(ev, store.state())
                     own = [row, *asked_tap(ev, row)]
-                elif ev.get("answers") and ev.get("strokes"):   # the learner's answer: its note on the exercise and Check answer
+            if ev["type"] == "typeset":          # a typeset object: logged with the box its outline fills, never laid out again
+                ev = typeset.materialise(ev)
+                if ev.get("answers"):            # the learner's answer: its note on the exercise and Check answer
                     own = answer_rows(ev, store.state(branch))
             for mine in first + own:             # the server's own events of this tap, on the tap's branch
                 if branch != history.MAIN and mine.get("type") not in history.PAGE_LEVEL:
@@ -3250,7 +3243,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
                               or ev["type"] in ("signature", "unforget") else None)
             before = regions_view(store.state(branch)) if ev["type"] in INK_EVENTS else None
             # retyping an editing note's text reads the new text at once, as a lasso of it would (R-282)
-            reread = ev["type"] == "text" and not is_agent and page_sections.retyped_note(history.visible(store.events, branch), ev)
+            reread = ev["type"] in ("text", "typeset") and not is_agent and page_sections.retyped_note(history.visible(store.events, branch), ev)
             for mine in first:
                 await broadcast(pages, board, page, dict(mine, seq=store.append(mine)), branch=here)
             seq = store.append(ev)
@@ -3270,7 +3263,7 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             log.info("%s/%s seq %d %s %s%s", board, page, seq, ev["type"], ev["id"], detail)
             # the sender of typed text gets the laid-out event back, to draw it; every other socket gets it in the broadcast
             # an adopt's sender gets the row it wrote, so that ctrl+z can take that row back
-            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] == "text" else {}),
+            await ws.send_json({"type": "ack", "id": ev["id"], "seq": seq, **({"event": dict(ev, seq=seq)} if ev["type"] == "text" or ev.get("answers") else {}),   # a typeset object's outline is the sender's already; an answer's place is the server's
                                 **({"claimIds": [m["id"] for m in own if m.get("type") == "claim"],
                                     "replaced": [m["claimId"] for m in own if m.get("type") == "forget"]} if ev["type"] == "adopt" else {})})
             if ev["type"] == "signature":
@@ -3282,9 +3275,12 @@ async def ws_handler(request: web.Request) -> web.WebSocketResponse:
             if accepted is not None:
                 await accept_sent(request.app, store, accepted, branch)
             out = dict(ev, seq=seq)
-            if ev["type"] == "restore":     # other clients need the strokes themselves to redraw them
+            if ev["type"] == "restore":     # other clients need the strokes themselves to redraw them, and a mask its object
                 present = {s["id"]: s for s in store.state()["strokes"]}
                 out["strokes"] = [present[i] for i in ev["strokeIds"] if i in present]
+                masks = {m["id"]: {"type": "mask", **m, "target": s["id"]} for s in present.values() for m in s.get("masks") or []}
+                if any(i in masks for i in ev["strokeIds"]):
+                    out["masks"] = [masks[i] for i in ev["strokeIds"] if i in masks]
             await broadcast(pages, board, page, out, exclude=ws, branch=here)
             for mine, own_seq in zip(own, own_seqs):     # the server's own events go to every socket, the agents' driver included
                 await broadcast(pages, board, page, dict(mine, seq=own_seq), branch=here)

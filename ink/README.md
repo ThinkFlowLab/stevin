@@ -245,6 +245,58 @@ filled in (an id per stroke, pressure 0.5, tilt 0, `dt` 0, `t0` 0). What improve
 and `pointerId` with `author` (two pens' strokes are never rejoined). A stroke that is not of this shape makes a
 Reading that says so. Nothing raises.
 
+### Filled shapes
+
+Besides pen strokes, a stroke can be a filled shape, for what is on the page but is not handwriting: printed or
+typeset text given as the outlines of its letters, or a solid mark. `render(strokes)` draws it filled, and since `read`
+and `read_items` make their image with `render`, a filled shape is in the image the model is sent as well. A stroke is
+a filled shape when it has the key `fill`:
+
+- `fill`: a list of closed polygons, each a list of points `[x, y]` in page pixels. A polygon is closed by joining its
+  last point to its first, and one with fewer than three points is skipped. The edges are straight lines, so a curve
+  (the Bézier outline of a letter, a circle) must be flattened into short segments by the caller. The polygons are
+  filled together by the even-odd rule: a point is inked when it lies inside an odd number of them. A letter "o", for
+  example, is two polygons, its outer contour and its hole: a point on the ring is inside one of them and is inked, and
+  a point in the hole is inside both and stays white.
+- `clear` (optional): a list of lines, each `{"points": [[x, y], ...], "width": w}`, a polyline in page pixels drawn
+  `w` page pixels wide with round ends (a line of one point is a disc). What a line covers is taken out of this
+  stroke's fill and of nothing else: other strokes' ink under it is still drawn. It is for an application whose eraser
+  can remove part of a shape.
+- `points`: required, a non-empty list, as for every stroke. They are not drawn; they say where the stroke is. `render`
+  crops the image to the box around all the strokes' points (with a margin `pad`, 12 page pixels by default), and takes
+  its scale from the median height of the strokes' boxes, which is the height of a line of writing; `read` and
+  `read_items` also sort strokes into lines by these boxes. So give the corners of the shape's bounding box, for a line
+  of text from the top of its tallest letter to the bottom of its lowest: a part of the fill that lies outside the box
+  of all the strokes' points, margin included, is cut off the image.
+
+Pressure, tilt, `width` and `weight` do not apply to a filled stroke: its edges are the polygons'. In grouping it is
+one stroke with the box of its points, and rejoining a split stroke can only join it to another for grouping, never
+change how it is drawn. A stroke without `fill` is drawn as before, a line through its points.
+
+A ring, a circle with a round hole, cut through by a `clear` line:
+
+```python
+import math
+from stevin_ink import render
+
+def circle(cx, cy, r, n=64):
+    """A circle as a polygon of n points: the edges are straight, so the curve is flattened here."""
+    return [[cx + r * math.cos(2 * math.pi * i / n), cy + r * math.sin(2 * math.pi * i / n)] for i in range(n)]
+
+ring = {
+    "points": [[60, 60], [140, 140]],                       # the corners of the ring's box
+    "fill": [circle(100, 100, 40), circle(100, 100, 25)],   # the outer contour and the hole
+    "clear": [{"points": [[100, 50], [100, 150]], "width": 6}],
+}
+png, transform = render([ring])
+open("ring.png", "wb").write(png)
+```
+
+`ring.png` is a black ring on white, 104 pixels square, its hole white, with a white gap 6 pixels wide across the top
+and the bottom of the ring where the `clear` line passes. `render` returns the PNG's bytes and `transform`, which maps
+a page point (x, y) to the pixel ((x − x0)·scale, (y − y0)·scale), here `{"x0": 48.0, "y0": 48.0, "scale": 1.0,
+"width": 104, "height": 104}`.
+
 ## Images
 
 PNG or JPEG, told apart by their bytes, at most `max_bytes` (5 MB by default), sent without re-encoding.

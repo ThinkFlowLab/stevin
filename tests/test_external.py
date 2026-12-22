@@ -87,7 +87,7 @@ async def test_a_mistyped_argument_never_makes_a_board(aiohttp_client, app, tmp_
     assert [p["page"] for p in listed["pages"]] == ["1"]
 
 
-async def test_a_typed_row_stands_on_ink_and_says_a_program_wrote_it(aiohttp_client, app, tmp_path):
+async def test_a_programs_row_has_no_ink_and_says_a_program_wrote_it(aiohttp_client, app, tmp_path):
     client = await aiohttp_client(app)
     await page_of(client)
     ws = await client.ws_connect("/ws?board=t&page=1")
@@ -100,26 +100,25 @@ async def test_a_typed_row_stands_on_ink_and_says_a_program_wrote_it(aiohttp_cli
     assert row["statement"] is None and row["signer"] is None and row["seq"] == 2 and row["url"].endswith("/?board=t&page=1")
     assert row["verbs"] == ["formalise", "prove", "ideas", "literature", "attack", "test"]
     text, claim = log_of(tmp_path)
-    # the program's own event: typed text the server laid out, marked as a program's
-    assert text["type"] == "text" and text["via"] == "external" and text["client"] == "tester" and text["author"] == "tester" and len(text["strokes"]) > 10
-    # the row is the server's, on that ink (R-9), and says whose words it is
+    # the program's own event: its text, marked as a program's, with nothing laid out on the sheet (R-104)
+    assert text["type"] == "text" and text["via"] == "external" and text["client"] == "tester" and text["author"] == "tester" and text["strokes"] == []
+    # the row is the server's, with no ink (R-9), and says whose words it is
     assert claim["type"] == "claim" and claim["author"] == "server" and claim["proposedBy"] == "external" and claim["client"] == "tester"
-    assert claim["strokeIds"] and all(s.startswith(text["id"] + ".") for s in claim["strokeIds"]) and "chairId" not in claim
+    assert claim["strokeIds"] == [] and "chairId" not in claim
     state = await (await client.get("/api/pages/t/1")).json()
     c = state["claims"][0]
     assert c["smallPrint"].startswith("written by the program tester") and c["record"]["proposed"] == {"by": "external", "replyId": None, "item": None, "client": "tester"}
-    assert state["regions"][0]["claimIds"] == [c["id"]]              # a region of its own, as the Chair's typed row is
+    assert not state["regions"] and not state["strokes"]
     # the page's sockets saw both events and the margin
     seen = [await ws.receive_json() for _ in range(3)]
     assert [m["type"] for m in seen] == ["text", "claim", "margin"]
-    # the other kinds; a second claim does not land on the first one's ink
+    # the other kinds, each a row only, in the order they were written
     for kind, said, ref in (("definition", "A group is cyclic when one element generates it.", "d1"), ("assumption", "Let p be a prime.", "a1"),
                             ("question", "Is every group of order 4 cyclic?", "q1"), ("note", "Work over finite groups only.", "n1"),
                             ("claim", "Every cyclic group is abelian.", "c2")):
         got = await (await write(client, kind, said, **({"defines": "cyclic group"} if kind == "definition" else {}))).json()
         assert got["row"]["ref"] == ref and got["row"]["kind"] == kind, got
-    boxes = [e["box"] for e in log_of(tmp_path) if e["type"] == "text"]
-    assert all(a["y1"] <= b["y0"] or b["y1"] <= a["y0"] or a["x1"] <= b["x0"] or b["x1"] <= a["x0"] for i, a in enumerate(boxes) for b in boxes[i + 1:])
+    assert all(e["strokes"] == [] for e in log_of(tmp_path) if e["type"] == "text")
     assert (await write(client, "exercise", "x")).status == 400 and (await write(client, "claim", "  ")).status == 400
     listed = await (await client.get(f"{X}/pages/t/1", headers=as_program(client))).json()
     assert [r["ref"] for r in listed["rows"]] == ["c1", "d1", "a1", "q1", "n1", "c2"] and listed["seq"] == 12
