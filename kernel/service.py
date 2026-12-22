@@ -702,10 +702,11 @@ class Kernel:
                 "seconds": round(secs, 3), "machine": self.machine, "repl": how not in (None, "other")}
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
-                      parts: dict[str, str] | None = None, session: str | None = None) -> dict:
+                      parts: dict[str, str] | None = None, session: str | None = None, background: bool = False) -> dict:
         """`parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
         written into the certification's own project and built there with it, never kept. `session`: the job that asks,
-        whose REPL another may have meanwhile (kernel/repl.py)."""
+        whose REPL another may have meanwhile (kernel/repl.py). `background`: a compiled proof's check (R-272), which
+        on a machine where a check runs alone waits for the page to be idle without holding back its jobs."""
         if not valid_module_name(name):
             raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         for m in parts or {}:
@@ -714,7 +715,7 @@ class Kernel:
         async with self.name_lock(name):
             if self.repls is None:
                 return await self._certify(name, solution, theorem_names, timeout, parts=parts)
-            async with self.repls.certifying(session, self.certify_alone):
+            async with self.repls.certifying(session, self.certify_alone, background=background):
                 return await self._certify(name, solution, theorem_names, timeout, parts=parts)
 
     def run_project(self, name: str) -> Path:
@@ -1036,7 +1037,8 @@ async def certify(request: web.Request) -> web.Response:
     if session is not None and not (isinstance(session, str) and NAME_OF_A_JOB.fullmatch(session)):
         raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
     _kernel(request).refuse_if_unsafe()
-    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session))
+    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session,
+                                                            background=body.get("background") is True))
 
 
 def load_config() -> dict:

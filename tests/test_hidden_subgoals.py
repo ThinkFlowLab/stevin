@@ -453,7 +453,7 @@ class TreeKernel:
                 **({"inspect": fake_inspect(source, kw.get("modules"))} if inspect else {}),
                 **({"own": {f"Page.{n}": {"axioms": ax} for n in names or []}} if own else {})}
 
-    async def certify(self, name, solution, theorems, challenge=None, timeout_s=None):
+    async def certify(self, name, solution, theorems, challenge=None, timeout_s=None, **kw):
         self.certified.append(solution)
         return {"accepted": True, "steps": [{"name": "build_solution", "ok": True}], "seconds": {}, "machine": "test",
                 "env": {"toolchain": "v4.34.1", "mathlib": "d13f23b"}}
@@ -483,7 +483,9 @@ def signed_parent_page(*, adopted=True):
     return evs
 
 
-def tree_ctx(monkeypatch, evs, *, search_ok=True):
+def tree_ctx(monkeypatch, evs, *, search_ok=True, certify_later=False):
+    """`certify_later`: off, the certificate check of what the tree puts together runs inline, as these tests describe
+    the tree with; on, as `[session]` ships it (R-272), the file is proved, dashed, and certified in the background."""
     from agents import driver
     bus = TreeBus(evs)
     kernel = TreeKernel()
@@ -507,7 +509,7 @@ def tree_ctx(monkeypatch, evs, *, search_ok=True):
         return {"attack": attack, "search": run_search, "plan": plan, "restate": nothing, "recheck": nothing}
     monkeypatch.setattr(driver, "tree_callbacks", fake_callbacks)
     ctx = {"bus": bus, "log": lambda *a: None, "llm_for": lambda role: llm, "kernel": kernel, "ledger": None, "oracles": {},
-           "budgets": {"formal": {"max_concurrent": 4}}}
+           "budgets": {"formal": {"max_concurrent": 4}, "session": {"certify_later": certify_later}}}
     return driver, ctx, bus, kernel
 
 
@@ -1139,7 +1141,7 @@ def test_the_driver_compares_by_the_kernel_and_certifies_the_adopted_row_from_a_
     _, ctx, bus, kernel = tree_ctx(monkeypatch, signed_parent_page())
     monkeypatch.undo()                          # the real callbacks
     recorded_outlines(monkeypatch, tmp_path)    # and Lean's outlines, recorded
-    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}})
+    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}, "session": {"certify_later": False}})
     written = []
 
     async def breakdown(bus_, llm, claim, statement, cert, log=print):
@@ -1230,7 +1232,7 @@ def test_the_driver_reads_a_node_back_from_its_lean_with_the_page_s_definitions(
     monkeypatch.undo()
     recorded_outlines(monkeypatch, tmp_path)    # and Lean's outlines, recorded
     rb = FakeLLM([{"tag": "readback", "match": "", "reply": "For every natural number $q$, $q \\mid q^2$."}], Ledger())
-    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}}, llm_for=lambda role: rb)
+    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}, "session": {"certify_later": False}}, llm_for=lambda role: rb)
     st = asyncio.run(bus.state())
     parent = next(c for c in st["claims"] if c["id"] == "cp")
     cbs = driver.tree_callbacks(ctx, parent, next(e for e in bus.evs if e["id"] == "stp"), None)
@@ -1444,7 +1446,7 @@ def test_a_refuted_step_is_stated_again_with_the_plan_s_shared_notions_named_aft
     again = ("noncomputable def claim_parent_D0 (p : ℕ) : ℕ := p\n\n"
              "theorem claim_parent_s1 (p : ℕ) (hp : 0 < p) : claim_parent_D0 p ∣ p := by sorry")
     fl = FakeLLM([{"tag": "formaliser.tree", "match": "", "reply": json.dumps({"lean": again})}], Ledger())
-    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}}, llm_for=lambda role: fl)
+    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}, "session": {"certify_later": False}}, llm_for=lambda role: fl)
     st = asyncio.run(bus.state())
     parent = next(c for c in st["claims"] if c["id"] == "cp")
     cbs = driver.tree_callbacks(ctx, parent, next(e for e in bus.evs if e["id"] == "stp"), None)
@@ -1465,7 +1467,7 @@ def test_the_plan_callback_hands_on_the_lemmas_the_plan_s_proof_uses(monkeypatch
     _, ctx, bus, _ = tree_ctx(monkeypatch, signed_parent_page())
     monkeypatch.undo()                          # the real callbacks
     recorded_outlines(monkeypatch, tmp_path)
-    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}})
+    ctx.update(ledger=Ledger(), budgets={"formal": {"max_concurrent": 4}, "session": {"certify_later": False}})
     lemmas = [{"name": "claim_parent_s1", "statement": "theorem claim_parent_s1 (p : ℕ) : p ∣ p"},
               {"name": "claim_parent_s9", "statement": "theorem claim_parent_s9 (p : ℕ) : 0 ≤ p"}]
 
@@ -2014,7 +2016,7 @@ class RefusingKernel(TreeKernel):
         super().__init__()
         self.failure = failure
 
-    async def certify(self, name, solution, theorems, challenge=None, timeout_s=None):
+    async def certify(self, name, solution, theorems, challenge=None, timeout_s=None, **kw):
         self.certified.append(solution)
         return {"accepted": False, "failure": self.failure, "seconds": {}, "machine": "test",
                 "env": {"toolchain": "v4.34.1", "mathlib": "d13f23b"}, "log": "PANIC at dumpConstant …",
@@ -2155,6 +2157,85 @@ def test_a_well_formed_assembly_goes_on_to_the_certificate_check(monkeypatch):
     ctx["kernel"] = kernel
     how, cert, _ = asyncio.run(driver.assembled_certificate(ctx, next(c for c in claims if c["id"] == "cp"), statement, claims))
     assert len(kernel.certified) == 1 and not cert.get("precheck")
+
+
+def test_with_the_check_in_the_background_an_assembled_proof_is_proved_dashed_and_put_together_once(monkeypatch):
+    """R-272 for a proof put together from its steps: once Lean says the file is well formed it is recorded `compiled`
+    (the row proved, dashed), a second Prove takes that file without assembling or checking it again, and the
+    certificate in the background names it and keeps what the assembly said of it."""
+    driver, ctx, bus, kernel = tree_ctx(monkeypatch, residue_page(), certify_later=True)
+    proved_residue(bus)
+    statement = next(e for e in bus.evs if e["id"] == "stp")
+
+    async def go():
+        claims = (await bus.state())["claims"]
+        parent = next(c for c in claims if c["id"] == "cp")
+        how, first, whole = await driver.assembled_certificate(ctx, parent, statement, claims)
+        assert how == "done" and first["type"] == "search" and first["status"] == "compiled" and first["solution"] == whole
+        assert first["assembled"] and first["conditionalId"] == "se-c" and first["assumes"] and kernel.certified == []
+        assert driver.search.proved_by(first), "a win for every caller, as a certificate is"
+        how, again, _ = await driver.assembled_certificate(ctx, parent, statement, (await bus.state())["claims"])
+        assert again["id"] == first["id"], "pending: not put together a second time"
+        await asyncio.gather(*ctx["certifying"])
+        return first
+    first = asyncio.run(go())
+    cert = next(e for e in bus.evs if e.get("type") == "certificate" and e.get("compiledId") == first["id"])
+    assert cert["accepted"] and cert["conditionalId"] == "se-c" and cert["assembled"] and len(kernel.certified) == 1
+
+
+def test_an_assembled_proof_the_background_check_refuses_is_taken_back_and_never_sent_again(monkeypatch):
+    driver, ctx, bus, _ = tree_ctx(monkeypatch, residue_page(), certify_later=True)
+    kernel = RefusingKernel(NOT_DECLARED)
+    ctx["kernel"] = kernel
+    proved_residue(bus)
+    statement = next(e for e in bus.evs if e["id"] == "stp")
+
+    async def go():
+        claims = (await bus.state())["claims"]
+        parent = next(c for c in claims if c["id"] == "cp")
+        _, first, _ = await driver.assembled_certificate(ctx, parent, statement, claims)
+        await asyncio.gather(*ctx["certifying"])
+        _, again, _ = await driver.assembled_certificate(ctx, parent, statement, (await bus.state())["claims"])
+        return first, again
+    first, again = asyncio.run(go())
+    assert first["status"] == "compiled" and again["type"] == "certificate" and not again["accepted"]
+    assert again["compiledId"] == first["id"] and len(kernel.certified) == 1, "refused: final for its file"
+    assert any(e.get("type") == "chair" and e.get("certificateId") == again["id"] for e in bus.evs), "the Chair says so"
+
+
+def test_a_malformed_assembly_is_refused_at_once_with_the_check_in_the_background_too(monkeypatch):
+    driver, ctx, bus, _ = tree_ctx(monkeypatch, residue_page(), certify_later=True)
+    proved_residue(bus)
+    statement = next(e for e in bus.evs if e["id"] == "stp")
+    kernel = NestingKernel({"claim_parent": {"line": 40}})      # the steps' theorems missing: malformed
+    ctx["kernel"] = kernel
+    claims = asyncio.run(bus.state())["claims"]
+    how, cert, _ = asyncio.run(driver.assembled_certificate(ctx, next(c for c in claims if c["id"] == "cp"), statement, claims))
+    assert cert["type"] == "certificate" and not cert["accepted"] and cert.get("precheck") and kernel.certified == []
+    assert not any(e.get("status") == "compiled" for e in bus.evs)
+
+
+def test_with_the_check_in_the_background_a_planners_proof_and_a_trees_proof_given_to_a_row_are_proved_dashed(monkeypatch):
+    """R-272 for the planner's file that proves the row outright and for a closed node's proof given to a row: each is
+    recorded `compiled`, says where it came from, and its certificate comes in the background."""
+    driver, ctx, bus, kernel = tree_ctx(monkeypatch, residue_page(), certify_later=True)
+    statement = next(e for e in bus.evs if e["id"] == "stp")
+    row = {"id": "cp", "short": "parent", "ref": "c1"}
+    file = page_lean.page_file([], "theorem claim_parent (p : ℕ) : p ∣ p ^ 3 := by\n  exact Dvd.intro _ rfl")
+
+    async def go():
+        give = lambda: driver.give_row(ctx, row, statement, file, source={"id": "c9", "ref": "c9"},     # noqa: E731
+                                       node={"node": "nd-9", "theorem": "claim_nine", "title": "nine"}, stop=False, breakdown=False)
+        given = await give()
+        assert await give() is None, "proved, dashed, meanwhile: one result per row"
+        planned = await driver.certify_plan(ctx, row, statement, file)
+        await asyncio.gather(*ctx["certifying"])
+        return planned, given
+    planned, given = asyncio.run(go())
+    assert planned["status"] == "compiled" and planned["planner"] is True
+    assert given["status"] == "compiled" and given["fromTree"]["node"] == "nd-9"
+    certs = {e["compiledId"]: e for e in bus.evs if e.get("type") == "certificate" and e.get("compiledId")}
+    assert certs[planned["id"]]["planner"] and certs[given["id"]]["fromTree"]["ref"] == "c9" and len(kernel.certified) == 2
 
 
 def test_an_older_complete_conditional_proof_is_put_together_when_the_newest_waits(monkeypatch):

@@ -169,7 +169,7 @@ async def test_an_assembled_proof_is_repaired_part_by_part(monkeypatch):
     async def fake_assembled(ctx, claim, statement, claims):
         nodes = driver.tree.latest([e for e in bus.log if e["type"] == "subgoal"], cid)
         assembled.append(nodes["nd-2"]["solution"])
-        return "done", {"id": "ce-new", "accepted": True}, ""
+        return "done", {"type": "certificate", "id": "ce-new", "accepted": True}, ""
     monkeypatch.setattr(driver, "assembled_certificate", fake_assembled)
 
     async def fake_breakdown(*a, **kw):
@@ -231,7 +231,7 @@ async def test_with_every_step_compiling_the_repair_only_puts_the_proof_together
 
     async def fake_assembled(*a, **kw):
         assembled.append(True)
-        return "done", {"id": "ce-new", "accepted": True}, ""
+        return "done", {"type": "certificate", "id": "ce-new", "accepted": True}, ""
     monkeypatch.setattr(driver, "assembled_certificate", fake_assembled)
 
     async def fake_breakdown(*a, **kw):

@@ -285,10 +285,16 @@ class ReplPool:
         self._tend()
 
     @contextlib.asynccontextmanager
-    async def certifying(self, job: str | None, alone: bool, why: str = "a certificate check"):
+    async def certifying(self, job: str | None, alone: bool, why: str = "a certificate check", background: bool = False):
         """A certificate check or another cold Lean run (`why`), which needs no REPL: its job's goes to a job that waits.
         `alone`: the machine has no room for both, so it waits until no job has a REPL, and the idle ones are stopped;
-        jobs that come meanwhile wait. Runs inside one another (a check's comparator runs) wait once."""
+        jobs that come meanwhile wait. Runs inside one another (a check's comparator runs) wait once. `background`: a
+        check nobody waits for (a compiled proof's, R-272) waits for the page to be idle, no job with a REPL and none
+        waiting for one, without holding back the jobs that come while it waits."""
+        while alone and background and (any(r.job for r in self.repls) or self.waiting):
+            self._tend()
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(self.changed.wait(), 1.0)
         if job:
             self.yielding[job] += 1
         self.checks += alone

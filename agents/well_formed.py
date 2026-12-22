@@ -47,6 +47,23 @@ async def put_together(kernel, texts: list[str], public: set[str], *, log=print)
 async def certify_put_together(kernel, statement: dict, whole: str, *, parts: list[tuple[str, str]] = (),
                                expected: dict[str, str | None] | None = None, timeout_s: float | None = None,
                                at_page: set[str] | None = None) -> dict:
+    """`put_together_refusal`, then, for a well-formed file, the kernel's certificate check of it as it is."""
+    bad, _ = await put_together_refusal(kernel, statement, whole, parts=parts, expected=expected, timeout_s=timeout_s,
+                                        at_page=at_page)
+    return bad if bad is not None else await certify_whole(kernel, statement, whole, timeout_s=timeout_s)
+
+
+async def certify_whole(kernel, statement: dict, whole: str, *, timeout_s: float | None = None,
+                        background: bool = False) -> dict:
+    """The certificate check of a well-formed file put together, as it is: it is the proof the record keeps and the
+    archive gives (R-252). `background`: nobody waits for it (R-272)."""
+    return await kernel.certify(statement["name"], whole, [statement["theorem"]], challenge=statement.get("lean"),
+                                **({"timeout_s": timeout_s} if timeout_s else {}), **({"background": True} if background else {}))
+
+
+async def put_together_refusal(kernel, statement: dict, whole: str, *, parts: list[tuple[str, str]] = (),
+                               expected: dict[str, str | None] | None = None, timeout_s: float | None = None,
+                               at_page: set[str] | None = None) -> tuple[dict | None, set[str]]:
     # `at_page`: for a file with a namespace per part, the helpers' names written inside the parts' namespaces
     """The certificate check of a file code put together from parts, after Lean has said the file is well formed:
     compiled with `inspect`, every expected theorem at `Page.<name>` with the type it was accepted with, nothing inside
@@ -88,15 +105,15 @@ async def certify_put_together(kernel, statement: dict, whole: str, *, parts: li
             name_of = bad.split(" ", 1)[0].rsplit(".", 1)[-1]
             who = assemble.owner(name_of, list(parts))
             why = f"the assembled proof is malformed: {bad}" + (f", from {who}" if who else "")
+    said = c.get("axioms") or {}
+    axioms = set(said.get(_bare(statement["theorem"]), said.get(statement["theorem"], ["?"])))   # unknown: never tentative
     if why is None:
-        # the file is certified as it is: it is the proof the record keeps and the archive gives (R-252)
-        return await kernel.certify(statement["name"], whole, [statement["theorem"]], challenge=statement.get("lean"),
-                                    **({"timeout_s": timeout_s} if timeout_s else {}))
+        return None, axioms
     steps = [{"name": "build_solution", "ok": False, "detail": why}] + [
         {"name": n, "ok": None, "detail": ""} for n in ("statement_match", "axioms", "replay_nanoda", "replay_kernel", "replay_leanchecker")]
     return {"accepted": False, "steps": steps, "failure": {"kind": kind, "site": "postcondition", "message": why},
             "seconds": {"precheck": c.get("seconds")}, "machine": c.get("machine"), "env": None, "precheck": True,
-            "log": why}
+            "log": why}, axioms
 
 
 # ---- Parts read by Lean ----------------------------------------------------------------------------------------------

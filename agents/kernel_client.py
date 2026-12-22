@@ -146,7 +146,8 @@ class KernelClient:
         return name, status, d
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], challenge: str | None = None,
-                      timeout_s: float | None = None, parts: dict[str, str] | None = None, session: str | None = None) -> dict:
+                      timeout_s: float | None = None, parts: dict[str, str] | None = None, session: str | None = None,
+                      background: bool = False) -> dict:
         """`challenge`: the signed statement's Lean. It is graded under the name this kernel holds it by (`frozen_as`):
         its own, or, when another text holds that name here, the one made from its text, so a statement named by
         another kernel is still certified against itself. A kernel that has never seen it (the workspace's, standing
@@ -158,7 +159,8 @@ class KernelClient:
                 fault(f"kernel ({self.url})", f"the challenge {name} was not frozen: HTTP {s2}: {str(c)[:300]}", cls="service")
         status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,
                                                 **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {}),
-                                                **({"session": session} if session else {})})
+                                                **({"session": session} if session else {}),
+                                                **({"background": True} if background else {})})
         if status != 200:
             fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
             return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}"}

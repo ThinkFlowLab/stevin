@@ -134,7 +134,7 @@ class FakeKernel:
         msgs = [] if ok else [{"severity": "error", "line": 4, "col": 2, "text": "unsolved goals\n⊢ 0 < x + 1"}]
         return {"ok": ok, "messages": msgs, "axioms": {n: ["propext", "Classical.choice", "Quot.sound"] for n in (names or [])}, "seconds": 0.1}
 
-    async def certify(self, name, solution, theorem_names, challenge=None):
+    async def certify(self, name, solution, theorem_names, challenge=None, background=False):
         self.calls.append(("certify", name))
         steps = [{"name": n, "ok": True} for n in ("build_solution", "statement_match", "axioms", "replay_kernel", "replay_leanchecker")]
         return {"accepted": True, "steps": steps, "seconds": {"comparator": 1.0, "leanchecker": 0.5}, "log": "", "env": {"toolchain": "leanprover/lean4:v4.33.0-rc2", "mathlib": "fake"}}
