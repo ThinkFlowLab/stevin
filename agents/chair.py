@@ -1458,7 +1458,9 @@ def report_where(s: dict, row: dict, state: dict) -> str:
     lit = next((x for x in (row.get("record") or {}).get("literature") or [] if x.get("requestId") == s.get("requestId")), None)
     if lit is None:
         return "no report was written"
-    return f"its report is on the page, under {row.get('ref')}'s sources (verdict: {lit.get('verdict') or 'none'}); name it, do not restate it"
+    m = next((c for c in state.get("claims") or [] if c.get("kind") == "report" and c.get("id") == s.get("requestId")), None)
+    where = f"its report is the row {m['ref']}" if m else f"its report is on the page, under {row.get('ref')}'s sources"
+    return f"{where} (verdict: {lit.get('verdict') or 'none'}); name it, do not restate it"
 
 
 def outcomes(reply: dict, state: dict) -> str:

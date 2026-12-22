@@ -255,7 +255,9 @@ query, the refused ones apart, every page read, and what it cost. Its text MUST 
 row unfolds. It MUST have no statement, no proof part, no bin and no Copy to…. The row it was asked on MUST name it
 under its sources, a tap away. A note MAY name it, a section MAY hold it and an editing note MAY place it, as any
 row; it stands right after the row it was asked on and that row's notes until it is placed, whether or not that row
-has ink, the reports on one row in the order they were written, and last when that row has left the margin.
+has ink, the reports on one row in the order they were written, and last when that row has left the margin. The
+report's text MUST be read as every agent's prose is (R-287), and only there: the Chair names the row when the task
+has ended (R-133) and does not restate it in the conversation.
 
 ## Not built / open
 
