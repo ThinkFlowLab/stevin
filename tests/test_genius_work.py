@@ -109,3 +109,22 @@ async def test_a_note_of_a_stage_the_bound_author_has_not_is_not_written():
         assert await work.note("proof", "running") is None and await work.note("draft", "running", round=1) is not None
     finally:
         work.unbind(bound)
+
+
+async def test_a_quick_answer_the_critic_rejects_says_it_disagrees_once():
+    srv, tl, ledger = await tools()
+    try:
+        bus = Bus()
+        no = {"tag": "verifier.quick", "match": "", "reply": json.dumps({"verdict": "disagree", "why": "the arc is not closed"})}
+        g = FakeLLM([{"tag": "genius.quick", "match": "", "reply": QUICK}, {"tag": "genius", "match": "", "reply": final()}], ledger)
+        v = FakeLLM([no, {"tag": "verifier.refute", "match": "", "reply": json.dumps({"restated_faithfully": True, "testable": False, "suspect": []})},
+                     {"tag": "verifier.steps", "match": "", "reply": json.dumps({"verdict": "objections", "objections": [], "resolved": []})}], ledger)
+        bound = work.bind(bus, CLAIM["id"], author="genius")
+        try:
+            await genius.answer(bus, g, v, tl, CLAIM, [CLAIM], budget={"rounds": 1})
+        finally:
+            work.unbind(bound)
+        qc = next(t for t in genius_work_of(CLAIM["id"], by_type(bus.events))["tasks"] if t["task"] == "quick-check")
+        assert qc["outcome"] == "disagrees: the arc is not closed; thought through below"
+    finally:
+        await srv.close()

@@ -229,7 +229,8 @@ async def _quick(llm, verifier, question: str, context: str, spent: Spent, budge
     if verdict["verdict"] == "agree":
         await _end("quick-check", t1, f"agrees{': ' + verdict['why'] if verdict.get('why') else ''}")
         return draft, verdict, None
-    await _end("quick-check", t1, f"does not agree ({verdict['verdict']}){': ' + verdict['why'] if verdict.get('why') else ''}; thought through below")
+    said = {"disagree": "disagrees", "unsure": "unsure"}.get(verdict["verdict"], verdict["verdict"])
+    await _end("quick-check", t1, f"{said}{': ' + verdict['why'] if verdict.get('why') else ''}; thought through below")
     log(f"genius: quick answer not agreed ({verdict['verdict']}: {verdict['why']}); to the thorough stage")
     return None, None, (f"A quick answer from memory was given before you were asked to think it through: “{draft['short']}” A reader's "
                         f"quick verdict on it was “{verdict['verdict']}”: {verdict['why']} Treat both as hints, not as facts.")
