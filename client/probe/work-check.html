@@ -196,5 +196,22 @@ await check('a_row_decided_by_computation_says_it_once', () => {
   ok(head.querySelector('code') && !/`/.test(head.textContent), head.textContent);
 });
 
+await check('a_trivial_claim_s_overview_says_how_it_was_stated_and_proved', () => {
+  const at = (s) => Date.parse(`2026-12-23T09:${s}Z`);
+  const steps = [{ stage: 'looking for this in Mathlib', t0: at('11:41') }, { stage: 'is this trivial? · one call', t0: at('11:43') },
+    { stage: 'compiling the trivial statement (attempt 1; about 10 s)', t0: at('11:44') },
+    { stage: 'reading the Lean back; freezing the statement as a kernel challenge (about 45 s)', t0: at('11:47') }];
+  const w = [{ task: 'formalise', state: 'done', outcome: 'the statement awaits signature', steps, t0: at('11:48') },
+    { task: 'deciding', state: 'done', outcome: 'trivial: proved by computation', seconds: 1.2 }];
+  const c = { ...row(['proved'], w), record: { requests: [], work: w, statement: { id: 'st-1', trivial: { why: 'a sum' } },
+    certificate: { solution: 'theorem t : 1 + 1 = 2 := by norm_num', seconds: {}, pending: true } } };
+  const d = margin().workBlock(c);
+  ok(/trivial: proved by computation · certificate pending/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  const fm = stage(d, 'formalise');
+  fm.el.querySelector('.fold-head').click();
+  const names = [...fm.el.querySelectorAll('.formalise-steps .step .stage-name')].map(x => x.textContent);
+  ok(names.join() === 'Mathlib,Trivial?,Read back', names.join());
+});
+
 document.title = JSON.stringify(out);
 </script>

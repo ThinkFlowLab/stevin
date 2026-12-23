@@ -149,3 +149,72 @@ def test_an_agreed_statement_that_fails_the_gate_is_stated_again(monkeypatch):
            "ledger": type("L", (), {"max_turns_per_claim": 4})()}
     assert asyncio.run(exercise.verify(ctx, row)) == "no statement"
     assert seen["rejected"] == [C4] and "cannot be used: no `namespace`" in seen["reason"]
+
+
+# ---- the trivial step (R-293) ----
+
+class CopyCloses:
+    """A kernel whose trivial copy closes the statement (no error in it), or not (an error on the copy's own line)."""
+    def __init__(self, closes: bool):
+        self.closes = closes
+
+    async def compile(self, source, names=None, **kw):
+        lines = source.splitlines()
+        at = next((i + 1 for i, l in enumerate(lines) if "_trivial :" in l), None)
+        msgs = [] if self.closes or at is None else [{"severity": "error", "line": at + 1, "col": 2, "text": "linarith failed"}]
+        return {"messages": msgs, "axioms": {n: ["propext"] for n in names or []}, "seconds": 0.1}
+
+
+TWO = "import Mathlib\n\ntheorem claim_two_plus_two : 2 + 2 = 4 := by\n  sorry\n"
+
+
+def test_a_statement_said_to_be_trivial_must_be_closed_by_its_copy():
+    """The gate turned round: the copy must prove it, with the step's tactics, `decide` and `norm_num` among them."""
+    got, problem = asyncio.run(check_statement(CopyCloses(True), TWO, {}, "claim_two_plus_two", "claim", trivial=True))
+    assert problem is None and got and "2 + 2 = 4" in got["lean"]
+    assert asyncio.run(check_statement(CopyCloses(False), TWO, {}, "claim_two_plus_two", "claim", trivial=True)) == (None, formaliser.NOT_TRIVIAL)
+    # and without the step the gate refuses it as before
+    assert asyncio.run(check_statement(CopyCloses(True), TWO, {}, "claim_two_plus_two", "claim")) == (None, TRIVIAL)
+
+
+def test_the_proving_copy_uses_the_step_s_tactics():
+    full, span = formaliser.with_proving_copy(TWO, "claim_two_plus_two")
+    copy = "\n".join(full.splitlines()[span[0] - 1:span[1]])
+    assert "type_of% @claim_two_plus_two" in copy and "decide" in copy and "norm_num" in copy
+
+
+def test_the_trivial_proof_replaces_the_sorry_under_the_frozen_header(monkeypatch):
+    from agents import search as search_mod
+    monkeypatch.setattr(search_mod, "theorem_parts", lambda lean, thm: ("import Mathlib\n\n", f"theorem {thm} : 2 + 2 = 4 := by", "\n\nend Page\n"))
+    proof = formaliser.trivial_proof(TWO, "claim_two_plus_two")
+    assert proof.startswith("import Mathlib\n\ntheorem claim_two_plus_two : 2 + 2 = 4 := by\n  intros\n") and "sorry" not in proof
+    assert "  all_goals first | rfl | exact trivial | assumption | decide | norm_num\n" in proof and proof.endswith("\n\nend Page\n")
+
+
+@pytest.mark.parametrize("reply, closes, trivial", [
+    ('{"trivial": true, "why": "a sum of numerals", "lean": "' + TWO.replace("\n", "\\n") + '"}', True, True),
+    ('{"trivial": false, "why": "it needs an induction"}', True, False),
+    # the model says trivial, Lean does not agree: Sage states it as before
+    ('{"trivial": true, "why": "obvious", "lean": "' + TWO.replace("\n", "\\n") + '"}', False, False),
+    ("not JSON", True, False),
+])
+def test_the_trivial_step_asks_once_and_lean_decides(reply, closes, trivial):
+    llm = FakeLLM([{"tag": "formaliser.trivial", "match": "", "reply": reply}], Ledger())
+    said = []
+    got = asyncio.run(formaliser.trivial_statement(llm, CopyCloses(closes), {"id": "c2", "short": "two-plus-two", "prose": "Prove that 2+2=4."},
+                                                   "the claim: Prove that 2+2=4.", "claim_two_plus_two", log=said.append))
+    assert bool(got) is trivial, said
+    if trivial:
+        assert got["trivial"] == {"why": "a sum of numerals"} and "2 + 2 = 4" in got["lean"]
+    assert len([s for s in llm.sent if s["tag"] == "formaliser.trivial"]) == 1
+
+
+def test_the_trivial_step_is_shown_the_claim_itself_before_the_page():
+    """The page's context lists the other rows only; without the claim the model judged another row of the page."""
+    llm = FakeLLM([{"tag": "formaliser.trivial", "match": "", "reply": '{"trivial": false, "why": "x"}'}], Ledger())
+    asyncio.run(formaliser.trivial_statement(llm, CopyCloses(True), {"id": "c2", "short": "one-plus-one", "kind": "claim", "prose": "Prove that $1+1=2$."},
+                                             "Other rows on the page: - c1 (claim) Cauchy-Schwarz", "claim_one_plus_one", log=lambda *a: None))
+    asked = llm.sent[0]["messages"][-1]["content"]
+    assert asked.startswith("Kind: claim\n\nClaim: Prove that $1+1=2$.") and asked.index("1+1=2") < asked.index("Cauchy")
+    # the page's notes on the claim are part of what it means, as for any statement of it: never "for its notation only"
+    assert "the mathematician's notes" in asked and "notation only" not in asked

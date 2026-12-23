@@ -282,5 +282,18 @@ await check('the_latest_run_says_on_its_own_line_that_it_is_out_of_date', () => 
   ok(/earlier statement/.test(d2.querySelector(':scope > .head-stale').textContent), 'about an earlier statement');
 });
 
+await check('a_trivial_statement_says_so_on_its_row_and_at_its_read_back', () => {
+  const st = { id: 'st-1', lean: 'theorem claim_two_plus_two : 2 + 2 = 4 := by sorry', readback: '2 + 2 = 4', trivial: { why: 'a sum of numerals' } };
+  const tr = (marks, signed) => ({ id: 'c2', ref: 'c2', short: 'two-plus-two', kind: 'claim', marks, statementId: 'st-1',
+    signedStatementId: signed ? 'st-1' : null, record: { requests: [], statement: st } });
+  eq([stateWords(tr(['open'], false)), stateWords(tr(['open'], true)), stateWords(tr(['proved'], true))],
+     ['trivial · awaits signature', 'trivial · signed', 'proved · trivial'], 'the row says it');
+  const d = page().mg.readback(tr(['open'], false), st);
+  const note = d.querySelector('.ind.trivial');
+  ok(note && /^Trivial: a sum of numerals\. Sign proves it by computation, with no search; Re-formalize/.test(note.textContent) && note.querySelector('strong'), d.innerHTML.slice(0, 300));
+  // a statement that is not trivial says nothing of it
+  ok(stateWords({ ...tr(['open'], false), record: { requests: [], statement: { ...st, trivial: undefined } } }) === 'awaits signature', 'no badge');
+});
+
 document.title = JSON.stringify(out);
 </script>

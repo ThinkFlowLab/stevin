@@ -21,7 +21,8 @@ from kernel.certificate import PERMITTED_AXIOM_SET as PERMITTED
 from agents.bus import PageBus, new_id
 from agents.context import named_block, page_context
 from agents.kernel_client import KernelClient
-from agents.prompts import FORMALISER_CHAIN, FORMALISER_LOOKUP, FORMALISER_READBACK, FORMALISER_STATEMENT, page_tools_block
+from agents.prompts import (FORMALISER_CHAIN, FORMALISER_LOOKUP, FORMALISER_READBACK, FORMALISER_STATEMENT, FORMALISER_TRIVIAL,
+                            page_tools_block)
 from agents.schemas import extract_json, extract_lean, name_too_long
 from agents.tools import page_tools, run_with_tools
 from agents import edits
@@ -75,6 +76,28 @@ def _before_end(source: str, copies: list[str]) -> tuple[str, list[tuple[int, in
         text += copy
         spans.append((start, start + copy.rstrip("\n").count("\n")))
     return text + ("\n" + rest if rest else ""), spans
+
+
+# The trivial step's proof (R-293): the gate's tactics and two that compute, so that `17 * 23 = 391` and `(2 : ℝ) < 3`
+# are trivial too. A statement the model calls trivial is one this closes; it is then its proof, certified on Sign.
+TRIVIAL_PROOF = ("intros", "try and_intros", "all_goals first | rfl | exact trivial | assumption | decide | norm_num")
+NOT_TRIVIAL = "not trivial: Lean's trivial tactics and `decide`, `norm_num` do not close it"
+
+
+def trivial_proof(lean: str, theorem: str) -> str:
+    """The statement's file proved by the trivial step's tactics, under its frozen header (agents/search.theorem_parts)."""
+    from agents.search import theorem_parts
+    before, header, after = theorem_parts(lean, theorem)
+    return before + header + "\n" + "".join(f"  {t}\n" for t in TRIVIAL_PROOF) + after
+
+
+def with_proving_copy(source: str, theorem: str) -> tuple[str, tuple[int, int] | None]:
+    """`with_trivial_copy`, with the trivial step's tactics: a copy that must close the statement (R-293)."""
+    copy = trivial_copy(source, theorem, tactics=TRIVIAL_PROOF)
+    if copy is None:
+        return source, None
+    out, spans = _before_end(source, [copy])
+    return out, spans[0]
 
 
 # Tactics that may prove a fact of mathematics, so no gate, only a warning in the row's detail before signing: a claim can follow
@@ -197,9 +220,10 @@ async def _nop(text: str) -> None:
 
 
 async def check_statement(kernel: KernelClient, lean: str, d: dict, theorem: str, kind: str, *, model=None, attempt: int = 1,
-                          progress=_nop, label: str = "statement") -> tuple[dict | None, str | None]:
+                          progress=_nop, label: str = "statement", trivial: bool = False) -> tuple[dict | None, str | None]:
     """One proposed statement through every gate: the file's shape, the compiler, and for a claim the trivial copy.
-    Returns (the statement's fields, None) or (None, the problem to send back).
+    Returns (the statement's fields, None) or (None, the problem to send back). `trivial`: the statement is said to be
+    trivial, and its copy must close it instead (R-293).
 
     The file compiled is put together by code (R-155, doc/spec/3-statements/page-history-and-review.md): the page's
     definition rows the theorem reaches, then the theorem, inside `namespace Page` (agents/definitions.assemble_statement).
@@ -228,11 +252,13 @@ async def check_statement(kernel: KernelClient, lean: str, d: dict, theorem: str
     mine = (pa.get("claims") or {}).get(theorem) or {}
     assume = ({"rows": pa["rows"], "setAside": mine.get("setAside") or []}
               if pa.get("rows") and kind in ("claim", "example") and not mine.get("selfContained") else None)
-    got, problem = await definitions.assemble_statement(kernel, lean, theorem, kind, trivial_copy=with_trivial_copy,
+    got, problem = await definitions.assemble_statement(kernel, lean, theorem, kind,
+                                                        trivial_copy=with_proving_copy if trivial else with_trivial_copy,
                                                         split_messages=split_messages, defs=definitions.PAGE_DEFS.get(),
-                                                        progress=progress, label=label, attempt=attempt, assume=assume)
+                                                        progress=progress, label=label, attempt=attempt, assume=assume,
+                                                        trivial_wanted=trivial)
     if got is None:
-        return None, TRIVIAL if problem == "TRIVIAL" else problem
+        return None, {"TRIVIAL": TRIVIAL, "NOT_TRIVIAL": NOT_TRIVIAL}.get(problem, problem)
     taken = await definitions.notion_taken(kernel, [p for p in got.get("proposed") or [] if not p.get("rowId")])
     if taken:
         return None, taken
@@ -805,11 +831,46 @@ async def no_statement(bus: PageBus, claim: dict, tried: list[dict]) -> None:
     faults.outcome(why_refused(tried), ids)
 
 
+def trivial_question(claim: dict, context: str, theorem: str) -> str:
+    """What the trivial step is asked: the claim itself first, as the statement call is told it, then the rest of the
+    page, whose notes on the claim say what it means as they do for any statement of it."""
+    return (f"Kind: {claim.get('kind') or 'claim'}\n\nClaim: {claim.get('prose') or ''}\n\nTheorem name: {theorem}\n\n"
+            f"The rest of the page: its definitions, the mathematician's notes, and its other rows:\n{context}")
+
+
+async def trivial_statement(llm, kernel: KernelClient, claim: dict, context: str, theorem: str, *, log=print,
+                            progress=_nop) -> dict | None:
+    """The step before Sage (R-293): is the claim trivial? If the model says so, its statement, checked by the trivial
+    copy, which must close it: the statement's fields with `trivial` (the model's why), or None (not trivial, or the
+    model was wrong, which the log says). One call, one compile."""
+    await progress("is this trivial? · one call")
+    try:
+        r = await llm.chat([{"role": "system", "content": FORMALISER_TRIVIAL},
+                            {"role": "user", "content": trivial_question(claim, context, theorem)}],
+                           temperature=0.0, tag="formaliser.trivial", cache=False)
+    except Exception as e:  # noqa: BLE001  (the step is a shortcut: without it the statement is made as before)
+        log(f"formaliser: {claim['short']}: the trivial step failed: {e!r}"[:200])
+        return None
+    d = extract_json(r.get("content") or "") or {}
+    if not isinstance(d, dict) or d.get("trivial") is not True or not str(d.get("lean") or "").strip():
+        log(f"formaliser: {claim['short']}: not trivial" + (f" ({str(d.get('why'))[:160]})" if isinstance(d, dict) and d.get("why") else ""))
+        return None
+    why = str(d.get("why") or "").strip()[:300]
+    got, problem = await check_statement(kernel, str(d["lean"]), {}, theorem, claim.get("kind") or "claim", model=r.get("model"),
+                                         progress=progress, label="the trivial statement", trivial=True)
+    if got is None:
+        log(f"formaliser: {claim['short']}: said to be trivial, but {problem_line(problem or '')[:160]}; Sage states it")
+        return None
+    log(f"formaliser: {claim['short']}: trivial, stated in one call ({why})")
+    return {**got, "trivial": {"why": why}}
+
+
 async def formalise(bus: PageBus, llm, kernel: KernelClient, claim: dict, page_claims: list[dict], *, version: int = 1,
                     temperature: float = 0.2, log=print, progress=_nop, mathlib: str = "", page_calls: int = 8,
                     rejected: list[str] = (), reason: str = "", refuters: list[str] = (), lookup: int = LOOKUP_CALLS,
-                    sage_llm=None, verifier=None) -> dict | None:
+                    sage_llm=None, verifier=None, trivial_step: bool = False) -> dict | None:
     """The statement event for a claim, or {"gap": ...} when Mathlib has nothing to state it with, or None.
+    `trivial_step`: ask first whether the claim is trivial (R-293).
     `progress(text)` is told each stage (the margin's small print). The
     statement is frozen as a kernel challenge under the first free version name before it reaches the page, so
     a signature can start the search at once."""
@@ -822,7 +883,12 @@ async def formalise(bus: PageBus, llm, kernel: KernelClient, claim: dict, page_c
         page_assumptions.PAGE_ASSUMPTIONS.set(assumptions_for(state))
     await progress("asking the model for a Lean statement" + (f" (temperature {temperature})" if version > 1 else ""))
     tried: list[dict] = []
-    if sage_llm is not None:                    # Sage, chosen in the gear (agents/sage.py)
+    first = None
+    if trivial_step and (claim.get("kind") or "claim") == "claim":
+        first = await trivial_statement(llm, kernel, claim, context, theorem, log=log, progress=progress)
+    if first is not None:
+        pass                                    # trivial: no Sage, no rounds
+    elif sage_llm is not None:                  # Sage, chosen in the gear (agents/sage.py)
         from agents import sage
         named = named_block(claim, page_claims)
         first = await sage.statement(sage_llm, kernel, claim, context + (f"\n\n{named}" if named else ""), theorem, temperature=temperature,
@@ -852,12 +918,13 @@ async def formalise(bus: PageBus, llm, kernel: KernelClient, claim: dict, page_c
     if not name:
         return None
     await offer_readbacks(llm, first)
-    trivial = await trivial_by(kernel, first["lean"], theorem) if (claim.get("kind") or "claim") == "claim" else None
+    trivial = await trivial_by(kernel, first["lean"], theorem) if (claim.get("kind") or "claim") == "claim" and not first.get("trivial") else None
     ev = {"type": "statement", "id": new_id("st"), "claimId": claim["id"], "author": "formaliser", "version": version,
           "name": name, "theorem": theorem, "lean": first["lean"], "readback": under_prefix(first) + rb + page_names_line(first), "audit": first["audit"], "gaps": first["gaps"],
           "temperature": temperature, "preambleDecls": len(first["preamble"]), "preambleList": first["preamble"], "preambleLean": first.get("preambleLean", []),
           "compileSeconds": first["compileSeconds"], "attempts": first["attempts"], "model": first["model"],
-          **({"trivialBy": trivial} if trivial else {}), **page_fields(first, defs), **pipeline_fields(first)}
+          **({"trivialBy": trivial} if trivial else {}), **({"trivial": first["trivial"]} if first.get("trivial") else {}),
+          **page_fields(first, defs), **pipeline_fields(first)}
     async with _write_lock(definitions.PAGE_DEFS.get() or {}):
         if (there := await written_meanwhile(bus, claim, version)):
             log(f"formaliser: {claim['short']} was stated by another job meanwhile; its statement stands")

@@ -105,6 +105,9 @@ export function stateWords(c, tutoring = false) {
   if (kind === 'report') return r.report ? (r.report.chars ? VERDICT_WORDS[r.report.verdict] || 'no verdict' : 'no report') : 'at work';
   if (c.outdated) return `${c.outdated.mark}, out of date`;
   if (marks.includes('proved') && marks.includes('known')) return 'known · proved';
+  // a trivial statement (R-293) says so beside its mark and its signature
+  const trivial = (r.statement || {}).trivial && (r.statement || {}).id === c.statementId ? 'trivial · ' : '';
+  if (trivial && marks.includes('proved')) return 'proved · trivial';
   for (const m of ['proved', 'refuted', 'answered']) if (marks.includes(m)) return m;
   if (marks.includes('known')) return c.knownPreprint ? 'known · preprint' : literatureWords(c) || 'known';
   if (kind === 'note' && c.editing) return editingWords(c.editing);
@@ -117,11 +120,11 @@ export function stateWords(c, tutoring = false) {
   }
   if ((r.stale || []).length) return 'statement out of date';
   if (r.statement && c.signedStatementId !== c.statementId && !(c.residueOf && c.residueStatementId === c.statementId)) {
-    return tutorDerived(c) ? 'read by the Critic' : 'awaits signature';
+    return tutorDerived(c) ? 'read by the Critic' : `${trivial}awaits signature`;
   }
   if (c.signedStatementId) {
     const s = r.search || {};
-    return s.status && provable(c) ? `signed · search ${s.status}` : 'signed';
+    return trivial ? `${trivial}signed` : s.status && provable(c) ? `signed · search ${s.status}` : 'signed';
   }
   if (r.gap && !r.statement) return 'not formalised';
   const answers = r.answers || [];
@@ -658,7 +661,8 @@ export function formaliseSteps(steps, end = null) {
       if (!r) { r = { name: `Round ${m[1]}`, what: 'the Verifier compiles it, the Rater reads it', t0: x.t0, round: true }; rounds.set(m[1], r); lines.push(r); }
       if (m[2] === 'Corrector') r.corrected = true;
       if (m[3]) r.verdict = m[3];
-    } else if (/^compiling the statement|^asking the model/.test(s)) continue;     // inside a round, or the start of Sage
+    } else if (/^compiling |^asking the model/.test(s)) continue;     // inside a round, or the start of Sage
+    else if (/^is this trivial\?/.test(s)) lines.push({ name: 'Trivial?', what: 'asked once before Sage; Lean must agree', t0: x.t0 });
     else if (/^looking for this in Mathlib/.test(s)) lines.push({ name: 'Mathlib', what: 'the names near the claim, looked up', t0: x.t0 });
     else if (/^reading the Lean back/.test(s)) lines.push({ name: 'Read back', what: 'the Lean said again in words; frozen as a kernel challenge', t0: x.t0 });
     else lines.push({ name: s.replace(/^Sage: /, ''), what: '', t0: x.t0 });
@@ -718,6 +722,7 @@ export function workWon(tasks) {
   const c = done('computed');
   if (c && /^proved/.test(c.outcome)) return `proved by the computed proof${secs(c)}`;
   const d = done('deciding');
+  if (d && /^trivial: proved/.test(d.outcome)) return d.outcome;       // the trivial step's statement (R-293)
   if (d && /^decided/.test(d.outcome)) return `${d.outcome}, as stated`;
   const m = done('closing');
   if (m && /^closed by/.test(m.outcome)) return `Mathlib has it: ${m.outcome}`;
@@ -2978,6 +2983,10 @@ export class Margin {
     const unsigned = [...unsigned0, ...unsignedA];
     const [offers, waitingOffers] = this.offersBlock(c, st);
     d.append(offers);
+    if (st.trivial) {                              // the trivial step's statement (R-293): Sign proves it, no search
+      d.append(inlineEl('div', 'ind trivial', `**Trivial**: ${st.trivial.why || 'settled by computation'}. Sign proves it by computation, `
+        + 'with no search; Re-formalize states it again without this shortcut.'));
+    }
     if (st.trivialBy) {                            // a warning before signing, not a gate and not a mark
       d.append(el('div', 'ind gap', `⚠ This follows from its own hypotheses (\`${st.trivialBy}\` closes it): it may say less than the claim.`));
     }
