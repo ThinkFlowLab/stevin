@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>running</title>
-<!-- Checks of the Formaliser's work on a row (R-291): one line a task, open while the answer is not found, a Stop
-     included, folded once the row is proved or refuted; a running call's tokens on its own task's line. Run in headless
+<!-- Checks of the Formaliser's work on a row (R-291, R-292): one stage a line (its dot, name, what came of it, its
+     numbers at the right), open while the answer is not found, a Stop included, folded once the row is proved or refuted,
+     the certificate its last stage; a running call's tokens on its own task's line. Run in headless
      Chrome by tests/test_work_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
@@ -21,18 +22,30 @@ const work = [
   { task: 'negation', state: 'running', reason: 'from the first turn: a Genius answer is the statement most likely to be false', turn: 0, of: 20 },
   { task: 'plan', state: 'waiting', until: 'when the first context of the proof search ends without a proof' },
 ];
+// a stage's line, by its task: its state (its class), name, what came of it and its numbers
+const stage = (d, task) => {
+  const x = d.querySelector(`.work-task[data-task="${task}"]`);
+  if (!x) return null;
+  const h = x.querySelector(':scope > .fold-head');
+  const t = (sel) => (h.querySelector(sel) || { textContent: '' }).textContent;
+  return { el: x, state: ['done', 'running', 'waiting', 'stopped', 'failed'].find(k => x.classList.contains(k)), name: t('.stage-name'),
+    what: t('.stage-what'), meta: t('.stage-meta'), dot: h.querySelector('.stage-dot').className };
+};
 const row = (marks, w, extra = {}) => ({ id: 'c2', ref: 'c2', short: 'functions', kind: 'claim', marks, signedStatementId: 'st-1',
   statementId: 'st-1', record: { requests: [], work: w, ...extra } });
 
 await check('every_task_has_a_line_that_says_where_it_is', () => {
   const d = margin().workBlock(row(['open'], work));
   ok(d.classList.contains('open'), 'open while the answer is not found');
-  const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
-  ok(lines.length === 7, lines.join(' | '));
-  ok(/^running Proof search context 1 of 4 · turn 6 of 10 · the kernel: 4 errors/.test(lines[4]), lines[4]);
-  ok(/^running Search on the negation starting, 20 turns · started from the first turn: a Genius answer/.test(lines[5]), lines[5]);
-  ok(/^waits Proof plan starts when the first context of the proof search ends without a proof/.test(lines[6]), lines[6]);
-  ok(/Computed proof .*outline asked 1 time · The reverse direction fails/.test(lines[3]), lines[3]);
+  const tasks = [...d.querySelectorAll('.work-task')].map(x => x.dataset.task);
+  ok(tasks.join() === 'formalise,closing,deciding,computed,proof,negation,plan', tasks.join());
+  const pr = stage(d, 'proof'), ng = stage(d, 'negation'), pl = stage(d, 'plan'), cp = stage(d, 'computed'), cl = stage(d, 'closing');
+  ok(pr.state === 'running' && /running/.test(pr.dot) && pr.name === 'Proof search' && pr.what === 'context 1 of 4 · turn 6 of 10 · the kernel: 4 errors', JSON.stringify(pr));
+  ok(ng.name === 'Search on the negation' && /^starting, 20 turns · started from the first turn: a Genius answer/.test(ng.what), ng.what);
+  ok(pl.state === 'waiting' && pl.what === 'starts when the first context of the proof search ends without a proof', pl.what);
+  ok(/outline asked 1 time · The reverse direction fails/.test(cp.what) && cp.meta === '1.4\u00a0s', JSON.stringify(cp));
+  // the seconds at the right, never in the words
+  ok(cl.meta === '0.5\u00a0s' && !/0\.5/.test(cl.what), JSON.stringify(cl));
   ok(/at work · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
 });
 
@@ -45,7 +58,7 @@ await check('a_running_call_shows_its_tokens_on_its_own_task_s_line', () => {
   ok(/1\.2k tokens in 12 s/.test(mg.taskLive('c2', 'proof')), mg.taskLive('c2', 'proof'));
   ok(mg.taskLive('c2', 'plan') === '', 'no call on the plan');
   const d = mg.workBlock(c);
-  const neg = [...d.querySelectorAll('.work-task')][5];
+  const neg = stage(d, 'negation').el;
   ok(/68k tokens/.test(neg.textContent) && !/1\.2k/.test(neg.textContent), neg.textContent);
 });
 
@@ -55,8 +68,8 @@ await check('after_a_stop_the_overview_stays_open_and_says_what_was_stopped', ()
   const d = margin().workBlock(row(['open'], stopped));
   ok(d.classList.contains('open'), 'open after a Stop: the answer is not found');
   ok(/stopped by the row's Stop · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
-  const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
-  ok(/^stopped Proof search stopped by the row's Stop/.test(lines[4]) && /^stopped Proof plan never started/.test(lines[6]), lines.join(' | '));
+  const pr = stage(d, 'proof'), pl = stage(d, 'plan');
+  ok(pr.state === 'stopped' && /^stopped by the row's Stop/.test(pr.what) && pl.state === 'stopped' && /^never started/.test(pl.what), JSON.stringify([pr.what, pl.what]));
 });
 
 await check('once_proved_dashed_the_overview_folds_and_says_who_found_it', () => {
@@ -67,7 +80,13 @@ await check('once_proved_dashed_the_overview_folds_and_says_who_found_it', () =>
   const c = row(['proved'], won, { certificate: ce });
   const d = mg.workBlock(c);
   ok(!d.classList.contains('open'), 'folded at the dashed mark');
-  ok(/proved by the computed proof in 13 s · 5 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  ok(/proved by the computed proof in 13 s · certificate pending · 5 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  // the certificate is the last stage, folded, its Lean drawn only when it opens
+  const ce1 = stage(d, 'certificate');
+  ok(ce1 && d.querySelectorAll('.work-task')[5] === ce1.el && ce1.el.classList.contains('certificate') && /^pending/.test(ce1.what), ce1 ? ce1.what : 'no certificate stage');
+  ok(!ce1.el.querySelector('pre.lean'), 'its Lean not drawn while it is folded');
+  ce1.el.querySelector('.fold-head').click();
+  ok(/theorem x : True := trivial/.test(ce1.el.querySelector('pre.lean').textContent), 'its Lean when it opens');
   ok(/6 of 6 steps closed by code · 1 step Lean refused made open for code · 2 steps closed from the hypotheses/.test(workWords(won[3])), workWords(won[3]));
   // the proof part shows it after the certificate, folded
   const part = mg.proofPart(c);
@@ -94,7 +113,8 @@ await check('a_definition_shows_its_formalisation_open_until_its_lean_is_stated'
   const mg = margin();
   const running = mg.formalisingPart(def([{ task: 'formalise', state: 'running', stage: 'Sage: the Formalizer' }]));
   const w = running.querySelector('.fold.work');
-  ok(w && w.classList.contains('open') && /^running Formalisation Sage: the Formalizer/.test(w.querySelector('.work-task').textContent), running.innerHTML.slice(0, 300));
+  const fm = w && stage(w, 'formalise');
+  ok(fm && w.classList.contains('open') && fm.state === 'running' && fm.name === 'Formalisation' && fm.what === 'Sage: the Formalizer', running.innerHTML.slice(0, 300));
   const failed = mg.formalisingPart(def([{ task: 'formalise', state: 'failed', outcome: 'no definition that compiles; Formalise or Re-formalize tries again' }]));
   ok(failed.querySelector('.fold.work').classList.contains('open'), 'open when it failed');
   const done = mg.formalisingPart(def([{ task: 'formalise', state: 'done', outcome: 'stated; the definition awaits signature' }]));
@@ -105,6 +125,33 @@ await check('a_definition_shows_its_formalisation_open_until_its_lean_is_stated'
   ok(!mg.formalisingPart({ ...def([{ task: 'formalise', state: 'running' }]), kind: 'note' }).querySelector('.fold.work'), 'a note has none');
   // in the row's detail, after its statement
   ok(mg.detail(def([{ task: 'formalise', state: 'running', stage: 'begun' }])).querySelector('.part.formalising .fold.work'), 'in the detail');
+});
+
+await check('a_proved_row_recorded_before_the_work_events_has_its_stages_too', () => {
+  // its lookups, its closing, its tree and its certificate, in the one row format
+  const c = { ...row(['proved'], undefined), record: { requests: [], breakdown: { text: 'Trivially.' },
+    certificate: { solution: 'import Mathlib\n\ntheorem t : True := trivial', seconds: { comparator: 61.2 }, axioms: ['propext'], turns: 3 },
+    lemmas: { candidates: [{ decl: 'Nat.le_refl' }], closings: [{ closed: false, note: 'not closed' }] },
+    tree: { nodes: [{ node: 'n1', level: 1, origin: 'planner', title: 'Used', theorem: 'c_a', state: 'closed', seconds: 54, cost: 0.028, told: { calls: 11 } },
+      { node: 'n2', level: 1, origin: 'planner', title: 'Spare', theorem: 'c_b', state: 'unused' }] } } };
+  const mg = margin(); mg.claims = [c];
+  const d = mg.proofPart(c).querySelector('.fold.work');
+  const tasks = [...d.querySelectorAll(':scope > .fold-body > .work-task')].map(x => x.dataset.task);
+  ok(tasks.join() === 'formalise,closing,plan,certificate', tasks.join());
+  const ce = stage(d, 'certificate');
+  ok(ce.what === "proved by Lean's kernel · 3 search turns" && ce.meta === '1\u00a0min 1\u00a0s', JSON.stringify(ce));
+  ok(/proved by Lean's kernel · certificate accepted/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  // the plan: the used step first, the unused one in a folded group
+  const pl = stage(d, 'plan');
+  ok(pl.name === 'Proof plan' && /2 steps, 1 used, 1 compile/.test(pl.what), pl.what);
+  pl.el.querySelector('.fold-head').click();
+  const heads = [...pl.el.querySelectorAll('.tree .fold-head')].map(h => h.textContent);
+  ok(/own plan/.test(heads[0]), heads.join(' | '));
+  pl.el.querySelector('.tree .fold-head').click();
+  const heads2 = [...pl.el.querySelectorAll('.tree .fold-head')];
+  const used = heads2.find(h => (h.querySelector('.stage-name') || {}).textContent === 'Used');
+  ok(used && used.querySelector('.stage-what').textContent === 'compiles' && used.querySelector('.stage-meta').textContent === '54\u00a0s · $0.028 · 11 calls', used ? used.innerHTML : 'no Used');
+  ok(heads2.some(h => /1 step not needed/.test(h.textContent)) && !heads2.some(h => /Spare/.test(h.textContent)), heads2.map(h => h.textContent).join(' | '));
 });
 
 document.title = JSON.stringify(out);

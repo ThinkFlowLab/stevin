@@ -975,8 +975,14 @@ async def work_claim(ctx: dict, claim: dict, **kw) -> str:
     try:
         status = await _work_claim(ctx, claim, **kw)
         if work.state_of("proof") == "running":     # how the row's proof search ended, when nothing else said (R-291)
-            await work.note("proof", "done", outcome={"proved": "a proof was found", "refuted": "the negation was proved",
-                                                      "conditional": "a proof resting on steps still open"}.get(status, status))
+            # another task that proved the row stopped the search; the search's own proof is said as found
+            by = next((k for k, why in (("plan", "the plan proved the row first"), ("computed", "the computed proof proved the row first"))
+                       if work.state_of(k) == "done" and work.won(k)), None)
+            if by:
+                await work.note("proof", "stopped", reason=dict(plan="the plan proved the row first", computed="the computed proof proved the row first")[by])
+            else:
+                await work.note("proof", "done", outcome={"proved": "a proof was found", "refuted": "the negation was proved",
+                                                          "conditional": "a proof resting on steps still open"}.get(status, status))
         await work.never_started()
         return status
     except Exception as e:                      # a Stop writes its cancel; a failure is said on the tasks here (R-291)

@@ -1,0 +1,152 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of Lean in the margin (R-292): the highlighter keeps the text as written; a page's preamble is one folded
+     line; copy, show all and the wide reader; the planner's cheat sheet in its sections. Run in headless Chrome by
+     tests/test_lean_browser.py. The result is the page's title. -->
+<link rel="stylesheet" href="../style.css">
+<body>
+<script type="module">
+import { highlight, preamble, leanBox, openReader, sheetParts, sheetEl } from '../lean.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+const FILE = `import Mathlib
+
+namespace Page
+
+-- page definition Twice
+noncomputable section
+def Twice (n : ℕ) : ℕ := 2 * n
+end
+
+-- page assumption hpos
+noncomputable section
+variable (n : ℕ)
+end
+
+-- the statement
+
+/-- Twice is even. -/
+theorem claim_twice_even (n : ℕ) : Even (Twice n) := by
+  unfold Twice   -- by its definition
+  exact even_two_mul n
+  simp [Nat.mul_comm] at *
+  sorry
+
+end Page
+`;
+
+await check('the_highlighter_keeps_the_text_and_colours_what_a_reader_looks_for', () => {
+  const box = document.createElement('pre');
+  box.append(...highlight(FILE));
+  ok(box.textContent === FILE, 'the text as written');
+  const of = (cls) => [...box.querySelectorAll(`.${cls}`)].map(x => x.textContent);
+  ok(of('lk-keyword').includes('theorem') && of('lk-keyword').includes('by') && of('lk-keyword').includes('namespace'), of('lk-keyword').join());
+  ok(['unfold', 'exact', 'simp'].every(t => of('lk-tactic').includes(t)), of('lk-tactic').join());
+  ok(of('lk-sorry').join() === 'sorry', 'sorry, marked');
+  const st = document.createElement('pre');
+  st.append(...highlight('theorem t : True := by sorry', { statement: true }));
+  ok(!st.querySelector('.lk-sorry') && st.querySelector('.lk-placeholder').textContent === 'sorry', 'in a statement, the place of its proof, muted');
+  ok(of('lk-comment').includes('-- by its definition') && of('lk-comment').includes('/-- Twice is even. -/'), of('lk-comment').join(' | '));
+  ok(of('lk-number').includes('2'), 'numbers');
+  const a = box.querySelector('a.lk-mathlib');
+  ok(a && a.textContent === 'Nat.mul_comm' && /pattern=Nat\.mul_comm#doc$/.test(a.href) && a.target === '_blank', a ? a.outerHTML : 'no link');
+  ok(![...box.querySelectorAll('a.lk-mathlib')].some(x => x.textContent.startsWith('Page')), 'the page\'s own names are not Mathlib\'s');
+});
+
+await check('a_files_preamble_ends_where_its_own_lean_begins', () => {
+  const { at, names } = preamble(FILE);
+  ok(names.join() === 'Twice,hpos', names.join());
+  ok(FILE.slice(at).startsWith('/-- Twice is even. -/'), JSON.stringify(FILE.slice(at, at + 40)));
+  ok(preamble('theorem t : True := trivial').at === 0, 'a file without one');
+  ok(preamble('import Mathlib\n\ntheorem t : True := trivial').at === 'import Mathlib\n\n'.length, 'an import alone');
+});
+
+await check('a_lean_box_shows_the_statement_first_its_preamble_one_folded_line', () => {
+  const box = leanBox(FILE, { title: 't' });
+  document.body.append(box);
+  try {
+    ok(box.querySelector('pre.lean').textContent === FILE, 'the pre holds the whole file');
+    const head = box.querySelector('.lean-pre-head');
+    ok(/import Mathlib · page definitions Twice, hpos/.test(head.textContent), head.textContent);
+    const pre = box.querySelector('.lean-preamble');
+    ok(getComputedStyle(pre).display === 'none', 'the preamble hidden');
+    head.click();
+    ok(getComputedStyle(pre).display !== 'none' && box.classList.contains('show-pre'), 'shown on a tap');
+    ok([...box.querySelectorAll('.lean-tools button')].map(b => b.textContent).join() === 'copy,open wide', 'copy and open wide');
+    ok(!box.querySelector('.lean-more'), 'a short file has no "show all"');
+  } finally { box.remove(); }
+  const long = leanBox(Array.from({ length: 60 }, (_, i) => `theorem t${i} : True := trivial`).join('\n'));
+  ok(long.classList.contains('long') && /show all 60 lines/.test(long.querySelector('.lean-more').textContent), 'a long file is cut, with "show all"');
+  long.querySelector('.lean-more').click();
+  ok(long.classList.contains('all') && long.querySelector('.lean-more').textContent === 'show less', 'and shows all');
+});
+
+await check('a_fetched_file_says_so_then_shows_itself', async () => {
+  let done;
+  const box = leanBox(new Promise(r => { done = r; }));
+  ok(box.querySelector('pre.lean').textContent === 'fetching…', 'fetching');
+  done('theorem t : True := trivial');
+  await tick(); await tick();
+  ok(box.querySelector('pre.lean').textContent === 'theorem t : True := trivial', box.querySelector('pre.lean').textContent);
+});
+
+await check('the_wide_reader_opens_over_the_page_and_escape_closes_it', () => {
+  const box = leanBox(FILE, { title: 'c1: the proof in Lean' });
+  document.body.append(box);
+  try {
+    box.querySelector('.lean-wide').click();
+    const r = document.querySelector('.lean-reader');
+    ok(r && /c1: the proof in Lean/.test(r.textContent) && r.querySelector('pre.lean.wide').textContent === FILE, 'the reader, the whole file');
+    ok(getComputedStyle(r).position === 'fixed', 'over the page');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    ok(!document.querySelector('.lean-reader'), 'Escape closes it');
+    openReader('again', 'x'); openReader('once', 'y');
+    ok(document.querySelectorAll('.lean-reader').length === 1, 'one at a time');
+    document.querySelector('.lean-reader .lean-close').click();
+    ok(!document.querySelector('.lean-reader'), 'close closes it');
+  } finally { box.remove(); }
+});
+
+const SHEET = [
+  'A cheat sheet from the planner for this step. Every name under Declarations exists in the pinned Mathlib.',
+  'Sketch:',
+  'Unfold `Twice` and use `even_two_mul`.',
+  '',
+  'Then close with `simp`.',
+  'Helper lemmas to state and prove in your file (they are not above it):',
+  '```lean',
+  'lemma two_mul_even (n : ℕ) : Even (2 * n) := even_two_mul n',
+  '```',
+  'Declarations:',
+  '- `even_two_mul` : {α : Type u_1} [Semiring α] (a : α) : Even (2 * a) · gives evenness of a double',
+  '- `claim_twice_tk_unfold` (the page or the toolkit) : ∀ n, Twice n = 2 * n',
+  'Tactics:',
+  '- unfold Twice',
+  '- exact even_two_mul n',
+  'Pitfalls:',
+  '- Do not `simp` the goal before unfolding.',
+  'Not in Mathlib, dropped: Nat.even_twice (nearest: Nat.even_mul)',
+].join('\n');
+
+await check('a_cheat_sheet_is_drawn_in_its_sections', () => {
+  const p = sheetParts(SHEET);
+  ok(p && /Unfold `Twice`/.test(p.sketch) && /Then close/.test(p.sketch), JSON.stringify(p && p.sketch));
+  ok(p.lemmas === 'lemma two_mul_even (n : ℕ) : Even (2 * n) := even_two_mul n', JSON.stringify(p.lemmas));
+  ok(p.declarations.length === 2 && p.declarations[0].name === 'even_two_mul' && p.declarations[0].use === 'gives evenness of a double'
+     && p.declarations[1].toolkit && p.declarations[1].statement === '∀ n, Twice n = 2 * n', JSON.stringify(p.declarations));
+  ok(p.tactics.join('|') === 'unfold Twice|exact even_two_mul n' && p.pitfalls.length === 1 && /Nat\.even_twice/.test(p.dropped), JSON.stringify(p));
+  const d = sheetEl(SHEET);
+  ok([...d.querySelectorAll('.sheet-h')].map(h => h.textContent).join() === 'Sketch,Helper lemmas,Declarations,Tactics,Pitfalls', 'its sections, headed');
+  ok(d.querySelector('.sketch code') && !/`/.test(d.querySelector('.sketch').textContent), 'the sketch as prose, its code as code');
+  ok(d.querySelector('.lemmas pre.lean') && d.querySelectorAll('.sheet-tactics li').length === 2 && d.querySelector('.sheet-tactics .lk-tactic'), 'Lean as Lean');
+  ok(d.querySelector('.sheet-head') && !/Every name under Declarations/.test(d.textContent.replace(d.querySelector('.sheet-head').title, '')), 'the prover\'s instructions are a note, not text');
+  ok(/Not in Mathlib, dropped/.test(d.querySelector('.sheet-dropped').textContent), 'what was dropped');
+  const free = sheetEl('Just *a* note with `x`.');
+  ok(free.querySelector('.sheet-prose em') && !free.querySelector('.sheet-h'), 'a sheet without sections is prose');
+});
+
+document.title = JSON.stringify(out);
+</script>

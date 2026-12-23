@@ -71,6 +71,8 @@ async def note(task: str, state: str, **fields) -> dict | None:
         return None
     bus, claim_id, statement_id, log, last = sink
     last[task] = state
+    if fields.get("outcome") is not None:      # kept beside the state (`won`); the loops over `last` read the states only
+        last[f"{task}#outcome"] = str(fields["outcome"])
     ev = {"type": "work", "id": new_id("wk"), "claimId": claim_id, "author": "formaliser", "task": task, "state": state,
           **({"statementId": statement_id} if statement_id else {}),
           **{k: v for k, v in fields.items() if k in FIELDS and v is not None}}
@@ -84,14 +86,14 @@ async def note(task: str, state: str, **fields) -> dict | None:
 async def never_started(reason: str = "never started: the job ended before it was needed") -> None:
     """At a job's end: each task of the bound row still waiting is said never to have started."""
     sink = _SINK.get()
-    for task in [t for t, st in (sink[4] if sink else {}).items() if st == "waiting"]:
+    for task in [t for t, st in (sink[4] if sink else {}).items() if st == "waiting" and t in TASKS]:
         await note(task, "stopped", reason=reason)
 
 
 async def failed(error: str) -> None:
     """A job that failed: each task of the bound row still running failed with it, each still waiting never started."""
     sink = _SINK.get()
-    for task, st in list((sink[4] if sink else {}).items()):
+    for task, st in [(t, st) for t, st in (sink[4] if sink else {}).items() if t in TASKS]:
         if st == "running":
             await note(task, "failed", outcome=f"the job failed: {error}"[:300])
         elif st == "waiting":
@@ -102,6 +104,12 @@ def live_task() -> str | None:
     """The task a model call made now belongs to, for its live count (R-291): the current one, else the formalisation
     while it runs (its stages are not a `doing` of their own)."""
     return current() or ("formalise" if state_of("formalise") == "running" else None)
+
+
+def won(task: str) -> bool:
+    """Whether `task`'s last note on the bound row said it proved the row ("proved …")."""
+    sink = _SINK.get()
+    return bool(sink) and str((sink[4].get(f"{task}#outcome") or "")).startswith("proved")
 
 
 def state_of(task: str) -> str | None:

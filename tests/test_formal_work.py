@@ -282,3 +282,33 @@ async def test_a_job_that_fails_says_so_on_its_tasks():
     last = {e["task"]: e for e in bus.written}
     assert last["proof"]["state"] == "failed" and "the kernel went away" in last["proof"]["outcome"]
     assert last["plan"]["state"] == "stopped" and last["plan"]["reason"] == "never started: the job failed"
+
+
+@pytest.mark.parametrize("winner, said", [("plan", "the plan proved the row first"), ("computed", "the computed proof proved the row first"),
+                                          (None, None)])
+async def test_the_search_s_line_says_who_proved_the_row(winner, said):
+    """A row the plan or the computed proof proved: its proof search was stopped by that, not "a proof was found"."""
+    from agents import driver
+
+    async def job(ctx, claim, **kw):
+        await work.note("proof", "running", turn=3, of=10)
+        if winner == "plan":
+            await work.note("plan", "done", outcome="proved by the plan's steps")
+        elif winner == "computed":
+            await work.note("computed", "done", outcome="proved, dashed: every step closed by code")
+        else:
+            await work.note("plan", "done", outcome="ended open")
+        return "proved"
+
+    bus = PageBus([])
+    orig = driver._work_claim
+    driver._work_claim = job
+    try:
+        await driver.work_claim({"bus": bus, "log": lambda *a: None}, {"id": CID}, verb="prove")
+    finally:
+        driver._work_claim = orig
+    proof = [e for e in bus.written if e["task"] == "proof"][-1]
+    if said:
+        assert proof["state"] == "stopped" and proof["reason"] == said
+    else:
+        assert proof["state"] == "done" and proof["outcome"] == "a proof was found"

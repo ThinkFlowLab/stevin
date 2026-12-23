@@ -28,6 +28,7 @@ export function helperText(c, claims) {
   return d;
 }
 import { fetchedPre, folds } from './fold.js';
+import { leanBox, sheetEl } from './lean.js';
 import { lessonOf, lessonPlan, lessonText } from './tutor-lesson.js';
 import { checkedBlock } from './chair.js';
 import { draftBlock, evidenceBlock, lookupsBlock, outdatedFold, outdatedWords, replyBlock, senseNote, shelfNote } from './reply.js';
@@ -612,6 +613,27 @@ export function reportsAfter(rows, reports) {
   return [...out, ...(on.get('') || [])];
 }
 
+/** A node's state as a stage's dot (R-292). */
+const NODE_DOT = { closed: 'done', unused: 'none', planned: 'waiting', stated: 'waiting', attacking: 'running', restating: 'running', planning: 'running',
+  searching: 'running', open: 'failed', false: 'failed', dead: 'failed', superseded: 'none', stopped: 'stopped', residue: 'stopped' };
+
+/** Seconds in words, as the rows say them: "0.9 s", "54 s", "8 min 19 s", "1 h 2 min". */
+export function duration(s) {
+  if (s == null || Number.isNaN(Number(s))) return '';
+  s = Number(s);
+  if (s < 10) return `${s.toFixed(1)}\u00a0s`;
+  s = Math.round(s);
+  if (s < 60) return `${s}\u00a0s`;
+  if (s < 3600) return `${Math.floor(s / 60)}\u00a0min ${s % 60}\u00a0s`;
+  return `${Math.floor(s / 3600)}\u00a0h ${Math.floor(s / 60) % 60}\u00a0min`;
+}
+
+/** A stage's numbers, right-aligned on its line: time, cost, calls; what is not known is left out. */
+export function stageMeta(seconds, cost, calls) {
+  return [duration(seconds), cost != null ? `$${Number(cost).toFixed(cost >= 1 ? 2 : 3)}` : '', calls ? `${calls} call${calls === 1 ? '' : 's'}` : '']
+    .filter(Boolean).join(' · ');
+}
+
 /** The Formaliser's tasks (agents/work.py, R-291), as the overview names them. */
 const WORK_TASK = { formalise: 'Formalisation', closing: 'Already in Mathlib?', deciding: 'Decided by computation?',
   page: 'Proved on this page?', computed: 'Computed proof', proof: 'Proof search', negation: 'Search on the negation',
@@ -619,7 +641,7 @@ const WORK_TASK = { formalise: 'Formalisation', closing: 'Already in Mathlib?', 
 const WORK_STATE = { waiting: 'waits', running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' };
 
 /** What one task of the Formaliser's work says, in words: its stage, its numbers, how it ended. */
-export function workWords(t) {
+export function workWords(t, { seconds = true } = {}) {
   const secs = t.seconds != null ? `${t.seconds < 10 ? Number(t.seconds).toFixed(1) : Math.round(t.seconds)}\u00a0s` : null;
   const parts = [];
   if (t.state === 'waiting') parts.push(t.until ? `starts ${t.until}` : 'not started yet');
@@ -638,7 +660,7 @@ export function workWords(t) {
   if (t.state === 'running' && t.note && (t.task === 'proof' || t.task === 'negation')) parts.push(`the kernel: ${t.note}`);
   if (t.outcome) parts.push(t.outcome);
   if (t.state !== 'running' && t.note && t.task === 'formalise') parts.push(t.note);
-  if (t.state !== 'running' && secs) parts.push(secs);
+  if (seconds && t.state !== 'running' && secs) parts.push(secs);
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -820,13 +842,16 @@ export class Margin {
    *  assumption: open until its Lean is stated. */
   workBlock(c) {
     const r = c.record || {};
-    const tasks = r.work || [];
     const marks = c.marks || [];
+    const tasks = r.work || [];
+    const rows = this.stages(c);
     // a claim's answer is its proof or refutation; a definition's or an assumption's is its Lean, stated
     const stated = tasks.find(t => t.task === 'formalise' && t.state === 'done');
     const decided = provable(c) ? marks.includes('proved') || marks.includes('refuted') : !!stated;
     const head = [el('b', 'lh', "The Formaliser's work")];
-    const won = provable(c) ? workWon(tasks) : stated && stated.outcome;
+    const ce = r.certificate;
+    const won = provable(c) ? workWon(tasks) || (decided && ce ? (marks.includes('refuted') ? 'refuted by Lean\'s kernel' : 'proved by Lean\'s kernel') : null)
+      : stated && stated.outcome;
     if (decided && won) head.push(' · ', won);
     else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
     else {
@@ -835,21 +860,111 @@ export class Margin {
       const failed = tasks.find(t => t.state === 'failed');
       if (why) head.push(' · ', why.reason); else if (failed && !decided) head.push(' · failed');
     }
-    head.push(` · ${tasks.length} task${tasks.length === 1 ? '' : 's'}`);
+    if (decided && ce && provable(c)) head.push(ce.pending ? ' · certificate pending' : ' · certificate accepted');
+    const n = rows.filter(x => x.task !== 'certificate').length;
+    if (tasks.length) head.push(` · ${n} task${n === 1 ? '' : 's'}`);
     // the key says decided or not: a fold the mathematician opened stays as they left it until the answer changes
     return this.folds(`${c.id}#work#${decided ? 'decided' : 'open'}`, head, (b) => {
-      for (const t of tasks) {
-        const line = el('div', `work-task ${t.state}`);
-        line.append(el('span', 'work-state', WORK_STATE[t.state] || t.state), ' ', el('b', null, WORK_TASK[t.task] || t.task),
-          ' ', el('span', 'work-what', workWords(t)));
-        if (t.state === 'running') {
-          const live = el('span', 'work-live small', this.taskLive(c.id, t.task));
-          live.dataset.task = t.task;
-          line.append(live);
-        }
-        b.append(line);
-      }
+      for (const x of rows) b.append(this.stageRow(c, x));
     }, { open: !decided, cls: 'list work' });
+  }
+
+  /** The stages of a row's formal work, in the order of the work (R-291, R-292): the Formaliser's tasks as its `work`
+   *  events say them, or, on a page recorded before them, what its record has (the names looked up, the closing, the
+   *  tree); the plan's tree under the plan; the certificate last. Each { task, state, name, what, seconds, cost, calls,
+   *  body, key, cls, lazy }. */
+  stages(c) {
+    const r = c.record || {};
+    const marks = c.marks || [];
+    const lm = r.lemmas || {};
+    const names = [...new Set((lm.candidates || []).map(x => x.decl).filter(Boolean))];
+    const closedBy = (lm.closings || []).find(k => k.closed && k.decl && !k.deciding);
+    const decidedBy = (lm.closings || []).find(k => k.closed && k.deciding && k.decided);
+    const tree = r.tree && (r.tree.nodes || []).length ? r.tree : null;
+    const ownPlan = tree && tree.nodes.some(nd => nd.origin === 'planner');
+    const rows = [];
+    const lookups = names.length ? (b) => {
+      const d = el('div', 'lemmas');
+      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `In Mathlib · ${names.length}`)], (fb) => {
+        const ul = el('ul', 'mathlib-links');
+        for (const nm of names) { const li = el('li'); li.append(docLink(nm)); ul.append(li); }
+        fb.append(ul);
+      }, { cls: 'list' }));
+      b.append(d);
+    } : null;
+    const already = closedBy || decidedBy ? (b) => {
+      const d = el('div', 'lemmas');
+      if (closedBy) { const line = el('div', 'small already'); line.append('Already in Mathlib: ', docLink(closedBy.decl)); d.append(line); }
+      if (decidedBy) d.append(el('div', 'small already', `Decided as stated by \`${decidedBy.decided}\``));
+      b.append(d);
+    } : null;
+    const planBody = tree ? (b) => b.append(this.treeBlock(c, r)) : null;
+    const tasks = r.work || [];
+    if (tasks.length) {
+      for (const t of tasks) {
+        const x = { task: t.task, state: t.state, name: WORK_TASK[t.task] || t.task, what: workWords(t, { seconds: false }), seconds: t.state === 'running' ? null : t.seconds };
+        if (t.task === 'formalise') x.body = lookups;
+        if (t.task === 'closing' || t.task === 'deciding') x.body = t.task === 'closing' && closedBy ? already : t.task === 'deciding' && decidedBy ? already : null;
+        if (t.task === 'proof' && r.search && t.state !== 'done') x.body = null;
+        if (t.task === 'plan' && tree) { x.body = planBody; x.key = `${c.id}#tree`; x.what = [x.what, this.treeSummary(c, r)].filter(Boolean).join(' · '); }
+        rows.push(x);
+      }
+      if (tree && !tasks.some(t => t.task === 'plan')) {
+        rows.push({ task: 'plan', state: tree.running ? 'running' : 'done', name: ownPlan ? 'Proof plan' : 'Hidden steps', what: this.treeSummary(c, r),
+          body: planBody, key: `${c.id}#tree` });
+      }
+    } else {
+      // a page recorded before the work events: what its record has
+      if (lookups) rows.push({ task: 'formalise', state: 'done', name: WORK_TASK.formalise, what: 'stated; names looked up in Mathlib', body: lookups });
+      if (lm.closings && lm.closings.length) {
+        rows.push({ task: 'closing', state: 'done', name: WORK_TASK.closing, what: closedBy ? `closed by ${closedBy.decl}` : 'not closed by a Mathlib declaration',
+          body: closedBy || decidedBy ? already : null });
+      }
+      if (tree) rows.push({ task: 'plan', state: tree.running ? 'running' : 'done', name: ownPlan ? 'Proof plan' : 'Hidden steps', what: this.treeSummary(c, r),
+        body: planBody, key: `${c.id}#tree` });
+    }
+    const ce = r.certificate;
+    if (ce && (marks.includes('proved') || marks.includes('refuted'))) {
+      const refuted = marks.includes('refuted');
+      const secs = Math.max(0, ...Object.values(ce.seconds || {}).map(Number).filter(v => !Number.isNaN(v)));
+      rows.push({ task: 'certificate', state: ce.pending ? 'running' : 'done', name: 'Certificate', cls: 'certificate', key: `${c.id}#certificate`, lazy: true,
+        what: ce.pending ? 'pending: the proof is drawn dashed until the check accepts it'
+          : `${refuted ? 'refuted' : 'proved'} by Lean's kernel${ce.turns ? ` · ${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : ce.oracle ? ' · oracle proof' : ''}`,
+        seconds: secs || null,
+        body: (b) => {
+          const s2 = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
+          // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
+          b.append(el('div', 'small', [s2 || 'kernel', `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
+            : (ce.steps || []).some(st => st.name === 'axioms' && st.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`].join(' · ')));
+          if (ce.solution) b.append(leanBox(ce.solution, { title: `${c.ref || 'the row'}: the proof in Lean${ce.pending ? ', as compiled' : ''}` }));
+        } });
+    }
+    return rows;
+  }
+
+  /** One stage of the work as a line (R-292): its state's dot, its name, what came of it, its time, cost and calls at the
+   *  right; folding open on its detail when it has one. A running task's model call is live on its line (R-291). */
+  stageRow(c, x) {
+    const head = [el('span', `stage-dot ${x.state}`), el('b', 'stage-name', x.name)];
+    const what = typeof x.what === 'string' ? inlineEl('span', 'stage-what', x.what) : el('span', 'stage-what');
+    if (x.what && typeof x.what !== 'string') what.append(...(Array.isArray(x.what) ? x.what : [x.what]));
+    head.push(what, el('span', 'stage-meta', stageMeta(x.seconds, x.cost, x.calls)));
+    if (x.state === 'running' && x.task !== 'certificate') {
+      const live = el('span', 'work-live small', this.taskLive(c.id, x.task));
+      live.dataset.task = x.task;
+      head.push(live);
+    }
+    let row;
+    if (x.body) row = this.folds(x.key || `${c.id}#stage#${x.task}`, head, x.body, { lazy: !!x.lazy, cls: `stage ${x.cls || ''}`.trim() });
+    else {
+      row = el('div', 'stage leaf');
+      const h = el('div', 'fold-head');
+      h.append(el('span', 'tw', '\u2003'), ...head);
+      row.append(h);
+    }
+    row.classList.add('work-task', x.state);
+    row.dataset.task = x.task;
+    return row;
   }
 
   /** The counts of a row's model calls at work, or null. */
@@ -898,35 +1013,58 @@ export class Margin {
    *  under the others only. */
   scope(claimId, assumptionId, out) { return this.send({ type: 'scope', id: newId('sc'), ...this.base(), claimId, assumptionId, out }); }
   sign(claimId, statementId, prove = false) { return this.send({ type: 'signature', id: newId('sg'), ...this.base(), claimId, statementId, signer: this.author, ...(prove ? { prove: true } : {}) }); }
-  /** The tree of hidden steps under a row: every plan as a file tree, each node a title of about
-   *  five words, never Lean, its state, seconds and cost; a tap shows its Lean and the prover's last file. Nodes are not
-   *  promoted to rows: a title is not enough to decide that. */
-  treeBlock(c, r) {
+  /** The tree's state in one line: how many steps, how many failed, whether it runs, where its open steps went. */
+  treeSummary(c, r) {
     const t = r.tree;
-    const d = el('div', 'tree small');
     const answers = r.answers || [];
     const on = answers.findIndex(a => a.id === t.replyId);
     const sel = answers.findIndex(a => a.id === r.selected);
-    // the steps of an answer the tree no longer follows are shown, marked, and counted nowhere
     const mine = t.nodes.filter(n => n.followed !== false);
     const faults = mine.filter(n => n.fault && n.state === 'open').length;
-    // a leaf in a residue names the row it went to, and the tree's head says where what is left went
     const resRef = (n) => { const x = this.claims.find(y => y.id === (n.residue || {}).claimId); return x ? x.ref : null; };
     const inRes = t.nodes.filter(n => n.state === 'residue');
     const resRefs = [...new Set(inRes.map(resRef).filter(Boolean))];
     const behind = t.nodes.length - mine.length;
-    d.append(el('h4', null, `${faults ? `⚠ ${faults} failed · ` : ''}Hidden steps · ${mine.length} node${mine.length === 1 ? '' : 's'}${t.running ? ' · running' : ''}`
+    const unused = mine.filter(n => n.state === 'unused').length;
+    const closed = mine.filter(n => n.state === 'closed').length;
+    return `${faults ? `⚠ ${faults} failed · ` : ''}${mine.length} step${mine.length === 1 ? '' : 's'}`
+      + (unused ? `, ${mine.length - unused} used` : '') + (closed ? `, ${closed} compile` : '')
+      + (t.running ? ' · running' : '')
       + (behind ? ` · ${behind} of an earlier answer, not followed` : '')
       + (!t.running && resRefs.length ? ` · open: ${inRes.length} step${inRes.length === 1 ? '' : 's'}, now row ${resRefs.join(', ')}` : '')
-      + (on >= 0 && sel >= 0 && on !== sel ? ` · tree on answer ${on + 1}; answer ${sel + 1} selected` : '')));
+      + (on >= 0 && sel >= 0 && on !== sel ? ` · tree on answer ${on + 1}; answer ${sel + 1} selected` : '');
+  }
+
+  /** The tree of hidden steps under a row (R-292): its line of state, the planner's toolkit as a list, then every plan's
+   *  steps, the ones the proof used first and the ones it did not in one folded group; each step a stage row (its
+   *  state, title, words, time, cost and calls), opening on its read-back, its Lean, the planner's cheat sheet and the
+   *  prover's last file. Nodes are not promoted to rows: a title is not enough to decide that. */
+  treeBlock(c, r) {
+    const t = r.tree;
+    const d = el('div', 'tree small');
+    const sum = el('div', 'tree-sum', this.treeSummary(c, r));
+    d.append(sum);
     // the planner's toolkit for a cheaper prover: its theorems and tactic macros, compiled above every file
     if (t.toolkit && (t.toolkit.entries || []).length) {
       const tk = t.toolkit;
-      d.append(el('div', 'small toolkit', `Toolkit · ${tk.entries.length} entr${tk.entries.length === 1 ? 'y' : 'ies'}: `
-        + tk.entries.map(e => `${e.name}${e.use ? ` (${e.use})` : ''}`).join(' · ')
-        + ((tk.dropped || []).length ? ` · ${tk.dropped.length} dropped` : '')));
+      const short = (name) => name.replace(/^claim_.*?_(tk_)/, '$1');
+      d.append(this.foldEl(`${c.id}#toolkit`, [el('span', 'stage-name', 'Toolkit'),
+        el('span', 'stage-what', `${tk.entries.length} entr${tk.entries.length === 1 ? 'y' : 'ies'} the planner compiled above every step's file`
+          + ((tk.dropped || []).length ? ` · ${tk.dropped.length} dropped` : ''))], (b) => {
+        tk.entries.forEach((e, i) => {
+          const head = [el('code', 'lean-inline', short(e.name)), el('span', 'small', ` · ${e.kind || 'theorem'}`)];
+          const row = this.foldEl(`${c.id}#toolkit#${e.name}`, head, (eb) => {
+            eb.append(leanBox(this.fetchedText(this.nodeFiles, tk.id, (id) => this.fetchEvent(id),
+              (ev) => ((ev.entries || [])[i] || {}).lean || '(not kept)'), { title: e.name }));
+          });
+          row.classList.add('toolkit-entry');
+          if (e.use) row.querySelector('.fold-head').append(el('div', 'small toolkit-use', e.use));
+          b.append(row);
+        });
+      }));
     }
     const kids = (id) => t.nodes.filter(n => (n.parentNode || null) === id);
+    const resRef = (n) => { const x = this.claims.find(y => y.id === (n.residue || {}).claimId); return x ? x.ref : null; };
     const words = (n) => (n.followed === false ? 'not followed · of an earlier answer · ' : '') + (({
       stated: 'stated', attacking: 'attacked by the Critic', restating: 'refuted once · stated again', planning: 'planning',
       searching: `searching, turn ${n.turn || 0} of ${n.maxTurns || 10}`, closed: 'compiles', planned: `planned${n.uses && n.why ? ` · ${n.why}` : ''}`,
@@ -941,25 +1079,25 @@ export class Margin {
     const fold = (key, head, body) => this.foldEl(key, head, body);
     const statement = (n, b) => {
       // the read-back first, generated from the Lean as the node was stated, then the Lean
-      b.append(n.readback ? proseEl('div', 'readback', n.readback)
-        : el('div', 'small', n.lean ? 'no read-back: stated before 2026-10-23, or still being read back' : ''));
-      b.append(el('pre', 'lean', n.lean || '(not stated)'));
+      if (n.readback) b.append(proseEl('div', 'readback', n.readback));
+      if (n.lean) b.append(leanBox(n.lean, { title: n.title || n.theorem || 'step', statement: true }));
+      else b.append(el('div', 'small', 'not stated yet'));
       // the capable model's cheat sheet for a cheaper prover
-      if (n.sheet) b.append(el('pre', 'small sheet', n.sheet));
+      if (n.sheet) b.append(fold(`${c.id}#${n.node}#sheet`, [el('span', 'small', 'the planner\'s cheat sheet for its prover')], (sb) => sb.append(sheetEl(n.sheet))));
       if (n.drift) b.append(el('div', 'small', `against the page's assumptions it ${n.drift}`));
       if (n.fault && n.state === 'open') {
         b.append(el('div', 'ind no', `⚠ failed at ${n.fault.at || '?'}: ${n.fault.text || ''}`));
         if (n.fault.how || n.fault.whyNot) b.append(el('div', n.fault.whyNot ? 'small recover no' : 'small recover', n.fault.whyNot || n.fault.how));
       }
-      if (n.told) b.append(el('div', 'small', `its own job: ${n.told.calls ?? '?'} calls · $${Number(n.told.cost || 0).toFixed(3)} · ${Math.round(n.told.seconds || 0)} s`));
       if (n.file) {
         b.append(fold(`${c.id}#${n.node}#file`, [el('span', 'small', 'the prover\'s last file')],
-          (fb) => fb.append(fetchedPre(this.nodeFiles, n.file, (id) => this.fetchEvent(id), (f) => f.text || ''))));
+          (fb) => fb.append(leanBox(this.fetchedText(this.nodeFiles, n.file, (id) => this.fetchEvent(id), (f) => f.text || ''),
+            { title: `${n.title || n.theorem}: the prover's last file` }))));
       }
     };
     const line = (n) => {
       const below = kids(n.node);
-      const head = [];
+      const head = [el('span', `stage-dot ${NODE_DOT[n.state] || 'waiting'}`)];
       if (n.fault && n.state === 'open') {        // a failure left it undone: the row's warning sign, on the node
         const w = el('span', 'warn', '⚠ ');
         w.title = `failed at ${n.fault.at || '?'}: ${n.fault.text || ''} · ${n.fault.whyNot || n.fault.how || 'the central log has it'}`;
@@ -969,25 +1107,48 @@ export class Margin {
       const same = n.sameRef ? el('span', 'same', ` · ${n.sameAs && n.gives ? '=' : n.sameAs ? 'follows from' : 'gives'} ${n.sameRef}`) : null;
       if (same) same.title = n.sameAs && n.gives ? `says what ${n.sameRef} says: ready when ${n.sameRef} is proved, and its proof goes to ${n.sameRef} when it compiles first`
         : n.sameAs ? `follows from ${n.sameRef}: ready when ${n.sameRef} is proved` : `its proof goes to ${n.sameRef} when it compiles`;
-      head.push(inlineEl('span', 'title', n.title || n.theorem), ...(same ? [same] : []), ' ', el('span', `state ${n.state}`, `· ${words(n)}`),
-        el('span', 'cost', `${below.length ? ` · ${below.length} lemma${below.length === 1 ? '' : 's'}, ${below.filter(k => k.state === 'closed').length} compile` : ''}`
-          + `${n.seconds != null ? ` · ${Math.round(n.seconds)} s` : ''}${n.cost != null ? ` · $${Number(n.cost).toFixed(3)}` : ''}`));
+      const secs = n.seconds ?? (n.told && n.told.seconds);
+      const cost = n.cost ?? (n.told && n.told.cost);
+      head.push(inlineEl('span', 'title stage-name', n.title || n.theorem), ...(same ? [same] : []),
+        el('span', `stage-what ${n.state}`, `${words(n)}${below.length ? ` · ${below.length} lemma${below.length === 1 ? '' : 's'}, ${below.filter(k => k.state === 'closed').length} compile` : ''}`),
+        el('span', 'stage-meta cost', stageMeta(secs, cost, n.told && n.told.calls)));
       return fold(`${c.id}#${n.node}`, head, (b) => {
         statement(n, b);
-        for (const k of below) b.append(line(k));
+        siblings(below, b, `${c.id}#${n.node}`);
       });
+    };
+    // a list of steps: the ones the proof uses, then the ones it does not, folded together
+    const siblings = (list, into, key) => {
+      for (const n of list.filter(x => x.state !== 'unused')) into.append(line(n));
+      const unused = list.filter(x => x.state === 'unused');
+      if (unused.length) {
+        into.append(fold(`${key}#unused`, [el('span', 'stage-dot none'), el('span', 'stage-name', `${unused.length} step${unused.length === 1 ? '' : 's'} not needed`),
+          el('span', 'stage-what', 'the proof does not use them')], (b) => { for (const n of unused) b.append(line(n)); }));
+      }
     };
     const top = kids(null);
     const num = (n) => parseInt(String(n.item || '').slice(1), 10) || 0;
-    for (const n of top.filter(x => x.origin !== 'planner').sort((a, b) => num(a) - num(b))) d.append(line(n));
+    siblings(top.filter(x => x.origin !== 'planner').sort((a, b) => num(a) - num(b)), d, `${c.id}#answer`);
     // the row's own planner's lemmas (its search stopped): children of the row, not of a step
     const own = top.filter(x => x.origin === 'planner');
     if (own.length) {
-      d.append(fold(`${c.id}#own-plan`, [el('span', 'title', `${c.ref || 'the row'}'s own plan`),
-        el('span', 'state', ` · its search stopped; its planner's ${own.length} lemma${own.length === 1 ? '' : 's'}, ${own.filter(k => k.state === 'closed').length} compile`)],
-        (b) => { for (const n of own) b.append(line(n)); }));
+      d.append(fold(`${c.id}#own-plan`, [el('span', `stage-dot ${own.every(k => k.state === 'closed' || k.state === 'unused') ? 'done' : t.running ? 'running' : 'waiting'}`),
+        el('span', 'title stage-name', `${c.ref || 'the row'}'s own plan`),
+        el('span', 'stage-what', `its search stopped; its planner's ${own.length} lemma${own.length === 1 ? '' : 's'}, ${own.filter(k => k.state === 'closed').length} compile`)],
+        (b) => siblings(own, b, `${c.id}#own-plan`)));
     }
     return d;
+  }
+
+  /** The text of a recorded event, fetched once and kept (`fetchedPre`'s cache): the text, or a promise of it. */
+  fetchedText(cache, id, fetchEvent, pick) {
+    let v = cache.get(id);
+    if (v === undefined) {
+      v = Promise.resolve().then(() => fetchEvent(id)).then(pick).catch(() => '(it could not be fetched from the record)');
+      cache.set(id, v);
+      v.then((t) => cache.set(id, t));
+    }
+    return v;
   }
 
   /** The answer the row's plan is: a `select` event; the newest is selected until another is. */
@@ -1532,7 +1693,7 @@ export class Margin {
     if (st) {
       d.append(el('h4', null, 'The exercise in Lean (not signed: the Critic reads it against the exercise)'));
       if (st.readback) d.append(readbackEl(st.readback));
-      if (st.lean) d.append(el('pre', 'lean', st.lean));
+      if (st.lean) d.append(leanBox(st.lean, { statement: true }));
     }
     for (const ck of r.checks || []) {
       if (ck.stage === 'statement') {
@@ -1562,7 +1723,7 @@ export class Margin {
     if ((c.marks || []).includes('answered') && r.certificate && r.certificate.solution) {
       d.append(el('h4', null, r.certificate.pending ? 'Lean, as the kernel compiled it from your answer, its certificate pending'
         : 'Lean, as the kernel accepted it from your answer'));
-      d.append(el('pre', 'lean', r.certificate.solution));
+      d.append(leanBox(r.certificate.solution));
     }
     if ((r.hints || []).length) {
       d.append(el('h4', null, 'Hints'));
@@ -1904,7 +2065,7 @@ export class Margin {
         : `The Lean statement, signed${signer}`)], (b) => {
         b.append(readbackEl(st.readback));
         b.append(this.assumptionsUsed(c, st)[0]);     // what it is under, and its drift, kept after the signature
-        b.append(el('pre', 'lean', st.lean || ''));
+        b.append(leanBox(st.lean || '', { statement: true }));
       }));
       const marks = c.marks || [];
       const after = this.claims.find(x => x.reformulates === c.id && !(x.marks || []).includes('refuted'));
@@ -2019,19 +2180,7 @@ export class Margin {
       if (ce.decided) p.append(inlineEl('div', 'small', `decided as stated by \`${ce.decided}\`, a check by computation, closed by the kernel · no search`));
       // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
       if (ce.fromTree) p.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
-      const secs = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
-      const h = el('span', 'small', ce.pending ? `compiled by Lean's kernel · its certificate pending${ce.solution ? ' · the proof in Lean, as compiled' : ''}`
-        : `${refuted ? 'refuted' : 'proved'} by Lean's kernel · the certificate${ce.solution ? ' · the proof in Lean' : ''}`);
-      h.prepend(swatches([refuted ? 'refuted' : 'proved'], !ce.pending));
-      p.append(this.folds(`${c.id}#certificate`, [h], (b) => {
-        b.append(el('div', 'small', [secs || 'kernel', ce.turns ? `${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : (ce.oracle ? 'oracle proof' : null),
-          // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
-          `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
-            : (ce.steps || []).some(s => s.name === 'axioms' && s.ok === true) ? 'within the permitted ones, not listed' : 'not listed'}`,
-          ].filter(Boolean).join(' · ')));
-        if (ce.solution) b.append(el('pre', 'lean', ce.solution));
-      }, { cls: 'certificate' }));
-      if (r.work) p.append(this.workBlock(c));     // how it was found, folded (R-291)
+      p.append(this.workBlock(c));     // how it was found, folded, the certificate its last stage (R-291, R-292)
     } else if (r.work) {
       // what the Formaliser is doing, task by task, open until the answer is found (R-291)
       p.append(this.workBlock(c));
@@ -2042,13 +2191,9 @@ export class Margin {
     }
     const plan = (r.replies || {}).plan;      // a stuck search's skeleton (R-115)
     if (plan) p.append(replyBlock(plan, (replyId, item) => this.adopt(c.id, replyId, item), null, { rows: this.planRows(c, plan), view: r.plan, ref: c.ref }, this.ctx(c)));
-    if (r.tree && (r.tree.nodes || []).length) {
-      // the tree of hidden steps, folded under its own head line
-      const tree = this.treeBlock(c, r);
-      const h = tree.querySelector('h4');
-      p.append(this.folds(`${c.id}#tree`, [el('b', 'lh', h.textContent)], (b) => { h.hidden = true; b.append(tree); }, { cls: 'list tree-fold' }));
-    }
-    p.append(this.lemmas(c));
+    // a page recorded before the work events, not proved: its tree and its lookups as stages all the same (R-292)
+    if (!r.work && !p.querySelector('.fold.work') && ((r.tree && (r.tree.nodes || []).length) || ((r.lemmas || {}).candidates || []).length
+      || ((r.lemmas || {}).closings || []).some(k => k.closed))) p.append(this.workBlock(c));
     return p;
   }
 
@@ -2444,7 +2589,7 @@ export class Margin {
       if (by) d.append(el('div', 'small', `proposed with ${by.ref || by.short} by the statement stage; it is signed on its own, before ${by.ref || by.short}`));
     }
     d.append(el('h4', null, 'Lean, read-only'));
-    d.append(el('pre', 'lean', st.decl || st.lean || ''));
+    d.append(leanBox(st.decl || st.lean || '', { statement: true }));
     const actions = el('div', 'actions');
     if (!signed) {
       const sign = el('button', 'primary', 'Sign definition');
@@ -2487,8 +2632,8 @@ export class Margin {
       const signedView = ((row && row.record) || {}).definition || {};
       const now = signedView.signed || {};
       const two = el('div', 'offer-sides');
-      const left = el('div', 'side'); left.append(el('div', 'small', `${ref} as signed`), readbackEl(now.readback), el('pre', 'lean', now.decl || ''));
-      const right = el('div', 'side'); right.append(el('div', 'small', 'as proposed'), readbackEl(o.readback), el('pre', 'lean', o.decl || ''));
+      const left = el('div', 'side'); left.append(el('div', 'small', `${ref} as signed`), readbackEl(now.readback), leanBox(now.decl || ''));
+      const right = el('div', 'side'); right.append(el('div', 'small', 'as proposed'), readbackEl(o.readback), leanBox(o.decl || ''));
       two.append(left, right);
       box.append(two);
       if (o.state === 'offered') {
@@ -2532,7 +2677,7 @@ export class Margin {
         box.append(w);
       }
       const lean = el('details', 'lean-fold');
-      lean.append(el('summary', null, 'its Lean'), el('pre', 'lean', st.decl || st.lean || ''));
+      lean.append(el('summary', null, 'its Lean'), leanBox(st.decl || st.lean || '', { statement: true }));
       box.append(lean);
       const sign = el('button', 'primary', `Sign ${row.ref || 'definition'}`);
       sign.title = 'sign this Lean as the page\'s definition; the statement above can be signed after';
@@ -2702,7 +2847,7 @@ export class Margin {
     d.append(readbackEl(st.readback, '(no read-back)'));
     d.append(el('div', 'small', `the open leaves of ${of ? of.ref : 'its'} tree, each as it was stated, in one statement; once it is proved, ${of ? of.ref : 'that row'}'s proof is put together from it and certified against ${of ? of.ref : 'its'} own signed statement`));
     d.append(el('h4', null, 'Lean statement, read-only'));
-    d.append(el('pre', 'lean', st.lean || ''));
+    d.append(leanBox(st.lean || '', { statement: true }));
     return d;
   }
 
@@ -2726,7 +2871,7 @@ export class Margin {
     d.append(el('div', 'small', signed ? (users.length ? `put before the statements of ${users.map(x => x.ref || x.short).join(', ')}` : 'no statement is under it yet')
       : 'once signed, code puts these binders before the theorem of every claim that uses its variables'));
     d.append(el('h4', null, 'Lean binders, read-only'));
-    d.append(el('pre', 'lean', st.binders || ''));
+    d.append(leanBox(st.binders || '', { statement: true }));
     const actions = el('div', 'actions');
     if (!signed) {
       const sign = el('button', 'primary', 'Sign assumption');
@@ -2784,7 +2929,7 @@ export class Margin {
     const record = c.record || {};
     const superseded = record.gap && (record.gap.t0 || 0) > (st.t0 || 0);      // a later attempt found nothing; this one is kept
     d.append(el('h4', null, `Lean statement, read-only${st.version > 1 || superseded ? ` · formalisation ${st.version || 1}` : ''}${st.temperature != null ? ` · temperature ${st.temperature}` : ''}${superseded ? ` · kept: attempt ${record.gap.version || '?'} found nothing` : ''}`));
-    d.append(el('pre', 'lean', st.lean || ''));
+    d.append(leanBox(st.lean || '', { statement: true }));
     if (!formalisable(c)) return d;               // an old statement on a definition, a question or a diagram: shown, not signed
     if (tutorDerived(c)) {                        // the Critic reads it in place of a signature (R-153): nothing to sign here
       d.append(el('p', 'small', 'Not signed: the Critic reads this Lean against the tutor\'s words, and the prover proves it from the tutor\'s proof.'));
