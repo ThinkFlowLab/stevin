@@ -1395,7 +1395,8 @@ export class Margin {
       this.list.append(head);
     }
     for (const row of free) this.list.append(...this.withNotes(row));
-    if (this.start) this.start.hidden = this.rows.length > 0 || this.questions.children.length > 0;
+    // how to start a page of one's own: not on a tutor page, whose margin is its lesson from the first message
+    if (this.start) this.start.hidden = this.tutoring || this.rows.length > 0 || this.questions.children.length > 0;
     if (typing && this.lessonInput.isConnected) this.lessonInput.focus();      // an event while the learner types keeps their place
   }
 

@@ -87,7 +87,9 @@ A margin with no row MUST say how to start, in three steps and a line on the Cha
 example, lasso it, tap a row for what can be done with it (the statement signed before any proof search, only the
 kernel marking a row `proved`), or ask the Chair; with the toolbar's own icons, so that it reads the same on the
 tablet, where a button's title shows only on a long press. It MUST give way to the first row, the pending row of a
-lasso included, and come back when the last row is forgotten. The margin MUST NOT carry a line on the workspace's
+lasso included, and come back when the last row is forgotten. A tutor page's margin MUST NOT say it: its margin is the
+lesson (R-283 in `5-agents/tutor.md`), from the first message, and a page of rows of one's own is not how a
+lesson starts. The margin MUST NOT carry a line on the workspace's
 mode while discussion mode is not built.
 
 ### R-248 · The Models tab shows each model's providers, used and left out with the reason, and has one probed again

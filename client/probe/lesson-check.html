@@ -16,6 +16,18 @@ const ok = (c, msg) => { if (!c) throw new Error(msg); };
 const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}: ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`); };
 const L = (text, refs = []) => lessonText(text, new Set(refs));
 
+await check('a_tutor_page_does_not_show_how_to_start_a_page', () => {
+  // the margin reads the hint once, when it is made: it must be in the document first
+  const start = document.getElementById('start') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'start' }));
+  const { host, mg } = page();
+  try {
+    mg.update({ claims: [], recognitions: [], regions: [], order: [], page: { kind: 'tutor' } });
+    ok(start.hidden, 'shown on an empty tutor page');
+    mg.update({ claims: [], recognitions: [], regions: [], order: [], page: { kind: 'notes' } });
+    ok(!start.hidden, 'hidden on an empty page of ones own');
+  } finally { host.remove(); }
+});
+
 await check('a_heading_drops_only_its_line_and_only_the_first_is_the_title', () => {
   eq(L('## 1.2 Measures\nA measure is a map.\n\n### Examples\n\nOne.').parts,
     [{ text: 'A measure is a map.' }, { text: '### Examples' }, { text: 'One.' }], 'the sentence and the sub-heading kept');
