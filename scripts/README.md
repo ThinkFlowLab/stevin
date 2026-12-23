@@ -211,8 +211,10 @@ safe to run twice.
 
 ## A page's film
 
-`./stevinctl capture on <board> <page>` keeps what the log lacks; `scripts/demo-drive.py` drives a real Chrome on this machine with
-trusted input; `scripts/capture-replay.py <board> <page>` plays a captured page into the real client, no agents or models.
+`./stevinctl capture on <board> <page>` keeps beside the page's log what the log lacks (`server/capture.py`): the tickers and
+holds the server sends, and, from a page opened with `&capture=1`, the pointer, taps, keys, scrolling and the status strip's
+text. A program that plays the log and this file into the client, on the server's own code and a scratch pages directory,
+shows the take again with no agents and no models; none is kept in this repository.
 
 `scripts/cache-run.py --log <page.jsonl[.xz]> --until <line> --answers <file> --max-usd X --out <dir>`: a capped scripted run on a copy of a recorded page, the workspace server's own code on a scratch pages directory and the driver headless against it, this installation's proxy, kernel and sandbox; afterwards the run's calls from `logs/stevin.jsonl` per tag (input, cached, written, dollars, providers) in `<dir>/summary.json`. `--fake <replies>` rehearses it for nothing; `--dry-run`.
 
