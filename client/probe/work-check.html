@@ -154,5 +154,45 @@ await check('a_proved_row_recorded_before_the_work_events_has_its_stages_too', (
   ok(heads2.some(h => /1 step not needed/.test(h.textContent)) && !heads2.some(h => /Spare/.test(h.textContent)), heads2.map(h => h.textContent).join(' | '));
 });
 
+await check('the_formalisation_shows_sage_s_rounds_and_why_it_took_them', () => {
+  // c2 on a test page: 2 + 2 = 4, refused four times as trivially true before a cast to ℝ got through
+  const at = (s) => Date.parse(`2026-12-23T08:${s}Z`);
+  const st = (stage, s) => ({ stage, t0: at(s) });
+  const steps = [st('looking for this in Mathlib', '13:22'), st('asking the model for a Lean statement', '13:23'), st('Sage: the Distiller', '13:24'),
+    st('Sage: the Preprocessor', '13:25'), st('Sage: the Formalizer', '13:27'), st('Sage: the Formatter', '13:49')];
+  const trivial = 'refused as trivially true (closed by rfl, trivial or a hypothesis); the Rater: passes';
+  const secs = [['13:51', '13:57', '14:00'], ['14:00', '14:05', '14:12'], ['14:12', '14:18', '14:25'], ['14:25', '14:31', '14:43']];
+  secs.forEach(([v, c], i) => steps.push(st(`Sage: round ${i + 1} of 5, the Verifier`, v), st(`compiling the statement (attempt ${i + 1})`, v),
+    st(`Sage: round ${i + 1} of 5, the Rater`, v), st(`Sage: round ${i + 1} of 5: ${trivial}`, c), st(`Sage: round ${i + 1} of 5, the Corrector`, c)));
+  steps.push(st('Sage: round 5 of 5, the Verifier', '14:43'), st('Sage: round 5 of 5: compiled; the Rater: passes', '14:50'),
+    st('reading the Lean back; freezing the statement as a kernel challenge (about 45 s)', '14:50'));
+  const w = [{ task: 'formalise', state: 'done', outcome: 'the statement awaits signature', steps, t0: at('14:51') }];
+  const signed = { ...row(['open'], w), record: { requests: [], work: w, statement: { id: 'st-1' } } };
+  const mg = margin();
+  const d = mg.workBlock(signed);
+  const fm = stage(d, 'formalise');
+  ok(fm.what === 'stated and signed · Sage, 5 rounds · 4 refused as trivially true' && fm.meta === '1\u00a0min 29\u00a0s', JSON.stringify(fm));
+  const unsigned = mg.workBlock({ ...signed, signedStatementId: null });
+  ok(/^stated; awaits signature · Sage/.test(stage(unsigned, 'formalise').what), stage(unsigned, 'formalise').what);
+  fm.el.querySelector('.fold-head').click();
+  const lines = [...fm.el.querySelectorAll('.formalise-steps .step')].map(x => [x.querySelector('.stage-name').textContent, x.querySelector('.stage-what').textContent,
+    x.querySelector('.stage-meta').textContent, x.querySelector('.stage-dot').className.replace('stage-dot ', '')]);
+  ok(lines.map(l => l[0]).join() === 'Mathlib,Distiller,Preprocessor,Formalizer,Formatter,Round 1,Round 2,Round 3,Round 4,Round 5,Read back', lines.map(l => l[0]).join());
+  ok(lines[4][2] === '2.0\u00a0s' && lines[3][2] === '22\u00a0s', JSON.stringify(lines.slice(3, 5)));
+  ok(lines[5][3] === 'failed' && /^refused as trivially true .* → the Corrector rewrote it$/.test(lines[5][1]) && lines[5][2] === '9.0\u00a0s', JSON.stringify(lines[5]));
+  ok(lines[9][3] === 'done' && lines[9][1] === 'compiled; the Rater: passes', JSON.stringify(lines[9]));
+});
+
+await check('a_row_decided_by_computation_says_it_once', () => {
+  const c = { ...row(['proved'], [{ task: 'deciding', state: 'done', outcome: 'decided by `norm_num`', seconds: 0.4 }]),
+    record: { requests: [], work: [{ task: 'deciding', state: 'done', outcome: 'decided by `norm_num`', seconds: 0.4 }], breakdown: { text: 'By computation.' },
+      certificate: { decided: 'norm_num', solution: 'theorem t : 2 + 2 = 4 := by norm_num', seconds: {} },
+      lemmas: { closings: [{ closed: true, deciding: true, decided: 'norm_num' }] } } };
+  const part = margin().proofPart(c);
+  ok(!/a check by computation, closed by the kernel/.test(part.textContent), 'no line of its own');
+  const dc = stage(part, 'deciding');
+  ok(dc.what === 'decided by norm_num' && dc.el.querySelector('.stage-what code'), dc.what);
+});
+
 document.title = JSON.stringify(out);
 </script>

@@ -640,6 +640,51 @@ const WORK_TASK = { formalise: 'Formalisation', closing: 'Already in Mathlib?', 
   plan: 'Proof plan' };
 const WORK_STATE = { waiting: 'waits', running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' };
 
+/** Sage's stages (agents/sage.py) and what each does, in a few words. */
+const SAGE_DOES = { Distiller: 'reads the claim and the rows it uses', Preprocessor: 'restates it, every notion spelled out',
+  Formalizer: 'writes the Lean statement', Formatter: 'tidies the Lean' };
+
+/** The formalisation's stages as lines (R-292): { name, what, state, seconds }, a Sage round on one line with its
+ *  verdict, each line's seconds up to the next one (the last up to `end`, a t0, or none while it runs). */
+export function formaliseSteps(steps, end = null) {
+  const lines = [];
+  const rounds = new Map();
+  for (const x of steps || []) {
+    const s = String(x.stage || '');
+    let m;
+    if ((m = /^Sage: the (\w+)/.exec(s))) lines.push({ name: m[1], what: SAGE_DOES[m[1]] || '', t0: x.t0 });
+    else if ((m = /^Sage: round (\d+) of \d+(?:, the (\w+)|: (.*))$/.exec(s))) {
+      let r = rounds.get(m[1]);
+      if (!r) { r = { name: `Round ${m[1]}`, what: 'the Verifier compiles it, the Rater reads it', t0: x.t0, round: true }; rounds.set(m[1], r); lines.push(r); }
+      if (m[2] === 'Corrector') r.corrected = true;
+      if (m[3]) r.verdict = m[3];
+    } else if (/^compiling the statement|^asking the model/.test(s)) continue;     // inside a round, or the start of Sage
+    else if (/^looking for this in Mathlib/.test(s)) lines.push({ name: 'Mathlib', what: 'the names near the claim, looked up', t0: x.t0 });
+    else if (/^reading the Lean back/.test(s)) lines.push({ name: 'Read back', what: 'the Lean said again in words; frozen as a kernel challenge', t0: x.t0 });
+    else lines.push({ name: s.replace(/^Sage: /, ''), what: '', t0: x.t0 });
+  }
+  lines.forEach((l, i) => {
+    const next = i + 1 < lines.length ? lines[i + 1].t0 : end;
+    l.seconds = next != null && l.t0 != null ? Math.max(0, (next - l.t0) / 1000) : null;
+    l.state = next == null ? 'running' : l.round && l.verdict && !/^compiled; the Rater: passes/.test(l.verdict) ? 'failed' : 'done';
+    if (l.round && l.verdict) l.what = l.verdict + (l.corrected ? ' → the Corrector rewrote it' : '');
+  });
+  return lines;
+}
+
+/** Why a formalisation took the rounds it took, in a few words: "Sage, 5 rounds · 4 refused as trivially true". */
+export function roundsWords(lines) {
+  const rounds = lines.filter(l => l.round);
+  if (rounds.length < 2) return '';
+  const why = new Map();
+  for (const r of rounds.filter(r => r.state === 'failed')) {
+    const k = r.verdict.replace(/ \(.*?\)/, '').replace(/; the Rater: passes$/, '').replace(/^does not compile: .*/, 'did not compile')
+      .replace(/^compiled; the Rater objects: .*/, 'objected to by the Rater');
+    why.set(k, (why.get(k) || 0) + 1);
+  }
+  return [`Sage, ${rounds.length} rounds`, ...[...why].map(([k, n]) => `${n} ${k}`)].join(' · ');
+}
+
 /** What one task of the Formaliser's work says, in words: its stage, its numbers, how it ended. */
 export function workWords(t, { seconds = true } = {}) {
   const secs = t.seconds != null ? `${t.seconds < 10 ? Number(t.seconds).toFixed(1) : Math.round(t.seconds)}\u00a0s` : null;
@@ -885,7 +930,7 @@ export class Margin {
     const rows = [];
     const lookups = names.length ? (b) => {
       const d = el('div', 'lemmas');
-      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `In Mathlib · ${names.length}`)], (fb) => {
+      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `Related in Mathlib · ${names.length}`)], (fb) => {
         const ul = el('ul', 'mathlib-links');
         for (const nm of names) { const li = el('li'); li.append(docLink(nm)); ul.append(li); }
         fb.append(ul);
@@ -895,7 +940,7 @@ export class Margin {
     const already = closedBy || decidedBy ? (b) => {
       const d = el('div', 'lemmas');
       if (closedBy) { const line = el('div', 'small already'); line.append('Already in Mathlib: ', docLink(closedBy.decl)); d.append(line); }
-      if (decidedBy) d.append(el('div', 'small already', `Decided as stated by \`${decidedBy.decided}\``));
+      if (decidedBy) d.append(inlineEl('div', 'small already', `Decided as stated by \`${decidedBy.decided}\`: no search was needed`));
       b.append(d);
     } : null;
     const planBody = tree ? (b) => b.append(this.treeBlock(c, r)) : null;
@@ -903,7 +948,29 @@ export class Margin {
     if (tasks.length) {
       for (const t of tasks) {
         const x = { task: t.task, state: t.state, name: WORK_TASK[t.task] || t.task, what: workWords(t, { seconds: false }), seconds: t.state === 'running' ? null : t.seconds };
-        if (t.task === 'formalise') x.body = lookups;
+        if (t.task === 'formalise') {
+          const lines = formaliseSteps(t.steps, t.state === 'running' ? null : t.t0);
+          const signed = c.signedStatementId && r.statement && c.signedStatementId === r.statement.id;
+          if (t.state === 'done' && signed) x.what = x.what.replace(/;? ?the (statement|definition|assumption) awaits signature$/, '').replace(/^$/, 'stated') + ' and signed';
+          if (t.state === 'done' && !signed && /^the statement awaits signature$/.test(x.what)) x.what = 'stated; awaits signature';
+          x.what = [x.what, t.state === 'running' ? '' : roundsWords(lines)].filter(Boolean).join(' · ');
+          if (lines.length >= 2 && t.state !== 'running') x.seconds = (lines.at(-1).t0 + (lines.at(-1).seconds || 0) * 1000 - lines[0].t0) / 1000;
+          x.body = lines.length || lookups ? (b) => {
+            if (lines.length) {
+              const d = el('div', 'formalise-steps');
+              for (const l of lines) {
+                const row = el('div', 'stage leaf step');
+                const h = el('div', 'fold-head');
+                h.append(el('span', 'tw', '\u2003'), el('span', `stage-dot ${l.state}`), el('b', 'stage-name', l.name), inlineEl('span', 'stage-what', l.what),
+                  el('span', 'stage-meta', l.state === 'running' ? '' : stageMeta(l.seconds)));
+                row.append(h);
+                d.append(row);
+              }
+              b.append(d);
+            }
+            if (lookups) lookups(b);
+          } : null;
+        }
         if (t.task === 'closing' || t.task === 'deciding') x.body = t.task === 'closing' && closedBy ? already : t.task === 'deciding' && decidedBy ? already : null;
         if (t.task === 'proof' && r.search && t.state !== 'done') x.body = null;
         if (t.task === 'plan' && tree) { x.body = planBody; x.key = `${c.id}#tree`; x.what = [x.what, this.treeSummary(c, r)].filter(Boolean).join(' · '); }
@@ -918,8 +985,10 @@ export class Margin {
       if (lookups) rows.push({ task: 'formalise', state: 'done', name: WORK_TASK.formalise, what: 'stated; names looked up in Mathlib', body: lookups });
       if (lm.closings && lm.closings.length) {
         rows.push({ task: 'closing', state: 'done', name: WORK_TASK.closing, what: closedBy ? `closed by ${closedBy.decl}` : 'not closed by a Mathlib declaration',
-          body: closedBy || decidedBy ? already : null });
+          body: closedBy ? already : null });
       }
+      // a statement a deciding tactic closed as stated (R-70): its stage says so, and that no search ran
+      if (decidedBy) rows.push({ task: 'deciding', state: 'done', name: WORK_TASK.deciding, what: `decided by \`${decidedBy.decided}\`, as stated`, body: already });
       if (tree) rows.push({ task: 'plan', state: tree.running ? 'running' : 'done', name: ownPlan ? 'Proof plan' : 'Hidden steps', what: this.treeSummary(c, r),
         body: planBody, key: `${c.id}#tree` });
     }
@@ -2176,8 +2245,6 @@ export class Margin {
       if (r.breakdown) p.append(proseEl('div', 'breakdown', r.breakdown.text));
       // compiled against the signed statement; the certificate check runs in the background and makes it final (R-272)
       if (ce.pending) p.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
-      // a statement a deciding tactic closed as stated (R-70): said, so that a Prove ending in seconds is not taken for a fault
-      if (ce.decided) p.append(inlineEl('div', 'small', `decided as stated by \`${ce.decided}\`, a check by computation, closed by the kernel · no search`));
       // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
       if (ce.fromTree) p.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       p.append(this.workBlock(c));     // how it was found, folded, the certificate its last stage (R-291, R-292)
@@ -2524,7 +2591,7 @@ export class Margin {
     for (const k of (lm.closings || []).filter(k => k.closed && k.deciding && k.decided)) d.append(el('div', 'small already', `Decided as stated by \`${k.decided}\``));
     const names = [...new Set((lm.candidates || []).map(x => x.decl).filter(Boolean))];
     if (names.length) {
-      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `In Mathlib · ${names.length}`)], (b) => {
+      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `Related in Mathlib · ${names.length}`)], (b) => {
         const ul = el('ul', 'mathlib-links');
         for (const n of names) { const li = el('li'); li.append(docLink(n)); ul.append(li); }
         b.append(ul);

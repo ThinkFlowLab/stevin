@@ -312,3 +312,22 @@ async def test_the_search_s_line_says_who_proved_the_row(winner, said):
         assert proof["state"] == "stopped" and proof["reason"] == said
     else:
         assert proof["state"] == "done" and proof["outcome"] == "a proof was found"
+
+
+def test_the_formalisation_keeps_its_stages_in_order_since_it_began():
+    """Its stages, Sage's rounds among them, so the margin can say why it took the rounds it took (R-292)."""
+    evs = [w("formalise", "running", 1, stage="begun"), w("formalise", "running", 2, stage="Sage: the Distiller"),
+           w("formalise", "running", 3, stage="Sage: round 1 of 5: refused as trivially true; the Rater: passes"),
+           w("formalise", "done", 4, outcome="the statement awaits signature"),
+           w("formalise", "running", 5, stage="begun"), w("formalise", "running", 6, stage="Sage: the Formalizer")]
+    assert work_of(CID, {"work": evs[:4]})[0]["steps"] == [{"stage": "Sage: the Distiller", "t0": 2},
+                                                          {"stage": "Sage: round 1 of 5: refused as trivially true; the Rater: passes", "t0": 3}]
+    assert work_of(CID, {"work": evs})[0]["steps"] == [{"stage": "Sage: the Formalizer", "t0": 6}]     # a Re-formalize starts again
+
+
+def test_a_sage_round_says_what_the_verifier_and_the_rater_found():
+    from agents import formaliser, sage
+    assert sage.round_verdict(None, formaliser.TRIVIAL, []).startswith("refused as trivially true")
+    assert sage.round_verdict({}, None, ["fidelity", "scope"]) == "compiled; the Rater objects: fidelity, scope"
+    assert sage.round_verdict(None, "compiler errors:\nunknown identifier `Foo`", []) == "does not compile: unknown identifier `Foo`; the Rater: passes"
+    assert sage.round_verdict({"lean": "x"}, None, []) == "compiled; the Rater: passes"

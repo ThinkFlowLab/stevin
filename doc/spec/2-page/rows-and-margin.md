@@ -287,10 +287,16 @@ is stating.
 The Formaliser's work (R-291) MUST be one list in the order of the work, every stage on a line of one format: a dot
 for its state (done, running, waiting, stopped, failed, not needed), its name, what came of it in a few words, and its
 time, cost and calls at the right of the line; a stage with more to show folds open on it, in the same format one
-level in. The stages are the formalisation (the names it looked up in Mathlib folded under it), the attempts before
-the search, the computed proof, the proof search, the search on the negation, the proof plan (its tree under it) and,
+level in. The stages are the formalisation, the attempts before the search, the computed proof, the proof search, the search on the negation, the proof plan (its tree under it) and,
 last, the certificate (the checkers' times, the axioms and the proof in Lean). A page recorded before the `work`
-events MUST show what its record has (the lookups, the closing, the tree, the certificate) as such stages.
+events MUST show what its record has (the lookups, the closing, the deciding, the tree, the certificate) as such
+stages; what a stage says is not said again in a line of its own above the list.
+
+The formalisation MUST open on its own steps in order, each with what it does and its seconds: the lookup in Mathlib,
+Sage's Distiller, Preprocessor, Formalizer and Formatter, then one line a round with its verdict (compiled, or why it
+was refused, and the Rater's word) and whether the Corrector rewrote it, then the read-back; and under them the names
+looked up, folded as "Related in Mathlib". Its line MUST say, besides how it ended, how many rounds it took and why
+the others were refused ("Sage, 5 rounds · 4 refused as trivially true"), and "signed" once the statement is signed.
 
 Under the plan, the tree MUST show the planner's toolkit as a list, an entry by its short name with its use and its
 Lean on a tap; the steps the proof uses first, and the steps it does not use in one folded group; each step opening

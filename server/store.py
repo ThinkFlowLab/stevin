@@ -969,7 +969,8 @@ def evidence_of(events: list[dict], claim_id: str) -> list[dict]:
 
 def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
     """The Formaliser's tasks on a row, the newest state of each, in the order of the work (R-291): from the row's
-    `work` events since its latest formalisation began (a new one starts the overview again). A task still waiting or
+    `work` events since its latest formalisation began (a new one starts the overview again), the formalisation with its
+    stages in order (`steps`). A task still waiting or
     running when a Stop of the formal lane cancelled its job is "stopped"; when the page's driver ended or fell under it
     (the server's closing note on the lane), "stopped" by that. None when the row has no `work` event (a page
     recorded before them: the margin shows its search's line as before). Pure."""
@@ -1003,6 +1004,11 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
                 why = (fell.get("text") or "stopped: the driver ended").removeprefix("stopped: ")
                 w.update(state="stopped", reason=f"never started: {why}" if e.get("state") == "waiting" else f"stopped: {why}",
                          stoppedAt=fell.get("t0"))
+        if task == "formalise":
+            # its stages in order (Sage's, each round's verdict among them), so the margin can say what it did and why
+            # it took the rounds it took (R-292)
+            w["steps"] = [{"stage": x["stage"], "t0": x.get("t0")} for x in evs
+                          if x.get("task") == "formalise" and x.get("stage") and x.get("stage") != "begun"]
         out.append(w)
     return out
 
