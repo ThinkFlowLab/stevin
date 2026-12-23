@@ -435,8 +435,8 @@ export function proveWaits(claim) {
   const stands = claim.signedStatementId === claim.statementId || claim.residueStatementId === claim.statementId;   // a residue's: derived, not signed
   const waits = (r.plan && r.plan.waits) || (claim.statementId && !stands ? [claim.ref || 'this row'] : []);
   if (!waits.length) return '';
-  return waits.length === 1 && waits[0] === (claim.ref || 'this row') ? 'Prove starts once the statement below is signed'
-    : `Prove waits until ${waits.join(' and ')} ${waits.length === 1 ? 'is' : 'are'} signed`;
+  return waits.length === 1 && waits[0] === (claim.ref || 'this row') ? 'Prove is available once the statement below is signed'
+    : `Prove is available once ${waits.join(' and ')} ${waits.length === 1 ? 'is' : 'are'} signed`;
 }
 
 /** Some lane of the claim has a note in force: an agent is at work on it, and its mark blinks. */
@@ -2143,6 +2143,7 @@ export class Margin {
       p.append(this.folds(`${c.id}#statement`, [el('span', 'small', redoing ? 'being formalised again · the signed statement, to be replaced'
         : `The Lean statement, signed${signer}`)], (b) => {
         b.append(readbackEl(st.readback));
+        this.appendAudit(b, c, st);                  // the Lean definitions explained, kept after the signature
         b.append(this.assumptionsUsed(c, st)[0]);     // what it is under, and its drift, kept after the signature
         b.append(leanBox(st.lean || '', { statement: true }));
       }));
@@ -2792,7 +2793,7 @@ export class Margin {
     const audit = st.audit || [];
     const notation = this.notationOf(c, st);
     if (!audit.length && !notation.length) return;
-    d.append(el('h4', null, 'The names in the Lean, and what they mean'));
+    d.append(el('h4', null, 'Lean definitions explained'));
     const t = el('table', 'audit');
     for (const a of audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), inlineEl('td', null, a.meaning)); t.append(tr); }
     for (const [lean, written, ref] of notation) {

@@ -97,13 +97,22 @@ await check('a_statement_to_sign_shows_what_it_says_and_its_lean_and_folds_how_i
   mg.claims = [c];
   const d = mg.detail(c);
   const sp = d.querySelector('.part.statement');
-  eq([...sp.querySelectorAll('h4')].map(h => h.textContent), ['What the Lean statement says', 'The names in the Lean, and what they mean', 'The Lean statement'], 'what it says, its names explained, its Lean');
+  eq([...sp.querySelectorAll('h4')].map(h => h.textContent), ['What the Lean statement says', 'Lean definitions explained', 'The Lean statement'], 'what it says, its names explained, its Lean');
   const how = sp.querySelector('[data-fold="k1#how-stated"]');
   ok(how && how.querySelector(':scope > .fold-body').hidden, 'how it was stated, folded');
   ok(/✓ Preamble/.test(how.textContent) && /in 1 round, at temperature 0\.2 · its Rater: exactness 10/.test(how.textContent), how.textContent);
   ok(!/R-\d|Signing freezes|Related in Mathlib|read-only|temperature/i.test(sp.textContent.replace(how.textContent, '')), sp.textContent);
   eq(d.querySelectorAll('[data-fold="k1#lemmas"]').length, 1, 'Related in Mathlib once, at the formalisation');
   ok(/every proof is checked against it/.test([...sp.querySelectorAll('button')].find(b => /freeze/.test(b.textContent)).title), 'what signing does, on Sign');
+});
+
+await check('a_signed_statement_opens_to_its_read_back_its_lean_definitions_explained_and_its_lean', () => {
+  const { mg } = page();
+  const st = { id: 'st', readback: 'It holds.', lean: 'theorem t : True', audit: [{ notion: 'True', meaning: 'the true proposition' }], defs: [], preambleDecls: 0 };
+  const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], statementId: 'st', signedStatementId: 'st', record: { requests: [], statement: st, signature: { signer: 'me' } } });
+  mg.claims = [c];
+  const f = mg.detail(c).querySelector('.part.statement [data-fold="k1#statement"]');
+  ok(f && [...f.querySelectorAll('h4')].some(h => h.textContent === 'Lean definitions explained') && f.querySelector('table.audit') && f.querySelector('.lean-box, pre.lean'), f ? f.textContent : 'no fold');
 });
 
 await check('a_proved_rows_answer_drops_its_estimate_its_plan_line_and_its_easier_routes', () => {

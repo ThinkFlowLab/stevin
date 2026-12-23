@@ -56,11 +56,12 @@ verbs and the record opens with one kind of heading, a line in small capitals un
 agent's text under it is set apart by a rule at its left, so that a heading inside that text never reads as the next
 part's:
 
-1. the verbs, the ones done ticked, and under them, once, what Prove waits for ("Prove starts once the statement below
-   is signed");
-2. the statement: before the signature, what the Lean statement says, the names in the Lean and what they mean (the
+1. the verbs, the ones done ticked, and under them, once, what Prove waits for ("Prove is available once the statement
+   below is signed");
+2. the statement: before the signature, what the Lean statement says, the Lean definitions explained (the
    definitions audit), the Lean, Sign; how it was stated (a preamble with nothing to read, who wrote it, in how many
-   rounds, at what temperature) in a fold; folded once signed ("The Lean statement, signed by …");
+   rounds, at what temperature) in a fold; folded once signed ("The Lean statement, signed by …"), the read-back, the Lean definitions explained and the
+   Lean as signed;
 3. the proof: while the row is neither proved nor refuted, headed "Not proved yet", the Formaliser's work, task by task
    (R-291), the Mathlib declarations related to the statement in its formalisation's stage ("Related in Mathlib", one
    name a line, each a link to its page in the Mathlib documentation), and nowhere else; once proved, the Critic's

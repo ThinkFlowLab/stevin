@@ -140,7 +140,7 @@ await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', 
     record: { notes: [], requests: [], plan: { replyId: 'rp', conditions: [], hidden: [], waits: ['c7', 'c9'] } } };
   const row = verbButtons(parent, async () => ({}));
   const b = [...row.querySelectorAll('button')].find(x => x.textContent === 'prove');
-  ok(b.disabled && row.querySelector('.note.waits').textContent === 'Prove waits until c7 and c9 are signed', row.textContent);
+  ok(b.disabled && row.querySelector('.note.waits').textContent === 'Prove is available once c7 and c9 are signed', row.textContent);
 });
 // a tutor page's rows (R-146 to R-148)
 const exerciseRow = { id: 'w1', ref: 'w1', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'],

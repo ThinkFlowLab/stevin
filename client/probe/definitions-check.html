@@ -185,7 +185,7 @@ await check('the_audit_lists_how_the_page_s_notation_is_written_in_lean', () => 
   for (const [row, ref] of [[d2, ''], [c3, '(d2)']]) {
     const d = mg.detail(row);
     const rows = [...d.querySelectorAll('table.audit tr.notation')];
-    ok(/The names in the Lean, and what they mean/.test(d.textContent), `no audit on ${row.ref}`);   // under the read-back, open
+    ok(/Lean definitions explained/.test(d.textContent), `no audit on ${row.ref}`);   // under the read-back, open
     ok(rows.length === 1 && rows[0].querySelector('code').textContent === 'A_sup_M' && rows[0].textContent.includes(ref), d.innerHTML);
   }
   const plain = margin(); plain.claims = [signedDef];
