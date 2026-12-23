@@ -51,7 +51,10 @@ is read as its parts in order, the helper lemmas the prover added in the order L
 the order they build on each other; a proof certified as one file is read as that
 file. A file put together from the steps of a plan (R-252) is read as that file too, once, after the steps it proves,
 each as the page states it, in the file's order; never as each part's own text, since a plan's toolkit is recorded at
-each extension, each copy holding the one before, and its parts come to many times the file.
+each extension, each copy holding the one before, and its parts come to many times the file. A proof that is a
+computation, a trivial claim's (R-293 in `3-statements/sign-off.md`) or a statement a deciding tactic closed as it stands
+(R-70), is broken down in at most two sentences and without headings: what was computed, why that settles the claim as
+stated, and the tactic that closed it; there is no argument whose shape, helpers and Mathlib lemmas could be named.
 
 ### Attack
 
@@ -88,7 +91,7 @@ nothing else (`6-runtime/jobs-waits-and-failures.md`, R-48, R-76). It has no mon
 
 | Call | What it is told | What it is not told |
 |---|---|---|
-| Critic → breakdown call | The claim's prose, the accepted proof file, the names of its helper lemmas (each declaration once), its axioms. For a file put together from a plan's steps: before it, each step it proves (its item, title and read-back, by its theorem). When the retriever closed it: the declaration of Mathlib, its statement and docstring. For a proof certified as modules: its parts in order, each with what it proves, the parts it uses and its module. | The search's conversation and its failed turns. |
+| Critic → breakdown call | The claim's prose, the accepted proof file, the names of its helper lemmas (each declaration once), its axioms. For a file put together from a plan's steps: before it, each step it proves (its item, title and read-back, by its theorem). When the retriever closed it: the declaration of Mathlib, its statement and docstring. When a deciding tactic or the trivial step's tactics closed it: that it was not searched for, and the tactic. For a proof certified as modules: its parts in order, each with what it proves, the parts it uses and its module. | The search's conversation and its failed turns. |
 | Critic → attack call | The kind, the prose and the symbols of the row; its Lean statement and read-back when it has one, labelled signed or not. The page index; page pulls and programs (the Experimenter's tool, given the page index and the item) within caps of their own. After a witness that a second program did not confirm, once more in the same conversation: the witness, the verdict and why. On a hidden step whose prover declined (R-178): the prover's argument that it is false, as a lead, not a finding. | Every other reply under the row (the Genius's answer, earlier attacks), the proof search and its turns: an attack reads the row afresh. |
 | Experimenter → re-check of the Critic's witness | The page index, the row and its Lean statement, and the witness. | The attack, its programs and its reasoning (R-69). |
 

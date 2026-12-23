@@ -81,3 +81,19 @@ def test_a_provider_s_refusal_says_the_provider_s_own_reason():
     assert llm.upstream_message(raw_text) == "Provider returned error (the provider: upstream timed out)"
     assert llm.upstream_message(json.dumps({"error": {"message": "No endpoints found"}})) == "No endpoints found"
     assert llm.upstream_message("<html>bad gateway</html>") == "<html>bad gateway</html>"
+
+
+def test_a_proof_by_computation_is_explained_in_two_sentences_without_sections():
+    """A trivial claim's proof (R-293) or a decided statement's (R-70) is a computation: the Critic is asked for two
+    sentences, not the shape, helpers, Mathlib and axioms of an argument there is none of; a searched proof still is."""
+    asked = {}
+    for name, extra in [("trivial", {"trivial": True}), ("decided", {"decided": "decide +kernel"}), ("searched", {})]:
+        model = Model()
+        cert = {"id": "ce-1", "claimId": "c1", "solution": "theorem c : (1 : ℕ) + 1 = 2 := by\n  rfl\n", "axioms": {}, **extra}
+        asyncio.run(critic.breakdown(Bus([]), model, CLAIM, STATEMENT, cert, log=lambda *_: None))
+        asked[name] = model.messages
+    for name in ("trivial", "decided"):
+        assert "at most two sentences" in asked[name][0]["content"] and "helper lemmas" not in asked[name][0]["content"], name
+        assert "This proof was not searched for" in asked[name][1]["content"], name
+    assert "stated as trivial" in asked["trivial"][1]["content"] and "`decide +kernel`" in asked["decided"][1]["content"]
+    assert "helper lemmas" in asked["searched"][0]["content"] and "not searched" not in asked["searched"][1]["content"]
