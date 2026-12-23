@@ -207,3 +207,12 @@ def test_the_trivial_step_asks_once_and_lean_decides(reply, closes, trivial):
     if trivial:
         assert got["trivial"] == {"why": "a sum of numerals"} and "2 + 2 = 4" in got["lean"]
     assert len([s for s in llm.sent if s["tag"] == "formaliser.trivial"]) == 1
+
+
+def test_the_trivial_step_is_shown_the_claim_itself_before_the_page():
+    """The page's context lists the other rows only; without the claim the model judged another row of the page."""
+    llm = FakeLLM([{"tag": "formaliser.trivial", "match": "", "reply": '{"trivial": false, "why": "x"}'}], Ledger())
+    asyncio.run(formaliser.trivial_statement(llm, CopyCloses(True), {"id": "c2", "short": "one-plus-one", "kind": "claim", "prose": "Prove that $1+1=2$."},
+                                             "Other rows on the page: - c1 (claim) Cauchy-Schwarz", "claim_one_plus_one", log=lambda *a: None))
+    asked = llm.sent[0]["messages"][-1]["content"]
+    assert asked.startswith("The claim to judge, a claim: Prove that $1+1=2$.") and asked.index("1+1=2") < asked.index("Cauchy")

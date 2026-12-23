@@ -831,6 +831,12 @@ async def no_statement(bus: PageBus, claim: dict, tried: list[dict]) -> None:
     faults.outcome(why_refused(tried), ids)
 
 
+def trivial_question(claim: dict, context: str, theorem: str) -> str:
+    """What the trivial step is asked: the claim itself first, as Sage is told it, then the rest of the page."""
+    return (f"The claim to judge, a {claim.get('kind') or 'claim'}: {claim.get('prose') or ''}\n\nTheorem name: {theorem}\n\n"
+            f"The rest of the page, for its notation only:\n{context}")
+
+
 async def trivial_statement(llm, kernel: KernelClient, claim: dict, context: str, theorem: str, *, log=print,
                             progress=_nop) -> dict | None:
     """The step before Sage (R-293): is the claim trivial? If the model says so, its statement, checked by the trivial
@@ -839,13 +845,14 @@ async def trivial_statement(llm, kernel: KernelClient, claim: dict, context: str
     await progress("is this trivial? · one call")
     try:
         r = await llm.chat([{"role": "system", "content": FORMALISER_TRIVIAL},
-                            {"role": "user", "content": f"{context}\n\nTheorem name: {theorem}"}],
+                            {"role": "user", "content": trivial_question(claim, context, theorem)}],
                            temperature=0.0, tag="formaliser.trivial", cache=False)
     except Exception as e:  # noqa: BLE001  (the step is a shortcut: without it the statement is made as before)
         log(f"formaliser: {claim['short']}: the trivial step failed: {e!r}"[:200])
         return None
     d = extract_json(r.get("content") or "") or {}
     if not isinstance(d, dict) or d.get("trivial") is not True or not str(d.get("lean") or "").strip():
+        log(f"formaliser: {claim['short']}: not trivial" + (f" ({str(d.get('why'))[:160]})" if isinstance(d, dict) and d.get("why") else ""))
         return None
     why = str(d.get("why") or "").strip()[:300]
     got, problem = await check_statement(kernel, str(d["lean"]), {}, theorem, claim.get("kind") or "claim", model=r.get("model"),
