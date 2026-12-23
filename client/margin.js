@@ -2236,6 +2236,8 @@ export class Margin {
       this.ctx(c));
     // written with definitions changed since: folded away, so the old reading is not taken for the page's
     p.append(rp.outdated ? outdatedFold(blk, rp.outdated, VERB_NAME[replyVerb(rp, r)] || 'tapping it again') : blk);
+    const head = p.querySelector('.part-head');       // the part's heading first, above the answers' tabs
+    if (head && p.firstChild !== head) p.prepend(head);
     return p;
   }
 
@@ -2268,7 +2270,7 @@ export class Margin {
       // the search of the statement the row stands on now; an outdated row's old search is behind its old proof
       const s = r.search;
       p.append(partHead('Not proved yet', 'Formaliser'));
-      p.append(el('p', 'small search', `Not proved. The search is ${s.status}${s.turn ? `, turn ${s.turn} of ${s.maxTurns}` : ''}${s.lastMessage ? `: ${s.lastMessage}` : ''}${s.note ? ` · ${s.note}` : ''}`));
+      p.append(el('p', 'small search', `The search is ${s.status}${s.turn ? `, turn ${s.turn} of ${s.maxTurns}` : ''}${s.lastMessage ? `: ${s.lastMessage}` : ''}${s.note ? ` · ${s.note}` : ''}`));
     }
     const plan = (r.replies || {}).plan;      // a stuck search's skeleton (R-115)
     if (plan) p.append(replyBlock(plan, (replyId, item) => this.adopt(c.id, replyId, item), null, { rows: this.planRows(c, plan), view: r.plan, ref: c.ref }, this.ctx(c)));
