@@ -42,8 +42,7 @@ def ctx(kernel, later):
 
 
 def parts(monkeypatch):
-    monkeypatch.setattr(search_mod, "theorem_parts", lambda lean, thm: (
-        "import Mathlib\n\nnamespace Page\n\n", f"theorem {thm} : 2 + 2 = 4 := by", "\n\nend Page\n"))
+    """Nothing stubbed: the statement's header is read as Lean reads it (recorded outlines), as on the page."""
 
 
 def test_a_signed_trivial_statement_is_proved_dashed_by_its_tactics(monkeypatch):
@@ -53,6 +52,8 @@ def test_a_signed_trivial_statement_is_proved_dashed_by_its_tactics(monkeypatch)
     got = asyncio.run(driver.prove_trivial(c, {"id": "c2", "short": "two-plus-two"}, STATEMENT, progress))
     assert got["type"] == "search" and got["status"] == "compiled" and got["trivial"] is True
     assert "norm_num" in got["solution"] and "sorry" not in got["solution"] and got["solution"] == k.compiled[0]
+    assert got["solution"].startswith("import Mathlib\n\nnamespace Page\n\ntheorem claim_two_plus_two : 2 + 2 = 4 := by\n  intros\n")
+    assert got["solution"].endswith("\n\nend Page\n")
 
 
 def test_without_the_background_check_its_certificate_comes_at_once(monkeypatch):

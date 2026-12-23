@@ -845,6 +845,7 @@ async def prove_trivial(ctx: dict, claim: dict, statement: dict, progress) -> di
     certificate in the background (R-272). None when the file does not compile here (the search then runs as for any
     statement on Prove)."""
     kernel, bus, log = ctx["kernel"], ctx["bus"], ctx["log"]
+    await lean_read.outlines(kernel, [statement["lean"]], log=log)     # its header as Lean reads it (search.theorem_parts)
     proof = formaliser.trivial_proof(statement["lean"], statement["theorem"])
     await progress("Formaliser", "trivial: its proof is a computation · one compile")
     c = await kernel.compile(proof, [statement["theorem"]])
