@@ -51,6 +51,20 @@ CUTOFFS = {"semantic_match": 8, "exactness": 5, "naturality": 5, "descriptive_pr
 _LEAN_BLOCK = re.compile(r"```lean4?\s*\n(.*?)```", re.S)
 
 
+
+def round_verdict(st, problem: str | None, fails: list[str]) -> str:
+    """A round of Sage in a few words, for the row's overview: what the Verifier found, then the Rater."""
+    from agents import formaliser
+    if st is not None:
+        said = "compiled"
+    elif problem == formaliser.TRIVIAL:
+        said = "refused as trivially true (closed by rfl, trivial or a hypothesis)"
+    elif (problem or "").startswith("compiler errors"):
+        said = "does not compile: " + formaliser.problem_line(problem)[:120]
+    else:
+        said = "refused: " + formaliser.problem_line(problem or "")[:120]
+    return said + ("; the Rater objects: " + ", ".join(fails) if fails else "; the Rater: passes")
+
 async def _nop(text: str) -> None:
     return None
 
@@ -205,6 +219,7 @@ async def statement(llm, kernel, claim: dict, context: str, theorem: str, *, tem
         fails = failing(rating)
         log(f"sage: {claim.get('short')} round {rnd}: " + ("compiled" if st else f"refused: {formaliser.problem_line(problem)[:160]}")
             + (f"; the Rater: {', '.join(fails)}" if fails else "; the Rater: passes"))
+        await progress(f"Sage: round {rnd} of {ROUNDS}: {round_verdict(st, problem, fails)}")     # the overview's (R-292)
         if st and not fails:
             return {**st, "pipeline": "sage", "rounds": rnd, "rater": {k: rating.get(k) for k in CUTOFFS}}
         if st:

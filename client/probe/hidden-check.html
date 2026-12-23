@@ -65,11 +65,12 @@ await check('the_tree_is_folded_its_lemmas_drawn_when_open_and_what_is_open_stay
   const heads = (d) => [...d.querySelectorAll('.fold-head')];
   const head = (d, re) => heads(d).find(h => re.test(h.textContent));
   let d = block();
-  ok(/Hidden steps · 4 nodes · running · tree on answer 1; answer 2 selected/.test(d.querySelector('h4').textContent), d.querySelector('h4').textContent);
+  ok(/^4 steps · running · tree on answer 1; answer 2 selected$/.test(d.querySelector('.tree-sum').textContent), d.querySelector('.tree-sum').textContent);
   // folded: the answer's steps in item order, then the row's own plan as a group; no lemma, no Lean drawn
   ok(heads(d).map(h => h.textContent.slice(2, 14)).join('|') === 'No single pa|Wolstenholme|c1\'s own pla', heads(d).map(h => h.textContent).join('|'));
   ok(/1 lemma, 0 compile/.test(head(d, /Wolstenholme/).textContent) && !/A binomial sum|theorem/.test(d.textContent), d.textContent);
-  ok(/c1's own plan · its search stopped; its planner's 1 lemma, 0 compile/.test(head(d, /own plan/).textContent), head(d, /own plan/).textContent);
+  ok(head(d, /own plan/).querySelector('.stage-name').textContent === "c1's own plan"
+     && /^its search stopped; its planner's 1 lemma, 0 compile$/.test(head(d, /own plan/).querySelector('.stage-what').textContent), head(d, /own plan/).textContent);
   ok(/refuted, dead · p = 0/.test(head(d, /No single/).textContent), 'false node');
   head(d, /Wolstenholme/).click();
   d = block();
@@ -81,7 +82,7 @@ await check('the_tree_is_folded_its_lemmas_drawn_when_open_and_what_is_open_stay
   d = block();
   ok(/searching, turn 5 of 10/.test(head(d, /A binomial sum/).textContent), 'kept open across a re-render');
   head(d, /A binomial sum/).click(); d = block();
-  ok(/no read-back/.test(d.textContent) && /theorem c_s2_a : True := by sorry/.test(d.textContent), 'a node without a read-back says so');
+  ok(!/no read-back/.test(d.textContent) && /theorem c_s2_a : True := by sorry/.test(d.textContent), 'a node without a read-back shows its Lean, without a note');
   head(d, /last file/).click(); d = block(); await tick(); await tick(); d = block();
   ok(/theorem c_s2_a : True := trivial/.test(d.textContent) && fetched === 1, `the last file, fetched once: ${fetched}`);
   d = block(); ok(fetched === 1, 'not fetched again');
@@ -106,7 +107,7 @@ await check('a_failed_node_shows_its_warning_sign_and_a_residue_says_under_a1', 
   const parent = { id: 'cp', ref: 'c1', kind: 'claim', marks: ['open'], buttons: [], strokeIds: ['s1'], record: { requests: [], tree: { nodes, running: false } } };
   const mg = margin(); mg.claims = [parent];
   const d = mg.treeBlock(parent, parent.record);
-  ok(/⚠ 1 failed · Hidden steps/.test(d.querySelector('h4').textContent) && d.querySelector('.warn'), d.innerHTML.slice(0, 300));
+  ok(/^⚠ 1 failed · 1 step/.test(d.querySelector('.tree-sum').textContent) && d.querySelector('.warn'), d.innerHTML.slice(0, 300));
   const res = { id: 'cr', ref: 'c9', kind: 'claim', residueOf: 'cp', marks: ['open'], buttons: [], strokeIds: ['s1'], statementId: 'st-r', residueStatementId: 'st-r',
     record: { requests: [], statement: { id: 'st-r', readback: 'r', lean: 'theorem x : True := by sorry', underAssumptions: ['a1'] } } };
   mg.claims = [parent, res];
@@ -144,7 +145,7 @@ await check('a_leaf_in_a_residue_names_its_row_and_the_new_answer_says_why_it_wa
   const res = { id: 'cr', ref: 'c7', kind: 'claim', residueOf: 'cp', marks: ['open'], buttons: [], strokeIds: ['s1'], record: { requests: [] } };
   const mg = margin(); mg.claims = [parent, res]; mg.render = () => {};
   const d = mg.treeBlock(parent, parent.record);
-  ok(/open: 1 step, now row c7/.test(d.querySelector('h4').textContent), d.querySelector('h4').textContent);
+  ok(/open: 1 step, now row c7/.test(d.querySelector('.tree-sum').textContent), d.querySelector('.tree-sum').textContent);
   ok([...d.querySelectorAll('.fold-head')].some(h => /in the residue, row c7/.test(h.textContent)), d.textContent);
   const asked = { why: 'the residue would be too big (54 open leaves, more than 4): ideas again, told what failed', failed: ['Block expansion', 'and 53 more'] };
   let b = mg.askedBlock({ id: 'c5', ref: 'c5' }, asked);

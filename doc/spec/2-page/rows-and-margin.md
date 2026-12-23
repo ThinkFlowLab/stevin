@@ -282,6 +282,34 @@ formalisation alone: open while it runs, failed or was stopped, folded once its 
 assumption that a claim's job states first has its tasks on its own row; the claim's formalisation says which row it
 is stating.
 
+### R-292 · The work done for a row's Lean is one list of stages, and Lean is shown as Lean
+
+The Formaliser's work (R-291) MUST be one list in the order of the work, every stage on a line of one format: a dot
+for its state (done, running, waiting, stopped, failed, not needed), its name, what came of it in a few words, and its
+time, cost and calls at the right of the line; a stage with more to show folds open on it, in the same format one
+level in. The stages are the formalisation, the attempts before the search, the computed proof, the proof search, the search on the negation, the proof plan (its tree under it) and,
+last, the certificate (the checkers' times, the axioms and the proof in Lean). A page recorded before the `work`
+events MUST show what its record has (the lookups, the closing, the deciding, the tree, the certificate) as such
+stages; what a stage says is not said again in a line of its own above the list.
+
+The formalisation MUST open on its own steps in order, each with what it does and its seconds: the lookup in Mathlib,
+Sage's Distiller, Preprocessor, Formalizer and Formatter, then one line a round with its verdict (compiled, or why it
+was refused, and the Rater's word) and whether the Corrector rewrote it, then the read-back; and under them the names
+looked up, folded as "Related in Mathlib". Its line MUST say, besides how it ended, how many rounds it took and why
+the others were refused ("Sage, 5 rounds · 4 refused as trivially true"), and "signed" once the statement is signed.
+
+Under the plan, the tree MUST show the planner's toolkit as a list, an entry by its short name with its use and its
+Lean on a tap; the steps the proof uses first, and the steps it does not use in one folded group; each step opening
+on its read-back, its Lean, the planner's cheat sheet for its prover and the prover's last file. The cheat sheet MUST
+be drawn in its sections (the sketch as prose, the helper lemmas and the tactics as Lean, the declarations as a list
+of names with their statements, the pitfalls as a list), the instructions to the prover a note on it.
+
+Lean in the margin MUST be highlighted (keywords, tactics, comments, strings, numbers; `sorry` marked in a proof and
+muted in a statement, where it is the place of the proof) without changing its text, a qualified Mathlib name a link
+to its documentation. A file's preamble (its imports and the page's definitions and assumptions, which every file of
+a page repeats) MUST be one folded line above the file's own Lean, which comes first. Every Lean box MUST offer a copy
+of the whole file and a wide reader over the page; a file longer than 40 lines is cut with a "show all".
+
 ## Not built / open
 
 - Two verbs are specified and not offered: "compute" on an integral, a limit or an ODE

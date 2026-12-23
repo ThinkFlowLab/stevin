@@ -121,7 +121,7 @@ await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it'
   const check = d.querySelector('.part.record [data-fold="k1#certificate-check"]');
   ok(check && /^. ?Certificate check: 2 of 3 steps passed, 1 not run$/.test(check.querySelector('.fold-head').textContent), check ? check.textContent : 'no certificate check in the record');
   eq([...check.querySelectorAll('.step')].map(x => x.textContent), ['build_solution: passed', 'axioms: passed', 'replay_leanchecker: not run'], 'each step and its verdict');
-  ok(heads.includes('In Mathlib · 2') && !/sets no mark|attached|Lemma retriever/.test(d.textContent), heads.join(' | '));
+  ok(heads.includes('Related in Mathlib · 2') && !/sets no mark|attached|Lemma retriever/.test(d.textContent), heads.join(' | '));
   const docs = 'https://leanprover-community.github.io/mathlib4_docs/find/?pattern=';
   const fold = d.querySelector('[data-fold="k1#lemmas"]');
   fold.querySelector('.fold-head').click();

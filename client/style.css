@@ -550,13 +550,70 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 .reply.draft { border-left-style: dotted; border-left-color: #999; color: #444; }
 .reply.draft .checking { color: var(--muted); font-style: italic; }
 /* the Formaliser's work on a row, task by task (R-291): a dotted rule like a draft, one line a task */
-.fold.work { border-left: 2px dotted #999; padding-left: 6px; margin: 4px 0; }
-.work-task { font-size: 0.9em; line-height: 1.35; margin: 2px 0; color: #333; }
-.work-task .work-state { display: inline-block; min-width: 4.2em; font-size: 0.85em; color: var(--muted); }
-.work-task.running .work-state { color: #2a6; font-weight: 600; }
-.work-task.failed .work-state { color: #b33; }
-.work-task.stopped, .work-task.waiting { color: var(--muted); }
-.work-task .work-live { color: #2a6; }
+/* the work done for a row's Lean, one list of stages in one row format (R-291, R-292): dot, name, what, numbers */
+.fold.work { border-left: 2px dotted #999; padding-left: 6px; margin: 6px 0; }
+.fold.work > .fold-head { font-size: 12px; }
+.stage { margin: 0; border-top: 1px solid #eeebe3; }
+.stage:first-child { border-top: 0; }
+.stage > .fold-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; padding: 3px 0; color: var(--text); font-size: 12px; line-height: 1.4; }
+.stage > .fold-head > .tw { flex: none; width: 1em; color: var(--muted); }
+.stage > .fold-body { margin: 0 0 6px 1.9em; }
+.stage-dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #bbb; transform: translateY(-1px); }
+.stage-dot.done { background: var(--proved); }
+.stage-dot.running { background: var(--accent); animation: stage-pulse 1.4s ease-in-out infinite; }
+.stage-dot.failed { background: var(--refuted); }
+.stage-dot.stopped { background: #999; }
+.stage-dot.waiting { background: transparent; border: 1.5px solid #999; }
+.stage-dot.none { background: #ddd; }
+@keyframes stage-pulse { 50% { opacity: .35; } }
+.stage-name { flex: none; font-weight: 600; }
+.stage-what { flex: 1 1 12em; min-width: 0; color: #44484e; }
+.stage-meta { flex: none; margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stage.waiting > .fold-head, .stage.stopped > .fold-head, .stage.none > .fold-head { color: var(--muted); }
+.stage .work-live { flex-basis: 100%; padding-left: 2.3em; color: var(--accent); }
+.tree .stage-name { font-weight: 600; }
+.tree .fold > .fold-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; color: var(--text); }
+.tree .fold > .fold-body { margin-left: 1.4em; }
+.tree-sum { color: var(--muted); margin: 2px 0 4px; }
+.toolkit-entry > .fold-head { display: block; }
+.toolkit-use { margin: 0 0 2px 1.4em; color: #44484e; }
+
+/* Lean (R-292): highlighted, the statement first, the page's preamble one folded line, copy and a wide reader */
+.lean-box { margin: 3px 0 6px; position: relative; }
+.lean-bar { display: flex; align-items: baseline; gap: 6px; font-size: 11px; color: var(--muted); }
+.lean-pre-head { flex: 1; min-width: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lean-tools { flex: none; margin-left: auto; display: inline-flex; gap: 4px; }
+.lean-tools button, .lean-more { font: 11px system-ui, sans-serif; padding: 0 6px; border: 1px solid var(--rule); border-radius: 3px; background: #fff; color: var(--muted); cursor: pointer; }
+.lean-box pre.lean { max-height: none; margin: 2px 0 0; }
+.lean-box .lean-preamble { display: none; }
+.lean-box.show-pre .lean-preamble { display: inline; color: #777; }
+.lean-box.long:not(.all) pre.lean { max-height: 40em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+.lean-more { margin-top: 2px; }
+pre.lean .lk-keyword { color: #7a3e9d; font-weight: 600; }
+pre.lean .lk-tactic, code.lean-inline .lk-tactic { color: #0b6e79; }
+pre.lean .lk-keyword, code.lean-inline .lk-keyword { color: #7a3e9d; }
+pre.lean .lk-comment { color: #8a8f96; font-style: italic; }
+pre.lean .lk-string, pre.lean .lk-number, code.lean-inline .lk-number { color: #a35a00; }
+pre.lean .lk-attr { color: #8a8f96; }
+pre.lean .lk-sorry, code.lean-inline .lk-sorry { color: #b0200c; font-weight: 700; background: #fde3d6; border-radius: 2px; }
+pre.lean .lk-placeholder { color: #8a8f96; }
+pre.lean a.lk-mathlib, code.lean-inline a.lk-mathlib { color: inherit; text-decoration: underline dotted #9aa; }
+code.lean-inline { font: 11px ui-monospace, Menlo, Consolas, monospace; background: #fff; border: 1px solid #eeebe3; border-radius: 3px; padding: 0 3px; white-space: pre-wrap; }
+.lean-reader { position: fixed; inset: 0; z-index: 1000; background: rgba(30, 32, 36, .35); display: flex; align-items: center; justify-content: center; }
+.lean-reader-panel { width: min(1100px, 92vw); height: 86vh; background: var(--paper); border-radius: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.25); display: flex; flex-direction: column; }
+.lean-reader-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+.lean-reader-head .lean-reader-lines { flex: 1; color: var(--muted); font-size: 12px; }
+.lean-reader-head button { font: 12px system-ui, sans-serif; padding: 2px 10px; border: 1px solid var(--rule); border-radius: 3px; background: #fff; cursor: pointer; }
+.lean-reader pre.lean.wide { flex: 1; margin: 0; border: 0; border-radius: 0 0 6px 6px; max-height: none; overflow: auto; font-size: 13px; padding: 10px 14px; }
+
+/* the planner's cheat sheet for a step's prover: its sections drawn as what they are */
+.sheet { margin: 2px 0 6px; font-size: 12px; }
+.sheet-head { margin-bottom: 2px; }
+.sheet-sec { margin: 4px 0; }
+.sheet-h { font: 600 11px system-ui, sans-serif; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); margin-bottom: 1px; }
+.sheet-prose p { margin: 2px 0; }
+.sheet ul { margin: 2px 0; padding-left: 1.2em; }
+.sheet li { margin: 1px 0; }
 .reply .withdrawn { color: var(--muted); font-style: italic; }
 .reply .harder { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; }
 .reply .harder button { white-space: nowrap; }
@@ -823,10 +880,12 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 /* the tree of hidden steps in a row's detail */
 .tree .fold-head { cursor: pointer; }
 .tree .fold-head .tw { color: var(--muted); }
-.tree .state, .tree .cost { color: var(--muted); }
-.tree .state.closed { color: var(--proved, #2e7d32); }
-.tree .state.false, .tree .state.dead { color: #a0321a; }
-.tree .state.superseded { opacity: 0.55; }
+.tree .stage-what, .tree .cost { color: var(--muted); }
+.tree .stage-what.closed { color: var(--proved, #2e7d32); }
+.tree .stage-what.false, .tree .stage-what.dead { color: #a0321a; }
+.tree .stage-what.superseded { opacity: 0.55; }
+/* inside the plan's stage its head says the tree's counts already */
+.work-task > .fold-body > .tree > .tree-sum { display: none; }
 .tree .readback { margin: 4px 0; }
 .recover { color: var(--muted); }
 .recover.no { color: var(--refuted); }
