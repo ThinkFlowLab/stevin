@@ -115,7 +115,7 @@ values (an enumeration, a cap, one field depending on another) are the type's ow
 | `unforget` | A forgotten row or paper, or a removed section, brought back with all its records. | page, server | — | R-281 |
 | `view` | Where the mathematician looks, in page pixels; a figure is placed in the last one. | page | `x0`, `y0`, `x1`, `y1` | — |
 | `withdraw` | The unsigned statements written on a row since its signed one, taken back by a tap. | page | `claimId` | — |
-| `work` | One change of state of a task of the Formaliser on a row (the search, the negation's, the plan): what it was doing, kept through a Stop. | agents | `claimId`, `task`, `state` | R-291 |
+| `work` | A task of the Formaliser, or a stage of the Genius's answer job, changed state on a row: what it was doing, kept through a Stop. | agents | `claimId`, `task`, `state` | R-291, R-294 |
 <!-- end of the event types -->
 
 A log's first line names its format, `{"type": "format", "id": "format", "version": n}`; it is no event of the page,

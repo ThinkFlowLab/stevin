@@ -330,3 +330,18 @@ of the whole file and a wide reader over the page; a file longer than 40 lines i
 - Which verbs are used and which are missed is not measured.
 - The Critic's breakdown of a long proof names Lean helpers throughout and reads as a log, not as a proof; how the
   breakdown is written is `5-agents/critic-and-attack.md`'s.
+
+### R-294 · The Genius's answer job is shown stage by stage until its checked answer is in
+
+The Genius part MUST show what the Genius's newest Answer, Ideas or Try harder job did, one line a stage, in the order
+the stages began: the quick answer and the Critic's quick reading of it; the draft; the remembered steps the Librarian
+looked up; the Critic's refutation plan and the Experimenter's test; each round's reading by the Critic and each
+revision, a line a round. A stage MUST say whose it is when it is not the Genius's own, whether it runs, is done (and
+what came of it, in words written by code: "answered · 7 steps: 1 defined, 6 derived", "2 objections", "no
+counterexample …"), failed, or was stopped (and by what), and its seconds; a stage's running model call MUST show its
+tokens and seconds on that stage's line. Each change of a stage's state is a `work` event of the Genius's, carrying the
+reply it is writing, which a Stop MUST NOT take back: after a Stop of the Genius's lane the stages then running are said
+to be stopped by it. The stages MUST be open, right under the part's heading, while the job runs, and folded to one
+line at the part's end once its checked answer is in ("The Genius's work · checked in 2 rounds, 1 objection open · 6
+stages · 94 s"). While they are shown, the draft MUST NOT repeat who checks it in a line of its own. A row whose Genius
+job wrote no `work` event shows its answer as before.
