@@ -215,4 +215,6 @@ def test_the_trivial_step_is_shown_the_claim_itself_before_the_page():
     asyncio.run(formaliser.trivial_statement(llm, CopyCloses(True), {"id": "c2", "short": "one-plus-one", "kind": "claim", "prose": "Prove that $1+1=2$."},
                                              "Other rows on the page: - c1 (claim) Cauchy-Schwarz", "claim_one_plus_one", log=lambda *a: None))
     asked = llm.sent[0]["messages"][-1]["content"]
-    assert asked.startswith("The claim to judge, a claim: Prove that $1+1=2$.") and asked.index("1+1=2") < asked.index("Cauchy")
+    assert asked.startswith("Kind: claim\n\nClaim: Prove that $1+1=2$.") and asked.index("1+1=2") < asked.index("Cauchy")
+    # the page's notes on the claim are part of what it means, as for any statement of it: never "for its notation only"
+    assert "the mathematician's notes" in asked and "notation only" not in asked

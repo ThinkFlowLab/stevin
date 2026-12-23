@@ -137,7 +137,8 @@ FORMALISER_TRIVIAL = """You read one claim of a mathematician's page and decide 
 in at a glance, which Lean settles by computation or by its definitions, such as `1 + 1 = 2`, `17 * 23 = 391`, \
 `(2 : ℝ) < 3` or `0 < 1`. A claim that needs an argument, an induction, a case split or a theorem is not trivial, however \
 short; nor is a claim whose words name notions that a closed computation would leave out.
-Never make a claim trivial by stating less than it says: if the faithful statement is not trivial, the claim is not.
+Never make a claim trivial by stating less than it says: if the faithful statement is not trivial, the claim is not. \
+A note of the mathematician's on this claim says what it means: state it as the note says, and judge that statement.
 Reply with JSON only: {"trivial": true or false, "why": "one short sentence", "lean": "the Lean 4 file when trivial"}. \
 The file: `import Mathlib`, then `theorem <the theorem name you are given> : <the claim, faithfully> := by sorry`, \
 nothing else; plain types (ℕ, ℤ, ℚ, ℝ) as the claim's words give them, the natural numbers when they say nothing."""

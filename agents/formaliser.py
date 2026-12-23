@@ -832,9 +832,10 @@ async def no_statement(bus: PageBus, claim: dict, tried: list[dict]) -> None:
 
 
 def trivial_question(claim: dict, context: str, theorem: str) -> str:
-    """What the trivial step is asked: the claim itself first, as Sage is told it, then the rest of the page."""
-    return (f"The claim to judge, a {claim.get('kind') or 'claim'}: {claim.get('prose') or ''}\n\nTheorem name: {theorem}\n\n"
-            f"The rest of the page, for its notation only:\n{context}")
+    """What the trivial step is asked: the claim itself first, as the statement call is told it, then the rest of the
+    page, whose notes on the claim say what it means as they do for any statement of it."""
+    return (f"Kind: {claim.get('kind') or 'claim'}\n\nClaim: {claim.get('prose') or ''}\n\nTheorem name: {theorem}\n\n"
+            f"The rest of the page: its definitions, the mathematician's notes, and its other rows:\n{context}")
 
 
 async def trivial_statement(llm, kernel: KernelClient, claim: dict, context: str, theorem: str, *, log=print,
