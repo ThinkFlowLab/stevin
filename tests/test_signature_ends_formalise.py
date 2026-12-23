@@ -13,7 +13,7 @@ STATEMENT = {"type": "statement", "id": "st-1", "claimId": "c-q", "author": "for
              "lean": "import Mathlib\n\ntheorem claim_q : True := by\n  sorry\n"}
 
 
-async def run(monkeypatch, signature):
+async def run(monkeypatch, signature, statement=STATEMENT):
     from agents import driver
     worked = []
 
@@ -29,13 +29,13 @@ async def run(monkeypatch, signature):
     for e in bus.log:                       # c-q as a claim, so that it is formalisable and gets no answer of its own
         if e.get("id") == "c-q":
             e.update(kind="claim", prose="The identity of $G$ is unique.")
-    bus._put(STATEMENT)
+    bus._put(statement)
     ctx = {"bus": bus, "log": lambda *a: None, "budgets": {"chair": {}, "genius": {}}, "llm_for": lambda role: None}
     loop = asyncio.create_task(driver.interactive_loop(ctx, [], idle=60, report={"claims": []}))
     try:
         await asyncio.sleep(0.2)
         bus._put({"type": "signature", "id": "sg-1", "author": "author1", "claimId": "c-q", "statementId": "st-1", "signer": "author1", **signature})
-        if signature.get("prove"):
+        if signature.get("prove") or statement.get("trivial"):
             await until(lambda: worked, "the prove job")
         else:
             await until(lambda: any(e["type"] == "search" for e in bus.log), "the row's note")
@@ -157,3 +157,9 @@ async def test_sign_and_prove_that_started_the_driver_starts_prove(monkeypatch):
 
 async def test_an_older_sign_and_prove_is_not_taken_again(monkeypatch):
     assert await started_after(monkeypatch, 1000) == [], "a driver started by a later event leaves an old signature alone"
+
+
+async def test_sign_on_a_trivial_statement_starts_its_proof(monkeypatch):
+    """Sign on a trivial statement (R-293) is its Prove: its proof is a computation, checked by the kernel."""
+    bus, worked = await run(monkeypatch, {}, {**STATEMENT, "trivial": {"why": "a fact of logic"}})
+    assert worked == ["prove"] and not any(e["type"] == "search" and e.get("status") == "skipped" for e in bus.log)

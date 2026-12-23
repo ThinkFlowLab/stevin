@@ -497,3 +497,27 @@ async def test_a_file_that_stops_lean_before_its_end_does_not_compile(client):
     not been read whole: not `ok`, whatever it printed."""
     d = await (await client.post("/compile", json={"source": "theorem t : True := trivial\n#exit\n", "names": ["t"]})).json()
     assert not d["ok"] and any("stopped before the end" in m["text"] for m in d["messages"]), d["messages"]
+
+
+@pytest.mark.parametrize("name, statement, closes", [
+    ("two_plus_two", ": 2 + 2 = 4", True),
+    ("product", ": 17 * 23 = 391", True),
+    ("one_plus_one_real", ": (1 : ℝ) + 1 = 2", True),           # not trivial to the gate; trivial to the step (norm_num)
+    ("two_lt_three_real", ": (2 : ℝ) < 3", True),
+    ("arc_sum_free", "(x y : ℝ) (hx : 1/3 < x ∧ x < 2/3) (hy : 1/3 < y ∧ y < 2/3) :\n    ¬ (1/3 < x + y ∧ x + y < 2/3)", False),
+    ("circle_length", "(r : ℝ) (hr : 0 ≤ r) :\n    eVariationOn (circleMap 0 r) (Set.Icc 0 (2 * Real.pi)) = ENNReal.ofReal (2 * Real.pi * r)", False),
+])
+async def test_the_trivial_step_s_copy_and_proof_through_the_kernel(client, name, statement, closes):
+    """The trivial step's copy (R-293) closes sums and comparisons of numerals, `(1 : ℝ) + 1 = 2` included, and not
+    the mathematics; where it closes, the same tactics are a proof the kernel accepts."""
+    from agents.formaliser import TRIVIAL_PROOF, split_messages, with_proving_copy
+    source = f"import Mathlib\n\ntheorem claim_{name} {statement} := by\n  sorry\n"
+    full, line = with_proving_copy(source, f"claim_{name}")
+    d = await (await client.post("/compile", json={"source": full, "names": [f"claim_{name}"]})).json()
+    errors, copy_errors = split_messages(d["messages"], line)
+    assert errors == [], errors
+    assert (not copy_errors) is closes, copy_errors
+    if closes:
+        proof = source.replace("  sorry\n", "".join(f"  {t}\n" for t in TRIVIAL_PROOF))
+        p = await (await client.post("/compile", json={"source": proof, "names": [f"claim_{name}"]})).json()
+        assert p["ok"] and set(p["axioms"][f"claim_{name}"]) <= {"propext", "Classical.choice", "Quot.sound"}, p

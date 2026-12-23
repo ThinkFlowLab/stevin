@@ -231,7 +231,7 @@ def _restates(text: str, row: dict) -> bool:
 
 async def assemble_statement(kernel, lean: str, theorem: str, kind: str, *, trivial_copy, split_messages, defs: dict | None,
                              progress=None, label: str = "statement", attempt: int = 1,
-                             assume: dict | None = None) -> tuple[dict | None, str | None]:
+                             assume: dict | None = None, trivial_wanted: bool = False) -> tuple[dict | None, str | None]:
     """The statement's file from a model's file, compiled once with the kernel's reading of it: (fields, None) or (None, the
     problem to send back). Fields: `lean` (the assembled file), `defs` (the rows it uses, in the order of its sections),
     `proposed` (each new definition with the kernel's reading), `uses`, `reach`, `compileSeconds`, and `offers`: a
@@ -315,8 +315,10 @@ async def assemble_statement(kernel, lean: str, theorem: str, kind: str, *, triv
     if missing or theorem not in (c.get("axioms") or {}):
         return None, (f"Lean does not find `{theorem}` by that name: declare it at the top level of your file, not inside a "
                       "namespace or under another name")
-    if copy is not None and not copy_errors:
+    if copy is not None and not copy_errors and not trivial_wanted:
         return None, "TRIVIAL"
+    if copy is not None and copy_errors and trivial_wanted:
+        return None, "NOT_TRIVIAL"           # a statement said to be trivial that its copy does not close (R-293)
     seen = c.get("inspect") or {}
     for p in proposals:                       # a new name for a signed term is that term's name
         got = reading(seen, [p["name"]])

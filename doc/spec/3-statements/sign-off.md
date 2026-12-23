@@ -45,6 +45,7 @@ What a formalisation job proposes is decided at the write, against the page as i
 |---|---|---|
 | Formaliser → statement call | The kind, the prose and the symbols of the claim. The page index: every definition (identifier, short name, prose, symbols), the mathematician's notes for this row, one line per other row. The page's signed definitions in Lean, which code puts above the theorem. The Lemma retriever's candidates (declaration, statement, docstring). The theorem's name. On a Re-formalize, right under the claim: the rejected statements and why (R-44). On its first turn it may pull rows with the page tools; it may look Mathlib up (`mathlib.search`, `mathlib.get`, at most six calls). The conversation continues for at most three attempts, each rejection being a gate's reason. After a gap whose notions a search finds, what was found, once (R-132). | The other rows in full unless it pulls them, the Genius's answers, the literature, the image. A Re-formalize starts anew at another temperature. |
 | Formaliser → statement call, under assumptions | As the statement call, with the page's assumptions listed on their own (prose and signed binders) and what they are to this row: a claim is under each whose variables it uses and writes only what it adds; a step states its own hypotheses, in the assumptions' names and Lean where it assumes the same. Rows set aside on the claim are named. | Nothing more; code, not the model, puts the binders in (R-171). |
+| Formaliser → trivial step (R-293) | The page index and the row's prose, as the statement call, and the theorem's name; whether the claim is trivial, and if so its statement. | The Lemma retriever's candidates, the page's tools and the Mathlib lookups: a trivial claim needs none. Not asked again on a Re-formalize of a trivial statement. |
 | Formaliser (Sage) → Distiller, Preprocessor, Formalizer, Formatter | Each: the kind, the prose and the page index, as the statement call, with `page.get` and `page.search` in the first stages and what a stage read passed on to every later one. The Preprocessor also the Distiller's reading; the Formalizer the Declarative Normal Form and the theorem's name, with the Mathlib lookups; the Formatter only the Lean. | The page beyond its index and what the stages pulled. |
 | Formaliser (Sage) → Rater, Corrector | The Rater: the claim, the page index, the Lean, and what the earlier stages read. The Corrector: the same, the normal form, the first three compiler errors with the name check, the Rater's failing dimensions and its compiled draft, the prior failed attempts; the Mathlib lookups. | The rest of the page. |
 | Formaliser → read-back call | The Lean statement, the read-backs of the page definitions its Lean uses (R-184), and the page's notation for their names (R-11). | The claim's prose, on purpose: a read-back that saw the prose could repeat it instead of reading the Lean (R-11). |
@@ -89,7 +90,21 @@ A row whose newest statement is not its signed one MUST offer Withdraw: every un
 
 ### R-46 · The triviality gate
 
-A claim's statement that a fixed trivial tactic (`intros; try and_intros; all_goals first | with_reducible rfl | exact trivial | assumption`) proves MUST be rejected before it reaches the read-back, with the reason on the record: a definition restated as a theorem true by `rfl`, a restated hypothesis, `p ↔ p`. Worked examples are exempt, since a computation is meant to be settled by evaluation. The trivial copy states Lean's own type of the statement, `theorem <theorem>_trivial : type_of% @<theorem>`, so code reads no part of the statement and the copy carries no scope of its own; it MUST be compiled in the statement's file (before the page's `end Page`), and only the errors within its own lines are its own: an error elsewhere, such as the kernel's `#print axioms`, is the statement's.
+A claim's statement that a fixed trivial tactic (`intros; try and_intros; all_goals first | with_reducible rfl | exact trivial | assumption`) proves MUST be rejected before it reaches the read-back, with the reason on the record: a definition restated as a theorem true by `rfl`, a restated hypothesis, `p ↔ p`. Worked examples are exempt, since a computation is meant to be settled by evaluation; so is a statement the trivial step (R-293) says is trivial, which its copy must close instead. The trivial copy states Lean's own type of the statement, `theorem <theorem>_trivial : type_of% @<theorem>`, so code reads no part of the statement and the copy carries no scope of its own; it MUST be compiled in the statement's file (before the page's `end Page`), and only the errors within its own lines are its own: an error elsewhere, such as the kernel's `#print axioms`, is the statement's.
+
+### R-293 · A trivial claim is stated at once and proved on Sign
+
+Before Sage, the Formaliser MUST ask once whether a claim is trivial (a fact a reader takes in at a glance, such as
+`1 + 1 = 2` or `17 * 23 = 391`) and, if the model says so, take its statement from that answer. The statement MUST then
+pass every gate of R-46 except one, turned round: its trivial copy, with the gate's tactics and `decide` and `norm_num`,
+MUST close it. When the model says it is not trivial, or the copy does not close it, the statement is made as before,
+with the gate on. A trivial statement MUST be read back as any statement and MUST say so: "trivial" on the row
+("trivial · awaits signature", "proved · trivial") and, at the read-back, why, and that Sign proves it.
+
+Sign on a trivial statement MUST start its proof, whatever the verb that formalised it: the statement under the copy's
+tactics, compiled once and then proved, dashed, until its certificate check accepts it (R-272), with no search and no
+model call; the Critic writes its breakdown as for any proof. Re-formalize on a trivial statement MUST state it again
+without the trivial step, with the gate on, since that tap says the statement is not what the claim means.
 
 ### R-47 · Every notion through a Mathlib counterpart or a definition
 

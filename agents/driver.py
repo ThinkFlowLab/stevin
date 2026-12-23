@@ -840,6 +840,28 @@ async def beside_route(route: asyncio.Task | None, searching) -> dict | None:
                 await work.note("proof", "stopped", reason="the computed proof proved the row first")
 
 
+async def prove_trivial(ctx: dict, claim: dict, statement: dict, progress) -> dict | None:
+    """A signed trivial statement proved by the trivial step's tactics (R-293): one compile, then proved, dashed, its
+    certificate in the background (R-272). None when the file does not compile here (the search then runs as for any
+    statement on Prove)."""
+    kernel, bus, log = ctx["kernel"], ctx["bus"], ctx["log"]
+    proof = formaliser.trivial_proof(statement["lean"], statement["theorem"])
+    await progress("Formaliser", "trivial: its proof is a computation · one compile")
+    c = await kernel.compile(proof, [statement["theorem"]])
+    axioms = set((c.get("axioms") or {}).get(statement["theorem"], []))
+    if not c.get("ok") or not axioms <= search.PERMITTED:
+        log(f"{name(claim)}: the trivial proof does not compile: {formaliser.problem_line(str(c.get('messages'))[:300])}")
+        return None
+    later = certify_later(ctx, claim, statement)
+    cert = await tentative.certified(
+        later, bus, claim, statement, solution=proof, axioms=axioms,
+        inline=lambda: kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean")),
+        check=lambda background: kernel.certify(statement["name"], proof, [statement["theorem"]], challenge=statement.get("lean"),
+                                                background=background),
+        extra={"trivial": True}, note="trivial, proved by computation", log=log)
+    return cert if search.proved_by(cert) else None
+
+
 def certify_later(ctx: dict, claim: dict, statement: dict):
     """What a search or the computed proof is given to end at a clean compile (R-272): a call that certifies the compiled
     file in the background, on the page's bus and kernel, since the check outlives the job. None when `[session]
@@ -1138,7 +1160,10 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
                                                # under the claim as rejected, and refused by a gate
                                                rejected=rejected, reason=reason, refuters=refuters,
                                                lookup=int(ctx["budgets"].get("session", {}).get("briefing_calls", 6)),
-                                               sage_llm=llm_for("sage") if pipeline.load() == "sage" else None)
+                                               sage_llm=llm_for("sage") if pipeline.load() == "sage" else None,
+                                               # the step before Sage (R-293), but not again on a Re-formalize of a trivial statement:
+                                               # that tap says it is not trivial
+                                               trivial_step=verb != "reformalise" or not (earlier and earlier[-1].get("trivial")))
     if statement and statement.get("gap") and statement.get("type") != "statement":
         # A record, not a note: a note ends with the job, and the row would read "waiting for the agents" for good, with
         # the detail's Sign and Re-formalize disabled and the tap worked again by every restarted driver.
@@ -1187,9 +1212,12 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
     state = await bus.state()
     cur = next((c for c in state["claims"] if c["id"] == claim["id"]), cur)
     oracle = claim["short"] in oracles or any(k in claim["short"] for k in oracles)
+    if not oracle and statement.get("trivial"):
+        # a trivial statement, signed: its proof is the trivial step's tactics, on any verb; no search (R-293)
+        cert = await prove_trivial(ctx, claim, statement, progress)
     # the page's closed hidden steps, compared with the row beside the retriever: a few compiles, no model
-    side = asyncio.create_task(close_from_trees(ctx, claim, statement)) if not oracle and verb == "prove" else None
-    if not oracle and (verb == "prove" or scripted) and not retriever.tried(cur.get("record"), statement["id"]):
+    side = asyncio.create_task(close_from_trees(ctx, claim, statement)) if not oracle and not cert and verb == "prove" else None
+    if not oracle and not cert and (verb == "prove" or scripted) and not retriever.tried(cur.get("record"), statement["id"]):
         # The first stage of Prove: a signed statement that
         # already is a theorem of Mathlib ends `proved` by one compile turn and the certificate check. Once per statement.
         cands = cands or ((cur.get("record") or {}).get("lemmas") or {}).get("candidates") or \
@@ -4922,6 +4950,9 @@ async def interactive_loop(ctx: dict, claims: list[dict], *, idle: float, report
         # sent after it would land on the lane while the signature's own job runs, and be an undo
         formal = [r["verb"] for r in (c.get("record") or {}).get("requests", []) if r["verb"] in ("formalise", "prove")]
         verb = "prove" if m.get("prove") else formal[-1] if formal else "formalise"
+        st = (c.get("record") or {}).get("statement") or {}
+        if st.get("trivial") and st.get("id") == m.get("statementId"):
+            verb = "prove"          # Sign on a trivial statement starts its certificate check: nothing to search for (R-293)
         running = jobs.get((c["id"], "formal"))
         if verb != "prove":
             # the signature is Formalise's last step, so the Formaliser does not go on after signing: no job follows it;

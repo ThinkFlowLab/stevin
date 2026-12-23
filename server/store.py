@@ -810,6 +810,8 @@ def validate(ev: object) -> str | None:
             return "a statement's assumptions list the assumption rows it was put under, {claimId, statementId}"
         if ev.get("trivialBy") is not None and ev["trivialBy"] not in ("simp_all", "aesop"):
             return "trivialBy names the tactic that closed the statement from its hypotheses: simp_all or aesop"
+        if ev.get("trivial") is not None and not (isinstance(ev["trivial"], dict) and isinstance(ev["trivial"].get("why"), str)):
+            return "a trivial statement says why it is trivial: trivial {why} (R-293)"
     if t == "gap":                          # the Formaliser found nothing in Mathlib to state the claim with (R-47)
         if not isinstance(ev.get("claimId"), str) or not isinstance(ev.get("text"), str) or not ev["text"].strip():
             return "gap needs claimId and text"
@@ -1175,6 +1177,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
         out["statement"]["second"] = {"readback": ((statement.get("second") or {}).get("readback") or "")}
         if agreements:                          # the check ran after the statement was written (R-12)
             out["statement"]["agree"], out["statement"]["agreeHow"] = agreements[-1]["agree"], agreements[-1]["how"]
+        if statement.get("trivial"):            # the trivial step's statement (R-293); a page without one folds as before
+            out["statement"]["trivial"] = statement["trivial"]
     if out["search"] is not None:
         head = (search.get("lastMessage") or "").strip().splitlines()
         out["search"]["lastMessage"] = head[0][:120] if head else ""

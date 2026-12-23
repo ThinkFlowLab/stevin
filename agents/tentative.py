@@ -20,7 +20,7 @@ from kernel.certificate import PERMITTED_AXIOM_SET
 # what a compiled event carries that its certificate keeps: the Part Lean read the file as, the computed proof's values,
 # and where the proof came from: an assembly (its conditional proof, the steps it assumes, its parts), the planner, the
 # Lemma retriever's closing (the Mathlib declaration) or its deciding attempt (the tactic), a row of the page
-CARRIED = ("part", "computed", "fromTree", "assembled", "conditionalId", "assumes", "parts", "namespaced", "planner",
+CARRIED = ("part", "trivial", "computed", "fromTree", "assembled", "conditionalId", "assumes", "parts", "namespaced", "planner",
            "retriever", "decl", "fromPage", "decided")
 
 
