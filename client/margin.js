@@ -897,7 +897,7 @@ export class Margin {
     const ce = r.certificate;
     const won = provable(c) ? workWon(tasks) || (decided && ce ? (marks.includes('refuted') ? 'refuted by Lean\'s kernel' : 'proved by Lean\'s kernel') : null)
       : stated && stated.outcome;
-    if (decided && won) head.push(' · ', won);
+    if (decided && won) head.push(' · ', inlineEl('span', '', won));
     else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
     else {
       // what stopped the work: a running task's reason ("stopped by the row's Stop", "stopped: the driver ended")

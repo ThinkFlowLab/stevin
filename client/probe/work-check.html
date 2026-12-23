@@ -192,6 +192,8 @@ await check('a_row_decided_by_computation_says_it_once', () => {
   ok(!/a check by computation, closed by the kernel/.test(part.textContent), 'no line of its own');
   const dc = stage(part, 'deciding');
   ok(dc.what === 'decided by norm_num' && dc.el.querySelector('.stage-what code'), dc.what);
+  const head = part.querySelector('.fold.work > .fold-head');
+  ok(head.querySelector('code') && !/`/.test(head.textContent), head.textContent);
 });
 
 document.title = JSON.stringify(out);
