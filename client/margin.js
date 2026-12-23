@@ -661,7 +661,8 @@ export function formaliseSteps(steps, end = null) {
       if (!r) { r = { name: `Round ${m[1]}`, what: 'the Verifier compiles it, the Rater reads it', t0: x.t0, round: true }; rounds.set(m[1], r); lines.push(r); }
       if (m[2] === 'Corrector') r.corrected = true;
       if (m[3]) r.verdict = m[3];
-    } else if (/^compiling the statement|^asking the model/.test(s)) continue;     // inside a round, or the start of Sage
+    } else if (/^compiling |^asking the model/.test(s)) continue;     // inside a round, or the start of Sage
+    else if (/^is this trivial\?/.test(s)) lines.push({ name: 'Trivial?', what: 'asked once before Sage; Lean must agree', t0: x.t0 });
     else if (/^looking for this in Mathlib/.test(s)) lines.push({ name: 'Mathlib', what: 'the names near the claim, looked up', t0: x.t0 });
     else if (/^reading the Lean back/.test(s)) lines.push({ name: 'Read back', what: 'the Lean said again in words; frozen as a kernel challenge', t0: x.t0 });
     else lines.push({ name: s.replace(/^Sage: /, ''), what: '', t0: x.t0 });
@@ -721,6 +722,7 @@ export function workWon(tasks) {
   const c = done('computed');
   if (c && /^proved/.test(c.outcome)) return `proved by the computed proof${secs(c)}`;
   const d = done('deciding');
+  if (d && /^trivial: proved/.test(d.outcome)) return d.outcome;       // the trivial step's statement (R-293)
   if (d && /^decided/.test(d.outcome)) return `${d.outcome}, as stated`;
   const m = done('closing');
   if (m && /^closed by/.test(m.outcome)) return `Mathlib has it: ${m.outcome}`;

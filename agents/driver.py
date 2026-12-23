@@ -1214,8 +1214,13 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
     cur = next((c for c in state["claims"] if c["id"] == claim["id"]), cur)
     oracle = claim["short"] in oracles or any(k in claim["short"] for k in oracles)
     if not oracle and statement.get("trivial"):
-        # a trivial statement, signed: its proof is the trivial step's tactics, on any verb; no search (R-293)
+        # a trivial statement, signed: its proof is the trivial step's tactics, on any verb; no search (R-293); on the
+        # overview, the deciding stage's (R-291)
+        t_ = time.monotonic()
+        await work.note("deciding", "running")
         cert = await prove_trivial(ctx, claim, statement, progress)
+        await work.note("deciding", "done", seconds=round(time.monotonic() - t_, 1),
+                        outcome="trivial: proved by computation" if cert else "trivial, but its proof did not compile here")
     # the page's closed hidden steps, compared with the row beside the retriever: a few compiles, no model
     side = asyncio.create_task(close_from_trees(ctx, claim, statement)) if not oracle and not cert and verb == "prove" else None
     if not oracle and not cert and (verb == "prove" or scripted) and not retriever.tried(cur.get("record"), statement["id"]):

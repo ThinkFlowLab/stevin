@@ -103,7 +103,8 @@ with the gate on. A trivial statement MUST be read back as any statement and MUS
 
 Sign on a trivial statement MUST start its proof, whatever the verb that formalised it: the statement under the copy's
 tactics, compiled once and then proved, dashed, until its certificate check accepts it (R-272), with no search and no
-model call; the Critic writes its breakdown as for any proof. Re-formalize on a trivial statement MUST state it again
+model call; the Critic writes its breakdown as for any proof. On the Formaliser's work (R-291) the proof is the deciding stage's ("trivial: proved by
+computation"), and the formalisation's steps show the trivial step in place of Sage's. Re-formalize on a trivial statement MUST state it again
 without the trivial step, with the gate on, since that tap says the statement is not what the claim means.
 
 ### R-47 · Every notion through a Mathlib counterpart or a definition
