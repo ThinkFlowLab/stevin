@@ -226,10 +226,11 @@ const qrow = (stages, extra = {}) => ({ id: 'q2', ref: 'q2', short: 'factors', k
   record: { requests: [], geniusWork: { reply: 'rp-9', tasks: stages }, ...extra } });
 const draftOf = { id: 'df1', replyId: 'rp-9', mode: 'answer', round: 1, outcome: 'answered', restated: 'q', short: 'Yes.', seconds: 41, steps: [], further: [] };
 
-await check('the_geniuss_stages_are_open_under_the_parts_heading_while_it_works', () => {
+await check('the_geniuss_stages_are_open_under_the_draft_while_it_works', () => {
   const p = margin().geniusPart(qrow(gstages, { drafts: { answer: draftOf } }));
   const w = p.querySelector('.fold.genius-work');
-  ok(w && w.classList.contains('open') && p.querySelector('.part-head').nextElementSibling === w, p.innerHTML.slice(0, 400));
+  ok(w && w.classList.contains('open') && p.querySelector('.reply.draft').nextElementSibling === w, p.innerHTML.slice(0, 400));
+  ok(margin().geniusPart(qrow(gstages)).querySelector('.part-head').nextElementSibling.classList.contains('genius-work'), 'under the heading while no draft is shown');
   ok(/The Genius's work · at work · 6 stages/.test(w.querySelector('.fold-head').textContent), w.querySelector('.fold-head').textContent);
   const rd = stage(w, 'reading');
   ok(rd.state === 'running' && rd.name === "Critic's reading" && rd.what === 'round 1 of 3', JSON.stringify(rd));

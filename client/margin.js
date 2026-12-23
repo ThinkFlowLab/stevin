@@ -2286,8 +2286,8 @@ export class Margin {
     return this.withGeniusWork(c, p);
   }
 
-  /** The Genius part with its newest job's stages (R-294): at work, right under the part's heading; once its checked
-   *  answer is in, folded at the part's end. */
+  /** The Genius part with its newest job's stages (R-294): at work, under the draft it is writing (under the part's
+   *  heading while there is none yet); once its checked answer is in, folded at the part's end. */
   withGeniusWork(c, p) {
     const gw = this.geniusWorkBlock(c);
     if (!gw) return p;
@@ -2295,7 +2295,8 @@ export class Margin {
     if (done) { p.append(gw); return p; }
     let head = p.querySelector('.part-head');
     if (!head) { head = partHead('The Genius', gw.classList.contains('open') && /· at work/.test(gw.textContent) ? 'at work' : ''); p.prepend(head); }
-    head.after(gw);
+    const drafts = p.querySelectorAll(':scope > .reply.draft');
+    (drafts.length ? drafts[drafts.length - 1] : head).after(gw);      // the answer as drafted first, then how it is being made
     return p;
   }
 
