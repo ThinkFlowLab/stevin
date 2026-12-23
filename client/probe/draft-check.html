@@ -13,10 +13,10 @@ const draft = (kw) => ({ id: 'df1', replyId: 'rp1', mode: 'answer', round: 1, ou
 
 await check('a_draft_says_it_is_unchecked_and_who_checks_it', () => {
   const d = draftBlock(draft(), { agent: 'Critic', text: 'reading the answer step by step · round 1 of 3', lane: 'genius' });
-  ok(d.classList.contains('draft') && /not yet checked/.test(d.querySelector('.rh').textContent), d.innerHTML.slice(0, 300));
+  ok(d.classList.contains('draft') && /^Answer, a draftGenius · not checked yet$/.test(d.querySelector('.part-head').textContent), d.innerHTML.slice(0, 300));
   ok(/being checked: Critic · reading the answer step by step/.test(d.querySelector('.checking').textContent), d.querySelector('.checking').textContent);
   ok(/Yes, as drafted\./.test(d.querySelector('.short').textContent), 'the short answer is shown');
-  ok(/after 61 s/.test(d.querySelector('.provenance').textContent), d.querySelector('.provenance').textContent);
+  ok(/· drafted in 61 s$/.test(d.querySelector('.checking').textContent) && !d.querySelector('.provenance') && !/nothing on it|takes its place/.test(d.textContent), d.textContent);
 });
 
 await check('nothing_on_a_draft_can_be_adopted', () => {

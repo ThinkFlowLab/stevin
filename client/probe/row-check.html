@@ -124,6 +124,12 @@ await check('a_quick_answer_says_it_was_checked_in_its_heading_and_how_it_was_ma
   ok(!/without reasoning/.test(d.textContent.replace(done.textContent, '')) && /answered at once, without reasoning; the Critic's one quick reading: all four are prime/.test(done.textContent), d.textContent);
 });
 
+await check('a_proof_plan_says_whose_it_is_in_its_heading_and_nothing_of_its_model', () => {
+  const d = replyBlock({ id: 'pl1', mode: 'plan', outcome: 'answered', short: 'Two lemmas.', model: 'some-model', steps: [{ text: 'lemma a : True', status: 'open' }] }, () => {}, null, null, { key: 'c1' });
+  eq(d.querySelector('.part-head').textContent, 'PlanFormaliser', 'its heading');
+  ok(!d.querySelector('.provenance') && !/never certified|some-model/.test(d.textContent), d.textContent);
+});
+
 await check('a_proved_rows_answer_drops_its_estimate_its_plan_line_and_its_easier_routes', () => {
   const reply = { id: 'rp1', mode: 'ideas', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [], resolved: [], further: [],
     forecast: { verdict: 'today', sign: 'check', line: 'today', stage: 'plan', calibrated: false, p50: 3 }, suggestions: [{ step: 1, text: 'use norm_num' }],

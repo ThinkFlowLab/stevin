@@ -317,7 +317,6 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
         b.append(line);
       }), { open: true, cls: 'list' }));
     }
-    d.append(el('div', 'small provenance', `compiled, never certified · ${reply.model || ''}`));
     return d;
   }
   if (reply.mode === 'attack') {
@@ -444,14 +443,14 @@ export function draftBlock(draft, note, ctx0 = null) {
   const d = el('div', `reply draft ${draft.outcome}`);
   const head = { answered: draft.mode === 'ideas' ? 'Ideas' : 'Answer', unanswered: 'Not answered',
     'ill-posed': 'The question is ill-posed' }[draft.outcome] || 'The Genius';
-  d.append(shortEl(`${head}, a draft not yet checked.`, draft.short, 'Genius'));
+  // that it is a draft, unchecked, is said once, in its heading; under it who checks it now and how long it took
+  d.append(shortEl(`${head}, a draft`, draft.short, 'Genius · not checked yet'));
+  const made = `drafted${draft.round > 1 ? `, revision ${draft.round},` : ''}${draft.seconds != null ? ` in ${Math.round(draft.seconds)} s` : ''}`;
   d.append(el('div', 'small checking', note
-    ? `being checked: ${note.agent || ''} · ${note.text || ''}`
-    : 'the checks ended without a checked reply'));
+    ? `being checked: ${note.agent || ''} · ${note.text || ''} · ${made}`
+    : `the checks ended without a checked reply · ${made}`));
   if (draft.restated) d.append(readAs(ctx, draft, draft.mode === 'ideas' ? 'Read as' : 'Question as read'));
   stepLists(d, draft, null, ctx, (i) => String(i + 1));
-  d.append(el('div', 'small provenance', `written by the Genius${draft.round > 1 ? `, revision ${draft.round}` : ''}${draft.seconds != null ? ` after ${Math.round(draft.seconds)} s` : ''} · `
-    + 'nothing on it is checked or looked up yet · the checked answer takes its place'));
   return d;
 }
 
