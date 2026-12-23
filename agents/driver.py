@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextvars
 import hashlib
 import contextlib
 import json
@@ -34,7 +35,7 @@ import tomllib
 from pathlib import Path
 
 from agents import coverage, forecast_live, lean_read, lean_uses, leanfile, portable, since, well_formed
-from agents import assemble, contexts, chair, tentative, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
+from agents import assemble, cas_route, contexts, chair, tentative, sheet, toolkit, tree, conjecturer, critic, exercise, experimenter, faults, figure, formaliser, genius, librarian, planner, retriever, search
 from agents import review as review_job
 from agents import editing
 from agents import fix as fix_round
@@ -749,6 +750,63 @@ def in_background(ctx: dict, coro) -> asyncio.Task:
 _proved_by = search.proved_by       # for the functions whose parameter is named `search`
 
 
+def route_kernel(kernel):
+    """The computed proof's kernel beside the search: the job's own. A job's files go side by side to its REPL, up to
+    `repl_threads` at once (kernel/repl.py), so the route's ladders do not hold up the search's compiles, and a second
+    REPL for one job would not fit a small machine, which has one."""
+    return kernel
+
+
+# the computed proofs a job started beside its search (`work_claim`): stopped when the job ends, however it ends
+_ROUTES: contextvars.ContextVar[list | None] = contextvars.ContextVar("routes", default=None)
+
+
+async def route_cert(route: asyncio.Task | None) -> dict | None:
+    """What the computed proof running beside the search proved: its certificate or its compiled file, or None."""
+    if route is None:
+        return None
+    try:
+        got = await route
+    except asyncio.CancelledError:
+        if asyncio.current_task().cancelling():
+            raise
+        return None
+    except Exception:  # noqa: BLE001  (the route's failure says nothing about the statement; the search's stands)
+        return None
+    cert = (got or {}).get("cert")
+    return cert if search.proved_by(cert) else None
+
+
+async def stop_route(route: asyncio.Task | None) -> None:
+    """The search proved it, or ended on a conditional proof: the computed proof beside it stops (its record says so)."""
+    if route is not None and not route.done():
+        route.cancel()
+        await asyncio.gather(route, return_exceptions=True)
+
+
+async def beside_route(route: asyncio.Task | None, searching) -> dict | None:
+    """The proof search (`searching`, awaitable) with the computed proof beside it: the first proof either finds ends the
+    other. A search that ends without a proof waits for the route; a route that ends without one leaves the search to go
+    on. With no route, the search alone."""
+    if route is None:
+        return await searching
+    s = asyncio.ensure_future(searching)
+    try:
+        while True:
+            await asyncio.wait([t for t in (s, route) if not t.done()], return_when=asyncio.FIRST_COMPLETED)
+            if route.done() and (got := await route_cert(route)):
+                return got                      # the search is stopped below
+            if s.done():
+                found = s.result()
+                if found or route.done():
+                    return found if found else await route_cert(route)
+                return await route_cert(route) or found
+    finally:
+        if not s.done():
+            s.cancel()
+            await asyncio.gather(s, return_exceptions=True)
+
+
 def certify_later(ctx: dict, claim: dict, statement: dict):
     """What a search or the computed proof is given to end at a clean compile (R-272): a call that certifies the compiled
     file in the background, on the page's bus and kernel, since the check outlives the job. None when `[session]
@@ -870,8 +928,21 @@ async def formalise_first(ctx: dict, cur: dict, state: dict, *, kinds: tuple[str
     return done
 
 
-async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = None, signer: str | None = None,
-                     note: str = "search not run in this cut", accepted: str | None = None) -> str:
+async def work_claim(ctx: dict, claim: dict, **kw) -> str:
+    """`_work_claim`, and the computed proofs it started beside its search stopped when it ends, however it ends (a
+    proof found, a Stop, a failure): none writes to the page after its job (R-271)."""
+    routes: list[asyncio.Task] = []
+    token = _ROUTES.set(routes)
+    try:
+        return await _work_claim(ctx, claim, **kw)
+    finally:
+        _ROUTES.reset(token)
+        for r in routes:
+            await stop_route(r)
+
+
+async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = None, signer: str | None = None,
+                      note: str = "search not run in this cut", accepted: str | None = None) -> str:
     """One claim through Formaliser, signature, search and Critic. With `signer` the signature is
     appended here (answers-file mode, `rule` says whether to sign and formalise); without it the work stops
     at "awaiting signature" and resumes when the browser's signature arrives (R-10). `accepted`: the statement whose
@@ -1060,6 +1131,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
         cands = await retriever.by_goal(bus, kernel, claim, statement, cands, progress=progress, log=log)     # what concludes exactly this, from Loogle
         cert = await retriever.close(bus, kernel, claim, statement, cands, progress=progress, log=log,
                                      later=certify_later(ctx, claim, statement))
+        if not cert:                            # one that decides by computation as stated: no model, no search (R-70)
+            cert = await retriever.close_by_deciding(bus, kernel, claim, statement, cands, progress=progress, log=log,
+                                                     later=certify_later(ctx, claim, statement))
     if side is not None:
         if cert:
             side.cancel()
@@ -1077,6 +1151,22 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                             search.proved_on_page(await portable.usable(ctx, (await bus.state())["claims"]),
                                                                   exclude=claim["id"], limit=None),
                                             progress=progress, log=log, later=certify_later(ctx, claim, statement))
+    computed = None
+    route = None                                # the computed proof running beside the search
+    if not cert and not oracle and verb == "prove" and ctx["budgets"].get("session", {}).get("computed_proof", True) \
+            and not cas_route.tried(await _events(bus, "computed"), statement["id"]):
+        # a proof's structure from a model once, its values from SymPy, its routine steps closed by code (R-271)
+        attempt = cas_route.attempt(bus, llm_for("formaliser"), route_kernel(kernel), ctx.get("sandbox"), claim, statement,
+                                    progress=progress, log=log, certify_later=certify_later(ctx, claim, statement))
+        if (ctx.get("budgets") or {}).get("session", {}).get("computed_beside", True):
+            # beside the search, so that a statement the route cannot close waits for it not at all: the first proof
+            # either finds ends the other
+            route = asyncio.create_task(attempt)
+            if (owned := _ROUTES.get()) is not None:
+                owned.append(route)
+        else:
+            got = await attempt
+            cert, computed = got["cert"], got["lead"]
     if cert:
         pass                                    # Mathlib or the page had it: the breakdown below says whose theorem it is
     elif oracle:
@@ -1182,6 +1272,9 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
             first = None if whole else await old_proof_start(bus, cur_now, statement)
             if first:
                 log(f"{name(claim)}: proved before under a definition since replaced; the old proof is the first file")
+            if not whole and not first and computed:
+                first = computed["file"]            # the computed proof's file, its open steps `sorry` (R-271)
+                log(f"{name(claim)}: the search starts from the computed proof's file")
             run = new_id("se")                  # 40 turns per search, not per row
 
             await since.enrich(bus, [cur_now, *now], now=now)     # the route's answers, then and now (R-221)
@@ -1199,7 +1292,8 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                         bus, llm_for("prover"), kernel, ledger, claim, statement,
                         max_turns=turns, log=log, lemmas=retriever.prompt_block(cands, purpose="prove"),
                         proved=search.proved_block(siblings, left=left_out),
-                        notes="\n\n".join(x for x in (row_notes(ctx, cur_now, now), papers_block(whole=True), before) if x),
+                        notes="\n\n".join(x for x in (row_notes(ctx, cur_now, now), papers_block(whole=True), before,
+                                                         (computed or {}).get("note") if start and start == (computed or {}).get("file") else "") if x),
                         route=route_block(cur_now, now),
                         stubs=[] if whole else use, own_names=in_plan or bool(use), start=start, on_turn=on_turn,
                         turn_key=f"{claim['id']}#{run}", briefing=prover_briefing(ctx, bus, kernel),
@@ -1211,21 +1305,26 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                                          route=route_block(cur_now, now), attempt=attempt)
                     return sh.get("text", "")
                 async with ctx.setdefault("formal_slots", asyncio.Semaphore(int(ctx["budgets"].get("formal", {}).get("max_concurrent", 8)))):
-                    return await prove_or_refute(ctx, claim, statement, lambda on_turn: row_contexts(
+                    # the computed proof beside the search, when it runs: the first proof either finds ends the other (R-271)
+                    return await beside_route(route, prove_or_refute(ctx, claim, statement, lambda on_turn: row_contexts(
                         ctx, claim, statement, one, on_turn=on_turn, sheet_text=sh.get("text", ""),
-                        start=whole or first, next_sheet=next_sheet, after_first=after_first))
+                        start=whole or first, next_sheet=next_sheet, after_first=after_first)))
             hidden = [h for h in ((cur_now.get("record") or {}).get("plan") or {}).get("hidden") or [] if h.get("kind") == "claim"]
             if hidden and not whole:
                 # the row's hidden steps: Prove starts the tree; the row's search runs inside it
                 got = await work_tree(ctx, claim, statement, cur_now, now, cands=cands, stubs=stubs, run_parent=parent_search)
                 treed = True
                 if got == "conditional":
+                    await stop_route(route)
                     return "conditional"
                 cert = got if isinstance(got, dict) else None
             elif await plan_failed_before(bus, claim, statement):
-                # a plan of this row died: no search without a plan again; Ideas makes the next one
-                await progress("Formaliser", "the last plan failed: a new plan first (Ideas) · no search without a plan", done=True)
-                return "search stopped"
+                # a plan of this row died: no search without a plan again; Ideas makes the next one; the computed
+                # proof, if it runs, may still close it
+                cert = await route_cert(route)
+                if not cert:
+                    await progress("Formaliser", "the last plan failed: a new plan first (Ideas) · no search without a plan", done=True)
+                    return "search stopped"
             elif verb == "prove" and plans_early(ctx) and not plan_reply(cur, statement["id"]) \
                     and not await planned_in_tree(bus, claim, statement):
                 # a row without a plan: its first context alone; when that finds nothing, the next contexts and the plan
@@ -1239,17 +1338,22 @@ async def work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = N
                     return "conditional"        # waits for the steps it used (R-91), or for the adopted rows
                 # an accepted certificate, or a compiled file whose certificate is pending (R-272)
                 cert = got if isinstance(got, dict) and search.proved_by(got) else None
-                if treed and not cert:
+                if treed and not cert and not (cert := await route_cert(route)):     # the computed proof may still close it
                     return "search stopped · the tree ended open"
             else:
                 cert = await parent_search(stubs)
                 if cert and cert.get("type") == "search" and not search.is_compiled(cert):   # conditional: it waits for the steps it used (R-91)
+                    await stop_route(route)
                     return "conditional"
     else:
         await bus.append({"type": "search", "id": new_id("se"), "claimId": claim["id"], "statementId": statement["id"],
                           "author": "formaliser", "status": "skipped", "turn": 0, "maxTurns": 0,
                           "note": note if scripted else "signed · tap prove to search"})
         return "signed"
+    if cert:
+        await stop_route(route)
+    elif route is not None:
+        cert = await route_cert(route)          # the search ended without a proof: the computed proof's, when it closes
     if cert:
         # A proof no human can read is not finished (invariant 7), so a claim whose breakdown never lands stays incomplete
         # for good: a Critic's reply can come back all reasoning, `breakdown` then returns None, and nothing is left to make
@@ -2717,15 +2821,18 @@ def tree_callbacks(ctx: dict, parent: dict, statement: dict, reply: dict | None)
 
     async def compare(t: "tree.Tree", node: dict) -> dict | None:
         """The gate at stating: the closed fact of the page (any tree's closed node, a proved row) the
-        stated node follows from by the kernel, and the whole file; None when there is none. Never the node itself or what
-        stands above it, whose proofs would rest on it."""
+        stated node follows from by the kernel, and the whole file; else the file a deciding tactic proves it in as stated
+        (`decided`, `retriever.decides`); None when neither. Never the node itself or what stands above it, whose proofs
+        would rest on it."""
         state = await bus.state()
         pool = closed_facts_on_page(await _events(bus, "subgoal"), await portable.usable(ctx, state["claims"]), skip=above(t, node),
                                     toolkits=await _events(bus, "toolkit"))
         got = await same_as_closed(ctx, node["lean"], node["theorem"], pool, type_h=node.get("typeHash"),
                                    defs=page_def_names(state), log=log)
         if not got:
-            return None
+            # a step that decides by computation as stated (R-70): closed by the tactic, never attacked or searched
+            decided = await retriever.decides(kernel, node["lean"], node["theorem"], log=log)
+            return {"solution": decided[1], "decided": decided[0]} if decided else None
         f, whole = got
         return {"solution": whole, "ref": f["ref"]}
 

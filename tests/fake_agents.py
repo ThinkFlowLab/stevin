@@ -3,6 +3,7 @@ replies for one claim ("x > 0 implies x + 1 > 0") that the fake kernel accepts."
 
 import base64
 import json
+import re
 
 from aiohttp import web
 from agents.kernel_client import sha16
@@ -78,6 +79,9 @@ def fake_inspect(source: str) -> dict[str, dict]:
     return out
 
 
+_DECIDING_FILE = re.compile(r":= by\n  (decide|decide \+kernel|omega|norm_num)\n")
+
+
 def fake_kernel_app() -> web.Application:
     """The kernel service's shape: compile says clean unless the file has 'BAD'; challenges are write-once;
     certify passes statement_match iff the solution's theorem line equals the challenge's, and the axioms
@@ -89,6 +93,9 @@ def fake_kernel_app() -> web.Application:
         # a row closed from another proved row (agents/search.page_tactic) fits only when the source says FITS, as Lean
         # refuses `apply` of an unrelated statement
         ok = "BAD" not in b["source"] and ("    | (apply " not in b["source"] or "FITS" in b["source"])
+        # the Lemma retriever's deciding attempt (agents/retriever.DECIDING, one tactic the whole proof) closes only a
+        # statement that says DECIDES, as Lean's `decide` or `omega` refuses one that is not finite or linear arithmetic
+        ok = ok and (not _DECIDING_FILE.search(b["source"]) or "DECIDES" in b["source"])
         msgs = [] if ok else [{"severity": "error", "line": 3, "col": 0, "text": "unsolved goals"}]
         # the Formaliser's trivial copy (agents/formaliser.trivial_copy, `type_of% @<theorem>`) proves only a statement
         # of the form `x = x`

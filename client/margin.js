@@ -1901,10 +1901,11 @@ export class Margin {
       if (!r.breakdown) head.append(el('span', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
       p.append(head);
       if (r.breakdown) p.append(proseEl('div', 'breakdown', r.breakdown.text));
-      // a proof taken from a closed hidden step that says the same (R-188): said, so that a Prove ending in
-      // seconds is not taken for a fault
       // compiled against the signed statement; the certificate check runs in the background and makes it final (R-272)
       if (ce.pending) p.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
+      // a statement a deciding tactic closed as stated (R-70): said, so that a Prove ending in seconds is not taken for a fault
+      if (ce.decided) p.append(inlineEl('div', 'small', `decided as stated by \`${ce.decided}\`, a check by computation, closed by the kernel · no search`));
+      // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
       if (ce.fromTree) p.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       const secs = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
       const h = el('span', 'small', ce.pending ? `compiled by Lean's kernel · its certificate pending${ce.solution ? ' · the proof in Lean, as compiled' : ''}`
@@ -2258,6 +2259,8 @@ export class Margin {
       line.append('Already in Mathlib: ', docLink(k.decl));
       d.append(line);
     }
+    // the deciding attempt (R-70): the tactic that settled the statement as stated, by computation
+    for (const k of (lm.closings || []).filter(k => k.closed && k.deciding && k.decided)) d.append(el('div', 'small already', `Decided as stated by \`${k.decided}\``));
     const names = [...new Set((lm.candidates || []).map(x => x.decl).filter(Boolean))];
     if (names.length) {
       d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `In Mathlib · ${names.length}`)], (b) => {

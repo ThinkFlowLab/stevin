@@ -124,6 +124,65 @@ async def test_only_leans_own_suggestion_and_the_certificate_close_a_claim(index
     assert retriever.closing_source({**STATEMENT, "lean": "no theorem here"}, []) is None
 
 
+FINITE = {"id": "st-2", "claimId": "c2", "name": "CFinV1", "theorem": "claim_fin",
+          "lean": "import Mathlib\n\ntheorem claim_fin : ∀ n : Fin 5, n.val ^ 2 % 5 ≠ 2 := by\n  sorry\n", "audit": []}
+CLAIM2 = {"id": "c2", "short": "fin", "kind": "claim", "prose": "No square is 2 mod 5.", "symbols": {}}
+
+
+class Deciding(Kernel):
+    """Closes a file whose proof is one deciding tactic only when that tactic is scripted to (`closes`)."""
+
+    def __init__(self, closes=(), **kw):
+        super().__init__(**kw)
+        self.closes = set(closes)
+
+    async def compile(self, source, names=None, timeout_s=None, **kw):
+        self.compiled.append((source, timeout_s))
+        ok = source.split(":= by\n  ", 1)[1].split("\n", 1)[0] in self.closes
+        return {"ok": ok, "messages": [] if ok else [{"severity": "error", "line": 4, "col": 2, "text": "decide failed"}],
+                "axioms": {names[0]: ["propext"]} if ok and names else {}, "seconds": 0.1}
+
+
+async def test_a_statement_that_decides_as_stated_is_closed_by_the_tactic_and_certified():
+    bus, kernel = Bus(), Deciding(closes={"decide"})
+    cert = await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None)
+    assert sorted(f.split(":= by\n  ")[1].split("\n")[0] for f, _ in kernel.compiled) == sorted(retriever.DECIDING)    # one file a tactic
+    assert {limit for _, limit in kernel.compiled} == {retriever.DECIDE_TIMEOUT_S}
+    proof = kernel.certified[0][1]
+    assert proof.endswith(":= by\n  decide\n") and proof.startswith("import Mathlib\n\ntheorem claim_fin") and "sorry" not in proof
+    assert cert["accepted"] and cert["decided"] == "decide" and cert["turns"] == 0 and cert["solution"] == proof and "retriever" not in cert
+    last = bus.events[-1]
+    assert last["query"] == "deciding attempt" and last["closing"] == {**last["closing"], "closed": True, "decided": "decide"}
+
+
+async def test_with_the_check_in_the_background_a_decided_statement_is_proved_dashed_at_once():
+    """R-272: the deciding tactic's file is recorded `compiled` with the tactic and the closing says so; the certificate
+    in the background names it and keeps `decided`."""
+    from agents import tentative
+    from agents.search import is_compiled
+    bus, kernel, handed = Bus(), Deciding(closes={"decide"}), []
+    got = await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None,
+                                            later=lambda ev, check: handed.append(check))
+    assert is_compiled(got) and got["decided"] == "decide" and got["axioms"] == ["propext"] and kernel.certified == []
+    closing = bus.events[-1]["closing"]
+    assert closing["closed"] and closing["decided"] == "decide" and closing["note"] == "decided by `decide`, certificate pending"
+    cert = await tentative.certify(bus, kernel, CLAIM2, FINITE, got, check=handed[0], log=lambda *_: None)
+    assert cert["accepted"] and cert["compiledId"] == got["id"] and cert["decided"] == "decide" and len(kernel.certified) == 1
+
+
+async def test_the_first_tactic_that_closes_alone_is_named_and_only_the_compiler_and_the_certificate_close():
+    _, proof, axioms = await retriever.decides(Deciding(closes={"omega", "norm_num"}), FINITE["lean"], "claim_fin", log=lambda *_: None)
+    assert proof.endswith(":= by\n  omega\n") and axioms == ["propext"]               # in DECIDING's order
+    t, proof, _ = await retriever.decides(Deciding(closes={"decide +kernel"}), FINITE["lean"], "claim_fin", log=lambda *_: None)
+    assert t == "decide +kernel" and proof.endswith(":= by\n  decide +kernel\n")      # tried apart from `decide`, never behind it
+    for kernel, note in ((Deciding(), "not decided by"), (Deciding(closes={"decide"}, certify_ok=False), "refused")):
+        bus = Bus()
+        assert await retriever.close_by_deciding(bus, kernel, CLAIM2, FINITE, log=lambda *_: None) is None
+        assert bus.events[-1]["closing"]["closed"] is False and note in bus.events[-1]["closing"]["note"]
+        assert [e for e in bus.events if e["type"] == "certificate" and e["accepted"]] == []
+    assert retriever.deciding_source("no theorem here", "claim_fin", "decide") is None
+
+
 async def test_loogle_adds_lemmas_that_exist_here_and_another_revision_is_refused(index, monkeypatch):
     from aiohttp import web
     from aiohttp.test_utils import TestServer
