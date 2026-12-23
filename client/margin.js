@@ -612,6 +612,57 @@ export function reportsAfter(rows, reports) {
   return [...out, ...(on.get('') || [])];
 }
 
+/** The Formaliser's tasks (agents/work.py, R-291), as the overview names them. */
+const WORK_TASK = { formalise: 'Formalisation', closing: 'Already in Mathlib?', deciding: 'Decided by computation?',
+  page: 'Proved on this page?', computed: 'Computed proof', proof: 'Proof search', negation: 'Search on the negation',
+  plan: 'Proof plan' };
+const WORK_STATE = { waiting: 'waits', running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' };
+
+/** What one task of the Formaliser's work says, in words: its stage, its numbers, how it ended. */
+export function workWords(t) {
+  const secs = t.seconds != null ? `${t.seconds < 10 ? Number(t.seconds).toFixed(1) : Math.round(t.seconds)}\u00a0s` : null;
+  const parts = [];
+  if (t.state === 'waiting') parts.push(t.until ? `starts ${t.until}` : 'not started yet');
+  if (t.state === 'stopped') parts.push(t.reason || 'stopped');
+  if (t.task === 'proof' && t.context) parts.push(`context ${t.context} of ${t.contexts}`);
+  if ((t.task === 'proof' || t.task === 'negation') && t.state !== 'waiting' && t.turn != null && t.of) parts.push(t.turn ? `turn ${t.turn} of ${t.of}` : `starting, ${t.of} turns`);
+  if (t.task === 'negation' && t.reason && t.state !== 'stopped') parts.push(`started ${/^(from|after|the)/.test(t.reason) ? '' : 'because '}${t.reason}`);
+  if (t.task === 'computed') {
+    if (t.asks) parts.push(`outline asked ${t.asks} time${t.asks === 1 ? '' : 's'}`);
+    if (t.holes) parts.push(t.open != null ? `${t.holes - t.open} of ${t.holes} steps closed by code` : `${t.holes} steps`);
+    if (t.stubbed) parts.push(`${t.stubbed} step${t.stubbed === 1 ? '' : 's'} Lean refused made open for code`);
+    if (t.rungs) parts.push(`${t.rungs} step${t.rungs === 1 ? '' : 's'} closed from the hypotheses`);
+  }
+  if (t.state === 'running' && t.stage && t.stage !== 'begun') parts.push(t.stage);
+  if (t.state === 'running' && t.stage === 'begun') parts.push('starting');
+  if (t.state === 'running' && t.note && (t.task === 'proof' || t.task === 'negation')) parts.push(`the kernel: ${t.note}`);
+  if (t.outcome) parts.push(t.outcome);
+  if (t.state !== 'running' && t.note && t.task === 'formalise') parts.push(t.note);
+  if (t.state !== 'running' && secs) parts.push(secs);
+  return parts.filter(Boolean).join(' · ');
+}
+
+/** Which task found the answer, in words for the overview's folded line, or null. */
+export function workWon(tasks) {
+  const done = (k) => tasks.find(t => t.task === k && t.state === 'done' && t.outcome);
+  const secs = (t) => (t && t.seconds != null ? ` in ${Math.round(t.seconds)} s` : '');
+  const neg = done('negation');
+  if (neg && /negation is proved/.test(neg.outcome)) return 'refuted: the search on the negation proved it false';
+  const c = done('computed');
+  if (c && /^proved/.test(c.outcome)) return `proved by the computed proof${secs(c)}`;
+  const d = done('deciding');
+  if (d && /^decided/.test(d.outcome)) return `${d.outcome}, as stated`;
+  const m = done('closing');
+  if (m && /^closed by/.test(m.outcome)) return `Mathlib has it: ${m.outcome}`;
+  const pg = done('page');
+  if (pg && /^(proved|follows)/.test(pg.outcome)) return pg.outcome;
+  const pl = done('plan');
+  if (pl && /^proved/.test(pl.outcome)) return pl.outcome;
+  const pr = tasks.find(t => t.task === 'proof');
+  if (pr && pr.state === 'done' && /found/.test(pr.outcome || '')) return 'proved by the proof search';
+  return null;
+}
+
 export class Margin {
   /**
    * list: the <ul> of claims; questions: the block above it for questions on lassoed ink.
@@ -695,6 +746,8 @@ export class Margin {
     }
     const counts = slot && slot.querySelector('.live-counts');
     if (counts) counts.replaceChildren(...[this.liveEl(ev.claimId)].filter(Boolean));
+    // the call on its task's line of the Formaliser's work (R-291)
+    if (li) for (const w of li.querySelectorAll('.work-live[data-task]')) w.textContent = this.taskLive(ev.claimId, w.dataset.task);
     if (ev.final && !ev.gone) setTimeout(() => {
       const t = (this.ticks.get(ev.claimId) || new Map()).get(key);
       if (t && t.final && Date.now() - t.at >= 3900) this.ticker({ ...t, gone: true });
@@ -738,6 +791,65 @@ export class Margin {
         .catch((err) => { stop.disabled = false; stop.textContent = 'Stop refused'; stop.title = `the server refused the stop: ${err.message || err}`; });
     });
     return stop;
+  }
+
+  /** The model calls at work on one of the Formaliser's tasks of a row, as words ("writing · 67k tokens · 4 min 46 s"),
+   *  or ''. From the live counts (`ticker`, never logged), which say their task (R-291). */
+  taskLive(claimId, task) {
+    const now = Date.now();
+    const calls = [...(this.ticks.get(claimId) || new Map()).values()].filter(t => t.task === task && !t.final && now - t.at <= 15000);
+    if (!calls.length) return '';
+    const k = (n) => (n = Math.round(n)) >= 999500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n);
+    const s = Math.round(Math.max(...calls.map(t => t.seconds || 0)));
+    const time = s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`;
+    const out = calls.reduce((a, t) => a + Number(t.thinking || 0) + Number(t.answer || 0), 0);
+    return ` · the model is writing: ${k(out)} tokens in ${time}${calls.length > 1 ? ` (${calls.length} calls)` : ''}`;
+  }
+
+  /** A definition's or an assumption's formalisation, task by task (R-291): what a claim's proof part shows, for a row
+   *  that is stated and never proved. */
+  formalisingPart(c) {
+    const p = this.partEl('formalising');
+    if ((c.record || {}).work && (c.kind === 'definition' || c.kind === 'assumption')) p.append(this.workBlock(c));
+    return p;
+  }
+
+  /** The Formaliser's work on a row (R-291): one line a task, in the order they began, saying whether it waits (for what),
+   *  runs, ended (how), failed or was stopped (by what); a running task's model call live on its line. Open while the row
+   *  is neither proved nor refuted, a Stop included; folded once it is, drawn dashed included. A definition or an
+   *  assumption: open until its Lean is stated. */
+  workBlock(c) {
+    const r = c.record || {};
+    const tasks = r.work || [];
+    const marks = c.marks || [];
+    // a claim's answer is its proof or refutation; a definition's or an assumption's is its Lean, stated
+    const stated = tasks.find(t => t.task === 'formalise' && t.state === 'done');
+    const decided = provable(c) ? marks.includes('proved') || marks.includes('refuted') : !!stated;
+    const head = [el('b', 'lh', "The Formaliser's work")];
+    const won = provable(c) ? workWon(tasks) : stated && stated.outcome;
+    if (decided && won) head.push(' · ', won);
+    else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
+    else {
+      // what stopped the work: a running task's reason ("stopped by the row's Stop", "stopped: the driver ended")
+      const why = tasks.find(t => t.state === 'stopped' && t.reason && !/^never started/.test(t.reason));
+      const failed = tasks.find(t => t.state === 'failed');
+      if (why) head.push(' · ', why.reason); else if (failed && !decided) head.push(' · failed');
+    }
+    head.push(` · ${tasks.length} task${tasks.length === 1 ? '' : 's'}`);
+    // the key says decided or not: a fold the mathematician opened stays as they left it until the answer changes
+    return this.folds(`${c.id}#work#${decided ? 'decided' : 'open'}`, head, (b) => {
+      for (const t of tasks) {
+        const line = el('div', `work-task ${t.state}`);
+        line.append(el('span', 'work-state', WORK_STATE[t.state] || t.state), ' ', el('b', null, WORK_TASK[t.task] || t.task),
+          ' ', el('span', 'work-what', workWords(t)));
+        if (t.state === 'running') {
+          const live = el('span', 'work-live small', this.taskLive(c.id, t.task));
+          live.dataset.task = t.task;
+          line.append(live);
+        }
+        b.append(line);
+      }
+    }, { open: !decided, cls: 'list work' });
   }
 
   /** The counts of a row's model calls at work, or null. */
@@ -1637,7 +1749,7 @@ export class Margin {
       return c.kind === 'syllabus' ? this.syllabusDetail(d, c) : this.exerciseDetail(d, c);
     }
     if (c.kind === 'report') return this.reportDetail(d, c);
-    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : null,
+    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : this.formalisingPart(c),
       this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
       if (p && p.childNodes.length) d.append(p);
     }
@@ -1919,6 +2031,10 @@ export class Margin {
           ].filter(Boolean).join(' · ')));
         if (ce.solution) b.append(el('pre', 'lean', ce.solution));
       }, { cls: 'certificate' }));
+      if (r.work) p.append(this.workBlock(c));     // how it was found, folded (R-291)
+    } else if (r.work) {
+      // what the Formaliser is doing, task by task, open until the answer is found (R-291)
+      p.append(this.workBlock(c));
     } else if (marks.includes('open') && r.search && c.signedStatementId && !(c.outdated && r.search.statementId === c.outdated.statementId)) {
       // the search of the statement the row stands on now; an outdated row's old search is behind its old proof
       const s = r.search;

@@ -55,7 +55,7 @@ set in the formulas' serif face, its parts in a fixed order, each saying whose i
 1. the verbs, the ones done ticked;
 2. the statement: folded once signed ("The Lean statement, signed by …"), the read-back and the Lean as signed;
 3. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`);
-4. the proof: the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
+4. the proof: while the row is neither proved nor refuted, the Formaliser's work, task by task (R-291); the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
    folds, the Mathlib declarations offered ("In Mathlib", one name a line, each a link to its page in the Mathlib
    documentation). Only on a claim or an example: a definition, an assumption, a question, a note
    and a figure have no such part;
@@ -261,6 +261,26 @@ row; it stands right after the row it was asked on and that row's notes until it
 has ink, the reports on one row in the order they were written, and last when that row has left the margin. The
 report's text MUST be read as every agent's prose is (R-287), and only there: the Chair names the row when the task
 has ended (R-133) and does not restate it in the conversation.
+
+### R-291 · The Formaliser's work on a row is shown task by task until the answer is found
+
+A claim's or an example's proof part MUST show what the Formaliser is doing on it, one line a task, in this
+order: the formalisation (Sage's stage and round, the compiles, then whether the statement awaits signature); the
+attempts before the search (already in Mathlib, decided by computation, proved on the page), each with its outcome and
+seconds; the computed proof (R-271 in `4-proof/offloaded-tasks.md`), with its stage, its holes closed and refused, and
+its outcome in its own words; the proof search, with its context and turn; the search on the negation, with why and
+when it started; and the proof plan. A task MUST say whether it waits (and for what), runs, is done (and how it
+ended), failed, or was stopped (and by what). A task's running model call MUST show its tokens and seconds on that
+task's line, so that two calls of one row are told apart. Each change of a task's state is a `work` event, which a Stop
+MUST NOT take back: after a Stop the overview MUST remain, the tasks then running said to be stopped by it. The
+overview MUST be open while the row is neither proved nor refuted, and folded to one line once it is, drawn dashed
+included (R-272 in `3-statements/marks.md`); a refusal that takes the mark back opens it again. A row without `work`
+events (a page recorded before them) MUST show its search's line as before.
+
+A definition's or an assumption's row, stated and never proved, MUST show the same overview after its Lean, with the
+formalisation alone: open while it runs, failed or was stopped, folded once its Lean is stated. A definition or an
+assumption that a claim's job states first has its tasks on its own row; the claim's formalisation says which row it
+is stating.
 
 ## Not built / open
 

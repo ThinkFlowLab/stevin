@@ -549,6 +549,14 @@ a.md-link { color: var(--accent); text-decoration: underline; overflow-wrap: any
 /* the Genius's draft before its checks end (R-233): dotted and greyed, saying who checks it now */
 .reply.draft { border-left-style: dotted; border-left-color: #999; color: #444; }
 .reply.draft .checking { color: var(--muted); font-style: italic; }
+/* the Formaliser's work on a row, task by task (R-291): a dotted rule like a draft, one line a task */
+.fold.work { border-left: 2px dotted #999; padding-left: 6px; margin: 4px 0; }
+.work-task { font-size: 0.9em; line-height: 1.35; margin: 2px 0; color: #333; }
+.work-task .work-state { display: inline-block; min-width: 4.2em; font-size: 0.85em; color: var(--muted); }
+.work-task.running .work-state { color: #2a6; font-weight: 600; }
+.work-task.failed .work-state { color: #b33; }
+.work-task.stopped, .work-task.waiting { color: var(--muted); }
+.work-task .work-live { color: #2a6; }
 .reply .withdrawn { color: var(--muted); font-style: italic; }
 .reply .harder { display: flex; align-items: baseline; gap: 8px; margin: 6px 0 2px; }
 .reply .harder button { white-space: nowrap; }

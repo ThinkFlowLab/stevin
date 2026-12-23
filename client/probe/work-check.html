@@ -1,0 +1,111 @@
+<!doctype html><meta charset="utf-8"><title>running</title>
+<!-- Checks of the Formaliser's work on a row (R-291): one line a task, open while the answer is not found, a Stop
+     included, folded once the row is proved or refuted; a running call's tokens on its own task's line. Run in headless
+     Chrome by tests/test_work_browser.py. The result is the page's title. -->
+<body>
+<script type="module">
+import { Margin, workWords, workWon } from '../margin.js';
+
+const out = {};
+async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
+const ok = (c, msg) => { if (!c) throw new Error(msg); };
+const margin = () => new Margin(document.createElement('ul'), document.createElement('div'), { send: async () => ({}) });
+
+// the row stopped on a Genius answer: its negation from the first turn, its plan not started, then the Stop
+const work = [
+  { task: 'formalise', state: 'done', outcome: 'the statement awaits signature' },
+  { task: 'closing', state: 'done', outcome: 'not closed by a Mathlib declaration', seconds: 0.5 },
+  { task: 'deciding', state: 'done', outcome: 'not decided by `decide`, `decide +kernel`, `omega`, `norm_num`', seconds: 3.1 },
+  { task: 'computed', state: 'done', outcome: 'The reverse direction fails: f(x) = x + 1 …', seconds: 1.4, asks: 1 },
+  { task: 'proof', state: 'running', context: 1, contexts: 4, turn: 6, of: 10, note: '4 errors' },
+  { task: 'negation', state: 'running', reason: 'from the first turn: a Genius answer is the statement most likely to be false', turn: 0, of: 20 },
+  { task: 'plan', state: 'waiting', until: 'when the first context of the proof search ends without a proof' },
+];
+const row = (marks, w, extra = {}) => ({ id: 'c2', ref: 'c2', short: 'functions', kind: 'claim', marks, signedStatementId: 'st-1',
+  statementId: 'st-1', record: { requests: [], work: w, ...extra } });
+
+await check('every_task_has_a_line_that_says_where_it_is', () => {
+  const d = margin().workBlock(row(['open'], work));
+  ok(d.classList.contains('open'), 'open while the answer is not found');
+  const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
+  ok(lines.length === 7, lines.join(' | '));
+  ok(/^running Proof search context 1 of 4 · turn 6 of 10 · the kernel: 4 errors/.test(lines[4]), lines[4]);
+  ok(/^running Search on the negation starting, 20 turns · started from the first turn: a Genius answer/.test(lines[5]), lines[5]);
+  ok(/^waits Proof plan starts when the first context of the proof search ends without a proof/.test(lines[6]), lines[6]);
+  ok(/Computed proof .*outline asked 1 time · The reverse direction fails/.test(lines[3]), lines[3]);
+  ok(/at work · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+});
+
+await check('a_running_call_shows_its_tokens_on_its_own_task_s_line', () => {
+  const mg = margin();
+  const c = row(['open'], work);
+  mg.ticker({ type: 'ticker', claimId: 'c2', lane: 'formal', call: 'prover@1', task: 'negation', agent: 'Formaliser', thinking: 0, answer: 67557, seconds: 286 });
+  mg.ticker({ type: 'ticker', claimId: 'c2', lane: 'formal', call: 'prover@2', task: 'proof', agent: 'Formaliser', thinking: 0, answer: 1200, seconds: 12 });
+  ok(/the model is writing: 68k tokens in 4 min 46 s/.test(mg.taskLive('c2', 'negation')), mg.taskLive('c2', 'negation'));
+  ok(/1\.2k tokens in 12 s/.test(mg.taskLive('c2', 'proof')), mg.taskLive('c2', 'proof'));
+  ok(mg.taskLive('c2', 'plan') === '', 'no call on the plan');
+  const d = mg.workBlock(c);
+  const neg = [...d.querySelectorAll('.work-task')][5];
+  ok(/68k tokens/.test(neg.textContent) && !/1\.2k/.test(neg.textContent), neg.textContent);
+});
+
+await check('after_a_stop_the_overview_stays_open_and_says_what_was_stopped', () => {
+  const stopped = work.map(t => (t.state === 'running' ? { ...t, state: 'stopped', reason: "stopped by the row's Stop" }
+    : t.state === 'waiting' ? { ...t, state: 'stopped', reason: 'never started: the row was stopped' } : t));
+  const d = margin().workBlock(row(['open'], stopped));
+  ok(d.classList.contains('open'), 'open after a Stop: the answer is not found');
+  ok(/stopped by the row's Stop · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  const lines = [...d.querySelectorAll('.work-task')].map(x => x.textContent);
+  ok(/^stopped Proof search stopped by the row's Stop/.test(lines[4]) && /^stopped Proof plan never started/.test(lines[6]), lines.join(' | '));
+});
+
+await check('once_proved_dashed_the_overview_folds_and_says_who_found_it', () => {
+  const won = [...work.slice(0, 3), { task: 'computed', state: 'done', outcome: 'proved, dashed: every step closed by code', seconds: 13.2, holes: 6, open: 0, stubbed: 1, rungs: 2 },
+    { task: 'proof', state: 'stopped', reason: 'the computed proof proved the row first' }];
+  const ce = { id: 'se-1', statementId: 'st-1', pending: true, solution: 'theorem x : True := trivial', seconds: {}, steps: [] };
+  const mg = margin();
+  const c = row(['proved'], won, { certificate: ce });
+  const d = mg.workBlock(c);
+  ok(!d.classList.contains('open'), 'folded at the dashed mark');
+  ok(/proved by the computed proof in 13 s · 5 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  ok(/6 of 6 steps closed by code · 1 step Lean refused made open for code · 2 steps closed from the hypotheses/.test(workWords(won[3])), workWords(won[3]));
+  // the proof part shows it after the certificate, folded
+  const part = mg.proofPart(c);
+  ok(part.querySelector('.fold.work') && !part.querySelector('.fold.work').classList.contains('open'), part.innerHTML.slice(0, 300));
+  // a refusal takes the mark back: open again
+  ok(margin().workBlock(row(['open'], won)).classList.contains('open'), 'open again once the mark is taken back');
+});
+
+await check('a_refutation_and_a_decided_statement_say_so', () => {
+  ok(/^refuted/.test(workWon([{ task: 'negation', state: 'done', outcome: 'the negation is proved: the statement is false' }])), 'refuted');
+  ok(workWon([{ task: 'deciding', state: 'done', outcome: 'decided by `norm_num`' }]) === 'decided by `norm_num`, as stated', 'decided');
+  ok(workWon([{ task: 'proof', state: 'done', outcome: 'a proof was found' }]) === 'proved by the proof search', 'the search');
+  ok(workWon([{ task: 'proof', state: 'running' }]) === null, 'nothing yet');
+});
+
+await check('a_row_recorded_before_the_overview_shows_its_search_line', () => {
+  const c = { ...row(['open'], undefined), record: { requests: [], search: { status: 'running', turn: 3, maxTurns: 40, statementId: 'st-1' } } };
+  const part = margin().proofPart(c);
+  ok(!part.querySelector('.fold.work') && /Not proved\. The search is running, turn 3 of 40/.test(part.textContent), part.textContent.slice(0, 200));
+});
+
+await check('a_definition_shows_its_formalisation_open_until_its_lean_is_stated', () => {
+  const def = (w) => ({ id: 'd1', ref: 'd1', short: 'a notion', kind: 'definition', marks: [], record: { requests: [], work: w } });
+  const mg = margin();
+  const running = mg.formalisingPart(def([{ task: 'formalise', state: 'running', stage: 'Sage: the Formalizer' }]));
+  const w = running.querySelector('.fold.work');
+  ok(w && w.classList.contains('open') && /^running Formalisation Sage: the Formalizer/.test(w.querySelector('.work-task').textContent), running.innerHTML.slice(0, 300));
+  const failed = mg.formalisingPart(def([{ task: 'formalise', state: 'failed', outcome: 'no definition that compiles; Formalise or Re-formalize tries again' }]));
+  ok(failed.querySelector('.fold.work').classList.contains('open'), 'open when it failed');
+  const done = mg.formalisingPart(def([{ task: 'formalise', state: 'done', outcome: 'stated; the definition awaits signature' }]));
+  const f = done.querySelector('.fold.work');
+  ok(!f.classList.contains('open') && /stated; the definition awaits signature · 1 task$/.test(f.querySelector('.fold-head').textContent), f.querySelector('.fold-head').textContent);
+  // an assumption the same; a note none
+  ok(mg.formalisingPart({ ...def([{ task: 'formalise', state: 'running' }]), kind: 'assumption' }).querySelector('.fold.work'), 'an assumption has it');
+  ok(!mg.formalisingPart({ ...def([{ task: 'formalise', state: 'running' }]), kind: 'note' }).querySelector('.fold.work'), 'a note has none');
+  // in the row's detail, after its statement
+  ok(mg.detail(def([{ task: 'formalise', state: 'running', stage: 'begun' }])).querySelector('.part.formalising .fold.work'), 'in the detail');
+});
+
+document.title = JSON.stringify(out);
+</script>
