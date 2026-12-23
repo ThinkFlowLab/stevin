@@ -144,7 +144,7 @@ await check('the_row_it_was_asked_on_names_the_report_under_its_sources', () => 
     mg.select('k1');
     const src = list.querySelector('li[data-id="k1"] .detail .part.sources');
     const a = src && src.querySelector('a.report-row');
-    ok(a && a.textContent === 'm1' && /^Research\. reported in m1 \(stated in a work\)/.test(a.closest('p').textContent), src ? src.textContent : 'no sources part');
+    ok(a && a.textContent === 'm1' && /^reported in m1 \(stated in a work\)/.test(a.closest('p').textContent) && src.querySelector('.part-head .rh').textContent === 'Research', src ? src.textContent : 'no sources part');
     eq(src.querySelectorAll('button').length, 0, 'a link, no button');
     a.click();
     eq(mg.selected, 'rq-1', 'a tap selects the report');

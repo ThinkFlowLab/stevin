@@ -31,7 +31,7 @@ import { fetchedPre, folds } from './fold.js';
 import { leanBox, sheetEl } from './lean.js';
 import { lessonOf, lessonPlan, lessonText } from './tutor-lesson.js';
 import { checkedBlock } from './chair.js';
-import { draftBlock, evidenceBlock, lookupsBlock, outdatedFold, outdatedWords, replyBlock, senseNote, shelfNote } from './reply.js';
+import { draftBlock, evidenceBlock, lookupsBlock, outdatedFold, outdatedWords, partHead, replyBlock, senseNote, shelfNote } from './reply.js';
 
 /** A row's money in its small print: "$0.84 · 14 calls · 2 stopped · 1 failed" from the fold's `spent`, every
  *  job of the row included; '' when nothing was spent. The Chair says why, when asked (`page.costs`). */
@@ -232,7 +232,7 @@ export function swatches(marks, complete = true, preprint = false) {
   for (const m of marks || []) {
     const i = el('i', `mk ${MARK_CLASS[m] || 'o'}`);
     if (complete === false && (m === 'proved' || m === 'refuted' || m === 'answered')) {
-      i.classList.add('incomplete'); i.title = `${m} · not final yet: the small print says what is pending (R-8, R-272)`;
+      i.classList.add('incomplete'); i.title = `${m} · not final yet: the small print says what is pending`;
     }
     else if (preprint && m === 'known') { i.classList.add('preprint'); i.title = 'known · from a preprint'; }
     else if (m === 'answered') i.title = 'answered · the kernel proved the exercise from your answer, and the Critic found no gap in it';
@@ -434,7 +434,9 @@ export function proveWaits(claim) {
   const r = claim.record || {};
   const stands = claim.signedStatementId === claim.statementId || claim.residueStatementId === claim.statementId;   // a residue's: derived, not signed
   const waits = (r.plan && r.plan.waits) || (claim.statementId && !stands ? [claim.ref || 'this row'] : []);
-  return waits.length ? `waits for the signature of ${waits.join(', ')}` : '';
+  if (!waits.length) return '';
+  return waits.length === 1 && waits[0] === (claim.ref || 'this row') ? 'Prove starts once the statement below is signed'
+    : `Prove waits until ${waits.join(' and ')} ${waits.length === 1 ? 'is' : 'are'} signed`;
 }
 
 /** Some lane of the claim has a note in force: an agent is at work on it, and its mark blinks. */
@@ -562,7 +564,7 @@ export function verbButtons(claim, request) {
     row.append(b);
     // a Prove, or a formal verb held by a pending change, that cannot be tapped says why under it: a pen shows no title
     // (doc/spec/4-proof/hidden-step-trees.md)
-    if (b.disabled && !working && (v === 'prove' || held) && b.title) whys.push(`${VERB_LABEL[v] || v}: ${b.title}`);
+    if (b.disabled && !working && (v === 'prove' || held) && b.title) whys.push(/^[A-Z]/.test(b.title) ? b.title : `${VERB_LABEL[v] || v}: ${b.title}`);
   }
   if (whys.length) for (const w of [...new Set(whys)]) row.append(el('div', 'note waits', w));
   const notInCut = asked.filter(r => !WORKED_VERBS.includes(r.verb)).map(r => r.verb);
@@ -987,7 +989,7 @@ export class Margin {
       }
     } else {
       // a page recorded before the work events: what its record has
-      if (lookups) rows.push({ task: 'formalise', state: 'done', name: WORK_TASK.formalise, what: 'stated; names looked up in Mathlib', body: lookups });
+      if (lookups) rows.push({ task: 'formalise', state: 'done', name: WORK_TASK.formalise, what: 'stated', body: lookups });
       if (lm.closings && lm.closings.length) {
         rows.push({ task: 'closing', state: 'done', name: WORK_TASK.closing, what: closedBy ? `closed by ${closedBy.decl}` : 'not closed by a Mathlib declaration',
           body: closedBy ? already : null });
@@ -1984,7 +1986,7 @@ export class Margin {
       return c.kind === 'syllabus' ? this.syllabusDetail(d, c) : this.exerciseDetail(d, c);
     }
     if (c.kind === 'report') return this.reportDetail(d, c);
-    for (const p of [this.verbsPart(c), this.statementPart(c), this.geniusPart(c), provable(c) ? this.proofPart(c) : this.formalisingPart(c),
+    for (const p of [this.verbsPart(c), this.statementPart(c), provable(c) ? this.proofPart(c) : this.formalisingPart(c), this.geniusPart(c),
       this.evidencePart(c), this.sourcesPart(c), this.recordPart(c)]) {
       if (p && p.childNodes.length) d.append(p);
     }
@@ -2114,6 +2116,9 @@ export class Margin {
     const st = r.statement;
     if (!st) return p;
     const signer = r.signature ? ` by ${r.signature.signer}` : '';
+    const residue = c.residueOf && c.residueStatementId === c.statementId;
+    p.append(partHead(c.kind === 'definition' && st.definition ? 'Definition' : c.kind === 'assumption' && st.assumption ? 'Assumption' : 'Statement',
+      residue ? 'derived by code' : 'Formaliser'));
     if (c.kind === 'definition' && st.definition) {
       // a definition row's own Lean (R-155): read back, signed once, used by every statement of the page
       const view = r.definition || {};
@@ -2126,7 +2131,7 @@ export class Margin {
       const signed = view.signed && view.signed.statementId === st.id;
       p.append(signed ? this.folds(`${c.id}#statement`, [el('span', 'small', `The Lean assumption, signed${signer}`)], (b) => b.append(this.assumptionDetail(c, r)))
         : this.assumptionDetail(c, r));
-    } else if (c.residueOf && c.residueStatementId === c.statementId) {
+    } else if (residue) {
       // a residue: derived by code from the open leaves of a tree, never signed
       p.append(this.folds(`${c.id}#statement`, [el('span', 'small', 'The Lean statement, derived by code')], (b) => b.append(this.residueDetail(c, st))));
     } else if (c.signedStatementId !== c.statementId) {
@@ -2243,11 +2248,14 @@ export class Margin {
     if ((marks.includes('proved') || marks.includes('refuted')) && r.certificate) {
       const ce = r.certificate;
       const refuted = marks.includes('refuted');
-      const head = el('p', 'short');
-      head.append(el('span', 'by', refuted ? 'The Lean refutation explained' : 'The Lean proof explained'), el('b', 'rh', refuted ? 'Refutation.' : 'Proof.'), ' ');
-      if (!r.breakdown) head.append(el('span', 'pending', 'breakdown pending: the proof is shown as incomplete until the Critic has written it (R-8)'));
-      p.append(head);
-      if (r.breakdown) p.append(proseEl('div', 'breakdown', r.breakdown.text));
+      p.append(partHead(refuted ? 'Refutation' : 'Proof', `${ce.pending ? 'compiled by Lean, certificate pending' : 'checked by Lean'}${r.breakdown ? ' · explained by the Critic' : ''}`));
+      if (!r.breakdown) p.append(el('p', 'pending', 'The Critic is writing the explanation; until then the proof is shown as incomplete.'));
+      if (r.breakdown) {
+        const bd = proseEl('div', 'breakdown', r.breakdown.text);
+        const last = [...bd.querySelectorAll('p')].pop() || bd;
+        last.append(el('span', 'qed', '\u220e'));       // ∎: where the proof ends and the next part begins
+        p.append(bd);
+      }
       // compiled against the signed statement; the certificate check runs in the background and makes it final (R-272)
       if (ce.pending) p.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
       // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
@@ -2255,17 +2263,21 @@ export class Margin {
       p.append(this.workBlock(c));     // how it was found, folded, the certificate its last stage (R-291, R-292)
     } else if (r.work) {
       // what the Formaliser is doing, task by task, open until the answer is found (R-291)
-      p.append(this.workBlock(c));
+      p.append(partHead('Not proved yet', 'Formaliser'), this.workBlock(c));
     } else if (marks.includes('open') && r.search && c.signedStatementId && !(c.outdated && r.search.statementId === c.outdated.statementId)) {
       // the search of the statement the row stands on now; an outdated row's old search is behind its old proof
       const s = r.search;
+      p.append(partHead('Not proved yet', 'Formaliser'));
       p.append(el('p', 'small search', `Not proved. The search is ${s.status}${s.turn ? `, turn ${s.turn} of ${s.maxTurns}` : ''}${s.lastMessage ? `: ${s.lastMessage}` : ''}${s.note ? ` · ${s.note}` : ''}`));
     }
     const plan = (r.replies || {}).plan;      // a stuck search's skeleton (R-115)
     if (plan) p.append(replyBlock(plan, (replyId, item) => this.adopt(c.id, replyId, item), null, { rows: this.planRows(c, plan), view: r.plan, ref: c.ref }, this.ctx(c)));
     // a page recorded before the work events, not proved: its tree and its lookups as stages all the same (R-292)
     if (!r.work && !p.querySelector('.fold.work') && ((r.tree && (r.tree.nodes || []).length) || ((r.lemmas || {}).candidates || []).length
-      || ((r.lemmas || {}).closings || []).some(k => k.closed))) p.append(this.workBlock(c));
+      || ((r.lemmas || {}).closings || []).some(k => k.closed))) {
+      if (!p.querySelector('.part-head')) p.append(partHead('Not proved yet', 'Formaliser'));
+      p.append(this.workBlock(c));
+    }
     return p;
   }
 
@@ -2303,7 +2315,7 @@ export class Margin {
     if (source && source.typeset) {
       p.append(passageEl(source, 'passage source'));
       p.append(el('div', 'small', `verbatim from ${source.label} · the statement above is typeset by the Librarian from it`));
-    } else if (source) {      // a reference entry: the row's words are the entry's own, copied by the server; say whose they are (CC BY-SA)
+    } else if (source && !(marks.includes('known') && (r.citations || []).includes(source))) {      // a reference entry: the row's words are the entry's own, copied by the server; say whose they are (CC BY-SA)
       const credit = el('div', 'small', `as stated in ${source.label} · ${source.licence || ''} `);
       { const a = el('a', null, 'source'); if (linkOut(a, source.url)) credit.append(a); }
       p.append(credit);
@@ -2311,14 +2323,13 @@ export class Margin {
     if (marks.includes('known')) {
       // a step's passage is shown on its step; on the claim that step became when it was adopted, it is the claim's own
       for (const ci of (r.citations || []).filter(x => (!x.replyId || x.ofStep) && !x.requestId && !(x.sense && x.sense.agreed === false))) {
-        const head = el('p', 'short');
-        head.append(el('b', 'rh', 'Source.'), ` ${ci.label}${ci.polarity === 'negates' ? (c.kind === 'question' ? ' · the answer is no' : ' · states that the claim is false') : ''}`,
-          el('span', 'by', 'Librarian · verbatim'));
-        p.append(head, passageEl(ci));
+        const head = el('p', 'short cite', `${ci.label}${ci.polarity === 'negates' ? (c.kind === 'question' ? ' · the answer is no' : ' · states that the claim is false') : ''}`);
+        if (ci === source) { const a = el('a', null, 'source'); if (linkOut(a, source.url)) head.append(' · ', a); }     // the entry the row's words are copied from
+        p.append(partHead('Source', 'Librarian · verbatim'), head, passageEl(ci));
         const loc = ci.locator || {};
         const where = ci.sourceKind === 'reference' ? ci.licence : ci.paperRef ? `${ci.paperRef}, a paper on this page` : `arXiv:${ci.paperId}`;
-        p.append(el('div', 'small', [ci.title, where, loc.page != null ? `p. ${loc.page}` : null, loc.paragraph != null ? `¶ ${loc.paragraph}` : null,
-          ci.matched === 'reading' ? 'verbatim from the page as read by a model, not from the document\'s own text' : 'verbatim from the local copy (R-6)'].filter(Boolean).join(' · ')));
+        p.append(el('div', 'small', [ci.title, where, ci.sourceKind !== 'reference' && loc.page != null ? `p. ${loc.page}` : null, ci.sourceKind !== 'reference' && loc.paragraph != null ? `¶ ${loc.paragraph}` : null,
+          ci.matched === 'reading' ? 'verbatim from the page as read by a model, not from the document\'s own text' : 'verbatim from the local copy'].filter(Boolean).join(' · ')));
         const id = ci.identified || null;
         if (id && id.status === 'published') p.append(el('div', 'small', `published${id.journalRef ? ` in ${id.journalRef}` : ''}${id.selfReported ? ' (as its authors say on arXiv)' : ''}${id.doi ? ` · doi:${id.doi}` : ''} · your copy`));
         else if (id && id.status === 'preprint') p.append(el('div', 'small', `a preprint: arXiv:${id.arxiv}${id.version || ''} · no publication found · your copy`));
@@ -2335,21 +2346,21 @@ export class Margin {
     const reports = (r.literature || []).filter(l => l.kind === 'research' && l.reportRow);
     if (reports.length) {
       const line = el('p', 'short reports');
-      line.append(el('b', 'rh', 'Research.'), ' reported in ');
+      p.append(partHead('Research', 'Librarian'));
+      line.append('reported in ');
       reports.forEach((l, i) => {
         const a = el('a', 'ref-link report-row', l.reportRow.ref); a.href = '#';
         a.title = 'the report, a row of its own';
         a.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); this.select(l.reportRow.claimId); });
         line.append(a, l.verdict ? ` (${VERDICT_WORDS[l.verdict] || l.verdict})` : '', i < reports.length - 1 ? ', ' : '');
       });
-      line.append(el('span', 'by', 'Librarian'));
       p.append(line);
     }
     const lit = (r.literature || []).filter(l => !l.reportRow).slice(-1)[0];
     if (lit) {
       const line = el('p', 'short');
       const research = lit.kind === 'research';
-      line.append(el('b', 'rh', research ? 'Research.' : 'Literature.'), ' ');
+      p.append(partHead(research ? 'Research' : 'Literature', 'Librarian'));
       if ((lit.rows || []).length) {
         line.append('found ');
         lit.rows.forEach((row, i) => {
@@ -2359,7 +2370,6 @@ export class Margin {
           line.append(swatches(row.marks, true), a, i < lit.rows.length - 1 ? ', ' : '');
         });
       } else line.append('nothing found that states it');
-      line.append(el('span', 'by', 'Librarian'));
       p.append(line);
       if (research) p.append(this.researchDetail(c, lit));      // its verdict, counts, and the report behind a fold
       const places = { names: 'named theorems', shelf: 'your papers', zbmath: 'zbMATH', crossref: 'Crossref', arxiv: 'arXiv',
@@ -2579,31 +2589,12 @@ export class Margin {
   }
 
   /** The fold kit and the keys a row's parts are kept open by, for reply.js. */
-  ctx(c) { return { fold: this.folds, key: c.id, select: (id) => this.select(id) }; }
-
-  /** What the Lemma retriever found in Mathlib, as links to the declarations' pages in the Mathlib documentation: the
-   *  statement found there already, one plain line; the declarations offered, one name a line, in a fold. A closing
-   *  that found nothing is not shown; the signatures and the rest stay in the record. */
-  lemmas(c) {
-    const d = el('div', 'lemmas');
-    const lm = (c.record || {}).lemmas || {};
-    for (const k of (lm.closings || []).filter(k => k.closed && k.decl)) {
-      const line = el('div', 'small already');
-      line.append('Already in Mathlib: ', docLink(k.decl));
-      d.append(line);
-    }
-    // the deciding attempt (R-70): the tactic that settled the statement as stated, by computation
-    for (const k of (lm.closings || []).filter(k => k.closed && k.deciding && k.decided)) d.append(el('div', 'small already', `Decided as stated by \`${k.decided}\``));
-    const names = [...new Set((lm.candidates || []).map(x => x.decl).filter(Boolean))];
-    if (names.length) {
-      d.append(this.folds(`${c.id}#lemmas`, [el('span', 'small', `Related in Mathlib · ${names.length}`)], (b) => {
-        const ul = el('ul', 'mathlib-links');
-        for (const n of names) { const li = el('li'); li.append(docLink(n)); ul.append(li); }
-        b.append(ul);
-      }, { cls: 'list' }));
-    }
-    return d;
+  ctx(c) {
+    // a row proved or refuted, or one with no proof of its own (a question): estimates and routes to a proof say nothing there
+    const decided = (c.marks || []).some(m => m === 'proved' || m === 'refuted') || !provable(c);
+    return { fold: this.folds, key: c.id, select: (id) => this.select(id), decided };
   }
+
 
   /** The Formaliser found nothing in Mathlib to state the claim with (R-47): what it lacks, in full, and the
    *  tap that tries again at another temperature. When an older statement is still in the detail, its own Re-formalize serves. */
@@ -2799,7 +2790,7 @@ export class Margin {
     const audit = st.audit || [];
     const notation = this.notationOf(c, st);
     if (!audit.length && !notation.length) return;
-    d.append(el('h4', null, 'Definitions audit'));
+    d.append(el('h4', null, 'The names in the Lean, and what they mean'));
     const t = el('table', 'audit');
     for (const a of audit) { const tr = el('tr'); tr.append(el('td', null, a.notion), inlineEl('td', null, a.meaning)); t.append(tr); }
     for (const [lean, written, ref] of notation) {
@@ -2974,8 +2965,11 @@ export class Margin {
     const d = el('div', 'readback');
     d.append(el('h4', null, 'What the Lean statement says'));
     d.append(readbackEl(st.readback, '(no read-back)'));
-    this.appendAudit(d, c, st);
-    d.append(preambleIndicator(st));
+    this.appendAudit(d, c, st);       // the names explained, under what it says: a step of the sign-off (invariant 3)
+    // how it was stated, one tap away: a preamble that needs no reading, who wrote it and how
+    const how = el('div', 'how-stated');
+    const pre = preambleIndicator(st);
+    (pre.classList.contains('ok') ? how : d).append(pre);
     const [used, unsigned0] = this.definitionsUsed(st);
     d.append(used);
     const [under, unsignedA, staleA] = this.assumptionsUsed(c, st);
@@ -2990,22 +2984,24 @@ export class Margin {
     if (st.trivialBy) {                            // a warning before signing, not a gate and not a mark
       d.append(el('div', 'ind gap', `⚠ This follows from its own hypotheses (\`${st.trivialBy}\` closes it): it may say less than the claim.`));
     }
+    const temp = st.temperature != null ? `, at temperature ${st.temperature}` : '';
     if (st.pipeline === 'sage') {         // the statement stage, the default (the gear chooses)
       const r = st.rater || {};
       const scores = ['semantic_match', 'exactness', 'naturality', 'descriptive_precision'].filter(k => r[k] != null).map(k => `${k.replace('_', ' ')} ${r[k]}`).join(', ');
-      d.append(el('div', 'small', st.fromNote ? 'Written by Sage: the Lean of your note, as it stands'
-        : `Written by Sage (Hirtz, Jafarrahmani et al.) in ${st.rounds || '?'} round${st.rounds === 1 ? '' : 's'}${scores ? ` · its Rater: ${scores}` : ''}`));
-    }
+      how.append(el('div', 'small', st.fromNote ? 'Written by Sage: the Lean of your note, as it stands'
+        : `Written by Sage (Hirtz, Jafarrahmani et al.) in ${st.rounds || '?'} round${st.rounds === 1 ? '' : 's'}${temp}${scores ? ` · its Rater: ${scores}` : ''}`));
+    } else if (st.trivial) how.append(el('div', 'small', `Written in one call, asked whether the claim is trivial${temp}; Lean closed it as the check of triviality does`));
+    else if (temp) how.append(el('div', 'small', `Written by the Formaliser${temp}`));
     for (const g of st.gaps || []) {                // a notion Mathlib has only approximately: seen before signing
       const w = el('div', 'ind gap', '⚠ Not in Mathlib as such: ');
       w.append(inlineEl('span', null, g));
       d.append(w);
     }
-    d.append(this.lemmas(c));
     const record = c.record || {};
     const superseded = record.gap && (record.gap.t0 || 0) > (st.t0 || 0);      // a later attempt found nothing; this one is kept
-    d.append(el('h4', null, `Lean statement, read-only${st.version > 1 || superseded ? ` · formalisation ${st.version || 1}` : ''}${st.temperature != null ? ` · temperature ${st.temperature}` : ''}${superseded ? ` · kept: attempt ${record.gap.version || '?'} found nothing` : ''}`));
+    d.append(el('h4', null, `The Lean statement${st.version > 1 || superseded ? ` · formalisation ${st.version || 1}` : ''}${superseded ? ` · kept: attempt ${record.gap.version || '?'} found nothing` : ''}`));
     d.append(leanBox(st.lean || '', { statement: true }));
+    if (how.childNodes.length) d.append(this.folds(`${c.id}#how-stated`, [el('span', 'small', 'How it was stated')], (b) => b.append(how)));
     if (!formalisable(c)) return d;               // an old statement on a definition, a question or a diagram: shown, not signed
     if (tutorDerived(c)) {                        // the Critic reads it in place of a signature (R-153): nothing to sign here
       d.append(el('p', 'small', 'Not signed: the Critic reads this Lean against the tutor\'s words, and the prover proves it from the tutor\'s proof.'));
@@ -3017,6 +3013,7 @@ export class Margin {
     const again = (record.requests || []).some(r => r.verb === 'reformalise' && !requestDone(r, record));
     const actions = el('div', 'actions');
     const sign = el('button', 'primary', 'Sign and freeze statement');
+    sign.title = 'freeze this statement: every proof is checked against it, and no search starts before it is signed';
     const signProve = el('button', 'primary', 'Sign and prove');      // the signature ends Formalise; Prove follows at once
     signProve.title = 'sign and freeze the statement, then start the proof search';
     const redo = el('button', null, again ? 'Re-formalizing…' : 'Re-formalize');
@@ -3056,7 +3053,6 @@ export class Margin {
     }
     if (staleA.length) d.append(el('div', 'ind gap waits', `Under ${staleA.join(', ')} as it no longer stands: Re-formalize this statement.`));
     d.append(this.proposedDefinitions(c));
-    d.append(el('div', 'small', 'Signing freezes the statement; no proof search starts before that, and every proof the kernel accepts is compared with the frozen statement before a mark appears (R-10, R-14). If the statement is not what the ink means, change the ink and lasso it again, or re-formalize.'));
     return d;
   }
 }

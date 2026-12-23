@@ -13,7 +13,7 @@ import { fetchedPre, folds } from './fold.js';
 const MARK_CLASS = { proved: 'p', known: 'k', open: 'o', refuted: 'r', answered: 'a' };
 const LABEL_TITLE = {
   derived: 'argued here, from the page and the earlier steps',
-  remembered: 'a result from memory: a recollection until the Librarian finds the passage (R-59)',
+  remembered: 'a result from memory: a recollection until the Librarian finds the passage',
   assumed: 'used without argument: what a paper would call standard or well known',
   defined: 'a definition introduced here: it asserts nothing',
   lemma: 'a lemma of the plan: still to be proved, each on a row of its own',
@@ -164,7 +164,7 @@ function citationOf(p, label, body) {
     const from = p.citation.sourceKind ? p.citation.licence : `arXiv:${p.citation.paperId}`;      // a reference entry or a review is not an arXiv paper
     body.append(el('div', 'small', [disputed ? `found under that name · ${p.citation.label}` : `found · ${p.citation.label}`, from,
       (!p.citation.sourceKind || scan) && loc.page != null ? (loc.printed ? `printed p. ${loc.printed} (leaf ${loc.page})` : scan ? `leaf ${loc.page} of the scan` : `p. ${loc.page}`) : null,
-      scan ? 'verbatim from the scan’s OCR text (R-6)' : 'verbatim from the local copy (R-6)'].filter(Boolean).join(' · ')));
+      scan ? 'verbatim from the scan’s OCR text' : 'verbatim from the local copy'].filter(Boolean).join(' · ')));
     if (scan && webHref(p.citation.url)) {
       const a = el('a', 'small', 'the scan'); linkOut(a, p.citation.url);
       body.append(a);
@@ -187,7 +187,7 @@ function citationOf(p, label, body) {
 /** The fold kit and the keys a reply's parts are kept open by; outside the margin (a check page) a kit of its own. */
 const ownFolds = folds();
 function ctxOf(ctx, reply) {
-  return { fold: (ctx && ctx.fold) || ownFolds, key: (ctx && ctx.key) || 'reply', select: (ctx && ctx.select) || null };
+  return { fold: (ctx && ctx.fold) || ownFolds, key: (ctx && ctx.key) || 'reply', select: (ctx && ctx.select) || null, decided: !!(ctx && ctx.decided) };
 }
 
 /** The steps of an answer, open, each one line; and what it was not asked, folded. Each list says how many. */
@@ -197,7 +197,7 @@ function stepLists(d, reply, adopt, ctx, num, heads = ['Steps, as asked', 'Furth
     const counts = {};
     for (const s of steps) counts[s.label || 'lemma'] = (counts[s.label || 'lemma'] || 0) + 1;
     d.append(ctx.fold(`${ctx.key}#${reply.id || 'draft'}#steps`,
-      [el('b', 'lh', heads[0]), ` · ${steps.length} `, el('span', 'small', Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(' · '))],
+      [el('b', 'lh', heads[0]), ` · ${Object.entries(counts).map(([k, v]) => `${v} ${k}`).join(', ')}`],
       (b) => steps.forEach((s, i) => b.append(part(s, s.label, num(i), reply, adopt, ctx))), { open: true, cls: 'list steps' }));
   }
   if (further.length) {
@@ -271,15 +271,15 @@ function planBlock(reply, plan) {
   if (!v || v.replyId !== reply.id || !(v.conditions.length || v.hidden.length)) return null;
   const d = el('div', 'plan small');
   const adopted = v.conditions.map(x => `${x.ref} (${x.signed ? 'signed' : x.stated ? 'stated, not signed' : 'not stated'})`);
-  d.append(el('div', null, `The plan of ${plan.ref || 'this row'}: ${adopted.length ? `adopted ${adopted.join(', ')}` : 'no step adopted'}`
-    + (v.hidden.length ? ` · hidden: ${v.hidden.map(h => `${plan.ref ? `${plan.ref}.` : ''}${h.item.slice(1)}`).join(', ')}, searched when Prove starts` : '')));
-  if (v.waits.length) d.append(el('div', 'ind gap waits', `Prove waits for the signature of ${v.waits.join(', ')}.`));
+  const hidden = v.hidden.map(h => `${plan.ref ? `${plan.ref}.` : ''}${h.item.slice(1)}`);
+  d.append(el('div', null, `${adopted.length ? `Adopted as rows: ${adopted.join(', ')}` : 'No step adopted as a row'}`
+    + (hidden.length ? ` · Prove tries ${hidden.join(', ')} as hidden steps of the proof` : '')));
   return d;
 }
 
 // An attack of the Critic: what it found, in words; never "false", which only the kernel may say.
-const ATTACK_HEADS = { counterexample: 'Attack: a counterexample.', hole: 'Attack: a hole in the statement.',
-  stands: 'Attack: no hole found.', unanswered: 'Attack: nothing found to say.' };
+const ATTACK_HEADS = { counterexample: 'Attack: a counterexample', hole: 'Attack: a hole in the statement',
+  stands: 'Attack: no hole found', unanswered: 'Attack: nothing found to say' };
 
 /** What changed since an output was written among the definitions its job was told (server/store._outdated_since):
  *  "written with d1, forgotten since", "written before d1, d3 were reordered". */
@@ -304,7 +304,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
   if (reply.mode === 'plan') {
     // the planning stage of a stuck proof search (R-115): lemmas that compile with the signed theorem proved
     // from them, each tried by automation (a status, not a proof); each is a helper row, signed together below
-    d.append(shortEl(reply.outcome === 'answered' ? 'Plan.' : 'No plan.', reply.short, 'Formaliser · open'));
+    d.append(shortEl(reply.outcome === 'answered' ? 'Plan' : 'No plan', reply.short, 'Formaliser'));
     const rows = plan ? plan.rows : [];
     const steps = reply.steps || [];
     if (steps.length) {
@@ -321,7 +321,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
     return d;
   }
   if (reply.mode === 'attack') {
-    d.append(shortEl(ATTACK_HEADS[reply.outcome] || 'Attack.', reply.short, 'Critic · open'));
+    d.append(shortEl(ATTACK_HEADS[reply.outcome] || 'Attack', reply.short, 'Critic'));
     if (reply.restated) d.append(readAs(ctx, reply, 'Read as'));
     const w = reply.witness;
     if (w) {
@@ -330,17 +330,19 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
     }
     stepLists(d, reply, adopt, ctx, (i) => String(i + 1), ['What the attack tried', 'Repairs and further']);
     const sp = reply.spent || {};
-    d.append(whatWasDone(ctx, reply, `what was done (R-58)\n${reply.model || '?'}\n${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}`));
+    d.append(whatWasDone(ctx, reply, `what was done\n${reply.model || '?'}\n${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}`));
     return d;
   }
-  const head = { answered: reply.mode === 'ideas' ? 'Ideas.' : (quick ? 'Quick answer.' : 'Answer.'), unanswered: 'Not answered.',
-    'ill-posed': 'The question is ill-posed.' }[reply.outcome] || 'The Genius.';
-  const fc = forecastEl(reply.forecast, ctx, `${ctx.key}#${reply.id || 'draft'}`);   // the estimate, first, folded
+  const head = { answered: reply.mode === 'ideas' ? 'Ideas' : (quick ? 'Quick answer' : 'Answer'), unanswered: 'Not answered',
+    'ill-posed': 'The question is ill-posed' }[reply.outcome] || 'The Genius';
+  d.append(partHead(head, 'Genius'));
+  // the estimate, folded, under the heading; gone once the row is proved or refuted, when it estimates nothing
+  const fc = ctx.decided ? null : forecastEl(reply.forecast, ctx, `${ctx.key}#${reply.id || 'draft'}`);
   if (fc) d.append(fc);
-  d.append(shortEl(head, reply.short, 'Genius · open'));
+  d.append(shortText(reply.short));
   // the steps right under the answer's text; the remarks on the answer after them (R-175)
   stepLists(d, reply, adopt, ctx, num);
-  const pb = planBlock(reply, plan);
+  const pb = ctx.decided ? null : planBlock(reply, plan);
   if (pb) d.append(pb);
   if (plan && plan.answer) {                      // a question's answer as a claim, read back and signed
     const a = plan.answer;
@@ -366,7 +368,7 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
     d.append(ob);
   }
   // a plan's easier routes, the Critic's advice, never an objection
-  for (const s of reply.suggestions || []) {
+  for (const s of ctx.decided ? [] : reply.suggestions || []) {     // an easier route to a proof found already says nothing
     const sg = el('div', 'objection suggestion');
     sg.append(el('b', null, `Critic${s.step ? ` · step ${s.step}` : ''} · suggests an easier route. `));
     sg.append(inlineEl('span', null, s.text));
@@ -391,23 +393,35 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
     d.append(row);
   }
   const sp = reply.spent || {};
-  d.append(whatWasDone(ctx, reply, `what was done, in place of a confidence figure (R-58)\n${reply.model || '?'} · verified by ${reply.criticModel || 'nobody'}\n`
+  d.append(whatWasDone(ctx, reply, `what was done, in place of a confidence figure\n${reply.model || '?'} · verified by ${reply.criticModel || 'nobody'}\n`
     + `${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}${reply.note ? `\n${reply.note}` : ''}`));
   if (reply.note) d.append(inlineEl('div', 'small note', reply.note));
   return d;
 }
 
-/** The short answer as text, with its run-in head and whose it is at the right. */
+/** A part's heading (R-278): what it is, in small capitals under a rule, and whose it is at the right; the same for
+ *  every part of a row, so that a heading inside an agent's text never reads as the start of the next part. */
+export function partHead(title, by = '') {
+  const h = el('div', 'part-head');
+  h.append(el('span', 'rh', title.replace(/\.$/, '')));
+  if (by) h.append(el('span', 'by', by));
+  return h;
+}
+
+/** An agent's text, set apart by a rule at its left so that where it ends is seen. */
+function shortText(short) { return inlineEl('p', 'short', short || ''); }
+
+/** The short answer under its part's heading. */
 function shortEl(head, short, by) {
-  const p = inlineEl('p', 'short', short || '');
-  p.prepend(el('b', 'rh', head), ' ');
-  p.append(el('span', 'by', by));
-  return p;
+  const f = document.createDocumentFragment();
+  f.append(partHead(head, by), shortText(short));
+  return f;
 }
 
 /** The question as the agent read it, folded. */
 function readAs(ctx, reply, words) {
-  return ctx.fold(`${ctx.key}#${reply.id || 'draft'}#read`, [el('span', 'small', words.toLowerCase())],
+  const head = words === 'Question as read' ? 'how the question was read' : 'how the claim was read';
+  return ctx.fold(`${ctx.key}#${reply.id || 'draft'}#read`, [el('span', 'small', head)],
     (b) => b.append(inlineEl('div', 'small read-as', `${words}: ${reply.restated || ''}`)));
 }
 
@@ -449,8 +463,8 @@ export function evidenceBlock(runs, fetchEvent, earlier = 0, ctx0 = null, cache 
   const last = runs[runs.length - 1];
   const p = el('p', 'short');
   // the program's own words and numbers: plain text, not typeset
-  p.append(el('b', 'rh', 'Evidence.'), ' ', document.createTextNode(last.text || last.status || ''), el('span', 'by', 'Experimenter · not a proof'));
-  d.append(p);
+  p.append(document.createTextNode(last.text || last.status || ''));
+  d.append(partHead('Evidence', 'Experimenter · not a proof'), p);
   // what makes the latest run stale is said on the line that shows it, not only in the folded runs
   if (last.outdated) d.append(el('div', 'small stale-def head-stale', `⟳ ${outdatedWords(last.outdated)}`));
   else if (last.earlier) d.append(el('div', 'small stale-def head-stale', '⟳ about an earlier statement of this row'));
