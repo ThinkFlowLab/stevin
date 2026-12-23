@@ -335,7 +335,8 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
   }
   const head = { answered: reply.mode === 'ideas' ? 'Ideas' : (quick ? 'Quick answer' : 'Answer'), unanswered: 'Not answered',
     'ill-posed': 'The question is ill-posed' }[reply.outcome] || 'The Genius';
-  d.append(partHead(head, 'Genius'));
+  // a quick answer says how it was checked in its heading, once; how it was made is in what was done
+  d.append(partHead(head, quick && reply.outcome === 'answered' ? 'Genius · checked by the Critic' : 'Genius'));
   // the estimate, folded, under the heading; gone once the row is proved or refuted, when it estimates nothing
   const fc = ctx.decided ? null : forecastEl(reply.forecast, ctx, `${ctx.key}#${reply.id || 'draft'}`);
   if (fc) d.append(fc);
@@ -380,7 +381,6 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
   }
   if (quick) {
     const row = el('div', 'harder');
-    row.append(inlineEl('span', 'small', `answered at once, without reasoning · the Critic agrees on one quick reading${reply.critic && reply.critic.why ? `: ${reply.critic.why}` : ''}`));
     if (harder) {
       // while it runs the button is the stop, as every worked verb's is (R-76): the tap is the same request, and
       // the driver turns a tap on a lane already at work into an undo
@@ -390,11 +390,12 @@ export function replyBlock(reply, adopt, harder = null, plan = null, ctx0 = null
       b.addEventListener('click', () => { b.disabled = true; harder.ask().catch((err) => { b.disabled = false; console.warn('request refused', err.message); }); });
       row.append(b);
     }
-    d.append(row);
+    if (row.childNodes.length) d.append(row);
   }
   const sp = reply.spent || {};
   d.append(whatWasDone(ctx, reply, `what was done, in place of a confidence figure\n${reply.model || '?'} · verified by ${reply.criticModel || 'nobody'}\n`
-    + `${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}${reply.note ? `\n${reply.note}` : ''}`));
+    + `${sp.seconds != null ? `${sp.seconds} s` : ''}${sp.usd != null ? ` · $${Number(sp.usd).toFixed(3)}` : ''}${reply.note ? `\n${reply.note}` : ''}`
+    + (quick ? `\nanswered at once, without reasoning; the Critic's one quick reading${reply.critic && reply.critic.why ? `: ${reply.critic.why}` : ''}` : '')));
   if (reply.note) d.append(inlineEl('div', 'small note', reply.note));
   return d;
 }

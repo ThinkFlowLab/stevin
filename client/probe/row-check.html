@@ -115,6 +115,15 @@ await check('a_signed_statement_opens_to_its_read_back_its_lean_definitions_expl
   ok(f && [...f.querySelectorAll('h4')].some(h => h.textContent === 'Lean definitions explained') && f.querySelector('table.audit') && f.querySelector('.lean-box, pre.lean'), f ? f.textContent : 'no fold');
 });
 
+await check('a_quick_answer_says_it_was_checked_in_its_heading_and_how_it_was_made_in_what_was_done', () => {
+  const reply = { id: 'rq1', mode: 'answer', stage: 'quick', outcome: 'answered', short: 'The prime factors are 2, 7, 11 and 13.', restated: 'q',
+    objections: [], resolved: [], further: [], steps: [], critic: { why: 'all four are prime' } };
+  const d = replyBlock(reply, () => {}, null, null, { key: 'q1' });
+  eq(d.querySelector('.part-head').textContent, 'Quick answerGenius · checked by the Critic', 'the heading');
+  const done = d.querySelector('[data-fold="q1#rq1#done"]');
+  ok(!/without reasoning/.test(d.textContent.replace(done.textContent, '')) && /answered at once, without reasoning; the Critic's one quick reading: all four are prime/.test(done.textContent), d.textContent);
+});
+
 await check('a_proved_rows_answer_drops_its_estimate_its_plan_line_and_its_easier_routes', () => {
   const reply = { id: 'rp1', mode: 'ideas', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [], resolved: [], further: [],
     forecast: { verdict: 'today', sign: 'check', line: 'today', stage: 'plan', calibrated: false, p50: 3 }, suggestions: [{ step: 1, text: 'use norm_num' }],
