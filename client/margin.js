@@ -731,6 +731,13 @@ export function workWords(t, { seconds = true } = {}) {
 }
 
 /** Which task found the answer, in words for the overview's folded line, or null. */
+/** A formalisation's outcome as it reads now: once its statement is signed, "awaits signature" gives way to "signed",
+ *  on the task's line and in the folded heading alike. */
+export function statedWords(what, signed) {
+  if (signed) return what.replace(/;? ?the (statement|definition|assumption) awaits signature$/, '').replace(/^$/, 'stated') + ' and signed';
+  return /^the statement awaits signature$/.test(what) ? 'stated; awaits signature' : what;
+}
+
 export function workWon(tasks) {
   const done = (k) => tasks.find(t => t.task === k && t.state === 'done' && t.outcome);
   const secs = (t) => (t && t.seconds != null ? ` in ${Math.round(t.seconds)} s` : '');
@@ -918,7 +925,7 @@ export class Margin {
     const head = [el('b', 'lh', "The Formaliser's work")];
     const ce = r.certificate;
     const won = provable(c) ? workWon(tasks) || (decided && ce ? (marks.includes('refuted') ? 'refuted by Lean\'s kernel' : 'proved by Lean\'s kernel') : null)
-      : stated && stated.outcome;
+      : stated && stated.outcome && statedWords(stated.outcome, c.signedStatementId && r.statement && c.signedStatementId === r.statement.id);
     if (decided && won) head.push(' · ', inlineEl('span', '', won));
     else if (tasks.some(t => t.state === 'running')) head.push(' · at work');
     else {
@@ -1001,8 +1008,7 @@ export class Margin {
         if (t.task === 'formalise') {
           const lines = formaliseSteps(t.steps, t.state === 'running' ? null : t.t0);
           const signed = c.signedStatementId && r.statement && c.signedStatementId === r.statement.id;
-          if (t.state === 'done' && signed) x.what = x.what.replace(/;? ?the (statement|definition|assumption) awaits signature$/, '').replace(/^$/, 'stated') + ' and signed';
-          if (t.state === 'done' && !signed && /^the statement awaits signature$/.test(x.what)) x.what = 'stated; awaits signature';
+          if (t.state === 'done') x.what = statedWords(x.what, signed);
           x.what = [x.what, t.state === 'running' ? '' : roundsWords(lines)].filter(Boolean).join(' · ');
           if (lines.length >= 2 && t.state !== 'running') x.seconds = (lines.at(-1).t0 + (lines.at(-1).seconds || 0) * 1000 - lines[0].t0) / 1000;
           x.body = lines.length || lookups ? (b) => {

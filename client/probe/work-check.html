@@ -5,7 +5,7 @@
      Chrome by tests/test_work_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
-import { Margin, geniusWords, workWords, workWon } from '../margin.js';
+import { Margin, geniusWords, statedWords, workWords, workWon } from '../margin.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -261,6 +261,16 @@ await check('a_stopped_genius_job_says_so_and_keeps_its_stages', () => {
 await check('a_stages_words_say_its_round', () => {
   ok(geniusWords({ task: 'revision', state: 'done', round: 2, rounds: 3, outcome: 'answered' }) === 'round 2 of 3 · answered', 'revision');
   ok(geniusWords({ task: 'lookup', state: 'done', round: 2, outcome: '1 in Mathlib, by name' }) === 'after revision 1 · 1 in Mathlib, by name', 'lookup');
+});
+
+await check('a_signed_definitions_folded_heading_says_it_is_signed', () => {
+  const def = (signed) => ({ id: 'd1', ref: 'd1', short: 'C', kind: 'definition', marks: ['open'], statementId: 'st-1',
+    signedStatementId: signed ? 'st-1' : null, record: { requests: [], statement: { id: 'st-1' },
+      work: [{ task: 'formalise', state: 'done', outcome: 'stated; the definition awaits signature', seconds: 18 }] } });
+  const head = (signed) => margin().workBlock(def(signed)).querySelector('.fold-head').textContent;
+  ok(/The Formaliser's work · stated and signed · 1 task/.test(head(true)), head(true));
+  ok(/The Formaliser's work · stated; the definition awaits signature · 1 task/.test(head(false)), head(false));
+  ok(statedWords('the statement awaits signature', false) === 'stated; awaits signature', 'a claim not signed');
 });
 
 document.title = JSON.stringify(out);
