@@ -67,7 +67,9 @@ part's:
    name a line, each a link to its page in the Mathlib documentation), and nowhere else; once proved, the Critic's
    breakdown as text, ended by ∎; folded, the certificate with the Lean and the hidden steps as a tree of folds. Only on
    a claim or an example: a definition, an assumption, a question, a note and a figure have no such part;
-4. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`). Once
+4. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`);
+   while a job of the Genius's runs, its stages under the part's heading, folded at the part's end once its checked
+   answer is in (R-294). Once
    the row is proved or refuted, and on a row with no proof of its own, what only bears on a proof to come is left out:
    the proof cost estimate, the plan's line, the Critic's easier routes;
 5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
