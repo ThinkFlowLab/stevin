@@ -5,7 +5,7 @@
      Chrome by tests/test_work_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
-import { Margin, workWords, workWon } from '../margin.js';
+import { Margin, geniusWords, workWords, workWon } from '../margin.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -211,6 +211,56 @@ await check('a_trivial_claim_s_overview_says_how_it_was_stated_and_proved', () =
   fm.el.querySelector('.fold-head').click();
   const names = [...fm.el.querySelectorAll('.formalise-steps .step .stage-name')].map(x => x.textContent);
   ok(names.join() === 'Mathlib,Trivial?,Read back', names.join());
+});
+
+// the Genius's answer job, stage by stage (R-294)
+const gstages = [
+  { task: 'quick', state: 'done', outcome: 'not known at once: thought through below', seconds: 3.2 },
+  { task: 'draft', state: 'done', round: 1, outcome: 'answered · 3 steps: 2 derived, 1 remembered', seconds: 41.0 },
+  { task: 'lookup', state: 'done', round: 1, outcome: '1 looked up in the literature: 1 found, 0 not', seconds: 6.0 },
+  { task: 'refute', state: 'done', outcome: 'a test proposed', seconds: 4.0 },
+  { task: 'test', state: 'done', outcome: 'no counterexample · 197 cases', seconds: 12.0 },
+  { task: 'reading', state: 'running', round: 1, rounds: 3 },
+];
+const qrow = (stages, extra = {}) => ({ id: 'q2', ref: 'q2', short: 'factors', kind: 'question', marks: [],
+  record: { requests: [], geniusWork: { reply: 'rp-9', tasks: stages }, ...extra } });
+const draftOf = { id: 'df1', replyId: 'rp-9', mode: 'answer', round: 1, outcome: 'answered', restated: 'q', short: 'Yes.', seconds: 41, steps: [], further: [] };
+
+await check('the_geniuss_stages_are_open_under_the_draft_while_it_works', () => {
+  const p = margin().geniusPart(qrow(gstages, { drafts: { answer: draftOf } }));
+  const w = p.querySelector('.fold.genius-work');
+  ok(w && w.classList.contains('open') && p.querySelector('.reply.draft').nextElementSibling === w, p.innerHTML.slice(0, 400));
+  ok(margin().geniusPart(qrow(gstages)).querySelector('.part-head').nextElementSibling.classList.contains('genius-work'), 'under the heading while no draft is shown');
+  ok(/The Genius's work · at work · 6 stages/.test(w.querySelector('.fold-head').textContent), w.querySelector('.fold-head').textContent);
+  const rd = stage(w, 'reading');
+  ok(rd.state === 'running' && rd.name === "Critic's reading" && rd.what === 'round 1 of 3', JSON.stringify(rd));
+  const t = stage(w, 'test');
+  ok(t.name === "Experimenter's test" && t.what === 'no counterexample · 197 cases' && /12/.test(t.meta), JSON.stringify(t));
+  ok(!p.querySelector('.checking'), 'the draft does not say again who checks it');
+});
+
+await check('the_geniuss_stages_fold_at_the_parts_end_once_its_checked_answer_is_in', () => {
+  const done = gstages.map(x => x.task === 'reading' ? { ...x, state: 'done', outcome: 'no objection', seconds: 20 } : x);
+  const reply = { id: 'rp-9', mode: 'answer', stage: 'full', outcome: 'answered', short: 'Yes.', restated: 'q', rounds: 1, steps: [], further: [],
+    objections: [{ id: 'o0-1', status: 'open', text: 'x' }] };
+  const p = margin().geniusPart(qrow(done, { replies: { answer: reply } }));
+  const w = p.querySelector('.fold.genius-work');
+  ok(w && !w.classList.contains('open') && p.lastElementChild === w, p.innerHTML.slice(0, 300));
+  ok(/The Genius's work · checked in 1 round, 1 objection open · 6 stages · 86\u00a0s/.test(w.querySelector('.fold-head').textContent), w.querySelector('.fold-head').textContent);
+});
+
+await check('a_stopped_genius_job_says_so_and_keeps_its_stages', () => {
+  const stopped = gstages.map(x => x.task === 'reading' ? { ...x, state: 'stopped', reason: "stopped by the row's Stop" } : x);
+  const p = margin().geniusPart(qrow(stopped));
+  const w = p.querySelector('.fold.genius-work');
+  ok(w && w.classList.contains('open') && /stopped by the row's Stop · 6 stages/.test(w.querySelector('.fold-head').textContent), w.textContent.slice(0, 200));
+  ok(p.querySelector('.part-head').textContent === 'The Genius', 'a heading of its own when nothing else is shown, not at work');
+  ok(stage(w, 'reading').state === 'stopped' && /stopped by the row's Stop/.test(stage(w, 'reading').what), JSON.stringify(stage(w, 'reading')));
+});
+
+await check('a_stages_words_say_its_round', () => {
+  ok(geniusWords({ task: 'revision', state: 'done', round: 2, rounds: 3, outcome: 'answered' }) === 'round 2 of 3 · answered', 'revision');
+  ok(geniusWords({ task: 'lookup', state: 'done', round: 2, outcome: '1 in Mathlib, by name' }) === 'after revision 1 · 1 in Mathlib, by name', 'lookup');
 });
 
 document.title = JSON.stringify(out);

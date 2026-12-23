@@ -4174,11 +4174,18 @@ async def work_genius(ctx: dict, claim: dict, *, verb: str, request_id: str | No
                           "whose costly steps are avoided or replaced: for example a route that names a Mathlib theorem instead "
                           "of an explicit computation, or fewer and larger steps where the costly ones were concrete. Say in "
                           "your short what you changed and why.")
-    async with ctx["genius_slots"]:                 # a few at a time: the thorough stage is a long reasoning call and a verification loop
-        reply = await genius.answer(bus, llm_for("genius"), llm_for("verifier"), tools, cur, state["claims"],
-                                    mode="ideas" if verb == "ideas" else "answer", request_id=request_id, thorough=verb == "try harder", prior=prior,
-                                    asked=verb != "answer" or request_id is not None,   # a tap, "answer" included; an unasked answer is not
-                                    budget=budgets.get("genius", {}), log=log, progress=progress)
+    bound = work.bind(bus, cur["id"], log=log, author="genius")      # the row's overview of the Genius's stages (R-294)
+    try:
+        async with ctx["genius_slots"]:                 # a few at a time: the thorough stage is a long reasoning call and a verification loop
+            reply = await genius.answer(bus, llm_for("genius"), llm_for("verifier"), tools, cur, state["claims"],
+                                        mode="ideas" if verb == "ideas" else "answer", request_id=request_id, thorough=verb == "try harder", prior=prior,
+                                        asked=verb != "answer" or request_id is not None,   # a tap, "answer" included; an unasked answer is not
+                                        budget=budgets.get("genius", {}), log=log, progress=progress)
+    except Exception as e:
+        await work.failed(f"{type(e).__name__}: {e}")
+        raise
+    finally:
+        work.unbind(bound)
     if verb != "answer" and reply.get("id") and reply.get("steps") and cur.get("kind") != "question":
         # the plan's forecast, from the rates: where its Prove would most likely end (doc/spec/4-proof/forecast.md)
         in_background(ctx, forecast_live.emit(ctx, cur["id"], reply["id"], "plan"))

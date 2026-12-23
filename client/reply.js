@@ -438,7 +438,7 @@ function whatWasDone(ctx, reply, title) {
 /** The Genius's answer as written, before the Critic's checks end (R-233, R-56): on the row at once, marked unchecked,
  *  saying who checks it now; no tap on it, no mark. The reply it names replaces it. `note` is the job's newest
  *  progress note, or null when the job ended without its reply. */
-export function draftBlock(draft, note, ctx0 = null) {
+export function draftBlock(draft, note, ctx0 = null, staged = false) {
   const ctx = ctxOf(ctx0, draft);
   const d = el('div', `reply draft ${draft.outcome}`);
   const head = { answered: draft.mode === 'ideas' ? 'Ideas' : 'Answer', unanswered: 'Not answered',
@@ -446,9 +446,12 @@ export function draftBlock(draft, note, ctx0 = null) {
   // that it is a draft, unchecked, is said once, in its heading; under it who checks it now and how long it took
   d.append(shortEl(`${head}, a draft`, draft.short, 'Genius · not checked yet'));
   const made = `drafted${draft.round > 1 ? `, revision ${draft.round},` : ''}${draft.seconds != null ? ` in ${Math.round(draft.seconds)} s` : ''}`;
-  d.append(el('div', 'small checking', note
-    ? `being checked: ${note.agent || ''} · ${note.text || ''} · ${made}`
-    : `the checks ended without a checked reply · ${made}`));
+  // with the Genius's work shown stage by stage (R-294), who checks it now is its running stage's line
+  if (!staged) {
+    d.append(el('div', 'small checking', note
+      ? `being checked: ${note.agent || ''} · ${note.text || ''} · ${made}`
+      : `the checks ended without a checked reply · ${made}`));
+  }
   if (draft.restated) d.append(readAs(ctx, draft, draft.mode === 'ideas' ? 'Read as' : 'Question as read'));
   stepLists(d, draft, null, ctx, (i) => String(i + 1));
   return d;

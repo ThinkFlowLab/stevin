@@ -643,6 +643,21 @@ export function stageMeta(seconds, cost, calls) {
 const WORK_TASK = { formalise: 'Formalisation', closing: 'Already in Mathlib?', deciding: 'Decided by computation?',
   page: 'Proved on this page?', computed: 'Computed proof', proof: 'Proof search', negation: 'Search on the negation',
   plan: 'Proof plan' };
+/** The stages of the Genius's answer job (R-294), each named with whose it is when it is not the Genius's own. */
+const GENIUS_STAGE = { quick: 'Quick answer', 'quick-check': 'Critic\'s quick reading', draft: 'Draft', lookup: 'Librarian: remembered steps',
+  refute: 'Critic\'s refutation plan', test: 'Experimenter\'s test', reading: 'Critic\'s reading', revision: 'Revision' };
+
+/** A stage of the Genius's job in words: its round, then what came of it, or why it stopped. */
+export function geniusWords(t) {
+  const parts = [];
+  if ((t.task === 'reading' || t.task === 'revision') && t.round) parts.push(`round ${t.round} of ${t.rounds || '?'}`);
+  else if (t.task === 'lookup' && t.round > 1) parts.push(`after revision ${t.round - 1}`);
+  if (t.state === 'stopped') parts.push(t.reason || 'stopped');
+  if (t.state === 'running' && t.stage) parts.push(t.stage);
+  if (t.outcome) parts.push(t.outcome);
+  return parts.join(' · ');
+}
+
 const WORK_STATE = { waiting: 'waits', running: 'running', done: 'done', failed: 'failed', stopped: 'stopped' };
 
 /** Sage's stages (agents/sage.py) and what each does, in a few words. */
@@ -919,6 +934,34 @@ export class Margin {
     return this.folds(`${c.id}#work#${decided ? 'decided' : 'open'}`, head, (b) => {
       for (const x of rows) b.append(this.stageRow(c, x));
     }, { open: !decided, cls: 'list work' });
+  }
+
+  /** The Genius's newest answer job, stage by stage (R-294): open while it runs, folded once its checked answer is in,
+   *  its folded line saying what came of it; kept through a Stop, which its line says. Null when there is none. */
+  geniusWorkBlock(c) {
+    const r = c.record || {};
+    const g = r.geniusWork;
+    if (!g || !(g.tasks || []).length) return null;
+    const reply = [...(r.answers || []), ...Object.values(r.replies || {})].find(a => a && a.id === g.reply);
+    const rows = g.tasks.map(t => ({ task: t.task, state: t.state, name: GENIUS_STAGE[t.task] || t.task, what: geniusWords(t),
+      seconds: t.state === 'running' ? null : t.seconds }));
+    const head = [el('b', 'lh', "The Genius's work")];
+    if (reply) {
+      const open = (reply.objections || []).filter(o => o.status === 'open').length;
+      head.push(' · ', reply.stage === 'quick' ? 'a quick answer, the Critic agrees'
+        : `checked in ${reply.rounds} round${reply.rounds === 1 ? '' : 's'}${open ? `, ${open} objection${open === 1 ? '' : 's'} open` : ''}`);
+    } else if (g.tasks.some(t => t.state === 'running')) head.push(' · at work');
+    else {
+      const why = g.tasks.find(t => t.state === 'stopped' && t.reason);
+      head.push(' · ', why ? why.reason : g.tasks.some(t => t.state === 'failed') ? 'failed' : 'ended without a reply');
+    }
+    const spent = g.tasks.reduce((a, t) => a + (t.state === 'running' ? 0 : Number(t.seconds || 0)), 0);
+    head.push(` · ${rows.length} stage${rows.length === 1 ? '' : 's'}`);
+    if (reply && spent) head.push(` · ${Math.round(spent)}\u00a0s`);
+    // the key says done or not: a fold the mathematician opened stays as they left it until the answer comes
+    return this.folds(`${c.id}#gwork#${g.reply}#${reply ? 'done' : 'open'}`, head, (b) => {
+      for (const x of rows) b.append(this.stageRow(c, x));
+    }, { open: !reply, cls: 'list work genius-work' });
   }
 
   /** The stages of a row's formal work, in the order of the work (R-291, R-292): the Formaliser's tasks as its `work`
@@ -2181,11 +2224,11 @@ export class Margin {
     const r = c.record || {};
     for (const mode of ['answer', 'ideas']) {
       const dr = (r.drafts || {})[mode];
-      if (dr) p.append(draftBlock(dr, ((r.notes) || []).filter(n => n.lane === 'genius').pop() || null, this.ctx(c)));
+      if (dr) p.append(draftBlock(dr, ((r.notes) || []).filter(n => n.lane === 'genius').pop() || null, this.ctx(c), !!r.geniusWork));
     }
     let answers = r.answers || [];
     if (!answers.length) answers = ['answer', 'ideas'].map(m => (r.replies || {})[m]).filter(Boolean);
-    if (!answers.length) return p;
+    if (!answers.length) return this.withGeniusWork(c, p);
     const selected = answers.find(a => a.id === r.selected) || answers[answers.length - 1];
     const shownId = this.viewed.get(c.id);
     const shown = answers.find(a => a.id === shownId) || selected;
@@ -2240,6 +2283,20 @@ export class Margin {
     p.append(rp.outdated ? outdatedFold(blk, rp.outdated, VERB_NAME[replyVerb(rp, r)] || 'tapping it again') : blk);
     const head = p.querySelector('.part-head');       // the part's heading first, above the answers' tabs
     if (head && p.firstChild !== head) p.prepend(head);
+    return this.withGeniusWork(c, p);
+  }
+
+  /** The Genius part with its newest job's stages (R-294): at work, under the draft it is writing (under the part's
+   *  heading while there is none yet); once its checked answer is in, folded at the part's end. */
+  withGeniusWork(c, p) {
+    const gw = this.geniusWorkBlock(c);
+    if (!gw) return p;
+    const done = /#done$/.test(gw.dataset.fold || '');            // opened by a tap or not, it stays at the end
+    if (done) { p.append(gw); return p; }
+    let head = p.querySelector('.part-head');
+    if (!head) { head = partHead('The Genius', gw.classList.contains('open') && /· at work/.test(gw.textContent) ? 'at work' : ''); p.prepend(head); }
+    const drafts = p.querySelectorAll(':scope > .reply.draft');
+    (drafts.length ? drafts[drafts.length - 1] : head).after(gw);      // the answer as drafted first, then how it is being made
     return p;
   }
 

@@ -24,7 +24,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from agents import critic, experimenter, figure, librarian
+from agents import critic, experimenter, figure, librarian, work
 from agents.views import marked
 from agents.bus import PageBus, new_id
 from agents.context import page_context
@@ -183,24 +183,54 @@ def registry_for(tools: dict, *, reply_id: str, claim_id: str, bus: PageBus, pro
             *(lean_tools(tools["kernel"], search=tools.get("search"), log=log, keep=getattr(bus, "append", None), claim_id=claim_id) if tools.get("kernel") is not None else []), *page]
 
 
+async def _begin(task: str, **fields) -> float:
+    """A stage of the job begins, on the row's overview of the Genius's work (R-294); its start, for its seconds."""
+    await work.note(task, "running", **fields)
+    return time.monotonic()
+
+
+async def _end(task: str, t0: float, outcome: str, state: str = "done", **fields) -> None:
+    """A stage ends: what came of it, in a line written by code, and how long it took."""
+    await work.note(task, state, outcome=" ".join(str(outcome).split())[:200], seconds=round(time.monotonic() - t0, 1), **fields)
+
+
+def draft_words(d: dict) -> str:
+    """A draft in a few words: its outcome and its steps by label ("answered · 7 steps: 1 defined, 6 derived")."""
+    steps = d.get("steps") or []
+    counts: dict[str, int] = {}
+    for st in steps:
+        counts[st.get("label") or "lemma"] = counts.get(st.get("label") or "lemma", 0) + 1
+    out = {"answered": "answered", "ill-posed": "the question is ill-posed", "unanswered": "not answered"}.get(d.get("outcome"), d.get("outcome") or "")
+    return out + (f" · {len(steps)} step{'s' if len(steps) != 1 else ''}: " + ", ".join(f"{v} {k}" for k, v in counts.items()) if steps else "")
+
+
 async def _quick(llm, verifier, question: str, context: str, spent: Spent, budget: dict, *, progress, log) -> tuple[dict | None, dict | None, str | None]:
     """The first stage. (answer, the Critic's verdict, None) when the Genius knew at once and the Critic agreed; otherwise
     (None, None, a hint for the thorough stage or None)."""
     await progress("Genius", "do I know this at once?")
-    r = await llm.chat([{"role": "system", "content": GENIUS_QUICK}, {"role": "user", "content": f"The question, as written on the page:\n{question}\n\n{context}"}],
-                       reasoning={"enabled": False}, temperature=0.2, tag="genius.quick", cache=False)
+    t0 = await _begin("quick")
+    with work.doing("quick"):
+        r = await llm.chat([{"role": "system", "content": GENIUS_QUICK}, {"role": "user", "content": f"The question, as written on the page:\n{question}\n\n{context}"}],
+                           reasoning={"enabled": False}, temperature=0.2, tag="genius.quick", cache=False)
     spent.add(r)
     draft = parse_quick(r.get("content") or "")
     if draft is None:
         log("genius: not from memory; to the thorough stage")
+        await _end("quick", t0, "not known at once: thought through below")
         return None, None, None
     draft["model"] = r.get("model")
+    await _end("quick", t0, f"from memory: {draft.get('short') or ''}")
     await progress("Critic", "a quick reading of the quick answer")
-    verdict, rc = await critic.quick_check(verifier, question, context, draft)
+    t1 = await _begin("quick-check")
+    with work.doing("quick-check"):
+        verdict, rc = await critic.quick_check(verifier, question, context, draft)
     spent.add(rc)
     verdict["model"] = rc.get("model")
     if verdict["verdict"] == "agree":
+        await _end("quick-check", t1, f"agrees{': ' + verdict['why'] if verdict.get('why') else ''}")
         return draft, verdict, None
+    said = {"disagree": "disagrees", "unsure": "unsure"}.get(verdict["verdict"], verdict["verdict"])
+    await _end("quick-check", t1, f"{said}{': ' + verdict['why'] if verdict.get('why') else ''}; thought through below")
     log(f"genius: quick answer not agreed ({verdict['verdict']}: {verdict['why']}); to the thorough stage")
     return None, None, (f"A quick answer from memory was given before you were asked to think it through: “{draft['short']}” A reader's "
                         f"quick verdict on it was “{verdict['verdict']}”: {verdict['why']} Treat both as hints, not as facts.")
@@ -251,6 +281,7 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
     tool_calls = int(budget.get("tool_calls", 6))
     page_calls = int(budget.get("page_calls", 8))
     reply_id = new_id("rp")
+    work.tag(reply=reply_id)                  # the overview of this job's stages is this reply's (R-294)
     page = page_tools(bus, page=getattr(bus, "page", None))       # what any stage may pull from the page, this page and the board's others
     context = page_context(claim, claims, tools=True)
     # whole, for every call below that has no page tools to read past a cut: the quick stage and its reading, a
@@ -318,7 +349,7 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
 
     in_mathlib: dict[str, dict] = {}
 
-    async def confirm(steps: list[dict]) -> None:
+    async def confirm(steps: list[dict], rnd: int = 1) -> None:
         # a remembered Mathlib declaration is looked up in the pinned Mathlib, not the literature: an arXiv search for a
         # Mathlib name finds nothing and costs a large share of the job
         for st in steps:
@@ -326,8 +357,12 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
                 in_mathlib[skey(st)] = hit
         todo = [st for st in steps if st["label"] == "remembered" and skey(st) not in confirmed and skey(st) not in in_mathlib
                 ][:max(0, max_confirmed - len(confirmed))]
+        known = sum(1 for st in steps if st["label"] == "remembered" and skey(st) in in_mathlib)
         if not todo:
+            if known and rnd == 1:            # after a revision, a line only when it remembers something new
+                await work.note("lookup", "done", round=rnd, seconds=0, outcome=f"{known} in Mathlib, by name")
             return
+        t0 = await _begin("lookup", round=rnd)
         n_refs = sum(1 for st in todo if st.get("ref"))
         await progress("Librarian", f"looking up what the answer remembers · {len(todo)} result{'s' if len(todo) != 1 else ''}"
                        + (f", {n_refs} reference{'s' if n_refs != 1 else ''} checked part by part" if n_refs else ""))
@@ -342,6 +377,9 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
             confirmed[skey(st)] = {**c, "_text": st["text"]} if c else None
             if ref:
                 references[skey(st)] = ref
+        found = sum(1 for st in todo if confirmed.get(skey(st)))
+        await _end("lookup", t0, f"{len(todo)} looked up in the literature: {found} found, {len(todo) - found} not"
+                   + (f"; {known} in Mathlib, by name" if known else ""), round=rnd)
 
     def mark_hard(steps: list[dict]) -> None:
         # hard by code too: a remembered step the Mathlib check did not find under the name it gives,
@@ -368,19 +406,25 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
         await bus.append(ev)
 
     await progress("Genius", "thinking")
-    draft, why = await _generate(llm, messages, registry, spent, tag="genius" if mode == "answer" else "genius.ideas", **gen)
+    t_draft = await _begin("draft", round=1)
+    with work.doing("draft"):
+        draft, why = await _generate(llm, messages, registry, spent, tag="genius" if mode == "answer" else "genius.ideas", **gen)
     if draft is None:
         # No answer came: try the opposite of what was asked, on a smaller budget, so that the second attempt learns
         # something the first could not — a counterexample, or the small cases that hold: a model can reason through
         # tens of thousands of tokens twice about a claim that is false as stated.
         await progress("Genius", "no answer came; looking for a counterexample instead")
+        await work.note("draft", "running", round=1, stage="no answer came; a second try looks for a counterexample")
         first = why
         messages.append({"role": "user", "content": opposite(claim.get("kind") or "claim", why)})
-        draft, why = await _generate(llm, messages, registry, spent, tag=("genius" if mode == "answer" else "genius.ideas") + ".opposite", **gen)
+        with work.doing("draft"):
+            draft, why = await _generate(llm, messages, registry, spent, tag=("genius" if mode == "answer" else "genius.ideas") + ".opposite", **gen)
         if draft is not None:
             note = f"The first attempt wrote no answer ({no_answer(first)}); this reply is from a second attempt that looked for a counterexample."
         else:
             why = f"{no_answer(first)}; a second attempt that looked for a counterexample wrote none either ({no_answer(why)})"
+    await _end("draft", t_draft, draft_words(draft) + (" · from the second try" if note else "") if draft is not None else f"no answer: {no_answer(why)}",
+               state="done" if draft is not None else "failed", round=1)
     if draft is None:
         draft = {"restated": claim["prose"], "outcome": "unanswered", "short": f"No answer was written: {no_answer(why)}.",
                  "steps": [], "further": [], "testable": None}
@@ -391,12 +435,17 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
         # the Critic's first move: refute. A program where the answer can be tested; its result goes to the step-by-step reading.
         if mode == "answer" and tools.get("sandbox") is not None:
             await progress("Critic", "trying to refute the answer")
-            plan, r = await critic.refute_plan(verifier, question, context, draft, tools=page, page_calls=page_calls)
+            t_ref = await _begin("refute")
+            with work.doing("refute"):
+                plan, r = await critic.refute_plan(verifier, question, context, draft, tools=page, page_calls=page_calls)
             spent.add(r)
             critic_model = r.get("model")
             if not plan["faithful"]:
                 objections.append({"id": "o0-1", "step": None, "severity": "gap", "round": 0, "status": "open",
                                    "text": "The answer restates the question as something other than what was asked."})
+            testing = plan["experiment"] or draft.get("testable")
+            await _end("refute", t_ref, ("a test proposed" if testing and (plan["testable"] or draft.get("testable")) else "nothing to test by a program")
+                       + ("" if plan["faithful"] else "; the answer restates the question as something else"))
             task = plan["experiment"] or (draft.get("testable") and f"Test this statement and search for a counterexample: {draft['testable']['statement']} "
                                                                      f"Range over: {draft['testable']['domain']}")
             if task and (plan["testable"] or draft.get("testable")):
@@ -408,20 +457,27 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
                 drawn = programs_told(await events() if callable(events) else [], claim["id"])
                 task = (f"{whole}\n\nThe question on the page: {question}\nThe answer under test: {draft['short']}"
                         + (f"\n\n{drawn}" if drawn else "") + f"\n\nYour task: {task}")
-                test = await experimenter.experiment(tools["experimenter_llm"], tools["sandbox"], task, purpose="refute", log=log, progress=note_exp,
-                                                     tools=page, **tools.get("experiment_kw", {}))
+                t_test = await _begin("test")
+                with work.doing("test"):
+                    test = await experimenter.experiment(tools["experimenter_llm"], tools["sandbox"], task, purpose="refute", log=log, progress=note_exp,
+                                                         tools=page, **tools.get("experiment_kw", {}))
+                await _end("test", t_test, test.get("text") or test.get("status") or "ended",
+                           state="failed" if test.get("status") == "failed" else "done")
                 spent.usd += test.get("cost") or 0.0
                 await experimenter.append_evidence(bus, claim["id"], test, reply_id=reply_id)
         await looking
         mark_hard(draft["steps"])
         for rnd in range(1, rounds_max + 1):
             await progress("Critic", f"reading the answer step by step · round {rnd} of {rounds_max}")
-            verdict, r = await critic.verify(verifier, question, context, draft, test=test, earlier=[o for o in objections if o["status"] == "open"],
+            t_read = await _begin("reading", round=rnd, rounds=rounds_max)
+            with work.doing("reading"):
+                verdict, r = await critic.verify(verifier, question, context, draft, test=test, earlier=[o for o in objections if o["status"] == "open"],
                                              found=found_in(draft["steps"]), tools=page, page_calls=page_calls, plan=plan)
             spent.add(r)
             critic_model = r.get("model") or critic_model
             if verdict is None:
                 note = "the Critic's reading could not be read; not verified"
+                await _end("reading", t_read, "its reading could not be read", state="failed", round=rnd, rounds=rounds_max)
                 break
             rounds = rnd
             for o in objections:
@@ -430,7 +486,12 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
             for i, o in enumerate(verdict["objections"], 1):
                 objections.append({"id": f"o{rnd}-{i}", "round": rnd, "status": "open", **o})
             told = verdict.get("suggestions") or []
-            suggestions = [{**s, "round": rnd} for s in told]       # the newest reading's: advice, never an objection
+            suggestions = [{**s, "round": rnd} for s in told]
+            n_obj, n_res = len(verdict["objections"]), len(verdict["resolved"])
+            await _end("reading", t_read, ", ".join(x for x in (f"{n_obj} objection{'s' if n_obj != 1 else ''}" if n_obj else "no objection",
+                                                                  f"{n_res} met" if n_res else "",
+                                                                  f"{len(told)} easier route{'s' if len(told) != 1 else ''}" if told else "") if x),
+                       round=rnd, rounds=rounds_max)       # the newest reading's: advice, never an objection
             open_now = [o for o in objections if o["status"] == "open" and o["severity"] != "minor"]
             # "I cannot vouch for this recollection" is not met by rewriting: it stays open and the Librarian looks the step up
             fixable = [o for o in open_now if not (o["severity"] == "gap" and o.get("step") and 0 < o["step"] <= len(draft["steps"])
@@ -439,6 +500,7 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
             if not (fixable or (told and rnd == 1)) or rnd == rounds_max:
                 break
             await progress("Genius", f"revising · round {rnd + 1} of {rounds_max}")
+            t_rev = await _begin("revision", round=rnd + 1, rounds=rounds_max)
             listed = "\n".join(f"- {o['id']}" + (f" (step {o['step']})" if o.get("step") else "") + f" [{o['severity']}]: {o['text']}" for o in fixable)
             if told:
                 listed += ("\n\nThe Critic also suggests (advice, not objections: take one if it makes the plan easier to prove in Lean, "
@@ -447,13 +509,16 @@ async def answer(bus: PageBus, llm, verifier, tools: dict, claim: dict, claims: 
             messages += [{"role": "assistant", "content": json.dumps({**{k: draft[k] for k in ("restated", "outcome", "short", "steps", "further")},
                                                                       **({"claim_from": draft["claimFrom"]} if draft.get("claimFrom") else {})}, ensure_ascii=False)},
                          {"role": "user", "content": GENIUS_REVISE.format(objections=listed)}]
-            revised, why = await _generate(llm, messages, registry, spent, tag="genius.revise", **gen)
+            with work.doing("revision"):
+                revised, why = await _generate(llm, messages, registry, spent, tag="genius.revise", **gen)
             if revised is None:
                 note = f"the revision failed ({why}); this is the version the Critic objected to"
+                await _end("revision", t_rev, f"failed: {why}", state="failed", round=rnd + 1, rounds=rounds_max)
                 break
             draft = revised
+            await _end("revision", t_rev, draft_words(draft), round=rnd + 1, rounds=rounds_max)
             await show(draft, rnd + 1)
-            await confirm(draft["steps"])            # a revision may remember something new
+            await confirm(draft["steps"], rnd + 1)            # a revision may remember something new
             mark_hard(draft["steps"])
     ev = {"type": "reply", "id": reply_id, "claimId": claim["id"], "author": "genius", "mode": mode, "stage": "full", "restated": draft["restated"],
           "outcome": draft["outcome"], "short": draft["short"], "steps": draft["steps"], "further": draft["further"],
