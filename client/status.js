@@ -37,7 +37,7 @@ export function kernelOf(k) {
   let text = `Lean ${version.replace(/^v/, '')} · Mathlib ${rev} · ${where}`;
   let state = 'ok';
   let detail = `${k.kernel || 'Lean 4'} ${version} · Mathlib ${k.mathlib_rev || '?'} · on ${where} (${k.machine || '?'})\n`
-    + `certificate check: comparator ${k.comparator_tag || '?'} · ${k.checker || 'leanchecker'}${k.nanoda ? ' · nanoda' : ''}${k.landrun ? ' · landrun' : ' · landrun off'} (R-5)`;
+    + `certificate check: comparator ${k.comparator_tag || '?'} · ${k.checker || 'leanchecker'}${k.nanoda ? ' · nanoda' : ''}${k.landrun ? ' · landrun' : ' · landrun off'}`;
   // Lean runs a model's code while it elaborates. The kernel service confines every run and tests its own walls at
   // start; walls that are off or failed the test are said in red, like an absent kernel.
   const w = k.walls;
@@ -80,7 +80,7 @@ function sandboxOf(s) {
   if (!s.safe) return { text: 'sandbox UNSAFE, runs nothing', state: 'down', detail: `self-test failed: ${JSON.stringify(s.failed)}` };
   const l = s.limits || {};
   return { text: `sandbox: python ${s.python}`, state: 'ok',
-    detail: `programs the agents wrote run here (R-7: what they find is evidence, never a mark)\npython ${s.python} · ${s.cores} cores\n`
+    detail: `programs the agents wrote run here: what they find is evidence, never a mark\npython ${s.python} · ${s.cores} cores\n`
       + `${l.concurrent} runs × ${l.memoryMbPerRun} MB, swap ${l.swap}, network ${l.network}, CPU ${l.cpuQuotaPercent}%\n`
       + `languages: ${(s.languages || []).join(', ')}\n${s.runs || 0} runs since the service started` };
 }
@@ -104,7 +104,7 @@ function spendOf(b, l, h) {
     : (b.budget_usd && b.spent_usd >= 0.8 * b.budget_usd) ? 'warn' : 'ok';
   const detail = (w ? `the key's week, ${w.part} now: $${w.week_spent.toFixed(2)} of $${w.limit.toFixed(2)} spent this week, $${w.left.toFixed(2)} left in this part, `
     + `today's allowance $${w.day_usd.toFixed(2)}${w.wallet != null ? `, wallet $${w.wallet.toFixed(2)}` : ''}\n` : '')
-    + `agents' spend on this installation today through the metering proxy: $${b.spent_usd.toFixed(4)}; every call is a cloud call (R-19)\n`
+    + `agents' spend on this installation today through the metering proxy: $${b.spent_usd.toFixed(4)}; every call is a cloud call\n`
     + `${b.calls} calls · ${b.blocked || 0} refused while held or not consented`
     + (h ? `\nsince your last action: $${Number(h.since_checkpoint || 0).toFixed(4)}; the hold ${h.hold ? `at ${h.hold_percent}% of ${w ? "today's allowance" : 'the limit'}` : 'is off'}` : '')
     + (lookups != null ? `\nLibrarian lookups today through the egress gateway: ${lookups}${l.cached ? ` (+${l.cached} from the cache)` : ''}`

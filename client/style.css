@@ -374,7 +374,7 @@ main.collapsed #margin-strip button { margin: 0; }
 .ref { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--muted); font-weight: 600; }
 #claims .small, .detail .small, #questions .small { grid-column: 2 / 4; color: var(--muted); font-size: 11.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
 .detail { grid-column: 1 / -1; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--rule); cursor: default; font-size: 12.5px; }
-.detail h4 { margin: 8px 0 3px; font-size: 11px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.detail h4 { margin: 10px 0 3px; font: 600 12px/1.4 system-ui, "Segoe UI", sans-serif; color: #5a5e64; }   /* inside a part: sentence case, below the parts' own headings */
 .detail p { margin: 2px 0 4px; }
 /* a read-back and the Critic's breakdown are free prose (client/prose.js) in a div, with a paragraph's place in the detail */
 .detail .readback-text, .detail .breakdown { margin: 2px 0 4px; }
@@ -906,15 +906,24 @@ details.lean-fold > summary { cursor: pointer; font-size: 0.9em; }
 
 /* A row unfolded: a section one reads, its parts in a fixed order (doc/spec/2-page/rows-and-margin.md). The text of the
    agents is set in the formulas' serif face; whose a part is stands at its right; what only shows is a fold. */
-.detail .part { margin-top: 10px; }
+.detail .part { margin-top: 14px; }
 .detail .part:first-child { margin-top: 2px; }
 .detail p.short, .detail .readback-text, .detail .breakdown, .detail .run-text { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
 /* a research report, a row of its own (R-288): its sections, each heading a fold when it is long, read as the rest of a row */
 .detail .report-lead, .detail .report-sec { font: 14.5px/1.5 KaTeX_Main, Georgia, serif; color: var(--text); }
 .detail .fold.r-sec > .fold-head { color: #44484e; font: 600 13px/1.6 KaTeX_Main, Georgia, serif; margin-top: 4px; }
 .detail h5.r-head { margin: 8px 0 2px; font: 600 13px/1.5 KaTeX_Main, Georgia, serif; }
-.detail p.short { margin: 8px 0 3px; font-weight: 400; }
-.detail .rh { font-weight: 700; margin-right: 2px; }
+.detail p.short { margin: 4px 0 3px; font-weight: 400; }
+/* a part's heading (R-278), the same for every part: small capitals under a rule, whose it is at the right; an agent's
+   text under it set apart by a rule at its left, so a heading inside that text never reads as the next part's */
+.detail .part-head { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 4px; padding-top: 7px; border-top: 1px solid var(--rule);
+  font: 600 11px/1.6 system-ui, "Segoe UI", sans-serif; text-transform: uppercase; letter-spacing: .05em; color: #3a3e44; }
+.detail .part:first-child > .part-head, .detail .part-head:first-child { margin-top: 0; }
+.detail .part-head .by { margin-left: auto; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--muted); text-align: right; }
+.detail .reply + .reply .part-head, .detail .evidence + .reply .part-head { margin-top: 10px; }
+.detail p.short, .detail .breakdown { border-left: 2px solid var(--rule); padding-left: 10px; }
+.detail .breakdown .qed { float: right; margin-left: 8px; }
+.detail p.short.cite { border-left: 0; padding-left: 0; }     /* a source's name over its passage, not an agent's text */
 .detail .by { float: right; margin-left: 10px; font: 11px/2 system-ui, "Segoe UI", sans-serif; color: var(--muted); }
 .detail .origin { margin: 0 0 4px; }
 .detail .reply { border-left: 0; padding-left: 0; margin: 4px 0; }

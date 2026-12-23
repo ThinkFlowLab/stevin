@@ -50,15 +50,26 @@ The verbs on a row depend on its kind (R-31):
 The margin reads as a paper (R-278). Folded, a row is one line: its mark or kind, its identifier, its first words, and
 one short phrase on where it stands (`proved`, "signed", "awaits signature", "ideas", "known · preprint"). Only a row
 at work shows more: what runs, for how long, what it has cost so far, and Stop. Unfolded, a row is a section one reads,
-set in the formulas' serif face, its parts in a fixed order, each saying whose it is:
+set in the formulas' serif face, its parts in a fixed order, the answer right after the statement. Every part but the
+verbs and the record opens with one kind of heading, a line in small capitals under a rule with whose it is at its right
+("PROOF · checked by Lean · explained by the Critic", "IDEAS · Genius", "EVIDENCE · Experimenter · not a proof"), and an
+agent's text under it is set apart by a rule at its left, so that a heading inside that text never reads as the next
+part's:
 
-1. the verbs, the ones done ticked;
-2. the statement: folded once signed ("The Lean statement, signed by …"), the read-back and the Lean as signed;
-3. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`);
-4. the proof: while the row is neither proved nor refuted, the Formaliser's work, task by task (R-291); the Critic's breakdown as text ("The Lean proof explained"); folded, the certificate with the Lean, the hidden steps as a tree of
-   folds, the Mathlib declarations offered ("In Mathlib", one name a line, each a link to its page in the Mathlib
-   documentation). Only on a claim or an example: a definition, an assumption, a question, a note
-   and a figure have no such part;
+1. the verbs, the ones done ticked, and under them, once, what Prove waits for ("Prove is available once the statement
+   below is signed");
+2. the statement: before the signature, what the Lean statement says, the Lean definitions explained (the
+   definitions audit), the Lean, Sign; how it was stated (a preamble with nothing to read, who wrote it, in how many
+   rounds, at what temperature) in a fold; folded once signed ("The Lean statement, signed by …"), the read-back, the Lean definitions explained and the
+   Lean as signed;
+3. the proof: while the row is neither proved nor refuted, headed "Not proved yet", the Formaliser's work, task by task
+   (R-291), the Mathlib declarations related to the statement in its formalisation's stage ("Related in Mathlib", one
+   name a line, each a link to its page in the Mathlib documentation), and nowhere else; once proved, the Critic's
+   breakdown as text, ended by ∎; folded, the certificate with the Lean and the hidden steps as a tree of folds. Only on
+   a claim or an example: a definition, an assumption, a question, a note and a figure have no such part;
+4. the Genius's answer: its text, its steps right under it, then the remarks on it (R-175 in `5-agents/genius.md`). Once
+   the row is proved or refuted, and on a row with no proof of its own, what only bears on a proof to come is left out:
+   the proof cost estimate, the plan's line, the Critic's easier routes;
 5. the evidence: the Experimenter's latest run as text, the runs folded, each with its program and output; the
    Critic's attack;
 6. the sources: the passage a `known` row rests on; what Literature found and searched; the report of each research
@@ -234,9 +245,10 @@ were placed in a section written since, the later section MUST keep them and the
 Folded, a row MUST be one line: its mark or kind, its identifier, its first words, and one short phrase on where it
 stands, said by code from the fold and never by a model; only a row at work MUST show more, on a second line: what
 runs, for how long, what it has cost so far, and its Stop. Unfolded, a row MUST show its parts in the order of the
-Design above (verbs, statement, the Genius's answer, proof, evidence, sources, record), leaving out a part with nothing
+Design above (verbs, statement, proof, the Genius's answer, evidence, sources, record), leaving out a part with nothing
 in it, and a definition, an assumption, a question, a note and a figure MUST NOT have a proof part. A part MUST say
-whose it is. What only shows (a prompt, a program and its output, a Lean file, a certificate, the tree of hidden
+whose it is, in a heading that is the same for every part and unlike any heading an agent's text may hold. Text on the
+page MUST NOT name a rule of this specification, and MUST NOT say twice what the row waits for. What only shows (a prompt, a program and its output, a Lean file, a certificate, the tree of hidden
 steps) MUST be a fold that opens in place, never a button; a prompt or a program MUST be fetched from the record when
 its fold opens, not before; the record MUST be folded and last. A fold opened stays open while the page changes.
 

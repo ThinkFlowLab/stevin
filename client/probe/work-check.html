@@ -105,7 +105,7 @@ await check('a_refutation_and_a_decided_statement_say_so', () => {
 await check('a_row_recorded_before_the_overview_shows_its_search_line', () => {
   const c = { ...row(['open'], undefined), record: { requests: [], search: { status: 'running', turn: 3, maxTurns: 40, statementId: 'st-1' } } };
   const part = margin().proofPart(c);
-  ok(!part.querySelector('.fold.work') && /Not proved\. The search is running, turn 3 of 40/.test(part.textContent), part.textContent.slice(0, 200));
+  ok(!part.querySelector('.fold.work') && /^Not proved yet/i.test(part.querySelector('.part-head').textContent) && /^The search is running, turn 3 of 40/.test(part.querySelector('.search').textContent), part.textContent.slice(0, 200));   // the heading says it once
 });
 
 await check('a_definition_shows_its_formalisation_open_until_its_lean_is_stated', () => {

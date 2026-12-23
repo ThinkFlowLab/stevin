@@ -40,7 +40,7 @@ await check('prove_is_greyed_while_formalise_runs_and_says_why', () => {
   const b = button(formalising, 'prove');
   ok(b.disabled && b.textContent === 'prove' && b.title === 'Prove becomes available after you sign the statement', `${b.disabled} ${b.textContent} ${b.title}`);
   const w = verbButtons(formalising, async () => ({})).querySelector('.note.waits');
-  ok(w && w.textContent === 'prove: Prove becomes available after you sign the statement', w ? w.textContent : 'no reason as text');
+  ok(w && w.textContent === 'Prove becomes available after you sign the statement', w ? w.textContent : 'no reason as text');
 });
 await check('only_the_running_verb_is_its_stop', () => {
   const b = button(formalising, 'formalise');
@@ -132,7 +132,7 @@ await check('the_plan_has_no_tap_of_its_own_and_says_what_is_adopted_and_hidden'
     hidden: [{ item: 's1', kind: 'claim' }, { item: 's3', kind: 'claim' }], waits: ['c7'] };
   const d = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' });
   ok(![...d.querySelectorAll('button')].some(x => /plan/.test(x.textContent)), 'a plan tap is left');
-  ok(/adopted c7 \(stated, not signed\) · hidden: c1.1, c1.3/.test(d.textContent) && /Prove waits for the signature of c7/.test(d.textContent), d.textContent);
+  ok(/Adopted as rows: c7 \(stated, not signed\) · Prove tries c1.1, c1.3 as hidden steps of the proof/.test(d.textContent) && !/waits/.test(d.textContent), d.textContent);   // what Prove waits for is said at the verbs
   ok([...d.querySelectorAll('.step b.num')].map(b => b.textContent).join(',') === 'c1.1,c1.2,c1.3', 'step numbers');
 });
 await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', () => {
@@ -140,7 +140,7 @@ await check('prove_on_a_parent_waits_for_its_adopted_steps_signatures_as_text', 
     record: { notes: [], requests: [], plan: { replyId: 'rp', conditions: [], hidden: [], waits: ['c7', 'c9'] } } };
   const row = verbButtons(parent, async () => ({}));
   const b = [...row.querySelectorAll('button')].find(x => x.textContent === 'prove');
-  ok(b.disabled && row.querySelector('.note.waits').textContent === 'prove: waits for the signature of c7, c9', row.textContent);
+  ok(b.disabled && row.querySelector('.note.waits').textContent === 'Prove is available once c7 and c9 are signed', row.textContent);
 });
 // a tutor page's rows (R-146 to R-148)
 const exerciseRow = { id: 'w1', ref: 'w1', kind: 'exercise', marks: ['open'], buttons: ['check', 'hint'],

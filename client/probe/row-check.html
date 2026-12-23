@@ -8,7 +8,7 @@
 <body>
 <script type="module">
 import { Margin, notesAfter, originWords, stateWords } from '../margin.js';
-import { evidenceBlock } from '../reply.js';
+import { evidenceBlock, replyBlock } from '../reply.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -86,6 +86,62 @@ await check('where_a_row_came_from_in_one_line', () => {
       'from the literature, as its source states it, found for c6', 'written by the tutor', 'read from your ink'], 'the lines');
 });
 
+await check('a_statement_to_sign_shows_what_it_says_and_its_lean_and_folds_how_it_was_stated', () => {
+  // the read-back, the names explained and the Lean open; a preamble with nothing to read and Sage's scores one tap away;
+  // the Mathlib names once, at the formalisation; no rule numbers and no paragraph under the buttons
+  const { mg } = page();
+  const st = { id: 'st', readback: 'It holds.', lean: 'theorem t : True', pipeline: 'sage', rounds: 1, temperature: 0.2, rater: { exactness: 10 },
+    audit: [{ notion: 'True', meaning: 'the true proposition' }], defs: [], preambleDecls: 0 };
+  const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], statementId: 'st',
+    record: { requests: [], statement: st, lemmas: { candidates: [{ decl: 'Nat.le_refl', statement: 'theorem Nat.le_refl (n : ℕ) : n ≤ n' }] } } });
+  mg.claims = [c];
+  const d = mg.detail(c);
+  const sp = d.querySelector('.part.statement');
+  eq([...sp.querySelectorAll('h4')].map(h => h.textContent), ['What the Lean statement says', 'Lean definitions explained', 'The Lean statement'], 'what it says, its names explained, its Lean');
+  const how = sp.querySelector('[data-fold="k1#how-stated"]');
+  ok(how && how.querySelector(':scope > .fold-body').hidden, 'how it was stated, folded');
+  ok(/✓ Preamble/.test(how.textContent) && /in 1 round, at temperature 0\.2 · its Rater: exactness 10/.test(how.textContent), how.textContent);
+  ok(!/R-\d|Signing freezes|Related in Mathlib|read-only|temperature/i.test(sp.textContent.replace(how.textContent, '')), sp.textContent);
+  eq(d.querySelectorAll('[data-fold="k1#lemmas"]').length, 1, 'Related in Mathlib once, at the formalisation');
+  ok(/every proof is checked against it/.test([...sp.querySelectorAll('button')].find(b => /freeze/.test(b.textContent)).title), 'what signing does, on Sign');
+});
+
+await check('a_signed_statement_opens_to_its_read_back_its_lean_definitions_explained_and_its_lean', () => {
+  const { mg } = page();
+  const st = { id: 'st', readback: 'It holds.', lean: 'theorem t : True', audit: [{ notion: 'True', meaning: 'the true proposition' }], defs: [], preambleDecls: 0 };
+  const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], statementId: 'st', signedStatementId: 'st', record: { requests: [], statement: st, signature: { signer: 'me' } } });
+  mg.claims = [c];
+  const f = mg.detail(c).querySelector('.part.statement [data-fold="k1#statement"]');
+  ok(f && [...f.querySelectorAll('h4')].some(h => h.textContent === 'Lean definitions explained') && f.querySelector('table.audit') && f.querySelector('.lean-box, pre.lean'), f ? f.textContent : 'no fold');
+});
+
+await check('a_quick_answer_says_it_was_checked_in_its_heading_and_how_it_was_made_in_what_was_done', () => {
+  const reply = { id: 'rq1', mode: 'answer', stage: 'quick', outcome: 'answered', short: 'The prime factors are 2, 7, 11 and 13.', restated: 'q',
+    objections: [], resolved: [], further: [], steps: [], critic: { why: 'all four are prime' } };
+  const d = replyBlock(reply, () => {}, null, null, { key: 'q1' });
+  eq(d.querySelector('.part-head').textContent, 'Quick answerGenius · checked by the Critic', 'the heading');
+  const done = d.querySelector('[data-fold="q1#rq1#done"]');
+  ok(!/without reasoning/.test(d.textContent.replace(done.textContent, '')) && /answered at once, without reasoning; the Critic's one quick reading: all four are prime/.test(done.textContent), d.textContent);
+});
+
+await check('a_proof_plan_says_whose_it_is_in_its_heading_and_nothing_of_its_model', () => {
+  const d = replyBlock({ id: 'pl1', mode: 'plan', outcome: 'answered', short: 'Two lemmas.', model: 'some-model', steps: [{ text: 'lemma a : True', status: 'open' }] }, () => {}, null, null, { key: 'c1' });
+  eq(d.querySelector('.part-head').textContent, 'PlanFormaliser', 'its heading');
+  ok(!d.querySelector('.provenance') && !/never certified|some-model/.test(d.textContent), d.textContent);
+});
+
+await check('a_proved_rows_answer_drops_its_estimate_its_plan_line_and_its_easier_routes', () => {
+  const reply = { id: 'rp1', mode: 'ideas', stage: 'full', outcome: 'answered', short: 's', restated: 'q', objections: [], resolved: [], further: [],
+    forecast: { verdict: 'today', sign: 'check', line: 'today', stage: 'plan', calibrated: false, p50: 3 }, suggestions: [{ step: 1, text: 'use norm_num' }],
+    steps: [{ item: 's1', kind: 'claim', label: 'derived', text: 'compute' }] };
+  const view = { replyId: 'rp1', conditions: [], hidden: [{ item: 's1', kind: 'claim' }], waits: [] };
+  const open = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' }, { key: 'c1' });
+  const done = replyBlock(reply, () => {}, null, { rows: [], view, ref: 'c1' }, { key: 'c1', decided: true });
+  eq([!!open.querySelector('.forecast'), !!open.querySelector('.plan'), !!open.querySelector('.suggestion')], [true, true, true], 'while open');
+  eq([!!done.querySelector('.forecast'), !!done.querySelector('.plan'), !!done.querySelector('.suggestion')], [false, false, false], 'once proved or refuted');
+  eq(done.querySelector('.part-head').textContent, 'IdeasGenius', 'its heading and whose it is');
+});
+
 await check('unfolded_its_parts_stand_in_a_fixed_order_and_the_record_is_folded_last', () => {
   const { mg } = page();
   const c = row('k1', 'c1', 'claim', { buttons: ['formalise', 'prove'], marks: ['proved'], statementId: 'st', signedStatementId: 'st',
@@ -95,11 +151,16 @@ await check('unfolded_its_parts_stand_in_a_fixed_order_and_the_record_is_folded_
       literature: [{ rows: [], searched: [{ where: 'zbmath', hits: 0 }] }], told: [{ id: 't1', agent: 'Formaliser', verb: 'formalise', calls: 2, cost: 0.01 }] } });
   mg.claims = [c];
   const d = mg.detail(c);
-  eq([...d.children].map(p => p.className), ['part verbs-part', 'part statement', 'part genius', 'part proof', 'part evidence-part', 'part sources', 'part record'], 'the order');
+  eq([...d.children].map(p => p.className), ['part verbs-part', 'part statement', 'part proof', 'part genius', 'part evidence-part', 'part sources', 'part record'], 'the order: the answer after the statement');
+  // every part but the verbs and the record under one kind of heading, whose it is at its right; no run-in heading left
+  eq([...d.querySelectorAll('.part-head')].map(h => [h.querySelector('.rh').textContent, (h.querySelector('.by') || {}).textContent]),
+    [['Statement', 'Formaliser'], ['Proof', 'checked by Lean · explained by the Critic'], ['Answer', 'Genius'], ['Evidence', 'Experimenter · not a proof'], ['Literature', 'Librarian']], 'the parts\' headings');
+  ok(!d.querySelector('b.rh') && ![...d.querySelectorAll('p.short')].some(x => x.querySelector('.rh')), 'a run-in heading in a text');
+  ok(/\u220e$/.test(d.querySelector('.proof .breakdown').textContent.trim()), 'the proof ends with its sign');
   eq([...d.querySelectorAll('.verbs button')].map(b => b.textContent).slice(0, 2), ['formalise ✓', 'prove'], 'the verbs, the one done ticked');
   const folded = (sel) => { const f = d.querySelector(sel); return f && f.querySelector(':scope > .fold-body').hidden; };
   eq([folded('.statement .fold'), folded('.fold.certificate'), folded('.fold.record')], [true, true, true], 'the signed statement, the certificate and the record are folds, shut');
-  eq(d.querySelector('.proof .breakdown').textContent.trim(), 'Trivially.', 'the proof is the breakdown as text');
+  eq(d.querySelector('.proof .breakdown').textContent.trim(), 'Trivially.\u220e', 'the proof is the breakdown as text, ended');
 });
 
 await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it', () => {
@@ -116,7 +177,7 @@ await check('the_unfolded_row_reads_without_its_clutter_and_the_record_keeps_it'
   const heads = [...d.querySelectorAll('.fold-head')].map(h => h.textContent.replace(/^[▸▾] /, ''));
   eq(d.querySelector('.part.record .origin') !== null && !d.querySelector('.part.statement .origin'), true, 'where the row came from is in the record only');
   ok(heads.includes('The Lean statement, signed by me') && !/read-back and Lean/.test(d.textContent), heads.join(' | '));
-  eq(d.querySelector('.proof .by').textContent, 'The Lean proof explained', 'the breakdown said in plain words');
+  eq(d.querySelector('.proof .part-head .by').textContent, 'checked by Lean · explained by the Critic', 'the breakdown said in plain words');
   ok(!/steps:|build_solution/.test(d.querySelector('.fold.certificate').textContent), d.querySelector('.fold.certificate').textContent);
   const check = d.querySelector('.part.record [data-fold="k1#certificate-check"]');
   ok(check && /^. ?Certificate check: 2 of 3 steps passed, 1 not run$/.test(check.querySelector('.fold-head').textContent), check ? check.textContent : 'no certificate check in the record');
@@ -143,7 +204,7 @@ await check('a_research_tasks_report_is_a_fold_in_the_sources_not_a_button', asy
   mg.claims = [c];
   const d = mg.detail(c);
   const src = d.querySelector('.part.sources');
-  ok(src && /^Research\./.test(src.querySelector('.short').textContent), src ? src.textContent : 'no sources part');
+  ok(src && src.querySelector('.part-head .rh').textContent === 'Research', src ? src.textContent : 'no sources part');
   eq(src.querySelector('.research .small').textContent, 'nothing found · 1 query', 'its verdict and counts in one line');
   eq(src.querySelectorAll('.research button').length, 0, 'no button that only shows');
   const fold = src.querySelector('[data-fold="k1#research-lit1"]');
@@ -229,7 +290,7 @@ await check('under_an_answer_the_steps_asked_are_open_one_line_each_and_further_
   const d = mg.detail(c);
   const steps = d.querySelector('.fold.steps'), further = d.querySelector('.fold.further');
   eq([steps.querySelector(':scope > .fold-body').hidden, further.querySelector(':scope > .fold-body').hidden], [false, true], 'steps open, further folded');
-  ok(/Steps, as asked · 2 1 derived · 1 remembered/.test(steps.querySelector('.fold-head').textContent), steps.querySelector('.fold-head').textContent);
+  ok(/Steps, as asked · 1 derived, 1 remembered$/.test(steps.querySelector('.fold-head').textContent), steps.querySelector('.fold-head').textContent);
   const lines = [...steps.querySelectorAll('.fold.step')];
   eq(lines.map(l => l.querySelector('.fold-body').hidden), [true, true], 'each step one line');
   const to = lines[0].querySelector('.fold-head a.ref-link');
