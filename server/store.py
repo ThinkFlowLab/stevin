@@ -180,6 +180,8 @@ CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
 # the Formaliser's tasks a `work` event names, and their states (agents/work.py keeps the same lists, R-291)
 WORK_TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")     # in the overview's order
+# where a compiled proof's certificate check stands: no task of a job, which it outlives, so no Stop ends it (`check_of`)
+CHECK_TASK = "certificate"
 # the Genius's answer job, stage by stage (agents/work.GENIUS_TASKS, R-294): shown in the order they ran
 GENIUS_WORK_TASKS = ("quick", "quick-check", "draft", "lookup", "refute", "test", "reading", "revision")
 WORK_STATES = ("waiting", "running", "done", "failed", "stopped")
@@ -304,7 +306,7 @@ def validate(ev: object) -> str | None:
     if not isinstance(ev.get("id"), str) or not ev["id"]:
         return "missing id"
     if t == "work":                      # the Formaliser's tasks and their states (agents/work.py, R-291)
-        tasks = GENIUS_WORK_TASKS if ev.get("author") == "genius" else WORK_TASKS
+        tasks = GENIUS_WORK_TASKS if ev.get("author") == "genius" else (*WORK_TASKS, CHECK_TASK)
         if ev.get("task") not in tasks or ev.get("state") not in WORK_STATES:
             return f"work: unknown task or state ({ev.get('task')!r}, {ev.get('state')!r})"
     if t == "stroke":
@@ -979,7 +981,8 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
     running when a Stop of the formal lane cancelled its job is "stopped"; when the page's driver ended or fell under it
     (the server's closing note on the lane), "stopped" by that. None when the row has no `work` event (a page
     recorded before them: the margin shows its search's line as before). Pure."""
-    evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid and e.get("author") != "genius"]
+    evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid and e.get("author") != "genius"
+           and e.get("task") != CHECK_TASK]
     if not evs:
         return None
     begun = [i for i, e in enumerate(evs) if e.get("task") == "formalise" and e.get("stage") == "begun"]
@@ -1016,6 +1019,21 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
                           if x.get("task") == "formalise" and x.get("stage") and x.get("stage") != "begun"]
         out.append(w)
     return out
+
+
+def check_of(compiled_id: str | None, by_type: dict[str, list[dict]]) -> dict | None:
+    """Where the certificate check of a compiled file stands (R-292): waiting, with the jobs and the checks before it, or
+    running, and whether it is the second try. None when nothing was said of it, or when a check of the file has ended or
+    the page's driver has fallen since. Pure."""
+    said = [e for e in by_type.get("work", []) if e.get("task") == CHECK_TASK and e.get("compiledId") == compiled_id]
+    if not said:
+        return None
+    last = max(said, key=_order)
+    ended = [c for c in by_type.get("certificate", []) if c.get("compiledId") == compiled_id]
+    fell = [g for g in by_type.get("progress", []) if g.get("claimId") == last.get("claimId") and g.get("author") == "server" and g.get("error")]
+    if any(_order(e) > _order(last) for e in (*ended, *fell)):
+        return None
+    return {k: last[k] for k in ("state", "jobs", "checks", "second") if last.get(k) is not None}
 
 
 def genius_work_of(cid: str, by_type: dict[str, list[dict]]) -> dict | None:
@@ -1104,7 +1122,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
                                                    # a proof a program offered (R-262): its offer, whose breakdown the driver writes unasked
                                                    **({"offerId": cert["offerId"]} if cert.get("offerId") else {}),
                                                    # a tentative proof (R-272), and the compiled file a certificate answered
-                                                   **{k: cert[k] for k in ("pending", "compiledId", "gaveUp") if cert.get(k)}}),
+                                                   **{k: cert[k] for k in ("pending", "compiledId", "gaveUp") if cert.get(k)},
+                                                   **({"check": now} if cert.get("pending") and (now := check_of(cert.get("id"), by_type)) else {})}),
         # the compiled proofs of the signed statement that the certificate check rejected, oldest first: their Lean is
         # fetched when it is opened (R-272)
         **({"rejectedProofs": rejected} if (rejected := [

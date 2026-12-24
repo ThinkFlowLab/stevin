@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import uuid
 import contextlib
 import hashlib
 import os
@@ -49,6 +51,22 @@ def held_by_other(status: int, answer: dict, text: str) -> bool:
 def installation() -> str:
     """This installation's name for a kernel it may share with another, made from where it is: a REPL never serves two."""
     return hashlib.sha256(f"{socket.gethostname()}:{os.getuid()}:{ROOT}".encode()).hexdigest()[:16]
+
+
+# who is told where a certificate check stands while it waits and runs (`watched`): an async function of one dict
+_WATCH: contextvars.ContextVar = contextvars.ContextVar("certificate_check_watch", default=None)
+WATCH_S = 3.0               # how often the kernel is asked
+
+
+@contextlib.contextmanager
+def watched(say):
+    """Inside, `say` is told of every change in where a `certify` stands: `{"state": "waiting", "jobs": n, "checks": n}` or
+    `{"state": "running"}`, with `second` on its second try."""
+    token = _WATCH.set(say)
+    try:
+        yield
+    finally:
+        _WATCH.reset(token)
 
 
 class KernelClient:
@@ -145,6 +163,32 @@ class KernelClient:
             status, d = await self.add_challenge(name, challenge)
         return name, status, d
 
+    async def _certify_watched(self, body: dict, second: bool) -> tuple[int, dict]:
+        """One `/certify`, and while it is out, whoever watches told where it stands (`watched`). A kernel that does not
+        say, or a watcher that fails, changes nothing about the check."""
+        say = _WATCH.get()
+        if say is None:
+            return await self._post("/certify", body)
+        ticket = uuid.uuid4().hex
+
+        async def watch():
+            last = None
+            while True:
+                await asyncio.sleep(WATCH_S)
+                with contextlib.suppress(Exception):
+                    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
+                        async with s.get(f"{self.url}/checks/{ticket}", headers=self.headers) as r:
+                            now = await r.json() if r.status == 200 else None
+                    if now and now != last:
+                        await say({**now, **({"second": True} if second else {})})
+                        last = now
+        watcher = asyncio.create_task(watch())
+        try:
+            return await self._post("/certify", {**body, "ticket": ticket})
+        finally:
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+
     async def certify(self, name: str, solution: str, theorem_names: list[str], challenge: str | None = None,
                       timeout_s: float | None = None, parts: dict[str, str] | None = None, session: str | None = None,
                       background: bool = False) -> dict:
@@ -167,7 +211,7 @@ class KernelClient:
                 **({"session": session} if session else {}), **({"background": True} if background else {})}
         tries: list[dict] = []
         for again in ({}, {"one_at_a_time": True}):
-            status, d = await self._post("/certify", {**body, **again})
+            status, d = await self._certify_watched({**body, **again}, second=bool(again))
             if status != 200:
                 fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
                 return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}", "noVerdict": True,

@@ -5,7 +5,7 @@
      Chrome by tests/test_work_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
-import { Margin, gaveUpWords, geniusWords, marker, statedWords, workWords, workWon } from '../margin.js';
+import { Margin, checkWords, gaveUpWords, geniusWords, marker, statedWords, workWords, workWon } from '../margin.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -85,6 +85,21 @@ await check('a_check_without_a_verdict_keeps_the_dashed_mark_beside_a_warning_sa
   const x = stage(mg.workBlock(c), 'certificate');
   ok(x.state === 'failed' && /no verdict: timeout after 525 s/.test(x.what), JSON.stringify([x.state, x.what]));
   ok(!/RAM/.test(gaveUpWords({ kind: 'service', why: 'the kernel service answered HTTP 500' })), 'a kernel that did not answer is no matter of memory');
+});
+
+await check('a_waiting_check_says_how_many_jobs_are_before_it', () => {
+  const mg = margin();
+  const at = (check) => mg.workBlock(row(['proved'], work.slice(0, 3), { certificate: { id: 'se-1', pending: true, check, solution: 'theorem x : True := trivial', seconds: {}, steps: [] } }));
+  let d = at({ state: 'waiting', jobs: 2, checks: 1 });
+  let x = stage(d, 'certificate');
+  ok(x.state === 'waiting' && /^waiting, 3 jobs before it/.test(x.what), JSON.stringify([x.state, x.what]));
+  ok(/certificate check waiting, 3 jobs before it/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
+  x.el.querySelector('.fold-head').click();
+  ok(/2 jobs use Lean or wait for it · 1 certificate check came first/.test(x.el.querySelector('.check-waits').textContent), x.el.textContent);
+  d = at({ state: 'running', second: true });
+  x = stage(d, 'certificate');
+  ok(x.state === 'running' && x.what === 'running · second try, one kernel at a time', JSON.stringify([x.state, x.what]));
+  ok(checkWords({ state: 'waiting', jobs: 1 }) === 'waiting, 1 job before it' && checkWords(undefined) === '', checkWords({ state: 'waiting', jobs: 1 }));
 });
 
 await check('a_rejected_proof_stays_under_not_proved_yet_with_its_lean', async () => {

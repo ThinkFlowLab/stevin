@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 
 from agents.bus import new_id
+from agents.kernel_client import watched
 from kernel.certificate import PERMITTED_AXIOM_SET
 from server.marks import _order
 
@@ -75,9 +76,15 @@ async def certify(bus, kernel, claim: dict, statement: dict, compiled: dict, *, 
     the row (a stopped search) and by the Chair. `check(background)`: the route's own check of the file (an assembly's
     timeout); by default the kernel's."""
     sol = compiled["solution"]
+
+    async def stands(now: dict) -> None:
+        """Where the check stands, on the row (R-292): what it waits for, and when it runs."""
+        await bus.append({"type": "work", "id": new_id("wk"), "claimId": claim["id"], "statementId": statement["id"], "author": "formaliser",
+                          "task": "certificate", "compiledId": compiled["id"], **now})
     # nobody waits for it: on a small machine it waits for the page to be idle, and holds no job back meanwhile
-    res = await (check(True) if check is not None else
-                 kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"), background=True))
+    with watched(stands):
+        res = await (check(True) if check is not None else
+                     kernel.certify(statement["name"], sol, [statement["theorem"]], challenge=statement.get("lean"), background=True))
     ev = await bus.append({**certificate_event(claim, statement, res, solution=sol, axioms=compiled.get("axioms") or [],
                                                turns=compiled.get("turn", 0), sha=compiled.get("solutionSha"),
                                                extra={k: compiled[k] for k in CARRIED if compiled.get(k)}),

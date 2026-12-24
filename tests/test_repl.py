@@ -514,3 +514,45 @@ async def test_a_background_check_waits_for_the_page_to_be_idle_and_holds_no_job
     await p.release("b")
     await asyncio.wait_for(t, 5)
     await p.close()
+
+
+async def test_a_waiting_check_says_what_is_before_it_and_then_that_it_runs(tmp_path, monkeypatch):
+    """R-292: through the service and its client: the job that has the REPL and the one that waits for it are before a
+    background check, a second check has the first before it, and both are told when they run; the answer is the check's."""
+    from agents import kernel_client
+    monkeypatch.setattr(kernel_client, "WATCH_S", 0.02)
+    server, k, client = await _served(tmp_path, monkeypatch)
+    k.certify_alone, k.repls.gate = True, k.token         # as the kernel makes its pool: a REPL's file takes no slot
+    go = asyncio.Event()
+
+    async def certify_(name, *a, **kw):
+        async with k.slot(why="a certificate check"):
+            await go.wait()
+        return {"accepted": True, "name": name, "steps": [], "seconds": {}, "failure": None}
+    monkeypatch.setattr(k, "_certify", certify_)
+    said = {"CA": [], "CB": []}
+
+    async def check(name):
+        async def say(now):
+            said[name].append(now)
+        with kernel_client.watched(say):
+            return await client.certify(name, "theorem t : True := trivial", ["t"], background=True)
+    try:
+        await client.compile("import Mathlib\nseen", ["t"], session="a")
+        first = asyncio.create_task(check("CA"))
+        await until(lambda: said["CA"] == [{"state": "waiting", "checks": 0, "jobs": 1}])
+        waits = asyncio.create_task(client.compile("import Mathlib\nseen", ["t"], session="b"))
+        await until(lambda: said["CA"][-1]["jobs"] == 2)
+        second = asyncio.create_task(check("CB"))
+        await until(lambda: said["CB"] and said["CB"][-1] == {"state": "waiting", "checks": 1, "jobs": 2})
+        await client.repls(release="a")
+        await asyncio.wait_for(waits, 10)
+        await client.repls(release="b")
+        await until(lambda: said["CA"][-1] == {"state": "running"})
+        go.set()
+        assert (await asyncio.wait_for(first, 10))["accepted"] and (await asyncio.wait_for(second, 10))["accepted"]
+        assert k.checking == {} and k.standing("nothing") is None
+        assert (await client.certify("CA", "x", ["t"]))["accepted"], "nobody watches: the check alone"
+    finally:
+        go.set()
+        await server.close()

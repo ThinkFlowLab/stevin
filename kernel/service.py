@@ -31,6 +31,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import contextlib
+import contextvars
 import hashlib
 import json
 import logging
@@ -70,6 +71,9 @@ def _path(p: str) -> Path:
     return q if q.is_absolute() else ROOT / q
 
 
+# the certificate check the code running now belongs to: its entry in `Kernel.checking`, which says "running" once a run of
+# it has its slot
+_CHECK: contextvars.ContextVar[dict | None] = contextvars.ContextVar("certificate_check", default=None)
 CUT = (124, 125, 137)     # the exits of a run that was cut (its clock, its walls, its memory): no verdict on the file
 PARANOID_CLOCK = 1.75     # a certification's clock under --paranoid, its five runs at once (measured 1.38 times one)
 
@@ -189,6 +193,7 @@ class Kernel:
         self.nanoda_enabled = self.nanoda.exists() or self.checker == "lake"     # nanoda comes with the toolchain since v4.35.0
         self.systemd = shutil.which("systemd-run") is not None and self._user_systemd()
         self.slots = max(1, int(own.get("slots", derived["slots"])))
+        self.checking: dict[str, dict] = {}                # the certificate checks asked for and not answered, oldest first
         self.lock = asyncio.Semaphore(self.slots)          # one slot per cold Lean run, whatever it is; a REPL's file takes none
         self.certify_alone = derived["alone"]              # under 16 GB every cold run has the machine alone (`slot`)
         # and a token of the machine's pool, shared with every other account's kernel (kernel/pool.py)
@@ -467,6 +472,8 @@ class Kernel:
                 await stack.enter_async_context(repls.certifying(job, True, why))
             await stack.enter_async_context(self.lock)
             await stack.enter_async_context(self.token())
+            if (check := _CHECK.get()) is not None:
+                check["state"] = "running"
             yield
 
     @contextlib.asynccontextmanager
@@ -704,8 +711,8 @@ class Kernel:
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
                       parts: dict[str, str] | None = None, session: str | None = None, background: bool = False,
-                      one_at_a_time: bool = False) -> dict:
-        """`parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
+                      one_at_a_time: bool = False, ticket: str | None = None) -> dict:
+        """`ticket`: the caller's name for this check, by which it asks where it stands (`standing`). `parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
         written into the certification's own project and built there with it, never kept. `session`: the job that asks,
         whose REPL another may have meanwhile (kernel/repl.py). `background`: a compiled proof's check (R-272), which
         on a machine where a check runs alone waits for the page to be idle without holding back its jobs.
@@ -716,11 +723,31 @@ class Kernel:
         for m in parts or {}:
             if not valid_part_module(m, name):
                 raise web.HTTPBadRequest(text=f"a part's module must be Parts.<Name>.<Name>: {m!r}")
-        async with self.name_lock(name):
-            if self.repls is None:
-                return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
-            async with self.repls.certifying(session, self.certify_alone, background=background):
-                return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
+        key, entry = ticket or uuid.uuid4().hex, {"state": "waiting"}
+        self.checking[key] = entry
+        token = _CHECK.set(entry)
+        try:
+            async with self.name_lock(name):
+                if self.repls is None:
+                    return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
+                async with self.repls.certifying(session, self.certify_alone, background=background):
+                    return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
+        finally:
+            _CHECK.reset(token)
+            if self.checking.get(key) is entry:
+                del self.checking[key]
+
+    def standing(self, ticket: str) -> dict | None:
+        """Where a certificate check stands: running, or waiting with what is before it, the checks that came earlier
+        (`checks`) and, where a check needs the machine alone, the jobs that use Lean or wait for it (`jobs`), which go
+        first (`ReplPool.certifying`). None for a check this kernel does not have."""
+        entry = self.checking.get(ticket)
+        if entry is None:
+            return None
+        if entry["state"] == "running":
+            return {"state": "running"}
+        return {"state": "waiting", "checks": list(self.checking).index(ticket),
+                "jobs": self.repls.jobs() if self.repls is not None and self.certify_alone else 0}
 
     def run_project(self, name: str) -> Path:
         """A Lean project of one certification's own (exploit 16): the kernel project's lakefile, manifest
@@ -1066,10 +1093,19 @@ async def certify(request: web.Request) -> web.Response:
     session = body.get("session")
     if session is not None and not (isinstance(session, str) and NAME_OF_A_JOB.fullmatch(session)):
         raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
+    ticket = body.get("ticket")
+    if ticket is not None and not (isinstance(ticket, str) and NAME_OF_A_JOB.fullmatch(ticket)):
+        raise web.HTTPBadRequest(text="ticket must be [A-Za-z0-9_-]{1,64}")
     _kernel(request).refuse_if_unsafe()
-    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session,
+    return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session, ticket=ticket,
                                                             background=body.get("background") is True,
                                                             one_at_a_time=body.get("one_at_a_time") is True))
+
+
+async def check_route(request: web.Request) -> web.Response:
+    """Where a certificate check stands (`Kernel.standing`), by the ticket its caller gave it."""
+    got = _kernel(request).standing(request.match_info["ticket"])
+    return web.json_response(got if got is not None else {"error": "no such check"}, status=200 if got is not None else 404)
 
 
 def load_config() -> dict:
@@ -1097,6 +1133,7 @@ def make_app(cfg: dict | None = None, lean_dir: Path = LEAN) -> web.Application:
     app.router.add_post("/compile", compile_)
     app.router.add_post("/challenges", challenges)
     app.router.add_post("/certify", certify)
+    app.router.add_get("/checks/{ticket}", check_route)
     app.router.add_post("/repls", repls_route)
     app.router.add_post("/hold", hold_route)
     app.router.add_post("/release", release_route)

@@ -304,7 +304,11 @@ time, cost and calls at the right of the line; a stage with more to show folds o
 level in. The stages are the formalisation, the attempts before the search, the computed proof, the proof search, the search on the negation, the proof plan (its tree under it) and,
 last, the certificate (the checkers' times, the axioms and the proof in Lean). A compiled proof the certificate check
 rejected MUST stay in the list, failed, with why, the check's steps and its Lean (R-272 in `3-statements/marks.md`),
-under "Not proved yet" while the row is open. A page recorded before the `work`
+under "Not proved yet" while the row is open. While a compiled proof's certificate is pending, its line and the list's
+folded heading MUST say where the check stands: that it waits, with how many jobs are before it (the jobs that use Lean
+or wait for it, where the check needs the machine alone, and the checks that came first), that it runs, and that it is
+the second try, one kernel at a time. Jobs that start meanwhile go first, so the number can rise; the opened line says
+so. The check outlives the job that found the proof: a Stop of the row MUST NOT mark it stopped. A page recorded before the `work`
 events MUST show what its record has (the lookups, the closing, the deciding, the tree, the certificate) as such
 stages; what a stage says is not said again in a line of its own above the list.
 

@@ -310,6 +310,14 @@ export function gaveUpWords(gave, exercise = false) {
     + `Check it on a machine with more RAM: save the page's archive and run ./stevinctl recheck <archive.zip> --all there. ${again}`;
 }
 
+/** Where a pending certificate check stands (R-292): how many jobs are before it, or that it runs; '' when not known. */
+export function checkWords(check) {
+  if (!check) return '';
+  const n = Number(check.jobs || 0) + Number(check.checks || 0);
+  const now = check.state === 'running' ? 'running' : n ? `waiting, ${n} job${n === 1 ? '' : 's'} before it` : 'waiting for Lean to be free';
+  return `${now}${check.second ? ' · second try, one kernel at a time' : ''}`;
+}
+
 /** What its proof is waiting for, or stopped on, of a row's record; null for a row without such a proof. */
 const gaveUp = (claim) => { const ce = (claim.record || {}).certificate; return ce && ce.pending && ce.gaveUp ? ce.gaveUp : null; };
 
@@ -951,7 +959,7 @@ export class Margin {
       const failed = tasks.find(t => t.state === 'failed');
       if (why) head.push(' · ', why.reason); else if (failed && !decided) head.push(' · failed');
     }
-    if (decided && ce && provable(c)) head.push(ce.gaveUp ? ' · not certified' : ce.pending ? ' · certificate pending' : ' · certificate accepted');
+    if (decided && ce && provable(c)) head.push(ce.gaveUp ? ' · not certified' : ce.pending ? (ce.check ? ` · certificate check ${checkWords(ce.check)}` : ' · certificate pending') : ' · certificate accepted');
     const n = rows.filter(x => x.task !== 'certificate' && x.task !== 'rejected').length;
     if (tasks.length) head.push(` · ${n} task${n === 1 ? '' : 's'}`);
     // the key says decided or not: a fold the mathematician opened stays as they left it until the answer changes
@@ -1079,11 +1087,17 @@ export class Margin {
     if (ce && (marks.includes('proved') || marks.includes('refuted'))) {
       const refuted = marks.includes('refuted');
       const secs = Math.max(0, ...Object.values(ce.seconds || {}).map(Number).filter(v => !Number.isNaN(v)));
-      rows.push({ task: 'certificate', state: ce.gaveUp ? 'failed' : ce.pending ? 'running' : 'done', name: 'Certificate', cls: 'certificate', key: `${c.id}#certificate`, lazy: true,
-        what: ce.gaveUp ? `no verdict: ${ce.gaveUp.why || 'the check did not finish'}` : ce.pending ? 'pending: the proof is drawn dashed until the check accepts it'
+      rows.push({ task: 'certificate', state: ce.gaveUp ? 'failed' : ce.pending ? (ce.check || {}).state || 'running' : 'done', name: 'Certificate', cls: 'certificate', key: `${c.id}#certificate`, lazy: true,
+        what: ce.gaveUp ? `no verdict: ${ce.gaveUp.why || 'the check did not finish'}` : ce.pending ? (checkWords(ce.check) || 'pending: the proof is drawn dashed until the check accepts it')
           : `${refuted ? 'refuted' : 'proved'} by Lean's kernel${ce.turns ? ` · ${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : ce.oracle ? ' · oracle proof' : ''}`,
         seconds: secs || null,
         body: (b) => {
+          if (ce.check && ce.check.state === 'waiting') {
+            const { jobs = 0, checks = 0 } = ce.check;
+            b.append(el('div', 'small check-waits', [jobs ? `${jobs} job${jobs === 1 ? ' uses' : 's use'} Lean or wait${jobs === 1 ? 's' : ''} for it` : '',
+              checks ? `${checks} certificate check${checks === 1 ? '' : 's'} came first` : ''].filter(Boolean).join(' · ')
+              + `${jobs || checks ? '. ' : ''}${jobs ? 'The check needs this machine\'s memory to itself: jobs that start meanwhile go first, so the number can rise.' : 'It starts when a place is free.'}`));
+          }
           const s2 = Object.entries(ce.seconds || {}).map(([k, v]) => `${k} ${Number(v).toFixed(1)} s`).join(' · ');
           // no list: an offered proof's certificate (R-262), whose `axioms` step checked them without listing them
           b.append(el('div', 'small', [s2 || 'kernel', `axioms: ${Array.isArray(ce.axioms) ? (ce.axioms.join(', ') || 'none')
