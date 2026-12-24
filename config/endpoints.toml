@@ -130,7 +130,7 @@ provider = { sort = "throughput" }      # the fastest providers first (see SLOW_
 
 [agents.critic]
 url = "http://127.0.0.1:8402/agents/v1"
-model = "anthropic/claude-sonnet-5.5"
+model = "anthropic/claude-sonnet-5.6"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { enabled = false }
@@ -160,7 +160,7 @@ idle_s = 120                       # a call is cut only after this long without 
 # (R-57: a solver and a grader that share weights agree on the same wrong proof). Remove this table to fall back to [agents.critic].
 [agents.verifier]
 url = "http://127.0.0.1:8402/agents/v1"
-model = "anthropic/claude-sonnet-5.5"
+model = "anthropic/claude-sonnet-5.6"
 controlled = false                 # invariant 6: outside, so only with consent to "models"
 application = "agents"
 reasoning = { effort = "medium" }
@@ -180,7 +180,7 @@ toolkit = "medium"
 # without one runs on the tables above. The gear's second dialog picks the three from OpenRouter's catalogue and writes
 # config/models.local.toml, which wins over this list.
 [models]
-quick = ["openai/gpt-6.1-terra", "deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-sonnet-5.5"]
+quick = ["openai/gpt-6.1-terra", "deepseek/deepseek-v4.1-flash-1017", "anthropic/claude-sonnet-5.6"]
 # Models that hide their reasoning: while they think, their stream carries only keep-alives, which then count as the reply
 # going on instead of silence.
 # The client also learns it from any reply that shows it; this list covers a driver's first call.
