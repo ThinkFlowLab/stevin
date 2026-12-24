@@ -47,7 +47,7 @@ claim is marked `known`, with the passage quoted word for word and where it stan
 Ask for a subject on a page of its own, and the Chair becomes your tutor: a syllabus, lessons and
 exercises. Your answer to an exercise is checked by Lean, and where it has a gap, you are told where.
 
-![Asking the Chair to teach Galois theory opens a tutor page: a syllabus, definitions, a proved result, an exercise](../spec/figures/readme-tutor-animated.webp)
+![Asking the Chair to teach exact solutions of the Navier–Stokes equations: it offers a tutor page, the page opens with its syllabus of six sections, and the first two lessons appear in the margin, each with a definition and an example](../spec/figures/readme-tutor-animated.webp)
 
 ## Write it up
 
