@@ -14,7 +14,7 @@ what the literature says.
 
 ## Design
 
-<figure class="shot-taken"><img src="../figures/fig-5-literature-find.webp" alt="Figure 5"><figcaption>Figure 5. A literature find: a row of its own that the server writes, with the passage verbatim; the tapped row keeps its mark and says how the passage bears on it. <i>Shown: Calculus page 7: a <code>known</code> row the server wrote with its verbatim passage and locator, a <code>known</code> from a preprint drawn dashed, and a question's small print saying where it looked. The page was served without its kernel, sandbox or agents, so the status strip, where it shows, reads them as unreachable.</i></figcaption></figure>
+<figure class="shot-taken"><img src="../figures/fig-5-literature-find.webp" alt="Figure 5"><figcaption>Figure 5. A literature find: a row of its own that the server writes, with the passage verbatim; the tapped row keeps its mark and says how the passage bears on it. <i>Shown: Calculus page 7: a <code>known</code> row the server wrote with its verbatim passage and locator, and a <code>known</code> from a preprint drawn dashed. The page was served without its kernel, sandbox or agents, so the status strip, where it shows, reads them as unreachable.</i></figcaption></figure>
 
 A Literature tap (R-65) first names the result (R-67; a note of the mathematician on the row may say what the claim is
 called), then looks in these places, the nearest first:

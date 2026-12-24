@@ -38,7 +38,7 @@ A tap on a region brings its rows into view in the margin (R-38).
 <figure class="shot-taken"><img src="../figures/fig-2-region-tap.webp" alt="Figure 2"><figcaption><b>Figure 2.</b> A lassoed region tapped. The margin
 brings the region's rows to its top, q7 first, and makes them flicker; the lasso's bar comes back over the ink, to recolour,
 copy, move or delete it. Each loop is a region; its grey shading says the reading is done, and a row's title is the
-reading, which is the record. <i>Shown: Calculus page 10, after a tap on q7's region.</i></figcaption></figure>
+reading, which is the record. <i>Shown: Calculus page 10, after a tap on q7's region; the margin already showed q7's row, so it did not move, and the flicker had ended.</i></figcaption></figure>
 
 ## How it works
 
