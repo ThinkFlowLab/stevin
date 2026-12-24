@@ -42,7 +42,7 @@ cd stevin
 with Lean and Mathlib already built inside; the download is about 5 GB:
 
 ```powershell
-irm https://github.com/ThinkFlowLab/stevin/releases/download/2026.12-rc4/install-stevin.ps1 | iex
+irm https://github.com/ThinkFlowLab/stevin/releases/download/2026.12/install-stevin.ps1 | iex
 ```
 
 When it finishes, Stevin opens the page in your browser or prints its address. Make a new page, write a claim, lasso
