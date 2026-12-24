@@ -34,7 +34,7 @@ from server.figures import loop as figure_loop
 from server import typed
 from server import typeset
 from corpus import reference
-from server.marks import (ANSWER_VERBS, lane_of, pending_proofs, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
+from server.marks import (ANSWER_VERBS, CHECK_TASK, check_of, lane_of, pending_proofs, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import page_sources
@@ -304,7 +304,7 @@ def validate(ev: object) -> str | None:
     if not isinstance(ev.get("id"), str) or not ev["id"]:
         return "missing id"
     if t == "work":                      # the Formaliser's tasks and their states (agents/work.py, R-291)
-        tasks = GENIUS_WORK_TASKS if ev.get("author") == "genius" else WORK_TASKS
+        tasks = GENIUS_WORK_TASKS if ev.get("author") == "genius" else (*WORK_TASKS, CHECK_TASK)
         if ev.get("task") not in tasks or ev.get("state") not in WORK_STATES:
             return f"work: unknown task or state ({ev.get('task')!r}, {ev.get('state')!r})"
     if t == "stroke":
@@ -979,7 +979,8 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
     running when a Stop of the formal lane cancelled its job is "stopped"; when the page's driver ended or fell under it
     (the server's closing note on the lane), "stopped" by that. None when the row has no `work` event (a page
     recorded before them: the margin shows its search's line as before). Pure."""
-    evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid and e.get("author") != "genius"]
+    evs = [e for e in by_type.get("work", []) if e.get("claimId") == cid and e.get("author") != "genius"
+           and e.get("task") != CHECK_TASK]
     if not evs:
         return None
     begun = [i for i, e in enumerate(evs) if e.get("task") == "formalise" and e.get("stage") == "begun"]
@@ -1104,7 +1105,8 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
                                                    # a proof a program offered (R-262): its offer, whose breakdown the driver writes unasked
                                                    **({"offerId": cert["offerId"]} if cert.get("offerId") else {}),
                                                    # a tentative proof (R-272), and the compiled file a certificate answered
-                                                   **{k: cert[k] for k in ("pending", "compiledId", "gaveUp") if cert.get(k)}}),
+                                                   **{k: cert[k] for k in ("pending", "compiledId", "gaveUp") if cert.get(k)},
+                                                   **({"check": now} if cert.get("pending") and (now := check_of(cert.get("id"), by_type)) else {})}),
         # the compiled proofs of the signed statement that the certificate check rejected, oldest first: their Lean is
         # fetched when it is opened (R-272)
         **({"rejectedProofs": rejected} if (rejected := [

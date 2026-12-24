@@ -50,12 +50,31 @@ def certificate_accepted(cert: dict) -> bool:
     return True
 
 
+# where a compiled proof's certificate check stands: no task of a job, which it outlives, so no Stop ends it (`check_of`)
+CHECK_TASK = "certificate"
+
+
+def check_of(compiled_id: str | None, by_type: dict[str, list[dict]]) -> dict | None:
+    """Where the certificate check of a compiled file stands (R-292): waiting, with the jobs and the checks before it, or
+    running, and whether it is the second try. None when nothing was said of it, or when a check of the file has ended or
+    the page's driver has fallen since. Pure."""
+    said = [e for e in by_type.get("work", []) if e.get("task") == CHECK_TASK and e.get("compiledId") == compiled_id]
+    if not said:
+        return None
+    last = max(said, key=_order)
+    ended = [c for c in by_type.get("certificate", []) if c.get("compiledId") == compiled_id]
+    fell = [g for g in by_type.get("progress", []) if g.get("claimId") == last.get("claimId") and g.get("author") == "server" and g.get("error")]
+    if any(_order(e) > _order(last) for e in (*ended, *fell)):
+        return None
+    return {k: last[k] for k in ("state", "jobs", "checks", "second") if last.get(k) is not None}
+
+
 def pending_proofs(cid: str, by_type: dict[str, list[dict]]) -> list[dict]:
     """A row's tentative proofs (R-272): the files the kernel compiled clean for one of its statements, with the permitted
     axioms only (a `search` event of status `compiled`), that no certificate has answered yet (`compiledId`), oldest
     first, each marked `pending`. A refused certificate takes its file out; an accepted one stands in its place. A check
     that ended without a verdict (`noVerdict`) does neither: the file carries what it ended on (`gaveUp`) until a Prove
-    asks for the check again."""
+    asks for the check again or the check waits or runs again."""
     certs = [c for c in by_type.get("certificate", []) if c.get("compiledId")]
     answered = {c["compiledId"] for c in certs if not c.get("noVerdict")}
     without = {c["compiledId"]: c for c in sorted((c for c in certs if c.get("noVerdict")), key=_order)}
@@ -63,7 +82,7 @@ def pending_proofs(cid: str, by_type: dict[str, list[dict]]) -> list[dict]:
 
     def ended_on(e: dict) -> dict:
         c = without.get(e.get("id"))
-        if c is None or any(t > _order(c) for t in taps):
+        if c is None or any(t > _order(c) for t in taps) or check_of(e.get("id"), by_type):
             return {}
         f = c.get("failure") or {}
         return {"gaveUp": {"id": c.get("id"), "kind": f.get("kind"), "why": str(f.get("message") or "")[:300], "t0": c.get("t0"),

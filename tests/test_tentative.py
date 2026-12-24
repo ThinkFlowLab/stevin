@@ -191,6 +191,46 @@ def test_a_refusal_stops_the_row_s_search_and_the_chair_says_something_went_wron
     assert "Check answer again" in bus.events[2]["text"] and "your answer" in bus.events[2]["text"]
 
 
+def test_where_the_check_stands_is_on_the_record_until_it_ends_and_a_stop_leaves_it():
+    from server.store import check_of, work_of
+    w = {"type": "work", "id": "wk-1", "claimId": "c1", "author": "formaliser", "task": "certificate", "compiledId": "se-1", "state": "waiting",
+         "jobs": 2, "checks": 1, "seq": 5}
+    assert validate({**B, **w}) is None
+    run = {**{k: v for k, v in w.items() if k not in ("jobs", "checks")}, "id": "wk-2", "state": "running", "second": True, "seq": 7}
+    stop = {"type": "cancel", "id": "cn", "claimId": "c1", "lane": "formal", "seq": 8, "t0": 8}
+    assert check_of("se-1", by(w)) == {"state": "waiting", "jobs": 2, "checks": 1}
+    assert check_of("se-1", by(w, run, stop)) == {"state": "running", "second": True}
+    assert check_of("se-1", by(w, gave_up(seq=9))) is None and check_of("se-2", by(w)) is None
+    assert check_of("se-1", by(w, {"type": "progress", "claimId": "c1", "author": "server", "done": True, "error": "the driver ended", "seq": 9})) is None
+    assert work_of("c1", by(w)) is None, "no task of the row's job"
+
+
+def test_a_check_that_waits_again_takes_the_place_of_the_warning_it_ended_on():
+    again = {"type": "work", "id": "wk-1", "claimId": "c1", "author": "formaliser", "task": "certificate", "compiledId": "se-1",
+             "state": "waiting", "jobs": 2, "checks": 0, "seq": 9}
+    fell = {"type": "progress", "claimId": "c1", "author": "server", "done": True, "error": "the driver ended", "seq": 10}
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8)))[0]
+    assert p["gaveUp"], "nothing runs: the warning stands"
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8), again))[0]
+    assert p["pending"] and "gaveUp" not in p, "the check waits again after a restart, with no Prove"
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8), again, fell))[0]
+    assert p["gaveUp"], "its driver fell: the warning is back"
+
+
+def test_the_watched_check_writes_where_it_stands_on_the_row():
+    from agents import kernel_client
+
+    class Slow(FakeKernel):
+        async def certify(self, *a, **kw):
+            await kernel_client._WATCH.get()({"state": "waiting", "jobs": 3, "checks": 0})
+            return {"accepted": True, "steps": OK_STEPS, "seconds": {}}
+    bus = FakeBus()
+    asyncio.run(tentative.certify(bus, Slow(), CLAIM, {"id": "st-1", "name": "N", "theorem": "t"}, compiled(), log=lambda *a: None))
+    w, ce = bus.events
+    assert (w["type"], w["task"], w["jobs"], w["compiledId"]) == ("work", "certificate", 3, "se-1") and ce["accepted"]
+    assert kernel_client._WATCH.get() is None
+
+
 def test_a_check_without_a_verdict_stops_nothing_and_the_chair_says_nothing():
     class Cut(FakeKernel):
         async def certify(self, *a, **kw):

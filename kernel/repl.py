@@ -318,6 +318,10 @@ class ReplPool:
                 self.yielding[job] -= 1
             self._tend()
 
+    def jobs(self) -> int:
+        """The jobs that have a REPL or wait for one."""
+        return len({r.job for r in self.repls if r.job} | set(self.waiting))
+
     def info(self) -> dict:
         own = max([self.own_peak, *(r.own_peak for r in self.repls)])
         return {"size": self.size, "idle": sum(r.ready and not r.job for r in self.repls),
