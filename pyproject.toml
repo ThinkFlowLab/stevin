@@ -1,6 +1,6 @@
 [project]
 name = "stevin-math"
-version = "2026.12rc4"    # the next release candidate, tagged 2026.12-rc1 (scripts/release.sh)
+version = "2026.12"    # the release's tag as PEP 440 writes it: 2026.12-rc1 is 2026.12rc1 (scripts/release.sh)
 description = "Stevin: the workspace server, the agents, the kernel service"
 requires-python = ">=3.11"
 license = "Apache-2.0"
