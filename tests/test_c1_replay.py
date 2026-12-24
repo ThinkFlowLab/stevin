@@ -92,7 +92,9 @@ async def test_c1_passes_the_whole_certificate_check():
     url = "http://127.0.0.1:" + str((load_config().get("kernel") or {}).get("port", 8600))
     evs = events()
     claim = {"id": CLAIM}
-    how, cert, whole = await driver.assembled_certificate(ctx(evs, KernelClient(url)), claim, statement(evs), [claim])
+    # the check inline (R-272's switch): in the background, it would outlive this test, and nothing would be certified
+    inline = {**ctx(evs, KernelClient(url)), "budgets": {"session": {"certify_later": False}}}
+    how, cert, whole = await driver.assembled_certificate(inline, claim, statement(evs), [claim])
     assert how == "done" and cert["accepted"], cert.get("log")
 
 
