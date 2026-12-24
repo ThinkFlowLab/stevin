@@ -873,7 +873,10 @@ def certify_later(ctx: dict, claim: dict, statement: dict):
     log = ctx.get("log", print)
 
     def later(compiled: dict, check=None) -> asyncio.Task:
-        task = in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, check=check, log=log))
+        of = ctx.setdefault("certifying_of", {})
+        if (now := of.get(compiled["id"])) is not None and not now.done():
+            return now                          # this file's check runs already
+        of[compiled["id"]] = task = in_background(ctx, tentative.certify(bus, kernel, claim, statement, compiled, check=check, log=log))
         # a scripted run waits for these before it reads the margin (`run`); the interactive loop counts them as busy
         checks = ctx.setdefault("certifying", set())
         checks.add(task)
@@ -882,9 +885,26 @@ def certify_later(ctx: dict, claim: dict, statement: dict):
     return later
 
 
+def check_again(ctx: dict, claim: dict, statement: dict, ev: dict) -> bool:
+    """The certificate check of a compiled file again, in the background as when it compiled (R-272); whether it was
+    started (`[session] certify_later` on)."""
+    later = certify_later(ctx, claim, statement)
+    if later is None:
+        return False
+    check = None
+    if ev.get("assembled") or ev.get("fromTree") or ev.get("planner") or ev.get("fromPage"):
+        # a file put together: its check has the assembly's clock, as when it compiled
+        kernel, sol = ctx.get("page_kernel", ctx["kernel"]), ev["solution"]
+
+        def check(background: bool):
+            return well_formed.certify_whole(kernel, statement, sol, timeout_s=assemble.wall_s(sol), background=background)
+    later(ev, check)
+    return True
+
+
 async def certify_unanswered(ctx: dict) -> int:
-    """A driver started again certifies the compiled files no certificate answered (a restart cut their check): each in
-    the background, as when it compiled (R-272). How many."""
+    """A driver started again certifies the compiled files no certificate answered (a restart cut their check), and those
+    whose check ran out on a machine with less memory: each in the background, as when it compiled (R-272). How many."""
     if not ctx["budgets"].get("session", {}).get("certify_later", True) or ctx.get("kernel") is None:
         return 0
     bus = ctx["bus"]
@@ -892,18 +912,16 @@ async def certify_unanswered(ctx: dict) -> int:
     claims = {c["id"]: c for c in state.get("claims") or []}
     statements = {e["id"]: e for e in await _events(bus, "statement")}
     n = 0
-    for ev in tentative.unanswered(await _events(bus, "search"), await _events(bus, "certificate")):
+    searches, certs = await _events(bus, "search"), await _events(bus, "certificate")
+    memory = None
+    if any(c.get("noVerdict") for c in certs):
+        with contextlib.suppress(Exception):    # a kernel that does not say: only what was never checked is checked
+            memory = (await ctx["kernel"].info()).get("memory_gib")
+    for ev in tentative.unanswered(searches, certs, memory, await _events(bus, "request")):
         claim, statement = claims.get(ev.get("claimId")), statements.get(ev.get("statementId"))
         if claim is None or statement is None:
             continue
-        check = None
-        if ev.get("assembled") or ev.get("fromTree") or ev.get("planner") or ev.get("fromPage"):
-            # a file put together: its check has the assembly's clock, as when it compiled
-            kernel, sol = ctx.get("page_kernel", ctx["kernel"]), ev["solution"]
-            check = (lambda k, st, f: lambda background: well_formed.certify_whole(
-                k, st, f, timeout_s=assemble.wall_s(f), background=background))(kernel, statement, sol)
-        certify_later(ctx, claim, statement)(ev, check)
-        n += 1
+        n += check_again(ctx, claim, statement, ev)
     if n:
         ctx.get("log", print)(f"{n} compiled proof{'s' if n != 1 else ''} without a certificate: certifying again")
     return n
@@ -1063,6 +1081,13 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
         return await reprove(ctx, claim, cur, progress)
     if "proved" in cur["marks"] or "refuted" in cur["marks"]:
         rec = cur.get("record") or {}
+        rechecking = False
+        if verb == "prove" and (ev := tentative.gave_up(await _events(bus, "search"), await _events(bus, "certificate"),
+                                                        cur["id"], cur.get("signedStatementId") or cur.get("statementId"))):
+            # proved, dashed, its certificate check ended without a verdict: the check again, never a search (R-272)
+            st = next((e for e in await _events(bus, "statement") if e["id"] == ev["statementId"]), None)
+            if st is not None and (rechecking := check_again(ctx, claim, st, ev)):
+                log(f"{name(claim)}: the certificate check of its compiled proof runs again")
         if rec.get("certificate") and not rec.get("breakdown"):
             # the kernel's word stands but its reading was never written (a cancel at a hold; a Critic that
             # answered nothing twice): a tap on the row finishes it rather than doing nothing
@@ -1078,6 +1103,8 @@ async def _work_claim(ctx: dict, claim: dict, *, verb: str, rule: dict | None = 
                     if await critic.breakdown(bus, llm_for("critic"), claim, statement, cert, log=log) is not None:
                         return "breakdown written"
                 return "breakdown not written"
+        if rechecking:
+            return "certificate check again"
         log(f"{name(claim)}: already {cur['marks']}")
         return "already"
     if scripted:
@@ -2086,7 +2113,7 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
     # again: only a run that died (`runtime`) may be sent again
     refused = next((e for e in reversed(await _events(bus, "certificate")) if e.get("claimId") == claim["id"]
                     and e.get("statementId") == statement["id"] and e.get("solutionSha") == sha and not e.get("accepted")
-                    and (e.get("failure") or {}).get("kind") != "runtime"
+                    and not e.get("noVerdict") and (e.get("failure") or {}).get("kind") != "runtime"
                     # a type-hash refusal of steps hashed on another toolchain is code's own misreading
                     # (assemble.postcondition): no verdict on the proof, and a compile to redo
                     and not (cross_hashes and e.get("precheck") and "type hash changed" in str((e.get("failure") or {}).get("message")))), None)
@@ -2094,7 +2121,7 @@ async def assembled_certificate(ctx: dict, claim: dict, statement: dict, claims:
         ctx["log"](f"{claim.get('short') or claim['id']}: this assembled file was refused before ({refused['id']}): not sent again")
         return "done", refused, whole
     # this file proved, dashed, already, its certificate pending (R-272): not put through the check a second time
-    answered = {c.get("compiledId") for c in await _events(bus, "certificate")}
+    answered = tentative.answered(await _events(bus, "certificate"))
     pending = next((e for e in reversed(await _events(bus, "search")) if e.get("status") == "compiled"
                     and e.get("claimId") == claim["id"] and e.get("statementId") == statement["id"] and e.get("solutionSha") == sha
                     and e.get("id") not in answered), None)
@@ -3573,7 +3600,7 @@ async def refused_assembly(cert: dict, note) -> None:
     step = next((s for s in cert.get("steps") or [] if s.get("ok") is False), {})
     why = failure.get("message") or f"{step.get('name') or 'the check'}: {str(step.get('detail') or '')[:200]}"
     text = f"every step is proved, but the assembled proof was refused: {why}"
-    faults.fault("Formaliser (assembly)", text, cls="service" if failure.get("kind") in ("tool", "runtime") else "workspace")
+    faults.fault("Formaliser (assembly)", text, cls="service" if failure.get("kind") in ("tool", "runtime", "service") else "workspace")
     faults.outcome(text)
     await note(text, done=True)
 

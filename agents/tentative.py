@@ -8,6 +8,9 @@ naming the compiled file (`compiledId`): accepted, the mark is final; refused, t
 search is said to have stopped on it, and the Chair tells the mathematician, since a file that compiled against the
 signed statement and is then refused means something went wrong (invariant 1: only the check makes a proof final).
 
+A check that ended without a verdict (`noVerdict`: it ran out of time or memory twice, or the kernel service did not
+answer) is neither: the row stays dashed with a warning sign, and Prove runs the check again (`gave_up`).
+
 A driver started again certifies the compiled files no certificate answered (`unanswered`).
 """
 from __future__ import annotations
@@ -16,6 +19,7 @@ import hashlib
 
 from agents.bus import new_id
 from kernel.certificate import PERMITTED_AXIOM_SET
+from server.marks import _order
 
 # what a compiled event carries that its certificate keeps: the Part Lean read the file as, the computed proof's values,
 # and where the proof came from: an assembly (its conditional proof, the steps it assumes, its parts), the planner, the
@@ -34,6 +38,9 @@ def certificate_event(claim: dict, statement: dict, res: dict, *, solution: str,
             "solutionSha": sha or hashlib.sha256(solution.encode()).hexdigest()[:16], "turns": turns,
             "machine": res.get("machine"), "env": res.get("env"), "failure": res.get("failure"),
             "log": (res.get("log") or "")[-3000:], **({"precheck": True} if res.get("precheck") else {}),
+            # no verdict on the proof: the tries, and the memory of the machine that gave up
+            **({"noVerdict": True} if res.get("noVerdict") else {}), **({"tries": res["tries"]} if res.get("tries") else {}),
+            **({"memoryGib": res["memory_gib"]} if res.get("noVerdict") and res.get("memory_gib") else {}),
             # what was graded when it was certified as modules
             **({"modules": res["modules"], "solutionModule": res.get("solutionModule"), "structure": res.get("structure")}
                if res.get("modules") else {}),
@@ -79,6 +86,9 @@ async def certify(bus, kernel, claim: dict, statement: dict, compiled: dict, *, 
     if ev["accepted"]:
         log(f"{who}: the certificate check accepted the compiled proof; the mark is final")
         return ev
+    if ev.get("noVerdict"):         # the fold keeps the mark dashed and says why beside it (server/marks.pending_proofs)
+        log(f"{who}: the certificate check ended without a verdict ({failing_step(ev)[:160]}); the proof stays dashed")
+        return ev
     await refused(bus, claim, statement, compiled, ev, log=log)
     return ev
 
@@ -108,13 +118,38 @@ async def refused(bus, claim: dict, statement: dict, compiled: dict, cert: dict,
             f"refused it ({why[:200]}), and the mark is taken back"
             + (", with what your answer was checked against" if exercise else "") + ". "
             "A file that compiles with the permitted axioms is normally accepted, so this is worth a bug report: the page's "
-            f"record holds the file and the check's log. {again} when you want another proof.")
+            f"record holds the file and the check's log, and the row lists the compiled proof with the reason. {again} when "
+            "you want another proof.")
     await bus.append({"type": "chair", "id": new_id("ch"), "author": "chair", "role": "reply", "sayIds": [], "text": text,
                       "certificateId": cert["id"]})
     log(f"{who}: the certificate check refused the compiled proof ({why[:120]}); the mark is taken back")
 
 
-def unanswered(searches: list[dict], certificates: list[dict]) -> list[dict]:
-    """The compiled files no certificate names (`compiledId`), oldest first: what a driver started again certifies."""
-    answered = {c.get("compiledId") for c in certificates if c.get("compiledId")}
-    return [e for e in searches if e.get("status") == "compiled" and e.get("solution") and e.get("id") not in answered]
+def answered(certificates: list[dict]) -> set[str]:
+    """The compiled files a certificate gave a verdict on, accepted or refused."""
+    return {c["compiledId"] for c in certificates if c.get("compiledId") and not c.get("noVerdict")}
+
+
+def unanswered(searches: list[dict], certificates: list[dict], memory_gib: float | None = None,
+               requests: list[dict] = ()) -> list[dict]:
+    """The compiled files without a verdict that a driver started again certifies, oldest first. One whose check ran out
+    of time or memory is among them only on a kernel with more memory (`memory_gib`) than the one that gave up, since on the
+    same machine it would end the same way at every start, or when a Prove asked for it since (`requests`)."""
+    done = answered(certificates)
+    last = {c["compiledId"]: c for c in certificates if c.get("compiledId") and c.get("noVerdict")}
+
+    def worth(e: dict) -> bool:
+        c = last.get(e.get("id"))
+        if c is None or (c.get("failure") or {}).get("kind") != "runtime":
+            return True
+        if any(r.get("claimId") == e.get("claimId") and r.get("verb") == "prove" and not r.get("stop") and _order(r) > _order(c) for r in requests):
+            return True
+        return memory_gib is not None and c.get("memoryGib") is not None and memory_gib > float(c["memoryGib"]) + 1
+    return [e for e in searches if e.get("status") == "compiled" and e.get("solution") and e.get("id") not in done and worth(e)]
+
+
+def gave_up(searches: list[dict], certificates: list[dict], claim_id: str, statement_id: str | None) -> dict | None:
+    """The row's newest compiled file whose check ended without a verdict: what a Prove on the row checks again."""
+    done, without = answered(certificates), {c.get("compiledId") for c in certificates if c.get("noVerdict")}
+    return next((e for e in reversed(searches) if e.get("claimId") == claim_id and e.get("statementId") == statement_id
+                 and e.get("status") == "compiled" and e.get("solution") and e.get("id") in without - done), None)

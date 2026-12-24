@@ -8,7 +8,7 @@ from agents.ledger import Ledger
 from agents.llm import FakeLLM
 from agents.search import is_compiled, proved_by, search
 from server import report_tex
-from server.marks import exercise_mark, mark_of
+from server.marks import exercise_mark, mark_of, pending_proofs
 from server.store import PageStore, validate
 from tests.test_agents_pure import STMT, FakeBus, FakeKernel
 
@@ -60,6 +60,50 @@ def test_a_compiled_file_is_proved_dashed_until_its_certificate_answers():
 def test_a_refused_certificate_takes_the_mark_back():
     m = mark_of(CLAIM, by(*signed(), compiled(), cert(accepted=False)))
     assert m.marks == ["open"]
+
+
+def gave_up(cid="ce-1", compiled_id="se-1", kind="runtime", **kw):
+    """A check that ended without a verdict: cut twice by its clock, or a kernel service that did not answer."""
+    return {"type": "certificate", "id": cid, "claimId": "c1", "statementId": "st-1", "accepted": False, "noVerdict": True,
+            "steps": [{"name": "build_solution", "ok": False, "detail": "timeout after 525 s"}], "seconds": {}, "axioms": AX,
+            "solution": SOLUTION, "failure": {"kind": kind, "message": "timeout after 525 s"}, "memoryGib": 7.0, "compiledId": compiled_id, **kw}
+
+
+def test_a_check_without_a_verdict_leaves_the_mark_dashed_and_never_makes_it_final():
+    m = mark_of(CLAIM, by(*signed(), compiled(), gave_up()))
+    assert m.marks == ["proved"] and m.complete is False and "more time or memory" in m.small_print
+    bd = {"type": "breakdown", "id": "bd-1", "claimId": "c1", "certificateId": "se-1", "text": "two cases"}
+    assert mark_of(CLAIM, by(*signed(), compiled(), gave_up(), bd)).complete is False, "explained, and still not certified"
+    # a later verdict on the same file counts, whichever it is
+    assert mark_of(CLAIM, by(*signed(), compiled(), gave_up(), bd, cert(cid="ce-2"))).complete is True
+    assert mark_of(CLAIM, by(*signed(), compiled(), gave_up(), cert(accepted=False, cid="ce-2"))).marks == ["open"]
+
+
+def test_a_prove_after_it_clears_the_warning_while_the_check_runs_again():
+    tap = {"type": "request", "id": "rq-1", "claimId": "c1", "verb": "prove", "seq": 9}
+    evs = [*signed(), compiled(), gave_up(seq=5)]
+    (p,) = pending_proofs("c1", by(*evs))
+    assert p["gaveUp"]["kind"] == "runtime" and p["gaveUp"]["memoryGib"] == 7.0
+    (p,) = pending_proofs("c1", by(*evs, tap))
+    assert p["pending"] and "gaveUp" not in p
+
+
+def test_the_record_lists_a_rejected_proof_and_not_one_without_a_verdict(tmp_path):
+    st = PageStore(tmp_path, "t", "1")
+    st.append({**B, "type": "stroke", "id": "s1", "points": [[1, 2, 0.5, 0, 0, 0]], "color": "#111", "width": 2})
+    st.append({**B, "type": "claim", "id": "c1", "strokeIds": ["s1"], "prose": "x + 1 > 0", "short": "arc"})
+    st.append({**B, "type": "statement", "id": "st-1", "claimId": "c1", "author": "formaliser", "version": 1, "name": "CArcV1",
+               "theorem": "claim_arc", "readback": "r", "lean": STMT})
+    st.append({**B, "type": "signature", "id": "sg-1", "claimId": "c1", "statementId": "st-1", "author": "human", "signer": "w"})
+    st.append({**B, **compiled(), "author": "formaliser", "maxTurns": 40})
+    st.append({**B, **gave_up(), "author": "kernel"})
+    row = st.state()["claims"][0]
+    assert row["marks"] == ["proved"] and row["record"]["certificate"]["gaveUp"]["why"] == "timeout after 525 s"
+    assert "rejectedProofs" not in row["record"]
+    st.append({**B, **cert(accepted=False, cid="ce-2"), "solution": SOLUTION, "author": "kernel"})
+    row = st.state()["claims"][0]
+    (x,) = row["record"]["rejectedProofs"]
+    assert row["marks"] == ["open"] and x["id"] == "ce-2" and x["why"] == "statement_match: differs" and "solution" not in x
 
 
 def test_only_the_signed_statement_s_compile_and_only_permitted_axioms_count():
@@ -145,6 +189,54 @@ def test_a_refusal_stops_the_row_s_search_and_the_chair_says_something_went_wron
     asyncio.run(tentative.certify(bus, Refusing(), {**CLAIM, "kind": "exercise", "ref": "E1"}, {"id": "st-1", "name": "N", "theorem": "t"},
                                   compiled(), log=lambda *a: None))
     assert "Check answer again" in bus.events[2]["text"] and "your answer" in bus.events[2]["text"]
+
+
+def test_a_check_without_a_verdict_stops_nothing_and_the_chair_says_nothing():
+    class Cut(FakeKernel):
+        async def certify(self, *a, **kw):
+            return {"accepted": False, "noVerdict": True, "steps": [], "seconds": {}, "log": "", "memory_gib": 7.0, "tries": [{"message": "timeout"}],
+                    "failure": {"kind": "runtime", "message": "timeout after 525 s"}}
+    bus = FakeBus()
+    ce = asyncio.run(tentative.certify(bus, Cut(), CLAIM, {"id": "st-1", "name": "CArcV1", "theorem": "claim_arc"}, compiled(), log=lambda *a: None))
+    assert [e["type"] for e in bus.events] == ["certificate"] and ce["noVerdict"] and ce["memoryGib"] == 7.0 and ce["compiledId"] == "se-1"
+
+
+def test_a_check_that_ran_out_is_repeated_on_a_larger_machine_or_when_asked_only():
+    searches, certs = [compiled()], [gave_up(seq=5)]
+    ids = lambda *a: [e["id"] for e in tentative.unanswered(searches, certs, *a)]
+    assert ids() == ids(7.0) == [] and ids(15.4) == ["se-1"], "the same machine would end the same way at every start"
+    assert ids(7.0, [{"claimId": "c1", "verb": "prove", "seq": 9}]) == ["se-1"], "a Prove asked for it, and a restart cut that check"
+    assert [e["id"] for e in tentative.unanswered(searches, [gave_up(kind="service")])] == ["se-1"], "a kernel that did not answer is asked again"
+    assert tentative.gave_up(searches, certs, "c1", "st-1")["id"] == "se-1" and tentative.gave_up(searches, certs, "c1", "st-0") is None
+    assert tentative.gave_up(searches, [*certs, cert(cid="ce-2")], "c1", "st-1") is None
+
+
+def test_prove_on_a_row_whose_check_gave_up_runs_the_check_again_and_no_search():
+    from agents import driver
+    row = {**CLAIM, "kind": "claim", "marks": ["proved"], "statementId": "st-1", "signedStatementId": "st-1",
+           "record": {"certificate": {"id": "se-1"}, "breakdown": {"id": "bd"}}}
+
+    class Bus(FakeBus):
+        async def state(self):
+            return {"claims": [row]}
+
+    async def go(monkey_events):
+        bus, kernel = Bus(), FakeKernel()
+        bus.events = [*signed(), compiled(), gave_up()]
+        ctx = {"bus": bus, "kernel": kernel, "llm_for": lambda r: None, "ledger": Ledger(), "oracles": {}, "budgets": {"session": {}}, "log": lambda *a: None}
+        orig, driver._events = driver._events, monkey_events
+        try:
+            got = await driver.work_claim(ctx, row, verb="prove", rule={}, signer=None)
+            await asyncio.gather(*ctx["background"])
+        finally:
+            driver._events = orig
+        return got, kernel, bus
+
+    async def events(b, t):
+        return [e for e in b.events if e["type"] == t]
+    got, kernel, bus = asyncio.run(go(events))
+    assert got == "certificate check again" and [c[0] for c in kernel.calls] == ["certify"]
+    assert bus.events[-1]["accepted"] and bus.events[-1]["compiledId"] == "se-1"
 
 
 def test_a_restarted_driver_certifies_what_no_certificate_answered():

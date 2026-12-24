@@ -5,7 +5,7 @@
      Chrome by tests/test_work_browser.py. The result is the page's title. -->
 <body>
 <script type="module">
-import { Margin, geniusWords, statedWords, workWords, workWon } from '../margin.js';
+import { Margin, gaveUpWords, geniusWords, marker, statedWords, workWords, workWon } from '../margin.js';
 
 const out = {};
 async function check(name, f) { try { await f(); out[name] = null; } catch (e) { out[name] = String(e && e.message || e); } }
@@ -70,6 +70,36 @@ await check('after_a_stop_the_overview_stays_open_and_says_what_was_stopped', ()
   ok(/stopped by the row's Stop · 7 tasks/.test(d.querySelector('.fold-head').textContent), d.querySelector('.fold-head').textContent);
   const pr = stage(d, 'proof'), pl = stage(d, 'plan');
   ok(pr.state === 'stopped' && /^stopped by the row's Stop/.test(pr.what) && pl.state === 'stopped' && /^never started/.test(pl.what), JSON.stringify([pr.what, pl.what]));
+});
+
+await check('a_check_without_a_verdict_keeps_the_dashed_mark_beside_a_warning_said_whole', () => {
+  const gave = { id: 'ce-1', kind: 'runtime', why: 'timeout after 525 s', memoryGib: 7 };
+  const ce = { id: 'se-1', statementId: 'st-1', pending: true, gaveUp: gave, solution: 'theorem x : True := trivial', seconds: {}, steps: [] };
+  const mg = margin();
+  const c = { ...row(['proved'], work.slice(0, 3), { certificate: ce }), complete: false };
+  const head = document.createElement('div');
+  head.append(marker(c));
+  ok(head.querySelector('.mk.incomplete') && head.children.length === 2, `the warning sign and the dashed mark: ${head.innerHTML.slice(0, 200)}`);
+  const said = mg.verbsPart(c).querySelector('.gave-up').textContent;
+  ok(said === `⚠ ${gaveUpWords(gave)}` && /more RAM/.test(said) && /recheck <archive.zip> --all/.test(said) && /Prove checks it again here\.$/.test(said), said);
+  const x = stage(mg.workBlock(c), 'certificate');
+  ok(x.state === 'failed' && /no verdict: timeout after 525 s/.test(x.what), JSON.stringify([x.state, x.what]));
+  ok(!/RAM/.test(gaveUpWords({ kind: 'service', why: 'the kernel service answered HTTP 500' })), 'a kernel that did not answer is no matter of memory');
+});
+
+await check('a_rejected_proof_stays_under_not_proved_yet_with_its_lean', async () => {
+  const mg = margin();
+  mg.fetchEvent = async (id) => ({ id, solution: 'theorem rejected_one : True := trivial' });
+  const c = row(['open'], work.slice(0, 3), { rejectedProofs: [{ id: 'ce-9', why: 'statement_match: the statement differs', seconds: { comparator: 40 },
+    steps: [{ name: 'build_solution', ok: true }, { name: 'statement_match', ok: false }, { name: 'axioms', ok: null }] }] });
+  const part = mg.proofPart(c);
+  ok(/^Not proved yet/i.test(part.querySelector('.part-head').textContent), part.querySelector('.part-head').textContent);
+  const x = stage(part, 'rejected');
+  ok(x && x.state === 'failed' && /the statement differs/.test(x.what), x ? x.what : 'no line for the rejected proof');
+  x.el.querySelector('.fold-head').click();
+  await new Promise(r => setTimeout(r, 0));
+  for (let i = 0; i < 200 && !/rejected_one/.test(x.el.textContent); i++) await new Promise(r => setTimeout(r, 20));
+  ok(/theorem rejected_one/.test(x.el.querySelector('pre.lean').textContent) && /statement_match: failed · axioms: not run/.test(x.el.textContent), x.el.textContent);
 });
 
 await check('once_proved_dashed_the_overview_folds_and_says_who_found_it', () => {

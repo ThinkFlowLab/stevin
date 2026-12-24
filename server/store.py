@@ -34,7 +34,7 @@ from server.figures import loop as figure_loop
 from server import typed
 from server import typeset
 from corpus import reference
-from server.marks import (ANSWER_VERBS, lane_of, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
+from server.marks import (ANSWER_VERBS, lane_of, pending_proofs, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import page_sources
@@ -1053,6 +1053,14 @@ def genius_work_of(cid: str, by_type: dict[str, list[dict]]) -> dict | None:
     return {"reply": reply, "tasks": tasks}
 
 
+def rejection(cert: dict) -> str:
+    """Why the certificate check did not accept a file: the checker's classified failure, else its first failed step."""
+    message = (cert.get("failure") or {}).get("message")
+    step = next((s for s in cert.get("steps") or [] if isinstance(s, dict) and s.get("ok") is False), None)
+    where = f"{step.get('name')}: " if step else ""
+    return (where + str(message or (step or {}).get("detail") or "no step passed")).strip()[:300]
+
+
 def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_reports: frozenset[str] | set[str] = frozenset()) -> dict:
     """What the margin shows behind a claim's mark: the latest statement, signature and search,
     the certificate the mark rests on, its breakdown, the verified citations and every request, each
@@ -1071,7 +1079,7 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
     if (mark.evidence or {}).get("pending"):
         # a tentative proof (R-272): the compiled file the mark rests on stands as the record's certificate, marked
         # pending, so that what reads a proved row's file (a parent's assembly, the page's proved rows, the report) reads it
-        certs = [{**e, "pending": True} for e in mine("search") if e.get("id") == wanted]
+        certs = [e for e in pending_proofs(cid, by_type) if e.get("id") == wanted]
     cert = next((c for c in certs if c.get("id") == wanted), certs[-1] if certs else None)
     breakdown = next((b for b in reversed(by_type.get("breakdown", [])) if cert and b.get("certificateId") in proof_ids(cert)), None)
     agreements = [a for a in by_type.get("agreement", []) if statement and a.get("statementId") == statement["id"]]
@@ -1096,7 +1104,14 @@ def record_of(claim: dict, mark: Mark, by_type: dict[str, list[dict]], gone_repo
                                                    # a proof a program offered (R-262): its offer, whose breakdown the driver writes unasked
                                                    **({"offerId": cert["offerId"]} if cert.get("offerId") else {}),
                                                    # a tentative proof (R-272), and the compiled file a certificate answered
-                                                   **{k: cert[k] for k in ("pending", "compiledId") if cert.get(k)}}),
+                                                   **{k: cert[k] for k in ("pending", "compiledId", "gaveUp") if cert.get(k)}}),
+        # the compiled proofs of the signed statement that the certificate check rejected, oldest first: their Lean is
+        # fetched when it is opened (R-272)
+        **({"rejectedProofs": rejected} if (rejected := [
+            {**_pick(c, ("id", "t0", "seconds")), "why": rejection(c),
+             "steps": [_pick(s, ("name", "ok")) for s in c["steps"] if isinstance(s, dict)]}
+            for c in mine("certificate") if signature and c.get("statementId") == signature.get("statementId") and c.get("solution")
+            and not c.get("accepted") and not c.get("noVerdict") and not c.get("precheck")]) else {}),
         "breakdown": _pick(breakdown, ("id", "text", "helpers", "t0")),
         # the certificate's proof compiled on today's toolchain (agents/portable.py), the newest such check of it
         "port": _pick(next((e for e in reversed(mine("port")) if cert and e.get("certificateId") == cert["id"]), None),

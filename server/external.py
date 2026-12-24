@@ -618,7 +618,8 @@ async def certify_offer(app: web.Application, store: PageStore, offer: dict, lea
             "accepted": bool(res.get("accepted")), "steps": res.get("steps", []), "seconds": res.get("seconds", {}),
             "sandbox": res.get("sandbox"), "solution": lean, "solutionSha": offer["sha"],
             "turns": 0, "offered": True, "offerId": offer["id"], "client": offer["client"], "machine": res.get("machine"),
-            "env": res.get("env"), "log": (res.get("log") or "")[-3000:]})
+            "env": res.get("env"), "log": (res.get("log") or "")[-3000:],
+            **({"noVerdict": True, "failure": res.get("failure")} if res.get("noVerdict") else {})})
         srv.log.info("%s/%s: the proof offered by the program %s (%s): %s", store.board, store.page, offer["client"], offer["id"],
                      "accepted" if res.get("accepted") else "refused")
         if certificate_accepted(cert):          # the Critic's breakdown is the driver's (agents/driver.offered_unexplained)

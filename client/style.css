@@ -643,6 +643,7 @@ code.lean-inline { font: 11px ui-monospace, Menlo, Consolas, monospace; backgrou
 .mk-warn svg { width: 100%; height: 100%; }
 .suspect { color: var(--warn); }
 #claims li.failed .small .fault { color: var(--warn); }
+.gave-up { color: var(--warn); }         /* a certificate check that ended without a verdict (R-272) */
 .fault .log-link { color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .logview { position: fixed; z-index: 20; inset: 6vh 4vw; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--rule);
   border-radius: 8px; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); overflow: hidden; touch-action: pan-y; }

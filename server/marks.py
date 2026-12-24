@@ -53,11 +53,33 @@ def certificate_accepted(cert: dict) -> bool:
 def pending_proofs(cid: str, by_type: dict[str, list[dict]]) -> list[dict]:
     """A row's tentative proofs (R-272): the files the kernel compiled clean for one of its statements, with the permitted
     axioms only (a `search` event of status `compiled`), that no certificate has answered yet (`compiledId`), oldest
-    first, each marked `pending`. A refused certificate takes its file out; an accepted one stands in its place."""
-    answered = {c.get("compiledId") for c in by_type.get("certificate", []) if c.get("compiledId")}
-    return [{**e, "pending": True} for e in by_type.get("search", [])
+    first, each marked `pending`. A refused certificate takes its file out; an accepted one stands in its place. A check
+    that ended without a verdict (`noVerdict`) does neither: the file carries what it ended on (`gaveUp`) until a Prove
+    asks for the check again."""
+    certs = [c for c in by_type.get("certificate", []) if c.get("compiledId")]
+    answered = {c["compiledId"] for c in certs if not c.get("noVerdict")}
+    without = {c["compiledId"]: c for c in sorted((c for c in certs if c.get("noVerdict")), key=_order)}
+    taps = [_order(r) for r in by_type.get("request", []) if r.get("claimId") == cid and r.get("verb") == "prove" and not r.get("stop")]
+
+    def ended_on(e: dict) -> dict:
+        c = without.get(e.get("id"))
+        if c is None or any(t > _order(c) for t in taps):
+            return {}
+        f = c.get("failure") or {}
+        return {"gaveUp": {"id": c.get("id"), "kind": f.get("kind"), "why": str(f.get("message") or "")[:300], "t0": c.get("t0"),
+                           "memoryGib": c.get("memoryGib")}}
+    return [{**e, "pending": True, **ended_on(e)} for e in by_type.get("search", [])
             if e.get("claimId") == cid and e.get("status") == "compiled" and e.get("id") not in answered and e.get("solution")
             and isinstance(e.get("axioms"), list) and set(e["axioms"]) <= PERMITTED_AXIOM_SET]
+
+
+def pending_print(proof: dict) -> str:
+    """The small print of a tentative proof: its certificate pending, or what its check ended on without a verdict."""
+    gave = proof.get("gaveUp")
+    if not gave:
+        return "compiled · certificate pending"
+    return "compiled · " + ("the certificate check needs more time or memory than this machine has" if gave.get("kind") == "runtime"
+                            else "the certificate check could not run") + " · Prove checks again"
 
 
 def proof_ids(cert: dict | None) -> set[str]:
@@ -721,7 +743,7 @@ def _rules(claim, by_type, cid, signed, statements, cert, breakdowns, citations,
         kernel_s = round(sum(float(v) for v in secs.values() if isinstance(v, (int, float))), 1) if isinstance(secs, dict) else None
         negation = bool(statements.get(signed, {}).get("negation")) or cert.get("statementId") != signed
         marks.append("refuted" if negation else "proved")
-        line = ("counterexample · " if negation else "") + ("compiled · certificate pending" if cert.get("pending") else
+        line = ("counterexample · " if negation else "") + (pending_print(cert) if cert.get("pending") else
                                                              f"kernel {kernel_s} s" if kernel_s is not None else "kernel")
         if cert.get("pending"):
             complete = False
@@ -903,7 +925,7 @@ def exercise_mark(claim: dict, by_type: dict[str, list[dict]], active: dict | No
         secs = cert.get("seconds") or {}
         kernel_s = round(sum(float(v) for v in secs.values() if isinstance(v, (int, float))), 1) if isinstance(secs, dict) else None
         tc = (cert.get("env") or {}).get("toolchain") if isinstance(cert.get("env"), dict) else None
-        line = ("compiled · certificate pending" if cert.get("pending") else
+        line = (pending_print(cert).replace("Prove checks", "Check answer checks") if cert.get("pending") else
                 (f"kernel {kernel_s} s" if kernel_s is not None else "kernel") + (f" · {str(tc).split(':')[-1]}" if tc else ""))
         if not comps:
             if active:

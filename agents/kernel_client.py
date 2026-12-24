@@ -152,19 +152,31 @@ class KernelClient:
         its own, or, when another text holds that name here, the one made from its text, so a statement named by
         another kernel is still certified against itself. A kernel that has never seen it (the workspace's, standing
         in for a server that went down, or a server set up after the signature) has it frozen from the signed text,
-        which is the same file on every machine."""
+        which is the same file on every machine.
+
+        A check whose run was cut or died (`failure.kind` "runtime": its clock, its memory) is no verdict on the proof. It
+        is asked once more with the checker's kernels one at a time, each with the machine's memory to itself; when that
+        ends so too, or the kernel service answered no check at all, the answer says `noVerdict`, and nothing may take it
+        for a refusal (R-272). `tries`: what each such try ended on."""
         if challenge:
             name, s2, c = await self.frozen_as(name, challenge)
             if s2 not in (200, 409) or (s2 == 200 and not c.get("built")):
                 fault(f"kernel ({self.url})", f"the challenge {name} was not frozen: HTTP {s2}: {str(c)[:300]}", cls="service")
-        status, d = await self._post("/certify", {"name": name, "solution_source": solution, "theorem_names": theorem_names,
-                                                **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {}),
-                                                **({"session": session} if session else {}),
-                                                **({"background": True} if background else {})})
-        if status != 200:
-            fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
-            return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}"}
-        return other_challenge(d, challenge, self.url)
+        body = {"name": name, "solution_source": solution, "theorem_names": theorem_names,
+                **({"timeout_s": timeout_s} if timeout_s else {}), **({"parts": parts} if parts else {}),
+                **({"session": session} if session else {}), **({"background": True} if background else {})}
+        tries: list[dict] = []
+        for again in ({}, {"one_at_a_time": True}):
+            status, d = await self._post("/certify", {**body, **again})
+            if status != 200:
+                fault(f"kernel ({self.url})", f"/certify answered HTTP {status}: {str(d)[:300]}", cls="service")
+                return {"accepted": False, "steps": [], "seconds": {}, "log": f"kernel service {status}: {d}", "noVerdict": True,
+                        "failure": {"kind": "service", "site": None, "message": f"the kernel service answered HTTP {status}"},
+                        **({"tries": tries} if tries else {})}
+            if d.get("accepted") or (d.get("failure") or {}).get("kind") != "runtime":
+                return {**other_challenge(d, challenge, self.url), **({"tries": tries} if tries else {})}
+            tries.append({"message": str(d["failure"].get("message") or "")[-300:], "seconds": d.get("seconds") or {}, **({"oneAtATime": True} if again else {})})
+        return {**d, "noVerdict": True, "tries": tries}
 
 
 class WithRepl:
