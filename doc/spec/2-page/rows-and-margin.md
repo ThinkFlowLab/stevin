@@ -305,7 +305,7 @@ level in. The stages are the formalisation, the attempts before the search, the 
 last, the certificate (the checkers' times, the axioms and the proof in Lean). A compiled proof the certificate check
 rejected MUST stay in the list, failed, with why, the check's steps and its Lean (R-272 in `3-statements/marks.md`),
 under "Not proved yet" while the row is open. While a compiled proof's certificate is pending, its line and the list's
-folded heading MUST say where the check stands: that it waits, with how many jobs are before it (the jobs that use Lean
+folded heading MUST say where the check stands, also when a check that ended without a verdict runs again: that it waits, with how many jobs are before it (the jobs that use Lean
 or wait for it, where the check needs the machine alone, and the checks that came first), that it runs, and that it is
 the second try, one kernel at a time. Jobs that start meanwhile go first, so the number can rise; the opened line says
 so. The check outlives the job that found the proof: a Stop of the row MUST NOT mark it stopped. A page recorded before the `work`

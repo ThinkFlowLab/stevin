@@ -205,6 +205,18 @@ def test_where_the_check_stands_is_on_the_record_until_it_ends_and_a_stop_leaves
     assert work_of("c1", by(w)) is None, "no task of the row's job"
 
 
+def test_a_check_that_waits_again_takes_the_place_of_the_warning_it_ended_on():
+    again = {"type": "work", "id": "wk-1", "claimId": "c1", "author": "formaliser", "task": "certificate", "compiledId": "se-1",
+             "state": "waiting", "jobs": 2, "checks": 0, "seq": 9}
+    fell = {"type": "progress", "claimId": "c1", "author": "server", "done": True, "error": "the driver ended", "seq": 10}
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8)))[0]
+    assert p["gaveUp"], "nothing runs: the warning stands"
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8), again))[0]
+    assert p["pending"] and "gaveUp" not in p, "the check waits again after a restart, with no Prove"
+    p = pending_proofs("c1", by(compiled(), gave_up(seq=8), again, fell))[0]
+    assert p["gaveUp"], "its driver fell: the warning is back"
+
+
 def test_the_watched_check_writes_where_it_stands_on_the_row():
     from agents import kernel_client
 

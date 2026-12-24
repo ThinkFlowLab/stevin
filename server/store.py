@@ -34,7 +34,7 @@ from server.figures import loop as figure_loop
 from server import typed
 from server import typeset
 from corpus import reference
-from server.marks import (ANSWER_VERBS, lane_of, pending_proofs, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
+from server.marks import (ANSWER_VERBS, CHECK_TASK, check_of, lane_of, pending_proofs, proof_ids, REQUEST_VERBS_WORKED, FURTHER_KINDS, STEP_KINDS, STEP_LABELS, Mark, _order, cite_label, fault_of, literature_key, mark_of, not_found_in, provenance, reply_lane, step_citations,
                           tutor_result, read_in_place)
 from server import papers as page_papers
 from server import page_sources
@@ -180,8 +180,6 @@ CRITIC_VERDICTS = ("agrees", "objects", "unsure")
 # formal's reply: a stuck search's plan; a reply is taken back only by its own lane (marks.reply_lane)
 # the Formaliser's tasks a `work` event names, and their states (agents/work.py keeps the same lists, R-291)
 WORK_TASKS = ("formalise", "closing", "deciding", "page", "computed", "proof", "negation", "plan")     # in the overview's order
-# where a compiled proof's certificate check stands: no task of a job, which it outlives, so no Stop ends it (`check_of`)
-CHECK_TASK = "certificate"
 # the Genius's answer job, stage by stage (agents/work.GENIUS_TASKS, R-294): shown in the order they ran
 GENIUS_WORK_TASKS = ("quick", "quick-check", "draft", "lookup", "refute", "test", "reading", "revision")
 WORK_STATES = ("waiting", "running", "done", "failed", "stopped")
@@ -1019,21 +1017,6 @@ def work_of(cid: str, by_type: dict[str, list[dict]]) -> list[dict] | None:
                           if x.get("task") == "formalise" and x.get("stage") and x.get("stage") != "begun"]
         out.append(w)
     return out
-
-
-def check_of(compiled_id: str | None, by_type: dict[str, list[dict]]) -> dict | None:
-    """Where the certificate check of a compiled file stands (R-292): waiting, with the jobs and the checks before it, or
-    running, and whether it is the second try. None when nothing was said of it, or when a check of the file has ended or
-    the page's driver has fallen since. Pure."""
-    said = [e for e in by_type.get("work", []) if e.get("task") == CHECK_TASK and e.get("compiledId") == compiled_id]
-    if not said:
-        return None
-    last = max(said, key=_order)
-    ended = [c for c in by_type.get("certificate", []) if c.get("compiledId") == compiled_id]
-    fell = [g for g in by_type.get("progress", []) if g.get("claimId") == last.get("claimId") and g.get("author") == "server" and g.get("error")]
-    if any(_order(e) > _order(last) for e in (*ended, *fell)):
-        return None
-    return {k: last[k] for k in ("state", "jobs", "checks", "second") if last.get(k) is not None}
 
 
 def genius_work_of(cid: str, by_type: dict[str, list[dict]]) -> dict | None:
