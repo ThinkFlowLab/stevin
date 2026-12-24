@@ -13,7 +13,7 @@ row, derived by code. This module specifies the tree; the plan it starts from is
 
 ## Design
 
-<figure class="shot-taken"><img src="../figures/fig-15-hidden-step-tree.webp" alt="Figure 15"><figcaption>Figure 15. A row's detail with its tree of hidden steps. <i>Shown: Calculus page 8, row c4: 45 hidden steps, five of its plan's steps and the row's own plan shown, the first open; no recorded node is "= cN", at work, false or stopped.</i></figcaption></figure>
+<figure class="shot-taken"><img src="../figures/fig-15-hidden-step-tree.webp" alt="Figure 15"><figcaption>Figure 15. A row's detail with its tree of hidden steps. <i>Shown: Calculus page 8, row c4: 45 hidden steps, five of its plan's steps shown, the first open, and the row's own plan open on its four lemmas; no recorded node is "= cN", at work, false or stopped.</i></figcaption></figure>
 
 The mathematician sees the tree in the row's detail (R-181) and, in the row's small print, how it stands (R-180,
 R-192). No row ever shows a node as `refuted`: a false step is a fact about the plan, told to whoever made the plan
