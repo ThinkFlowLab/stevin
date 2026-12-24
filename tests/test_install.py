@@ -927,7 +927,7 @@ def test_a_key_is_taken_refused_or_not_checked_by_what_the_service_answers():
 def test_models_left_in_place_that_the_service_does_not_offer_are_said():
     from server.model_picker import foreign
     openrouter_ids = {"model": "openai/gpt-6.1-terra", "prover_model": "deepseek/deepseek-v4.1-flash-1017",
-                      "critic_model": "anthropic/claude-sonnet-5.5"}
+                      "critic_model": "anthropic/claude-sonnet-5.6"}
     said = foreign("anthropic", "anthropic", openrouter_ids)
     assert "cannot work yet" in said and "openai/gpt-6.1-terra" in said and "./stevinctl models" in said
     assert foreign("openrouter", "openrouter", openrouter_ids) == ""
