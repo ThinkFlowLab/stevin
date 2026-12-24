@@ -302,6 +302,17 @@ export function faultPrint(f, openLog) {
   return s;
 }
 
+/** A row proved, dashed, whose certificate check ended without a verdict (R-272): what the warning sign says, whole. */
+export function gaveUpWords(gave, exercise = false) {
+  const again = `${exercise ? 'Check answer' : 'Prove'} checks it again here.`;
+  if (gave.kind !== 'runtime') return `The certificate check could not run: ${gave.why || 'the kernel did not answer'}. The proof compiled, but it is not certified. ${again}`;
+  return 'The certificate check needs more time or memory than this machine has. The proof compiled, but it is not certified. '
+    + `Check it on a machine with more RAM: save the page's archive and run ./stevinctl recheck <archive.zip> --all there. ${again}`;
+}
+
+/** What its proof is waiting for, or stopped on, of a row's record; null for a row without such a proof. */
+const gaveUp = (claim) => { const ce = (claim.record || {}).certificate; return ce && ce.pending && ce.gaveUp ? ce.gaveUp : null; };
+
 /** The marker at the head of a row: the swatches for a claim, the kind's icon for the rest. */
 /** A row proved or refuted under definitions the page has replaced since: its old mark hatched, with ⟳. It
  *  is `open` for the page as it now means; the old result is its evidence, and Bring up to date proves it again. */
@@ -334,6 +345,12 @@ export function marker(claim) {
   if (fault) {
     const frag = document.createDocumentFragment();
     frag.append(warnIcon(`${fault.agent || 'agent'} failed: ${fault.error || ''}`), swatches((claim.marks || []).filter(m => m !== 'open'), claim.complete, claim.knownPreprint));
+    return frag;
+  }
+  const gave = gaveUp(claim);
+  if (gave) {
+    const frag = document.createDocumentFragment();          // its mark stays, dashed, the warning sign before it
+    frag.append(warnIcon(gaveUpWords(gave, claim.kind === 'exercise')), swatches((claim.marks || []).filter(m => m !== 'open'), claim.complete, claim.knownPreprint));
     return frag;
   }
   const icon = KIND_ICON[claim.kind];
@@ -934,8 +951,8 @@ export class Margin {
       const failed = tasks.find(t => t.state === 'failed');
       if (why) head.push(' · ', why.reason); else if (failed && !decided) head.push(' · failed');
     }
-    if (decided && ce && provable(c)) head.push(ce.pending ? ' · certificate pending' : ' · certificate accepted');
-    const n = rows.filter(x => x.task !== 'certificate').length;
+    if (decided && ce && provable(c)) head.push(ce.gaveUp ? ' · not certified' : ce.pending ? ' · certificate pending' : ' · certificate accepted');
+    const n = rows.filter(x => x.task !== 'certificate' && x.task !== 'rejected').length;
     if (tasks.length) head.push(` · ${n} task${n === 1 ? '' : 's'}`);
     // the key says decided or not: a fold the mathematician opened stays as they left it until the answer changes
     return this.folds(`${c.id}#work#${decided ? 'decided' : 'open'}`, head, (b) => {
@@ -1048,12 +1065,22 @@ export class Margin {
       if (tree) rows.push({ task: 'plan', state: tree.running ? 'running' : 'done', name: ownPlan ? 'Proof plan' : 'Hidden steps', what: this.treeSummary(c, r),
         body: planBody, key: `${c.id}#tree` });
     }
+    // a compiled proof the certificate check rejected: its Lean and why stay on the row (R-272)
+    for (const x of r.rejectedProofs || []) {
+      rows.push({ task: 'rejected', state: 'failed', name: 'Certificate rejected', cls: 'certificate', key: `${c.id}#rejected#${x.id}`, lazy: true,
+        what: x.why, seconds: Math.max(0, ...Object.values(x.seconds || {}).map(Number).filter(v => !Number.isNaN(v))) || null,
+        body: (b) => {
+          b.append(el('div', 'small', (x.steps || []).map(s => `${s.name}: ${s.ok === true ? 'passed' : s.ok === false ? 'failed' : 'not run'}`).join(' · ')));
+          b.append(leanBox(this.fetchedText(this.nodeFiles, x.id, (id) => this.fetchEvent(id), (ev) => ev.solution || ''),
+            { title: `${c.ref || 'the row'}: the compiled proof the certificate check rejected` }));
+        } });
+    }
     const ce = r.certificate;
     if (ce && (marks.includes('proved') || marks.includes('refuted'))) {
       const refuted = marks.includes('refuted');
       const secs = Math.max(0, ...Object.values(ce.seconds || {}).map(Number).filter(v => !Number.isNaN(v)));
-      rows.push({ task: 'certificate', state: ce.pending ? 'running' : 'done', name: 'Certificate', cls: 'certificate', key: `${c.id}#certificate`, lazy: true,
-        what: ce.pending ? 'pending: the proof is drawn dashed until the check accepts it'
+      rows.push({ task: 'certificate', state: ce.gaveUp ? 'failed' : ce.pending ? 'running' : 'done', name: 'Certificate', cls: 'certificate', key: `${c.id}#certificate`, lazy: true,
+        what: ce.gaveUp ? `no verdict: ${ce.gaveUp.why || 'the check did not finish'}` : ce.pending ? 'pending: the proof is drawn dashed until the check accepts it'
           : `${refuted ? 'refuted' : 'proved'} by Lean's kernel${ce.turns ? ` · ${ce.turns} search turn${ce.turns === 1 ? '' : 's'}` : ce.oracle ? ' · oracle proof' : ''}`,
         seconds: secs || null,
         body: (b) => {
@@ -1846,6 +1873,8 @@ export class Margin {
         }
       }
     }
+    const gave = gaveUp(c);
+    if (gave) d.append(el('div', 'small gave-up', `⚠ ${gaveUpWords(gave, true)}`));
     if ((c.marks || []).includes('answered') && r.certificate && r.certificate.solution) {
       d.append(el('h4', null, r.certificate.pending ? 'Lean, as the kernel compiled it from your answer, its certificate pending'
         : 'Lean, as the kernel accepted it from your answer'));
@@ -2055,6 +2084,8 @@ export class Margin {
       f.append(faultPrint(fault, () => this.showLog(fault.errorTs || fault.ts, `${c.ref || 'row'} · ${fault.agent || 'agent'}`, fault.error)));
       p.append(f);
     }
+    const gave = gaveUp(c);
+    if (gave) p.append(el('div', 'small gave-up', `⚠ ${gaveUpWords(gave)}`));
     // a statement written with a definition since forgotten or replaced: not a mark; Re-formalize reads anew
     const stale = r.stale || [];
     if (stale.length) {
@@ -2315,7 +2346,7 @@ export class Margin {
     if ((marks.includes('proved') || marks.includes('refuted')) && r.certificate) {
       const ce = r.certificate;
       const refuted = marks.includes('refuted');
-      p.append(partHead(refuted ? 'Refutation' : 'Proof', `${ce.pending ? 'compiled by Lean, certificate pending' : 'checked by Lean'}${r.breakdown ? ' · explained by the Critic' : ''}`));
+      p.append(partHead(refuted ? 'Refutation' : 'Proof', `${ce.pending ? `compiled by Lean, ${ce.gaveUp ? 'not certified' : 'certificate pending'}` : 'checked by Lean'}${r.breakdown ? ' · explained by the Critic' : ''}`));
       if (!r.breakdown) p.append(el('p', 'pending', 'The Critic is writing the explanation; until then the proof is shown as incomplete.'));
       if (r.breakdown) {
         const bd = proseEl('div', 'breakdown', r.breakdown.text);
@@ -2324,7 +2355,7 @@ export class Margin {
         p.append(bd);
       }
       // compiled against the signed statement; the certificate check runs in the background and makes it final (R-272)
-      if (ce.pending) p.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
+      if (ce.pending && !ce.gaveUp) p.append(el('p', 'pending', 'certificate pending: the proof is shown dashed until the certificate check accepts it; a refusal takes it back'));
       // a proof taken from a closed hidden step that says the same (R-188): said, for the same reason
       if (ce.fromTree) p.append(inlineEl('div', 'small', `from ${ce.fromTree.ref ? `${ce.fromTree.ref}'s tree` : 'a tree on this page'}: ${ce.fromTree.title || 'a hidden step'}, which says the same, closed by the kernel · no search`));
       p.append(this.workBlock(c));     // how it was found, folded, the certificate its last stage (R-291, R-292)
@@ -2340,7 +2371,7 @@ export class Margin {
     const plan = (r.replies || {}).plan;      // a stuck search's skeleton (R-115)
     if (plan) p.append(replyBlock(plan, (replyId, item) => this.adopt(c.id, replyId, item), null, { rows: this.planRows(c, plan), view: r.plan, ref: c.ref }, this.ctx(c)));
     // a page recorded before the work events, not proved: its tree and its lookups as stages all the same (R-292)
-    if (!r.work && !p.querySelector('.fold.work') && ((r.tree && (r.tree.nodes || []).length) || ((r.lemmas || {}).candidates || []).length
+    if (!r.work && !p.querySelector('.fold.work') && ((r.rejectedProofs || []).length || (r.tree && (r.tree.nodes || []).length) || ((r.lemmas || {}).candidates || []).length
       || ((r.lemmas || {}).closings || []).some(k => k.closed))) {
       if (!p.querySelector('.part-head')) p.append(partHead('Not proved yet', 'Formaliser'));
       p.append(this.workBlock(c));

@@ -302,7 +302,9 @@ The Formaliser's work (R-291) MUST be one list in the order of the work, every s
 for its state (done, running, waiting, stopped, failed, not needed), its name, what came of it in a few words, and its
 time, cost and calls at the right of the line; a stage with more to show folds open on it, in the same format one
 level in. The stages are the formalisation, the attempts before the search, the computed proof, the proof search, the search on the negation, the proof plan (its tree under it) and,
-last, the certificate (the checkers' times, the axioms and the proof in Lean). A page recorded before the `work`
+last, the certificate (the checkers' times, the axioms and the proof in Lean). A compiled proof the certificate check
+rejected MUST stay in the list, failed, with why, the check's steps and its Lean (R-272 in `3-statements/marks.md`),
+under "Not proved yet" while the row is open. A page recorded before the `work`
 events MUST show what its record has (the lookups, the closing, the deciding, the tree, the certificate) as such
 stages; what a stage says is not said again in a line of its own above the list.
 

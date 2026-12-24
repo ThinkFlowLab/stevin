@@ -146,6 +146,42 @@ async def test_paranoid_kernels_run_at_once_and_every_one_must_accept(tmp_path):
                                                    "detail": "con-leche rejected the solution"}
 
 
+async def test_a_second_try_runs_the_kernels_one_at_a_time_and_stops_at_the_first_that_does_not_accept(tmp_path):
+    """`one_at_a_time`: never two runs at once, every kernel still asked before the file is accepted, and a run cut by its
+    clock is `runtime`, no verdict; a rejection beside a cut run is a verdict."""
+    import json
+    from kernel.confine import LeanEnv
+    k = kernel(tmp_path, 8)
+    k.checker, k.sandbox_on, k.paranoid, k.lenv = "lake", False, True, LeanEnv(sysroot=tmp_path / "tc", env={})
+    seen, live, ends = [], {"n": 0, "peak": 0}, {}
+
+    async def run(argv, **kw):
+        (kname,) = json.loads((kw["cwd"] / "comparator.json").read_text())["external_kernels"]
+        seen.append(kname)
+        live["n"] += 1
+        live["peak"] = max(live["peak"], live["n"])
+        await asyncio.sleep(0.01)
+        live["n"] -= 1
+        if kname in ends:
+            return ends[kname]
+        return 0, f"Exporting #[t] from Solutions.C\n{kname} kernel accepts the solution\nYour solution is okay!\n", 0.1
+    k.run = run
+    (tmp_path / "Challenges" / "C.lean").write_text("theorem t : True := sorry\n")
+
+    async def certify(**kw):
+        seen.clear()
+        return await k.certify("C", "theorem t : True := trivial", ["t"], timeout=300, **kw)
+    d = await certify(one_at_a_time=True)
+    assert d["accepted"] and live["peak"] == 1 and len(seen) == 5 and d["memory_gib"] > 0
+    ends["Lean paranoid"] = (124, "timeout after 525 s", 525.0)
+    d = await certify(one_at_a_time=True)
+    assert not d["accepted"] and seen == ["nanoda", "Lean paranoid"] and d["failure"]["kind"] == "runtime"
+    assert d["steps"][-1] == {"name": "replay_leanchecker", "ok": False, "detail": "Lean paranoid did not finish"}
+    ends["con-ron"] = (1, "Exporting #[t] from Solutions.C\ncon-ron kernel rejected the solution\nerror: con-ron exited with 1\n", 0.1)
+    d = await certify()
+    assert not d["accepted"] and (d["failure"] or {}).get("kind") != "runtime", "one kernel rejected it: a verdict"
+
+
 async def test_a_certifications_part_modules_are_written_into_every_run_and_named_by_hash(tmp_path):
     """Parts as modules: the modules go into the certification's own project, the same in each parallel
     run, their hashes in the environment; a module outside Parts.<Name>.<Name> is refused."""

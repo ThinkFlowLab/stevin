@@ -70,6 +70,7 @@ def _path(p: str) -> Path:
     return q if q.is_absolute() else ROOT / q
 
 
+CUT = (124, 125, 137)     # the exits of a run that was cut (its clock, its walls, its memory): no verdict on the file
 PARANOID_CLOCK = 1.75     # a certification's clock under --paranoid, its five runs at once (measured 1.38 times one)
 
 
@@ -702,11 +703,14 @@ class Kernel:
                 "seconds": round(secs, 3), "machine": self.machine, "repl": how not in (None, "other")}
 
     async def certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
-                      parts: dict[str, str] | None = None, session: str | None = None, background: bool = False) -> dict:
+                      parts: dict[str, str] | None = None, session: str | None = None, background: bool = False,
+                      one_at_a_time: bool = False) -> dict:
         """`parts`: the modules a solution imports, {"Parts.<name>.<Module>": source},
         written into the certification's own project and built there with it, never kept. `session`: the job that asks,
         whose REPL another may have meanwhile (kernel/repl.py). `background`: a compiled proof's check (R-272), which
-        on a machine where a check runs alone waits for the page to be idle without holding back its jobs."""
+        on a machine where a check runs alone waits for the page to be idle without holding back its jobs.
+        `one_at_a_time`: the kernels of a paranoid check one after another, each with the memory to itself: the second
+        try of a check that was cut (`KernelClient.certify`)."""
         if not valid_module_name(name):
             raise web.HTTPBadRequest(text=f"a challenge's name is a module's name: {name!r}")
         for m in parts or {}:
@@ -714,9 +718,9 @@ class Kernel:
                 raise web.HTTPBadRequest(text=f"a part's module must be Parts.<Name>.<Name>: {m!r}")
         async with self.name_lock(name):
             if self.repls is None:
-                return await self._certify(name, solution, theorem_names, timeout, parts=parts)
+                return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
             async with self.repls.certifying(session, self.certify_alone, background=background):
-                return await self._certify(name, solution, theorem_names, timeout, parts=parts)
+                return await self._certify(name, solution, theorem_names, timeout, parts=parts, one_at_a_time=one_at_a_time)
 
     def run_project(self, name: str) -> Path:
         """A Lean project of one certification's own (exploit 16): the kernel project's lakefile, manifest
@@ -740,7 +744,7 @@ class Kernel:
         return run
 
     async def _certify(self, name: str, solution: str, theorem_names: list[str], timeout: float | None = None,
-                       parts: dict[str, str] | None = None, paranoid: bool | None = None) -> dict:
+                       parts: dict[str, str] | None = None, paranoid: bool | None = None, one_at_a_time: bool = False) -> dict:
         """`timeout`: the wall clock of each run, the service's `timeout_s` by default. An assembled proof (a plan's
         steps put together) builds for minutes: one of 157 000 characters takes 280 s to compile, and comparator (build, export,
         replays) would be cut at the default 300 s. `paranoid`: the configuration's unless given (the self-test's
@@ -761,17 +765,18 @@ class Kernel:
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(text.rstrip() + "\n", encoding="utf-8")
         try:
-            return await self._certify_in(run, name, solution, cfg, env, timeout, paranoid)
+            res = await self._certify_in(run, name, solution, cfg, env, timeout, paranoid, one_at_a_time)
+            return {**res, "memory_gib": round(self.memory_gib, 1)}
         finally:
             await asyncio.to_thread(_remove_tree, run)
 
     async def _certify_in(self, run: Path, name: str, solution: str, cfg: dict, env: dict, timeout: float | None,
-                          paranoid: bool | None = None) -> dict:
+                          paranoid: bool | None = None, one_at_a_time: bool = False) -> dict:
         lean_file(run, "Solutions", name).write_text(solution.rstrip() + "\n", encoding="utf-8")
         cpath = run / "comparator.json"
         cpath.write_text(json.dumps(cfg))
         if self.checker == "lake":
-            return await self._certify_lake(run, name, env, timeout, paranoid)
+            return await self._certify_lake(run, name, env, timeout, paranoid, one_at_a_time)
         inner = ["lake", "env", str(self.comparator), str(cpath)]
         if self.sandbox_on:
             argv = []
@@ -793,13 +798,14 @@ class Kernel:
                 rc, out, secs = await self.run(argv, timeout=timeout, cwd=run)
             times["comparator"] = round(secs, 3)
             steps = parse_comparator(out, rc, nanoda_enabled=self.nanoda_enabled)
-            failure = classify_failure(out, rc)     # what kind of failure, read before the log is cut
+            failure = _failure(out, rc)             # what kind of failure, read before the log is cut
             log_text = out
             if certificate_accepted(steps):
                 checker = str(Path(self._lean_bin()).parent / "leanchecker") if self.sandbox_on else "leanchecker"
                 rc2, out2, secs2 = await self.exec("read", [checker, f"Solutions.{name}"], lake_env=True, timeout=timeout,
                                                    project=run)
                 times["leanchecker"] = round(secs2, 3)
+                failure = _failure(out2, rc2)
                 steps.append(Step("replay_leanchecker", rc2 == 0, "" if rc2 == 0 else out2[-2000:]))
                 log_text += "\n--- leanchecker ---\n" + out2
             else:
@@ -813,13 +819,15 @@ class Kernel:
                 "log": log_text[-20000:]}
 
 
-    async def _certify_lake(self, run: Path, name: str, env: dict, timeout: float | None, paranoid: bool | None = None) -> dict:
+    async def _certify_lake(self, run: Path, name: str, env: dict, timeout: float | None, paranoid: bool | None = None,
+                            one_at_a_time: bool = False) -> dict:
         """Lean's own `lake comparator` (v4.35.0), behind the walls in the certify shape (kernel/confine.py): its bwrap
         confines the code it builds. With `--paranoid` the five kernels --paranoid would run one after another run at once, one `lake comparator` each
         in a project of its own, named in its configuration as --paranoid names them (`Lake.Check.bundledKernels`); each
         run builds, exports, compares the statement and checks the axioms itself and replays with the Lean kernel too,
         and every run must accept. The first, with nanoda, gives the steps up to `replay_kernel`; the other four stand
-        for `replay_leanchecker`. Without --paranoid, nanoda in the one run and leanchecker afterwards, as before."""
+        for `replay_leanchecker`. Without --paranoid, nanoda in the one run and leanchecker afterwards, as before.
+        `one_at_a_time`: the runs one after another, in that order, the rest not begun once one has not accepted."""
         paranoid = self.paranoid if paranoid is None else paranoid
         if self.lenv is None:
             self.lenv = await asyncio.to_thread(confine.lean_env, self.lean)
@@ -841,33 +849,45 @@ class Kernel:
                     return await self.confined("certify", argv, timeout=timeout, project=r)
                 return await self.run(argv, timeout=timeout, cwd=r)
         try:
-            results = await asyncio.gather(*[one(r) for r in runs])
+            if one_at_a_time:
+                results = []
+                for r in runs:
+                    results.append(await one(r))
+                    if not _accepts(*results[-1][:2]):
+                        break
+            else:
+                results = await asyncio.gather(*[one(r) for r in runs])
         finally:
             for r in runs[1:]:
                 await asyncio.to_thread(_remove_tree, r)
         times: dict[str, float] = {"comparator": round(max(sec for _, _, sec in results), 3)}
         rc, out, _ = results[0]
         steps = parse_lake_comparator(out, rc, paranoid=False)
-        failure = classify_failure(out, rc) or ({"kind": "runtime", "site": None, "message": out[-300:]}
-                                                if rc in (124, 125, 137) else None)
+        ends = [_failure(o, c) for c, o, _ in results]
+        # a run that rejected the file is a verdict, whatever became of the runs beside it: only when every run that did
+        # not accept was cut or died is the check without one
+        refusing = [(k, f) for (k, _), f, (c, o, _) in zip(kernels, ends, results) if not _accepts(c, o) and (f or {}).get("kind") != "runtime"]
+        failure = refusing[0][1] if refusing else next((f for f in ends if f), None)
+        if refusing and failure is None and ends[0]:        # the steps say only how the first run was cut
+            failure = {"kind": "solution", "site": None, "message": f"{refusing[0][0]} rejected the solution"}
         log_text = f"--- lake comparator with {kernels[0][0]} ---\n" + out
         if paranoid:
             bad = []
             for (kname, _), (rc_k, out_k, sec_k) in zip(kernels[1:], results[1:]):
                 times[kname] = round(sec_k, 3)
                 log_text += f"\n--- lake comparator with {kname} ---\n" + out_k
-                if not (rc_k == 0 and "Your solution is okay!" in out_k):
-                    bad.append(kname)
-                    failure = failure or classify_failure(out_k, rc_k) or (
-                        {"kind": "runtime", "site": None, "message": out_k[-300:]} if rc_k in (124, 125, 137) else None)
+                if not _accepts(rc_k, out_k):
+                    bad.append(f"{kname} " + ("did not finish" if (_failure(out_k, rc_k) or {}).get("kind") == "runtime" else "rejected the solution"))
             if certificate_accepted(steps):
-                steps.append(Step("replay_leanchecker", not bad, "" if not bad else ", ".join(bad) + " rejected the solution"))
+                # every kernel's run is there and accepted; one not begun is no acceptance
+                steps.append(Step("replay_leanchecker", not bad and len(results) == len(kernels), ", ".join(bad)))
             else:
                 steps.append(Step("replay_leanchecker", None))
         elif certificate_accepted(steps):
             checker = str(self.lenv.sysroot / "bin" / "leanchecker")
             rc2, out2, secs2 = await self.exec("read", [checker, f"Solutions.{name}"], lake_env=True, timeout=timeout, project=run)
             times["leanchecker"] = round(secs2, 3)
+            failure = _failure(out2, rc2)
             steps.append(Step("replay_leanchecker", rc2 == 0, "" if rc2 == 0 else out2[-2000:]))
             log_text += "\n--- leanchecker ---\n" + out2
         else:
@@ -888,6 +908,16 @@ class Kernel:
         if (run / "Parts").is_dir():                # the solution's part modules, the same bytes
             shutil.copytree(run / "Parts", other / "Parts")
         return other
+
+
+def _accepts(rc: int, out: str) -> bool:
+    """Whether one run of `lake comparator` accepted the solution."""
+    return rc == 0 and "Your solution is okay!" in out
+
+
+def _failure(out: str, rc: int) -> dict | None:
+    """`classify_failure`, and a run cut by its clock, its walls or its memory: `runtime` too, no verdict on the file."""
+    return classify_failure(out, rc) or ({"kind": "runtime", "site": None, "message": out[-300:].strip()} if rc in CUT else None)
 
 
 def paranoid_kernels(sysroot: Path) -> list[tuple[str, list[str]]]:
@@ -1038,7 +1068,8 @@ async def certify(request: web.Request) -> web.Response:
         raise web.HTTPBadRequest(text="session must be [A-Za-z0-9_-]{1,64}")
     _kernel(request).refuse_if_unsafe()
     return web.json_response(await _kernel(request).certify(name, src, names, timeout=limit, parts=parts, session=session,
-                                                            background=body.get("background") is True))
+                                                            background=body.get("background") is True,
+                                                            one_at_a_time=body.get("one_at_a_time") is True))
 
 
 def load_config() -> dict:
