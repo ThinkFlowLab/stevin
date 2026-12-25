@@ -140,6 +140,16 @@ def editing_whole(parsed: dict) -> list[dict]:
     return [{**note, "prose": whole, "about": list(dict.fromkeys(x for x in named if REF_RE.match(x)))}]
 
 
+def free_name(short: str, taken: set[str]) -> str:
+    """A row's short name, with the first free number after it when another row has it: "circle-2". The name is cut to
+    make room for the number, never the number."""
+    name, n = short, 2
+    while name in taken:
+        end = f"-{n}"
+        name, n = short[:30 - len(end)].rstrip("-") + end, n + 1
+    return name
+
+
 async def _write_rows(bus: PageBus, recognition: dict, parsed: dict, page_claims: list[dict], r: dict, log) -> list[dict]:
     """The claim events of one reading, each on the recognition's ink, with short names unique on the page."""
     seconds, model = r["seconds"], r.get("model", "?")
@@ -153,11 +163,7 @@ async def _write_rows(bus: PageBus, recognition: dict, parsed: dict, page_claims
     if hasattr(bus, "state"):                   # the page as it stands now: a reading takes a while
         taken |= {c.get("short") for c in (await bus.state()).get("claims") or []}
     for c in parsed["claims"]:
-        short = c["short"]
-        n = 2
-        while short in taken:
-            short = f"{c['short']}-{n}"[:30]
-            n += 1
+        short = free_name(c["short"], taken)
         taken.add(short)
         ev = {"type": "claim", "id": new_id("c"), "author": "conjecturer", "strokeIds": recognition["strokeIds"],
               "recognitionId": recognition["id"], "short": short, "prose": c["prose"], "symbols": c["symbols"],

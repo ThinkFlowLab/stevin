@@ -77,6 +77,10 @@ Each claim record MUST link to the strokes it was read from. A row the Chair, th
 from no ink and has none (R-104 in `5-agents/chair.md`), and so has a row made from it (an adopted step, a Literature
 find, a copy); it stands until it is forgotten (R-39), where a row read from ink also goes when all its ink is erased.
 
+A claim record's short name is bookkeeping: lowercase letters, digits and hyphens, a letter first, at most 31
+characters, unique on the page. The Conjecturer's model proposes it, and a reading MUST NOT fail over it: code makes
+the name valid, "row-" before a number that starts it, and gives it a number when another row has it.
+
 ### R-29 · The Conjecturer reads a lasso from its image alone; its reading is the record
 
 The Conjecturer MUST read a lasso of handwriting from its image alone, in one call, and its reading MUST be the

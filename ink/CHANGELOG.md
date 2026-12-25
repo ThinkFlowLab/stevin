@@ -15,6 +15,9 @@ repository by a tag `ink-vMAJOR.MINOR.PATCH` (its `RELEASING.md`).
   section with a title or put in an order. Its item carries `fields["editing"] = True`, beside the rows it names in
   `about`. The prompt gains five lines on it (an editing note is one row with the whole text, what it asks the
   section's sentences to say included) and the field `"editing"` in the reply's shape; nothing else changes.
+- The mathematics profile's item names always start with a letter: a name the model starts with a number,
+  `12-digit-palindrome`, becomes `row-12-digit-palindrome`, where it was kept as it was. An item's `depends_on` names
+  another item of the reply by the name that item is given, also when the model's name for it was changed.
 
 ## 1.2.0
 
