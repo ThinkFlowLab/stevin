@@ -165,6 +165,18 @@ def is_assumption(prose: str) -> bool:
 _SHORT = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 
 
+def _short_name(proposed: str) -> str:
+    """The name a model proposed for a row, as a slug that starts with a letter. A name that starts with a number keeps
+    it, after "row-": the number is often what tells the claim from another ("12-digit", "3-points")."""
+    name = proposed.lower().replace("_", "-")
+    if _SHORT.match(name):
+        return name
+    name = re.sub(r"[^a-z0-9-]", "-", name).strip("-")
+    if name[:1].isdigit():
+        name = "row-" + name
+    return name[:30].strip("-") or "claim"
+
+
 def _any_ref(text: str) -> bool:
     return bool(text.strip())
 
@@ -189,14 +201,13 @@ def parse(text: str, *, is_ref: Callable[[str], bool] | None = None,
 
     rows = [c for c in d.get("claims") or [] if isinstance(c, dict)]
     beside_figure = any(c.get("kind") == "diagram" for c in rows)
+    names = {p: _short_name(p) for p in (text_field(c, "short") for c in rows)}
     items: list[Item] = []
     for c in rows:
-        short = text_field(c, "short").lower().replace("_", "-")
-        if not _SHORT.match(short):
-            short = re.sub(r"[^a-z0-9-]", "-", short)[:30].strip("-") or "claim"
+        short = names[text_field(c, "short")]
         kind = settle_kind(c.get("kind") if c.get("kind") in KINDS else "claim", text_field(c, "prose"), beside_figure=beside_figure)
         symbols = c.get("symbols") if isinstance(c.get("symbols"), dict) else {}
-        depends = [str(x) for x in (c.get("depends_on") or []) if isinstance(x, str)]
+        depends = [names.get(x, x) for x in (c.get("depends_on") or []) if isinstance(x, str)]     # a row of this reply by its name as kept
         if c.get("kind") == "note" and kind == "question":          # the rows a note named are what the question is about
             depends += [x.strip() for x in (c.get("about") or []) if isinstance(x, str) and is_ref(x) and x.strip() not in depends]
         fields: dict = {"symbols": {str(k): str(v) for k, v in symbols.items()}, "depends_on": depends}
