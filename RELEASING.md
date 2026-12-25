@@ -18,11 +18,15 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 - **Order.** The automatic part runs first. The by-hand part runs on a computer that has never had Stevin, or under a
   HOME of its own (`scripts/fresh-install.sh` makes one).
-- **A failure** is fixed before the release, or written down in the pull request as known, with an issue, and the
-  release notes say so.
+- **A failure** is fixed before the release, or written down in the pull request as known, with an issue. A candidate's
+  notes name it too; a release's notes name it only when it can stop someone from installing or using Stevin.
 - **What only some can try.** An item that needs a machine the maintainer does not have (macOS, a given tablet) says
   who tried it, or that nobody did.
-- **A release candidate** may go out with items open, each named in its notes. A release may not.
+- **A release candidate** may go out with items open, each named in its notes.
+- **A release** has the code of a candidate that was tried, with nothing changed but its name. An item that was done on
+  that candidate counts for the release. An item that was not is done before the release, or the pull request says
+  under it on which version it was last tried, or that nobody has tried it, and gives the reason for not waiting. Open
+  issues do not hold a release back.
 
 ## The checklist
 
@@ -112,10 +116,12 @@ done, with what was seen (a number, a screenshot, the line that failed). That pu
 
 ### 6. Then
 
-- [ ] **The release notes** list:
-  - what changed since the last release;
-  - the items left open, if this is a candidate;
-  - the known failures, with their issues.
+- [ ] **The release notes**:
+  - of a candidate, for the people who test it: what changed since the version before, the items left open, and the
+    known failures with their issues;
+  - of a release, for someone who has never seen Stevin: what it does, or what is new since the last release, and what
+    can stop an installation (a kernel that is too old, a slow download) with what to do about it. Open items and other
+    known failures stay in the pull request and the issues.
 - [ ] **Publishing:** `scripts/release.sh <tag> --publish`, on the maintainer's word, from `main` at the merged
       `--write` pull request.
 - [ ] **The published release:** a fresh clone of the tag installs with the index files downloaded from it.
